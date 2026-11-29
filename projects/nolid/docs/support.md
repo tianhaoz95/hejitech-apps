@@ -12,7 +12,7 @@ about 10 m. Check that `nolid install` was run (it starts the phone link) and th
 to use Bluetooth (System Settings › Privacy & Security › Bluetooth). Logs:
 `~/Library/Logs/nolid-agent.log`.
 
-**Pair again / stop a phone.** `nolid pair --reset` makes a new key; every phone must scan again.
+**Pair again / stop a phone.** `nolid pair --reset` makes a new key; every phone must scan (or type the code) again.
 
 **Remove nolid.** `nolid uninstall --all`.
 

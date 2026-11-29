@@ -74,7 +74,10 @@ owner's sleep setting (which may already be disabled by another app; nolid prese
   of `nolid serve`): a Bluetooth peripheral that follows the daemon (`subscribe`) and forwards
   snapshots and notices, sealed with the pairing key; phone commands allowed: status, sleep_now,
   extend, cancel, activity. `nolid pair` makes the key (`~/Library/Application Support/nolid/
-  pairing.json`, 0600) and shows `nolid://pair?...` as a terminal QR code. The iPhone app is a
+  pairing.json`, 0600) and shows `nolid://pair?...` as a terminal QR code plus a 53-character code to type (Crockford base32 of
+  the key and a checksum byte; the Mac's id is derived from the key, so the code is enough; the app
+  takes the Mac's name from its first snapshot). Debug app builds accept `-pair <code or link>` at
+  launch, so a test can pair the attached iPhone with `devicectl device process launch`. The iPhone app is a
   central with state restoration (`bluetooth-central` background mode), posts local notifications
   (shown on a worn watch with the same +1 hour / Let it sleep actions) and runs one Live Activity per
   Mac (started only while the app is in the foreground; updated from background wakes).

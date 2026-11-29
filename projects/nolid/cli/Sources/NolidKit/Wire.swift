@@ -26,7 +26,34 @@ public struct Pairing: Codable, Sendable, Equatable, Identifiable {
 
   public static func make(name: String, now: Date = Date()) -> Pairing {
     let key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
-    return Pairing(id: UUID().uuidString.lowercased(), name: name, key: Base64URL.encode(key), createdAt: now)
+    return Pairing(id: derivedId(key), name: name, key: Base64URL.encode(key), createdAt: now)
+  }
+
+  /// The Mac's id, derived from the key so a typed code (key only) is enough to pair.
+  public static func derivedId(_ key: Data) -> String {
+    var b = Array(SHA256.hash(data: Data("nolid-id".utf8) + key).prefix(16))
+    b[6] = (b[6] & 0x0F) | 0x40; b[8] = (b[8] & 0x3F) | 0x80
+    return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
+      .uuidString.lowercased()
+  }
+
+  /// The pairing as a code to type: the key plus one checksum byte in Crockford base32, groups of
+  /// five (53 characters). Only pairings whose id is derived from the key have one.
+  public var code: String? {
+    guard let raw = Base64URL.decode(key), raw.count == 32, id == Pairing.derivedId(raw) else { return nil }
+    let sum = Pairing.checksum(raw)
+    let chars = Array(Base32.encode(raw + [sum]))
+    return stride(from: 0, to: chars.count, by: 5).map { String(chars[$0..<min($0 + 5, chars.count)]) }.joined(separator: "-")
+  }
+
+  static func checksum(_ raw: Data) -> UInt8 { Array(SHA256.hash(data: Data("nolid-code".utf8) + raw))[0] }
+
+  /// A typed code: case, spaces, dashes and the usual look-alikes (O/0, I/L/1) don't matter.
+  public static func parseCode(_ text: String, now: Date = Date()) -> Pairing? {
+    guard let data = Base32.decode(text), data.count == 33 else { return nil }
+    let raw = data.prefix(32), sum = data.last!
+    guard checksum(Data(raw)) == sum else { return nil }
+    return Pairing(id: derivedId(Data(raw)), name: "Mac", key: Base64URL.encode(Data(raw)), createdAt: now)
   }
 
   public var url: String {
@@ -36,7 +63,9 @@ public struct Pairing: Codable, Sendable, Equatable, Identifiable {
     return c.string ?? ""
   }
 
+  /// A nolid://pair link or a typed code.
   public static func parse(_ text: String, now: Date = Date()) -> Pairing? {
+    if !text.contains("://") { return parseCode(text, now: now) }
     guard let c = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
           c.scheme == "nolid", c.host == "pair" else { return nil }
     func q(_ n: String) -> String? { c.queryItems?.first(where: { $0.name == n })?.value }
@@ -46,6 +75,33 @@ public struct Pairing: Codable, Sendable, Equatable, Identifiable {
   }
 
   public var symmetricKey: SymmetricKey { SymmetricKey(data: Base64URL.decode(key) ?? Data()) }
+}
+
+/// Crockford base32 (no padding), for codes people type.
+public enum Base32 {
+  static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+  public static func encode(_ d: Data) -> String {
+    var out = "", buffer = 0, bits = 0
+    for byte in d {
+      buffer = (buffer << 8) | Int(byte); bits += 8
+      while bits >= 5 { bits -= 5; out.append(alphabet[(buffer >> bits) & 31]) }
+    }
+    if bits > 0 { out.append(alphabet[(buffer << (5 - bits)) & 31]) }
+    return out
+  }
+
+  public static func decode(_ s: String) -> Data? {
+    var out = Data(), buffer = 0, bits = 0
+    for ch in s.uppercased() {
+      if ch == "-" || ch == " " || ch.isNewline { continue }
+      let c: Character = ch == "O" ? "0" : (ch == "I" || ch == "L") ? "1" : ch
+      guard let v = alphabet.firstIndex(of: c) else { return nil }
+      buffer = ((buffer << 5) | v) & 0xFFFF; bits += 5
+      if bits >= 8 { bits -= 8; out.append(UInt8((buffer >> bits) & 0xFF)) }
+    }
+    return out
+  }
 }
 
 public enum Base64URL {

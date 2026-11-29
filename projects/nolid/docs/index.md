@@ -51,7 +51,7 @@ nolid job start "nightly build" --for 3h      # prints a job id
 nolid job finish j_ab12cd --summary "all green"
 nolid sleep-now              # end every job, sleep normally
 
-nolid pair                   # QR code for the nolid iPhone app
+nolid pair                   # QR code (or a code to type) for the nolid iPhone app
 ```
 
 ## When the Mac sleeps again

@@ -150,6 +150,26 @@ final class WireTests: XCTestCase {
     XCTAssertNil(Pairing.parse("https://example.com"))
   }
 
+  func testPairingCodeRoundTrip() throws {
+    let p = Pairing.make(name: "Jo's MacBook Pro")
+    let code = try XCTUnwrap(p.code)
+    XCTAssertEqual(code.replacingOccurrences(of: "-", with: "").count, 53)
+    let back = try XCTUnwrap(Pairing.parse(code))
+    XCTAssertEqual(back.id, p.id); XCTAssertEqual(back.key, p.key)
+    // Typing is forgiving: lower case, spaces, O for 0, I/L for 1.
+    let sloppy = code.lowercased().replacingOccurrences(of: "-", with: " ")
+      .replacingOccurrences(of: "0", with: "o").replacingOccurrences(of: "1", with: "l")
+    XCTAssertEqual(Pairing.parse(sloppy)?.key, p.key)
+    // One wrong character is caught by the checksum.
+    var chars = Array(code); let i = chars.firstIndex(where: { $0 != "-" })!
+    chars[i] = chars[i] == "A" ? "B" : "A"
+    XCTAssertNil(Pairing.parse(String(chars)))
+    XCTAssertNil(Pairing.parse("ABCDE-FGHJK"))
+    // A pairing whose id isn't derived from its key (made before codes) has no code.
+    var old = p; old.id = "dee22f65-2c8f-4b99-8195-a75bad9f0001"
+    XCTAssertNil(old.code)
+  }
+
   func testSealOpen() throws {
     let p = Pairing.make(name: "Mac")
     let mac = Sealer(pairing: p, from: .mac)

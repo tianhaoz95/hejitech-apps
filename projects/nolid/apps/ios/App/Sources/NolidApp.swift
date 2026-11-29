@@ -23,7 +23,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     UNUserNotificationCenter.current().delegate = self
     Notifier.register()
     // Also when iOS relaunches the app in the background for a Bluetooth event.
-    MainActor.assumeIsolated { LinkModel.shared.start() }
+    MainActor.assumeIsolated {
+      #if DEBUG
+      // Tests: `-pair <code or link>` pairs at launch, like typing the code.
+      if let i = CommandLine.arguments.firstIndex(of: "-pair"), i + 1 < CommandLine.arguments.count {
+        _ = LinkModel.shared.pair(CommandLine.arguments[i + 1])
+      }
+      #endif
+      LinkModel.shared.start()
+    }
     return true
   }
 

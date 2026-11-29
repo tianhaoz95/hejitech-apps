@@ -81,6 +81,12 @@ final class LinkModel: ObservableObject {
 
   private func received(_ env: Envelope, from pairing: Pairing) {
     connected.insert(pairing.id)
+    // A typed code carries no name: take the Mac's from its first update.
+    if let name = env.event?.snapshot?.macName, !name.isEmpty, name != pairing.name,
+       let i = macs.firstIndex(where: { $0.id == pairing.id }) {
+      macs[i].name = name
+      PairingKeychain.save(macs)
+    }
     if var s = env.event?.snapshot {
       s.macId = pairing.id
       snapshots[pairing.id] = s

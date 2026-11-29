@@ -8,6 +8,8 @@ struct PairView: View {
   @Environment(\.dismiss) private var dismiss
   @State private var error: String?
   @State private var paired: Pairing?
+  @State private var code = ""
+  @FocusState private var typing: Bool
 
   var body: some View {
     NavigationStack {
@@ -21,14 +23,35 @@ struct PairView: View {
           Spacer()
           Button("Done") { dismiss() }.buttonStyle(.borderedProminent)
         } else {
-          Text("Run **nolid pair** on your Mac and point the camera at the code.")
+          Text("Run **nolid pair** on your Mac, then scan its QR code or type the code below it.")
             .multilineTextAlignment(.center)
-          Scanner { found($0) }
-            .frame(maxWidth: .infinity).frame(height: 340)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-          Button {
-            found(UIPasteboard.general.string ?? "")
-          } label: { Label("Paste the nolid:// link instead", systemImage: "doc.on.clipboard") }
+          if !typing {
+            Scanner { found($0) }
+              .frame(maxWidth: .infinity).frame(height: 300)
+              .clipShape(RoundedRectangle(cornerRadius: 16))
+          }
+          VStack(alignment: .leading, spacing: 8) {
+            Text("Pairing code").font(.subheadline.bold())
+            TextField("XXXXX-XXXXX-…", text: $code, axis: .vertical)
+              .font(.body.monospaced())
+              .textInputAutocapitalization(.characters)
+              .autocorrectionDisabled()
+              .focused($typing)
+              .lineLimit(2...4)
+              .padding(10)
+              .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+              .accessibilityIdentifier("pairCode")
+            HStack {
+              Button("Pair") { found(code) }
+                .buttonStyle(.borderedProminent)
+                .disabled(code.filter { $0.isLetter || $0.isNumber }.count < 53)
+                .accessibilityIdentifier("pairButton")
+              Spacer()
+              Button {
+                found(UIPasteboard.general.string ?? "")
+              } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+            }
+          }
           if let error { Text(error).font(.footnote).foregroundStyle(.red) }
           Spacer()
         }
@@ -46,7 +69,7 @@ struct PairView: View {
       UINotificationFeedbackGenerator().notificationOccurred(.success)
       paired = p
     } else {
-      error = "That isn't a nolid pairing code. Run nolid pair on the Mac."
+      error = "That code doesn't match. Check it against nolid pair on the Mac (letters and digits, dashes optional)."
     }
   }
 }

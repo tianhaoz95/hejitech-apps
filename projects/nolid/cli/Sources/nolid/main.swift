@@ -129,14 +129,15 @@ func status(json: Bool) throws {
 func pair(reset: Bool) throws {
   if geteuid() == 0 && !Paths.fake { throw CLIError("run nolid pair without sudo: the pairing belongs to your user") }
   var p = PairingStore.load()
-  if p == nil || reset {
+  if p == nil || reset || p?.code == nil {
     p = Pairing.make(name: computerName())
     try PairingStore.save(p!)
     if reset { print("Made a new pairing key: phones paired before need to scan again.") }
   }
   let url = p!.url
   if let qr = TerminalQR.render(url) { print(qr) }
-  print("Scan this with the nolid iPhone app (or the Camera app), or paste the link into the app:\n\(url)\n")
+  print("Scan this with the nolid iPhone app (or the Camera app), or type this code in the app:\n\n  \(p!.code ?? "")\n")
+  print("Or paste the link: \(url)\n")
   print("Keep it private: anyone with this code can see your jobs and put this Mac to sleep.")
   let uid = getuid()
   if FileManager.default.fileExists(atPath: Paths.agentPlist(uid: uid)) {
