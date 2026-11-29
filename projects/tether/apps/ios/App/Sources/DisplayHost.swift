@@ -18,6 +18,10 @@ public final class DisplayHost: NSObject {
     public private(set) var phoneControllerVC: PhoneControllerViewController?
     public private(set) var primaryWorkspaceVC: TilingWorkspaceViewController?
     private var observers: [NSObjectProtocol] = []
+    /// iOS 27+: the external display scene is a scene accessory registered on the phone's root view
+    /// controller (`UISceneAccessoryRegistration`, kept as `AnyObject` for older deployment targets).
+    /// Without it iOS 27 only mirrors the phone, even with the scene role in Info.plist.
+    private var externalAccessory: AnyObject?
 
     private override init() {
         super.init()
@@ -44,7 +48,18 @@ public final class DisplayHost: NSObject {
         }
 
         window.makeKeyAndVisible()
+        if let root = window.rootViewController { registerExternalAccessory(on: root) }
         return window
+    }
+
+    /// Asks iOS 27+ to give the external display to Tether's workspace instead of mirroring.
+    private func registerExternalAccessory(on controller: UIViewController) {
+        guard #available(iOS 27.0, *), externalAccessory == nil else { return }
+        let config = UISceneConfiguration(name: "External Display", sessionRole: .windowExternalDisplayNonInteractive)
+        config.delegateClass = TetherSceneDelegate.self
+        let registration = controller.registerSceneAccessory(.externalNonInteractive(sceneConfiguration: config))
+        registration.isEnabled = true
+        externalAccessory = registration
     }
 
     @discardableResult
