@@ -4,6 +4,9 @@ import NolidKit
 /// The daemon's Unix socket: one JSON Request per line, one Response per line. After `subscribe`
 /// the connection also receives Event lines.
 enum UnixSocket {
+  /// The longest socket path sockaddr_un holds (103 bytes + NUL). Longer paths would be cut short.
+  static let maxPath = MemoryLayout.size(ofValue: sockaddr_un().sun_path) - 1
+
   static func address(_ path: String) -> sockaddr_un {
     var addr = sockaddr_un()
     addr.sun_family = sa_family_t(AF_UNIX)
@@ -15,6 +18,7 @@ enum UnixSocket {
   }
 
   static func connect(_ path: String) -> Int32? {
+    guard path.utf8.count <= maxPath else { return nil }
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { return nil }
     var addr = address(path)

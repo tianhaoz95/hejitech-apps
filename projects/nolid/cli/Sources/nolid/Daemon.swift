@@ -73,6 +73,9 @@ final class Daemon {
 
   private func listen() throws {
     let path = Paths.socket
+    guard path.utf8.count <= UnixSocket.maxPath else {
+      throw CLIError("the socket path is \(path.utf8.count) bytes; macOS allows \(UnixSocket.maxPath): \(path)")
+    }
     if let probe = UnixSocket.connect(path) {
       close(probe)
       throw CLIError("another nolid daemon is already listening on \(path)")
