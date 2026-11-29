@@ -1,0 +1,105 @@
+# XcodeGen spec. `xcodegen generate` creates Nolid.xcodeproj (git-ignored).
+# The iPhone app: shows what keeps a paired Mac awake, alerts (mirrored to the watch) and a Live
+# Activity, over Bluetooth only. NolidKit (protocol, encryption, framing) comes from ../../cli.
+name: Nolid
+options:
+  bundleIdPrefix: com.hejitech
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+settings:
+  base:
+    APP_DISPLAY_NAME: nolid
+    PRODUCT_SLUG: nolid
+    DEVELOPMENT_TEAM: 68CTFST8W2
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    # Every nolid surface shares this version: the iPhone app, and the CLI binary
+    # (scripts/build_cli.sh stamps it). scripts/cut_release.sh nolid bumps MARKETING_VERSION; CI sets
+    # CURRENT_PROJECT_VERSION (UTC timestamp build numbers).
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": NO
+
+packages:
+  NolidKit:
+    path: ../../cli
+
+targets:
+  Nolid:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+      - path: LiveActivityShared
+      - path: App/Resources
+    dependencies:
+      - package: NolidKit
+        product: NolidKit
+      - target: NolidLiveActivity
+        embed: true
+    settings:
+      base:
+        PRODUCT_NAME: Nolid
+        PRODUCT_BUNDLE_IDENTIFIER: com.hejitech.$(PRODUCT_SLUG)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
+        NSBluetoothAlwaysUsageDescription: "nolid connects to your Mac over Bluetooth to show what's keeping it awake and to let you put it to sleep. Nothing goes through the internet."
+        NSCameraUsageDescription: "nolid scans the pairing code that `nolid pair` shows on your Mac."
+        NSMotionUsageDescription: "If you turn on the bag warning, nolid checks whether you're walking while your Mac is closed and warm, so it can warn you it may be in your bag."
+        # Woken in the background when the Mac sends an update (state restoration keeps the link).
+        UIBackgroundModes:
+          - bluetooth-central
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        CFBundleURLTypes:
+          - CFBundleURLName: com.hejitech.nolid
+            CFBundleURLSchemes: [nolid]
+
+  NolidLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: LiveActivity
+      - path: LiveActivityShared
+    settings:
+      base:
+        PRODUCT_NAME: NolidLiveActivity
+        PRODUCT_BUNDLE_IDENTIFIER: com.hejitech.$(PRODUCT_SLUG).liveactivity
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: LiveActivity/Info.plist
+      properties:
+        CFBundleDisplayName: "nolid"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        ITSAppUsesNonExemptEncryption: false
+    frameworks:
+      - framework: WidgetKit.framework
+      - framework: ActivityKit.framework
+
+schemes:
+  Nolid:
+    build:
+      targets:
+        Nolid: all
+    run:
+      config: Debug
+    archive:
+      config: Release

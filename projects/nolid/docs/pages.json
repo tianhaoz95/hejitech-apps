@@ -1,0 +1,15 @@
+{
+  "name": "nolid",
+  "sidebar": [
+    {
+      "text": "nolid",
+      "items": [
+        { "text": "Overview", "link": "" },
+        { "text": "Agents (MCP + Claude Code)", "link": "agents" },
+        { "text": "Privacy policy", "link": "privacy" },
+        { "text": "Support", "link": "support" },
+        { "text": "Decisions", "link": "decisions" }
+      ]
+    }
+  ]
+}

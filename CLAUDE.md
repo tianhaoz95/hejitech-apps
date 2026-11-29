@@ -1,7 +1,7 @@
 # HEJI projects monorepo
 
-Several products live in `projects/<name>/` (`waypack`, `weehours`, `feedbackkit`, `voxbrief`, `meowtrix`, `contempo`, `toddlercam`, `tinytouch`, `g2digest`, `headway`, `fitloop`, `tether`, `tradeboard`, `icecap`, `hq`, `roarly`, `folio`), sharing one
-Supabase project (FeedbackKit keeps its own: `BACKEND=own`; Voxbrief, Meowtrix, ToddlerCam, TinyTouch and Roarly have none: `BACKEND=none`) (`supabase/`, read `supabase/README.md` before any schema change), npm workspaces and CI
+Several products live in `projects/<name>/` (`waypack`, `weehours`, `feedbackkit`, `voxbrief`, `meowtrix`, `contempo`, `toddlercam`, `tinytouch`, `g2digest`, `headway`, `fitloop`, `tether`, `tradeboard`, `icecap`, `hq`, `roarly`, `folio`, `nolid`), sharing one
+Supabase project (FeedbackKit keeps its own: `BACKEND=own`; Voxbrief, Meowtrix, ToddlerCam, TinyTouch, Roarly and nolid have none: `BACKEND=none`) (`supabase/`, read `supabase/README.md` before any schema change), npm workspaces and CI
 plumbing. Layout and how to add a project: `README.md`. Keep each project self-contained; put
 something at the root only when it is genuinely shared. Each project has its own `CLAUDE.md`
 (`projects/<name>/CLAUDE.md`, loaded when you work there) for its commands, architecture and
@@ -171,6 +171,13 @@ For Folio it bumps `projects/folio/services/web/package.json` (also the MCP serv
 version). Its Worker (site, artifact
 workspace, sandboxed `/r/` rendering, API, MCP with an MCP Apps view) deploys on push. See
 `projects/folio/CLAUDE.md`.
+
+For nolid it bumps `MARKETING_VERSION` in `projects/nolid/apps/ios/project.yml` (the one version of the
+iPhone app and the CLI binary; refusing until the in-app What's New describes the version) and publishes
+`nolid-v<version>`, which runs `nolid-cli-release.yml` (the universal `nolid` binary, Developer ID signed
+and notarized, attached as `nolid-<version>-macos.zip` + `.sha256` + `install.sh`; the curl installer at
+`/hejitech-apps/nolid/install.sh` and `nolid update` take the newest `nolid-v` release) and
+`nolid-testflight.yml`. No backend. See `projects/nolid/CLAUDE.md`.
 
 For HQ it bumps `MARKETING_VERSION` in `projects/hq/apps/ios/project.yml` (refusing until the in-app
 What's New describes the version) and publishes `hq-v<version>`, which runs `hq-testflight.yml`

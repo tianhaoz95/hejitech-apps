@@ -1,0 +1,65 @@
+name: nolid CI
+
+# NolidKit's tests, the end-to-end test of the binary (fake pmset, no root: daemon, foreground
+# helper, MCP, the Claude Code hook), the release build of the CLI, the install script's syntax,
+# and a build of the iPhone app. scripts/cut_release.sh nolid requires it green. Keep `paths` in
+# sync with CI_PATHS in projects/nolid/release.env.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "projects/nolid/**"
+      - ".github/workflows/nolid-ci.yml"
+  pull_request:
+    paths:
+      - "projects/nolid/**"
+      - ".github/workflows/nolid-ci.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: nolid-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    name: CLI tests + universal build
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27.2"
+      - name: NolidKit tests
+        working-directory: projects/nolid/cli
+        run: swift test
+      - name: End-to-end (fake pmset)
+        run: projects/nolid/scripts/test_cli.sh
+      - name: Universal release build (unsigned)
+        run: projects/nolid/scripts/build_cli.sh --unsigned
+      - name: End-to-end against the release binary
+        run: projects/nolid/scripts/test_cli.sh "$PWD/projects/nolid/build/cli/nolid"
+      - name: Install script syntax
+        run: sh -n projects/nolid/docs/public/install.sh
+
+  ios:
+    name: iPhone app build
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27.2"
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build
+        working-directory: projects/nolid/apps/ios
+        run: |
+          xcodegen generate
+          xcodebuild -project Nolid.xcodeproj -scheme Nolid -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build

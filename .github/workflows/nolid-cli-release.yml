@@ -1,0 +1,94 @@
+name: nolid → CLI release
+
+# On a published GitHub Release tagged nolid-v<version> (other projects' releases are skipped):
+# builds the universal nolid binary, signs it with the team's Developer ID, notarizes it, and
+# attaches nolid-<version>-macos.zip, its .sha256 and install.sh to the release. The curl install
+# script (projects/nolid/docs/public/install.sh, served from the Pages site) downloads from there.
+# workflow_dispatch re-runs it for an existing tag, or (no_upload) only builds, signs and notarizes.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach to, e.g. nolid-v0.1.0 (blank = newest nolid-v)"
+        required: false
+      no_upload:
+        description: "Build, sign and notarize only"
+        type: boolean
+        default: false
+
+concurrency:
+  group: nolid-cli-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # attach the binary to the release
+
+jobs:
+  cli:
+    name: Build, notarize & attach the binary
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'nolid-v')
+    runs-on: xcode-27
+    timeout-minutes: 45
+    environment:
+      name: GitHub Releases
+      url: https://github.com/${{ github.repository }}/releases
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27.2"
+
+      - name: Which release
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG="$(gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^nolid-v[0-9]' | sort -V | tail -1)"
+          fi
+          [ -n "$TAG" ] || { echo "::error::no nolid-v release"; exit 1; }
+          V="${TAG#nolid-v}"
+          P="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?([0-9.]+)"?.*/\1/p' projects/nolid/apps/ios/project.yml | head -1)"
+          if [ "${{ github.event_name }}" = release ] && [ "$P" != "$V" ]; then
+            echo "::error::project.yml says $P but the release is $TAG (cut releases with scripts/cut_release.sh nolid)"; exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      # The team-wide HEJI Developer ID Application identity (imported, never created by CI) and the
+      # App Store Connect key, which notarizes (apple-signing sets FA_KEY_LOCATION).
+      - uses: ./.github/actions/apple-signing
+        with:
+          p12-base64: ${{ secrets.MAC_SIGNING_P12_BASE64 }}
+          p12-password: ${{ secrets.MAC_SIGNING_P12_PASSWORD }}
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-key-p8-base64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+
+      - name: Build, sign and notarize
+        env:
+          FA_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          FA_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: projects/nolid/scripts/build_cli.sh --version "${{ steps.tag.outputs.version }}"
+
+      - name: End-to-end against the signed binary
+        run: projects/nolid/scripts/test_cli.sh "$PWD/projects/nolid/build/cli/nolid"
+
+      - name: Attach to the release
+        if: ${{ inputs.no_upload != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.tag.outputs.version }}"
+          gh release upload "${{ steps.tag.outputs.tag }}" --clobber \
+            "projects/nolid/build/cli/nolid-$V-macos.zip" \
+            "projects/nolid/build/cli/nolid-$V-macos.zip.sha256" \
+            projects/nolid/docs/public/install.sh
+
+      - name: Clean up signing material
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/private_keys"
+          [ -n "${SIGNING_KEYCHAIN_PATH:-}" ] && security delete-keychain "$SIGNING_KEYCHAIN_PATH" || true
