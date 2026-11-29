@@ -17,10 +17,17 @@ struct ReleaseNotes: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "0.1.26"
+    static let currentVersion = "0.1.27"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     static let releases: [ReleaseNotes] = [
+        ReleaseNotes(version: "0.1.27", date: "November 2026", items: [
+            WhatsNewItem(
+                icon: "display",
+                title: "Monitor Desktop on iOS 27",
+                description: "Plugging in a USB-C or AirPlay monitor shows the full Tether desktop again instead of mirroring your phone, using the new way iOS 27 hands external displays to apps."
+            ),
+        ]),
         ReleaseNotes(version: "0.1.26", date: "November 2026", items: [
             WhatsNewItem(
                 icon: "display",
