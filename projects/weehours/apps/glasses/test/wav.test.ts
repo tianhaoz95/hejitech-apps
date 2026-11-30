@@ -13,4 +13,15 @@ describe("wav", () => {
     expect(w.length).toBe(44 + 6400);
     expect(durationMs(pcm)).toBe(200);
   });
+
+  it("truncates odd-byte PCM input to an even 16-bit frame boundary", () => {
+    const odd = new Uint8Array([1, 2, 3, 4, 5]);
+    const w = wav(odd);
+    const v = new DataView(w.buffer);
+    expect(w.length).toBe(44 + 4);
+    expect(v.getUint32(4, true)).toBe(36 + 4);
+    expect(v.getUint32(40, true)).toBe(4);
+    expect([...w.slice(44)]).toEqual([1, 2, 3, 4]);
+    expect(durationMs(odd)).toBe((4 / 2 / 16000) * 1000);
+  });
 });

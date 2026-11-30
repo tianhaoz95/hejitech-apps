@@ -28,11 +28,11 @@ final class AppleReauthorization: NSObject, ASAuthorizationControllerDelegate, A
 
     nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
         let code = (authorization.credential as? ASAuthorizationAppleIDCredential)?.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
-        MainActor.assumeIsolated { finish(code) }
+        Task { @MainActor in finish(code) }
     }
 
     nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        MainActor.assumeIsolated { finish(nil) }
+        Task { @MainActor in finish(nil) }
     }
 
     nonisolated func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {

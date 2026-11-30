@@ -666,7 +666,7 @@ struct DuplicateRow: View {
         let a = model.log.all.first { $0.id == flag.original }
         let b = model.log.all.first { $0.id == flag.duplicate }
         VStack(alignment: .leading, spacing: 6) {
-            Label(model.household.active.count > 1 && a != nil ? "Possible duplicate · \(model.household.babyName(a!.babyId))" : "Possible duplicate",
+            Label(model.household.active.count > 1 ? a.map { "Possible duplicate · \(model.household.babyName($0.babyId))" } ?? "Possible duplicate" : "Possible duplicate",
                   systemImage: "square.on.square").font(.subheadline.weight(.semibold))
             ForEach([a, b].compactMap { $0 }, id: \.id) { e in
                 Text("\(VoiceInterpreter.label(type: e.type, fields: e.fields)) · \(e.occurredAt.formatted(date: .omitted, time: .shortened)) · \(model.household.caregiverName(e.loggedBy)) on \(e.provenance.surface.rawValue)")

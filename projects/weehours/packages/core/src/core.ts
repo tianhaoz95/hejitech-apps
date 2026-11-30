@@ -258,7 +258,7 @@ export function status(d: Derived, opts: { pendingCaptures?: number; pendingPick
     last_movement_at: movement ? t(movement.occurred_at) : undefined,
     last_kick_count: typeof kicks?.fields.count === "number" ? Math.trunc(kicks.fields.count) : undefined,
     last_kick_minutes: typeof kicks?.fields.minutes === "number" ? Math.trunc(kicks.fields.minutes) : undefined,
-    last_wake_at: wakes.length ? Math.max(...wakes) : undefined,
+    last_wake_at: wakes.length ? wakes.reduce((a, b) => (b > a ? b : a), -Infinity) : undefined,
     to_review: d.duplicates.length + (opts.pendingPicks ?? 0),
     pending_captures: opts.pendingCaptures ?? 0,
     on_duty: d.duty?.caregiver,
@@ -266,6 +266,7 @@ export function status(d: Derived, opts: { pendingCaptures?: number; pendingPick
 }
 
 export function duration(ms: number): string {
+  if (!Number.isFinite(ms)) return "0m";
   const minutes = Math.max(0, Math.floor(ms / 60_000));
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
@@ -323,13 +324,20 @@ export interface ShiftSummary {
 }
 
 export function shiftSummary(d: Derived, bottleMlFor: (baby?: string) => number, now = Date.now()): ShiftSummary | null {
-  const duties = d.all.filter((e) => e.type === "duty" && d.status.get(e.id) === "active").sort((a, b) => t(a.occurred_at) - t(b.occurred_at));
+  const safeNow = Number.isFinite(now) ? now : Date.now();
+  const duties = d.all
+    .filter((e) => e.type === "duty" && d.status.get(e.id) === "active" && Number.isFinite(t(e.occurred_at)))
+    .sort((a, b) => t(a.occurred_at) - t(b.occurred_at));
   if (duties.length === 0) return null;
   const startAt = duties.length >= 2 ? t(duties[duties.length - 2].occurred_at) : t(duties[duties.length - 1].occurred_at);
-  const endAt = duties.length >= 2 ? t(duties[duties.length - 1].occurred_at) : now;
+  const endAt = duties.length >= 2 ? t(duties[duties.length - 1].occurred_at) : safeNow;
+  if (!Number.isFinite(startAt) || !Number.isFinite(endAt)) return null;
   const caregiver = ((duties.length >= 2 ? duties[duties.length - 2] : duties[duties.length - 1]).fields.caregiver as string | undefined) ?? null;
   const counted = d.effective.filter((e) => d.status.get(e.id) === "active");
-  const inWindow = counted.filter((e) => t(e.occurred_at) >= startAt && t(e.occurred_at) <= endAt);
+  const inWindow = counted.filter((e) => {
+    const ms = t(e.occurred_at);
+    return Number.isFinite(ms) && ms >= startAt && ms <= endAt;
+  });
   const feedSessions = d.sessions.filter((s) => s.kind !== "sleep" && anchor(s) >= startAt && anchor(s) <= endAt);
   const solidsCount = inWindow.filter((e) => e.type === "feed.solids").length;
   const bottleMl = inWindow
@@ -337,20 +345,33 @@ export function shiftSummary(d: Derived, bottleMlFor: (baby?: string) => number,
     .reduce((sum, e) => {
       const ml = typeof e.fields.consumed_ml === "number" ? e.fields.consumed_ml
         : typeof e.fields.consumed_fraction === "number" ? Math.round(e.fields.consumed_fraction * bottleMlFor(e.baby_id)) : 0;
-      return sum + ml;
+      return sum + (Number.isFinite(ml) ? ml : 0);
     }, 0);
   const diapers = inWindow.filter((e) => e.type === "diaper");
   const wetDiapers = diapers.filter((e) => e.fields.kind === "wet" || e.fields.kind === "both").length;
   const dirtyDiapers = diapers.filter((e) => e.fields.kind === "dirty" || e.fields.kind === "both").length;
-  const sleepList = d.sessions.filter((s) => s.kind === "sleep" && (s.end ?? now) > startAt && (s.start ?? startAt) < endAt);
+  const sleepList = d.sessions.filter((s) => {
+    if (s.kind !== "sleep") return false;
+    const sStart = s.start !== undefined && Number.isFinite(s.start) ? s.start : startAt;
+    const sEnd = s.end !== undefined && Number.isFinite(s.end) ? s.end : safeNow;
+    return sEnd > startAt && sStart < endAt;
+  });
   const sleepSeconds = Math.round(
-    sleepList.reduce((sum, s) => sum + Math.max(0, Math.min(s.end ?? now, endAt) - Math.max(s.start ?? startAt, startAt)) / 1000, 0),
+    sleepList.reduce((sum, s) => {
+      const sStart = s.start !== undefined && Number.isFinite(s.start) ? s.start : startAt;
+      const sEnd = s.end !== undefined && Number.isFinite(s.end) ? s.end : safeNow;
+      return sum + Math.max(0, Math.min(sEnd, endAt) - Math.max(sStart, startAt)) / 1000;
+    }, 0),
   );
   const medications = inWindow
     .filter((e) => e.type === "medication")
     .map((e) => ({ id: e.id, medicine: String(e.fields.medicine ?? "Medication"), dose: e.fields.dose ? String(e.fields.dose) : undefined, occurred_at: e.occurred_at }));
   const notes = d.all
-    .filter((e) => e.type === "note" && d.status.get(e.id) === "active" && t(e.occurred_at) >= startAt && t(e.occurred_at) <= endAt)
+    .filter((e) => {
+      if (e.type !== "note" || d.status.get(e.id) !== "active") return false;
+      const ms = t(e.occurred_at);
+      return Number.isFinite(ms) && ms >= startAt && ms <= endAt;
+    })
     .map((e) => ({ id: e.id, text: String(e.fields.transcript ?? e.provenance.raw_transcript ?? "").trim(), occurred_at: e.occurred_at, logged_by: e.logged_by }))
     .filter((n) => n.text.length > 0);
   return {
@@ -388,7 +409,7 @@ export function milkStash(d: Derived, bottleMlFor: (baby?: string) => number): M
   for (const e of counted) {
     if (e.type === "pump") {
       const ml = typeof e.fields.amount_ml === "number" ? e.fields.amount_ml : bottleMlFor(e.baby_id);
-      if (ml <= 0) continue;
+      if (!Number.isFinite(ml) || ml <= 0) continue;
       const storage = String(e.fields.storage ?? "fridge");
       if (storage === "freezer") {
         if (e.fields.from_fridge === true) {
@@ -410,6 +431,7 @@ export function milkStash(d: Derived, bottleMlFor: (baby?: string) => number): M
       let rem = typeof e.fields.consumed_ml === "number" ? e.fields.consumed_ml
         : typeof e.fields.consumed_fraction === "number" ? Math.round(e.fields.consumed_fraction * bottleMlFor(e.baby_id))
         : bottleMlFor(e.baby_id);
+      if (!Number.isFinite(rem) || rem <= 0) continue;
       while (rem > 0 && fridge.length > 0) {
         const take = Math.min(fridge[0].ml, rem);
         fridge[0].ml -= take;
@@ -434,10 +456,11 @@ export function validate(type: string, fields: Record<string, FieldValue>, enabl
   const spec = typeSpec(type);
   if (!spec) return `unknown type ${type}; use one of ${eventTypes.map((t) => t.id).join(", ")}`;
   if (enabledCategories && !enabledCategories.includes(spec.category)) return `${spec.category} logging is turned off for this household`;
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return "fields must be an object";
   for (const [k, v] of Object.entries(fields)) {
-    if (ALLOWED[k] && !ALLOWED[k].includes(String(v))) return `invalid ${k}: ${v} (allowed: ${ALLOWED[k].join(", ")})`;
-    if (k === "consumed_fraction" && !(typeof v === "number" && v > 0 && v <= 1)) return "consumed_fraction must be in (0, 1]";
-    if (["consumed_ml", "amount_ml", "grams", "height_cm", "head_cm"].includes(k) && !(typeof v === "number" && v > 0)) return `${k} must be a positive number`;
+    if (Object.hasOwn(ALLOWED, k) && !ALLOWED[k].includes(String(v))) return `invalid ${k}: ${v} (allowed: ${ALLOWED[k].join(", ")})`;
+    if (k === "consumed_fraction" && !(typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 1)) return "consumed_fraction must be in (0, 1]";
+    if (["consumed_ml", "amount_ml", "grams", "height_cm", "head_cm"].includes(k) && !(typeof v === "number" && Number.isFinite(v) && v > 0)) return `${k} must be a positive number`;
   }
   // a watch tilt logs a diaper whose kind the iPhone asks for later (needs_details)
   if (type === "diaper" && fields.kind === undefined && fields.needs_details !== true) return "diaper needs kind";
@@ -451,7 +474,7 @@ export function validate(type: string, fields: Record<string, FieldValue>, enabl
       continue;
     }
     if (f.kind === "choice" && !f.options?.some((o) => o.key === v)) return `invalid ${f.key}: ${v} (allowed: ${f.options?.map((o) => o.key).join(", ")})`;
-    if (f.kind === "number" && !(typeof v === "number" && v > 0)) return `${f.key} must be a positive number`;
+    if (f.kind === "number" && !(typeof v === "number" && Number.isFinite(v) && v > 0)) return `${f.key} must be a positive number`;
     if (f.kind === "text" && !(typeof v === "string" && v.trim())) return `${f.key} must be non-empty text`;
   }
   return null;
@@ -509,10 +532,17 @@ export function dailySummary(
   bottleMlFor: (baby?: string) => number = () => 120,
   now: number = Date.now(),
 ): DailySummary {
-  const targetDate = dateStr ? dateStr.slice(0, 10) : new Date(now).toISOString().slice(0, 10);
-  const startOfDay = new Date(`${targetDate}T00:00:00.000Z`).getTime();
-  const endOfDay = new Date(`${targetDate}T23:59:59.999Z`).getTime();
-  const isTargetDay = (timeMs: number) => timeMs >= startOfDay && timeMs <= endOfDay;
+  const safeNow = Number.isFinite(now) ? now : Date.now();
+  const fallbackDate = new Date(safeNow).toISOString().slice(0, 10);
+  let targetDate = dateStr ? dateStr.slice(0, 10) : fallbackDate;
+  let startOfDay = Date.parse(`${targetDate}T00:00:00.000Z`);
+  let endOfDay = Date.parse(`${targetDate}T23:59:59.999Z`);
+  if (!Number.isFinite(startOfDay) || !Number.isFinite(endOfDay)) {
+    targetDate = fallbackDate;
+    startOfDay = Date.parse(`${targetDate}T00:00:00.000Z`);
+    endOfDay = Date.parse(`${targetDate}T23:59:59.999Z`);
+  }
+  const isTargetDay = (timeMs: number) => Number.isFinite(timeMs) && timeMs >= startOfDay && timeMs <= endOfDay;
 
   const active = d.effective.filter((e) => d.status.get(e.id) === "active");
   const dayEvents = active.filter((e) => isTargetDay(t(e.occurred_at)));
@@ -575,11 +605,11 @@ export function dailySummary(
   const isCurrentlySleeping = d.sessions.some((s) => isOpen(s) && s.kind === "sleep");
   if (!isCurrentlySleeping) {
     const lastWake = d.sessions
-      .filter((s) => s.kind === "sleep" && s.end !== undefined)
+      .filter((s) => s.kind === "sleep" && s.end !== undefined && Number.isFinite(s.end))
       .map((s) => s.end as number);
     if (lastWake.length > 0) {
-      const latestWake = Math.max(...lastWake);
-      currentWakeMinutes = Math.max(0, Math.round((now - latestWake) / 60000));
+      const latestWake = lastWake.reduce((a, b) => (b > a ? b : a), -Infinity);
+      currentWakeMinutes = Math.max(0, Math.round((safeNow - latestWake) / 60000));
     }
   }
 
@@ -595,9 +625,11 @@ export function dailySummary(
   // Temperature
   const temperatures = dayEvents.filter((e) => e.type === "temperature");
   const lastTemp = temperatures.at(-1);
-  const tempC = lastTemp && typeof lastTemp.fields.degrees_celsius === "number"
+  const tempC = lastTemp && typeof lastTemp.fields.temp_c === "number" && Number.isFinite(lastTemp.fields.temp_c)
+    ? lastTemp.fields.temp_c
+    : lastTemp && typeof lastTemp.fields.degrees_celsius === "number" && Number.isFinite(lastTemp.fields.degrees_celsius)
     ? lastTemp.fields.degrees_celsius
-    : lastTemp && typeof lastTemp.fields.degrees_fahrenheit === "number"
+    : lastTemp && typeof lastTemp.fields.degrees_fahrenheit === "number" && Number.isFinite(lastTemp.fields.degrees_fahrenheit)
     ? Math.round(((lastTemp.fields.degrees_fahrenheit - 32) * 5 / 9) * 10) / 10
     : undefined;
 

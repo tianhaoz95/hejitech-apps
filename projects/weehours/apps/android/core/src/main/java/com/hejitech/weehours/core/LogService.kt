@@ -34,6 +34,7 @@ class LogService(
     private val registry: EventRegistry = EventRegistry.shared
 ) {
     private val mutex = Mutex()
+    private val syncMutex = Mutex()
 
     @Volatile
     var household: Household = household
@@ -533,8 +534,8 @@ class LogService(
         var processedCaptures: Int = 0
     )
 
-    suspend fun sync(): SyncReport {
-        val b = backend ?: return SyncReport()
+    suspend fun sync(): SyncReport = syncMutex.withLock {
+        val b = backend ?: return@withLock SyncReport()
         val report = SyncReport()
         val outbox = store.unsyncedEvents()
         b.pushEvents(outbox)
@@ -543,7 +544,7 @@ class LogService(
 
         val caps = store.unsyncedCaptures()
         b.pushCaptures(caps)
-        for (c in caps) store.saveCapture(c, synced = true)
+        for (c in caps) store.markCaptureSyncedIfUnchanged(c)
 
         var cursor = store.value("seq")?.toLongOrNull() ?: 0L
         while (true) {
@@ -555,7 +556,7 @@ class LogService(
             store.setValue(cursor.toString(), "seq")
         }
         report.processedCaptures = processRemoteCaptures()
-        return report
+        report
     }
 
     suspend fun processRemoteCaptures(): Int {
@@ -563,48 +564,52 @@ class LogService(
         val remote = b.openCaptures(household = household.id)
         var processed = 0
         for (c in remote) {
-            if (c.status == Capture.Status.NEEDS_REVIEW) {
-                store.saveCapture(c, synced = true)
-                continue
-            }
-            var transcript = c.transcript
-            var spoken: String? = null
-            val path = c.audioPath
-            val tr = transcriber
-            if (transcript == null && path != null && tr != null) {
-                val audio = b.downloadAudio(path)
-                val tempFile = File.createTempFile("capture-${c.id}", ".wav")
-                try {
-                    tempFile.writeBytes(audio)
-                    val res = tr.transcribeSpoken(tempFile)
-                    transcript = res.first
-                    spoken = res.second
-                } finally {
-                    tempFile.delete()
+            try {
+                if (c.status == Capture.Status.NEEDS_REVIEW) {
+                    store.saveCapture(c, synced = true)
+                    continue
                 }
+                var transcript = c.transcript
+                var spoken: String? = null
+                val path = c.audioPath
+                val tr = transcriber
+                if (transcript == null && path != null && tr != null) {
+                    val audio = b.downloadAudio(path)
+                    val tempFile = File.createTempFile("capture-${c.id}", ".wav")
+                    try {
+                        tempFile.writeBytes(audio)
+                        val res = tr.transcribeSpoken(tempFile)
+                        transcript = res.first
+                        spoken = res.second
+                    } finally {
+                        tempFile.delete()
+                    }
+                }
+                if (transcript == null) continue
+                val r = processVoice(
+                    transcript = transcript,
+                    spoken = spoken,
+                    surface = c.surface,
+                    capturedAt = c.capturedAt,
+                    attachTo = c.attachTo,
+                    captureId = c.id,
+                    loggedBy = c.loggedBy,
+                    babies = c.babyId?.let { listOf(it) }
+                )
+                val done = r.capture.copy(audioPath = null)
+                store.saveCapture(done, synced = false)
+                if (path != null) {
+                    runCatching { b.deleteAudio(path) }
+                }
+                processed += 1
+            } catch (e: Exception) {
+                System.err.println("LogService: failed to process remote capture ${c.id}: ${e.message}")
             }
-            if (transcript == null) continue
-            val r = processVoice(
-                transcript = transcript,
-                spoken = spoken,
-                surface = c.surface,
-                capturedAt = c.capturedAt,
-                attachTo = c.attachTo,
-                captureId = c.id,
-                loggedBy = c.loggedBy,
-                babies = c.babyId?.let { listOf(it) }
-            )
-            val done = r.capture.copy(audioPath = null)
-            store.saveCapture(done, synced = false)
-            if (path != null) {
-                runCatching { b.deleteAudio(path) }
-            }
-            processed += 1
         }
         if (processed > 0) {
             val caps = store.unsyncedCaptures()
             b.pushCaptures(caps)
-            for (c in caps) store.saveCapture(c, synced = true)
+            for (c in caps) store.markCaptureSyncedIfUnchanged(c)
             val outbox = store.unsyncedEvents()
             b.pushEvents(outbox)
             store.markSynced(outbox.map { it.id })

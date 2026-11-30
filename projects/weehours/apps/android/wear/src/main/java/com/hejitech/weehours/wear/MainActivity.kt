@@ -50,7 +50,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleDeepLink(intent)
+        if (savedInstanceState == null) {
+            handleDeepLink(intent)
+        }
         val link = PhoneLink.getInstance(applicationContext)
 
         setContent {
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity() {
             "listen", "voice" -> initialMode = "listen"
             else -> initialMode = "buttons"
         }
+        intent.data = null
     }
 }
 

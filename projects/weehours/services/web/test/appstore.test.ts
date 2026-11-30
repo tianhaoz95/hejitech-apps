@@ -4,7 +4,9 @@
 // household entitlements and App Store Server Notifications.
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/appstore-chain.json";
-import { bestPlan, handleNotification, recordTransactions, verifyAppStoreJws, type AppStoreTransaction, type PurchaseRow, type Store } from "../src/worker/appstore.ts";
+import { AppStoreError, bestPlan, handleNotification, parseCert, recordTransactions, verifyAppStoreJws, type AppStoreTransaction, type PurchaseRow, type Store } from "../src/worker/appstore.ts";
+import { purchaseStore } from "../src/worker/purchases.ts";
+import type { Db } from "../src/worker/mcp.ts";
 
 const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -83,5 +85,60 @@ describe("Wee Hours App Store purchases", () => {
     await expect(recordTransactions(s, "44444444-4444-4444-8444-444444444444", [], { root: ROOT }, NOW)).rejects.toThrow("no household");
     const r = await recordTransactions(s, MOM, [await jws(tx({ bundleId: "com.hejitech.headway" }))], { root: ROOT }, NOW);
     expect(r.rejected).toEqual(["transaction is for another app"]);
+  });
+
+  it("wraps malformed base64 and DER into AppStoreError instead of DOMException/TypeError", async () => {
+    await expect(verifyAppStoreJws("!!!.!!!.!!!")).rejects.toBeInstanceOf(AppStoreError);
+    const badX5c = `${b64url(new TextEncoder().encode(JSON.stringify({ alg: "ES256", x5c: ["@@@", "@@@", "@@@"] })))}.${b64url(new TextEncoder().encode("{}"))}.AA`;
+    await expect(verifyAppStoreJws(badX5c)).rejects.toBeInstanceOf(AppStoreError);
+    expect(() => parseCert(new Uint8Array([0x30, 0x01]))).toThrow(AppStoreError);
+    expect(() => parseCert(new Uint8Array([]))).toThrow(AppStoreError);
+  });
+
+  it("does not record a notification as processed when store() fails transiently", async () => {
+    const { s, entitlements } = fakeStore();
+    await recordTransactions(s, MOM, [await jws(tx())], { root: ROOT }, NOW);
+    let failOnce = true;
+    const flaky: Store = {
+      ...s,
+      savePurchase: async (r) => {
+        if (failOnce) {
+          failOnce = false;
+          throw new Error("transient db error");
+        }
+        return s.savePurchase(r);
+      },
+    };
+    const refund = tx({ revocationDate: NOW + DAY, signedDate: NOW + DAY });
+    const payload = { signedPayload: await jws({ notificationType: "REFUND", notificationUUID: "n-retry", data: { bundleId: "com.hejitech.weehours", signedTransactionInfo: await jws(refund) } }) };
+    await expect(handleNotification(flaky, payload, { root: ROOT }, NOW + DAY)).rejects.toThrow("transient db error");
+    expect(entitlements.home.plan).toBe("yearly");
+    const retry = await handleNotification(flaky, payload, { root: ROOT }, NOW + DAY);
+    expect(retry).toEqual({ status: 200, result: "REFUND" });
+    expect(entitlements.home.plan).toBeNull();
+    expect((await handleNotification(flaky, payload, { root: ROOT }, NOW + DAY)).result).toBe("duplicate");
+  });
+
+  it("purchaseStore throws on DB errors and only treats 23505 as duplicate notification", async () => {
+    const chain = (res: unknown) => {
+      const q: Record<string, unknown> = {
+        select: () => q,
+        eq: () => q,
+        limit: () => q,
+        maybeSingle: async () => res,
+        insert: async () => res,
+        then: (resolve: (v: unknown) => void) => resolve(res),
+      };
+      return q;
+    };
+    const failingDb = { from: () => chain({ data: null, error: { message: "connection lost", code: "08006" } }) } as unknown as Db;
+    const ps = purchaseStore(failingDb);
+    await expect(ps.householdOf(MOM)).rejects.toThrow("connection lost");
+    await expect(ps.purchase("1")).rejects.toThrow("connection lost");
+    await expect(ps.householdPurchases("home")).rejects.toThrow("connection lost");
+    await expect(ps.recordNotification("u1", "RENEW")).rejects.toThrow("connection lost");
+
+    const dupDb = { from: () => chain({ data: null, error: { message: "duplicate key", code: "23505" } }) } as unknown as Db;
+    expect(await purchaseStore(dupDb).recordNotification("u1", "RENEW")).toBe(false);
   });
 });

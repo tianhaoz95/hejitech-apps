@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import java.io.File
 import java.util.UUID
 
@@ -15,6 +16,7 @@ interface LogStore {
     fun markSynced(ids: List<UUID>)
 
     fun saveCapture(capture: Capture, synced: Boolean)
+    fun markCaptureSyncedIfUnchanged(capture: Capture)
     fun captures(): List<Capture>
     fun unsyncedCaptures(): List<Capture>
 
@@ -66,6 +68,13 @@ class InMemoryLogStore : LogStore {
 
     override fun saveCapture(capture: Capture, synced: Boolean) = synchronized(lock) {
         captureMap[capture.id] = CaptureRow(capture.copy(), synced = synced)
+    }
+
+    override fun markCaptureSyncedIfUnchanged(capture: Capture) = synchronized(lock) {
+        val existing = captureMap[capture.id]
+        if (existing != null && existing.capture == capture) {
+            existing.synced = true
+        }
     }
 
     override fun captures(): List<Capture> = synchronized(lock) {
@@ -131,6 +140,11 @@ class SQLiteLogStore(context: Context, dbFile: File) :
         writableDatabase.enableWriteAheadLogging()
     }
 
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.rawQuery("PRAGMA busy_timeout = 5000", null).use { it.moveToFirst() }
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, json TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0);")
         db.execSQL("CREATE TABLE IF NOT EXISTS captures (id TEXT PRIMARY KEY, json TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0);")
@@ -180,7 +194,10 @@ class SQLiteLogStore(context: Context, dbFile: File) :
                 val text = cursor.getString(0) ?: continue
                 try {
                     out.add(LogCoding.json.decodeFromString(LogEvent.serializer(), text))
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    System.err.println("SQLiteLogStore: failed to decode event: ${e.message}")
+                    runCatching { Log.e("SQLiteLogStore", "Failed to decode event", e) }
+                }
             }
         }
         return out
@@ -206,6 +223,14 @@ class SQLiteLogStore(context: Context, dbFile: File) :
         )
     }
 
+    override fun markCaptureSyncedIfUnchanged(capture: Capture) = synchronized(lock) {
+        val encoded = LogCoding.json.encodeToString(Capture.serializer(), capture)
+        writableDatabase.execSQL(
+            "UPDATE captures SET synced = 1 WHERE id = ? AND json = ?",
+            arrayOf<Any>(capture.id.uuidString(), encoded)
+        )
+    }
+
     override fun captures(): List<Capture> = synchronized(lock) {
         decodeCaptures("SELECT json FROM captures")
     }
@@ -221,7 +246,10 @@ class SQLiteLogStore(context: Context, dbFile: File) :
                 val text = cursor.getString(0) ?: continue
                 try {
                     out.add(LogCoding.json.decodeFromString(Capture.serializer(), text))
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    System.err.println("SQLiteLogStore: failed to decode capture: ${e.message}")
+                    runCatching { Log.e("SQLiteLogStore", "Failed to decode capture", e) }
+                }
             }
         }
         return out
@@ -242,32 +270,39 @@ class SQLiteLogStore(context: Context, dbFile: File) :
 
     override fun rehome(household: UUID, baby: (UUID) -> UUID, caregiver: Pair<UUID, UUID>) = synchronized(lock) {
         fun swap(id: UUID): UUID = if (id == caregiver.first) caregiver.second else id
-        val unsyncedEv = unsyncedEvents()
-        for (ev in unsyncedEv) {
-            val newFields = ev.fields.toMutableMap()
-            if (ev.string("caregiver") == caregiver.first.uuidString() || ev.string("caregiver") == caregiver.first.toString()) {
-                newFields["caregiver"] = FieldValue.Str(caregiver.second.uuidString())
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val unsyncedEv = unsyncedEvents()
+            for (ev in unsyncedEv) {
+                val newFields = ev.fields.toMutableMap()
+                if (ev.string("caregiver") == caregiver.first.uuidString() || ev.string("caregiver") == caregiver.first.toString()) {
+                    newFields["caregiver"] = FieldValue.Str(caregiver.second.uuidString())
+                }
+                val updated = ev.copy(
+                    householdId = household,
+                    babyId = baby(ev.babyId),
+                    loggedBy = swap(ev.loggedBy),
+                    fields = newFields
+                )
+                db.execSQL(
+                    "UPDATE events SET json = ? WHERE id = ? AND synced = 0",
+                    arrayOf<Any>(LogCoding.json.encodeToString(LogEvent.serializer(), updated), updated.id.uuidString())
+                )
             }
-            val updated = ev.copy(
-                householdId = household,
-                babyId = baby(ev.babyId),
-                loggedBy = swap(ev.loggedBy),
-                fields = newFields
-            )
-            writableDatabase.execSQL(
-                "UPDATE events SET json = ? WHERE id = ? AND synced = 0",
-                arrayOf<Any>(LogCoding.json.encodeToString(LogEvent.serializer(), updated), updated.id.uuidString())
-            )
-        }
-        val unsyncedCap = unsyncedCaptures()
-        for (c in unsyncedCap) {
-            val updated = c.copy(
-                householdId = household,
-                babyId = c.babyId?.let(baby),
-                loggedBy = swap(c.loggedBy),
-                processedBy = c.processedBy?.let(::swap)
-            )
-            saveCapture(updated, synced = false)
+            val unsyncedCap = unsyncedCaptures()
+            for (c in unsyncedCap) {
+                val updated = c.copy(
+                    householdId = household,
+                    babyId = c.babyId?.let(baby),
+                    loggedBy = swap(c.loggedBy),
+                    processedBy = c.processedBy?.let(::swap)
+                )
+                saveCapture(updated, synced = false)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
     }
 

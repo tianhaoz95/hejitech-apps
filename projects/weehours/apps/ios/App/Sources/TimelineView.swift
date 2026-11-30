@@ -109,7 +109,7 @@ struct TimelineView: View {
         let events = searching ? filteredEvents : filteredEvents.filter { Calendar.current.isDate($0.occurredAt, inSameDayAs: day) }
         if !groupSessions || !search.isEmpty || density == .audit {
             let groups = Dictionary(grouping: events.map { TimelineItem.single($0) }) { Calendar.current.startOfDay(for: $0.occurredAt) }
-            return groups.keys.sorted(by: >).map { ($0, groups[$0]!) }
+            return groups.keys.sorted(by: >).map { ($0, groups[$0] ?? []) }
         }
         // Pair completed sessions when grouping is enabled
         var items: [TimelineItem] = []
@@ -128,7 +128,7 @@ struct TimelineView: View {
         }
         items.sort { $0.occurredAt > $1.occurredAt }
         let groups = Dictionary(grouping: items) { Calendar.current.startOfDay(for: $0.occurredAt) }
-        return groups.keys.sorted(by: >).map { ($0, groups[$0]!) }
+        return groups.keys.sorted(by: >).map { ($0, groups[$0] ?? []) }
     }
 
     /// What the filter menu narrowed to, with one tap to clear it.

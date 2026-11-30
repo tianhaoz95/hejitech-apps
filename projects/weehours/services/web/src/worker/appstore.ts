@@ -10,8 +10,12 @@
  */
 const text = (u: Uint8Array) => new TextDecoder().decode(u);
 function b64urlDecode(s: string): Uint8Array {
-  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
-  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+  try {
+    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+    return Uint8Array.from(b, (c) => c.charCodeAt(0));
+  } catch {
+    throw new AppStoreError("bad base64url");
+  }
 }
 
 export const BUNDLE_ID = "com.hejitech.weehours";
@@ -25,7 +29,13 @@ export const PRODUCTS: Record<string, Plan> = {
 /** Apple Root CA - G3 (DER), https://www.apple.com/certificateauthority/AppleRootCA-G3.cer, SHA-256 63343abf…3e9179. */
 export const APPLE_ROOT_G3 = "MIICQzCCAcmgAwIBAgIILcX8iNLFS5UwCgYIKoZIzj0EAwMwZzEbMBkGA1UEAwwSQXBwbGUgUm9vdCBDQSAtIEczMSYwJAYDVQQLDB1BcHBsZSBDZXJ0aWZpY2F0aW9uIEF1dGhvcml0eTETMBEGA1UECgwKQXBwbGUgSW5jLjELMAkGA1UEBhMCVVMwHhcNMTQwNDMwMTgxOTA2WhcNMzkwNDMwMTgxOTA2WjBnMRswGQYDVQQDDBJBcHBsZSBSb290IENBIC0gRzMxJjAkBgNVBAsMHUFwcGxlIENlcnRpZmljYXRpb24gQXV0aG9yaXR5MRMwEQYDVQQKDApBcHBsZSBJbmMuMQswCQYDVQQGEwJVUzB2MBAGByqGSM49AgEGBSuBBAAiA2IABJjpLz1AcqTtkyJygRMc3RCV8cWjTnHcFBbZDuWmBSp3ZHtfTjjTuxxEtX/1H7YyYl3J6YRbTzBPEVoA/VhYDKX1DyxNB0cTddqXl5dvMVztK517IDvYuVTZXpmkOlEKMaNCMEAwHQYDVR0OBBYEFLuw3qFYM4iapIqZ3r6966/ayySrMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMDA2gAMGUCMQCD6cHEFl4aXTQY2e3v9GwOAEZLuN+yRhHFD/3meoyhpmvOwgPUnPWTxnS4at+qIxUCMG1mihDK1A3UT82NQz60imOlM27jbdoXt2QfyFMm+YhidDkLF1vLUagM6BgD56KyKA==";
 
-const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+function b64(s: string): Uint8Array {
+  try {
+    return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  } catch {
+    throw new AppStoreError("bad base64");
+  }
+}
 
 export class AppStoreError extends Error {}
 
@@ -34,12 +44,14 @@ export class AppStoreError extends Error {}
 interface Tlv { tag: number; start: number; end: number; headerStart: number }
 
 function tlv(b: Uint8Array, at: number): Tlv {
+  if (at + 2 > b.length) throw new AppStoreError("truncated DER");
   const tag = b[at];
   let len = b[at + 1];
   let p = at + 2;
   if (len & 0x80) {
     const n = len & 0x7f;
     if (n < 1 || n > 4) throw new AppStoreError("bad DER length");
+    if (p + n > b.length) throw new AppStoreError("truncated DER");
     len = 0;
     for (let i = 0; i < n; i++) len = len * 256 + b[p++];
   }
@@ -91,35 +103,43 @@ function derTime(b: Uint8Array, t: Tlv): number {
 }
 
 export function parseCert(der: Uint8Array): Cert {
-  const top = tlv(der, 0);
-  const [tbsT, algT, sigT] = children(der, top);
-  if (!tbsT || !algT || !sigT || sigT.tag !== 0x03) throw new AppStoreError("not a certificate");
-  const alg = der.subarray(algT.headerStart, algT.end);
-  const sigHash = has(alg, OID_ECDSA_SHA256) ? "SHA-256" : has(alg, OID_ECDSA_SHA384) ? "SHA-384" : null;
-  if (!sigHash) throw new AppStoreError("unsupported certificate signature");
-  const f = children(der, tbsT);
-  const i = f[0]?.tag === 0xa0 ? 1 : 0; // optional [0] version
-  const validity = children(der, f[i + 3]);
-  const spkiT = f[i + 5];
-  const spki = der.subarray(spkiT.headerStart, spkiT.end);
-  const curve = has(spki, OID_P256) ? "P-256" : has(spki, OID_P384) ? "P-384" : null;
-  if (!curve) throw new AppStoreError("unsupported certificate key");
-  return {
-    der,
-    tbs: der.subarray(tbsT.headerStart, tbsT.end),
-    sigHash,
-    signature: der.subarray(sigT.start + 1, sigT.end), // skip the unused-bits byte
-    spki,
-    curve,
-    notBefore: derTime(der, validity[0]),
-    notAfter: derTime(der, validity[1]),
-  };
+  try {
+    const top = tlv(der, 0);
+    const [tbsT, algT, sigT] = children(der, top);
+    if (!tbsT || !algT || !sigT || sigT.tag !== 0x03 || sigT.start >= sigT.end) throw new AppStoreError("not a certificate");
+    const alg = der.subarray(algT.headerStart, algT.end);
+    const sigHash = has(alg, OID_ECDSA_SHA256) ? "SHA-256" : has(alg, OID_ECDSA_SHA384) ? "SHA-384" : null;
+    if (!sigHash) throw new AppStoreError("unsupported certificate signature");
+    const f = children(der, tbsT);
+    const i = f[0]?.tag === 0xa0 ? 1 : 0; // optional [0] version
+    if (!f[i + 3] || !f[i + 5]) throw new AppStoreError("not a certificate");
+    const validity = children(der, f[i + 3]);
+    if (validity.length < 2) throw new AppStoreError("invalid certificate validity");
+    const spkiT = f[i + 5];
+    const spki = der.subarray(spkiT.headerStart, spkiT.end);
+    const curve = has(spki, OID_P256) ? "P-256" : has(spki, OID_P384) ? "P-384" : null;
+    if (!curve) throw new AppStoreError("unsupported certificate key");
+    return {
+      der,
+      tbs: der.subarray(tbsT.headerStart, tbsT.end),
+      sigHash,
+      signature: der.subarray(sigT.start + 1, sigT.end), // skip the unused-bits byte
+      spki,
+      curve,
+      notBefore: derTime(der, validity[0]),
+      notAfter: derTime(der, validity[1]),
+    };
+  } catch (e) {
+    if (e instanceof AppStoreError) throw e;
+    throw new AppStoreError("not a certificate");
+  }
 }
 
 /** DER ECDSA-Sig-Value → the raw r‖s WebCrypto wants. */
 export function rawSignature(der: Uint8Array, size: number): Uint8Array {
   const seq = tlv(der, 0);
   const [r, s] = children(der, seq);
+  if (!r || !s) throw new AppStoreError("bad ECDSA signature");
   const out = new Uint8Array(size * 2);
   for (const [k, part] of [r, s].entries()) {
     let v = der.subarray(part.start, part.end);
@@ -130,7 +150,13 @@ export function rawSignature(der: Uint8Array, size: number): Uint8Array {
   return out;
 }
 
-const keyOf = (c: Cert) => crypto.subtle.importKey("spki", c.spki, { name: "ECDSA", namedCurve: c.curve }, false, ["verify"]);
+async function keyOf(c: Cert) {
+  try {
+    return await crypto.subtle.importKey("spki", c.spki, { name: "ECDSA", namedCurve: c.curve }, false, ["verify"]);
+  } catch {
+    throw new AppStoreError("invalid certificate key");
+  }
+}
 
 async function signedBy(child: Cert, issuer: Cert): Promise<boolean> {
   const size = issuer.curve === "P-256" ? 32 : 48;
@@ -159,12 +185,17 @@ export async function verifyAppStoreJws<T = Record<string, unknown>>(jws: string
   } catch {
     throw new AppStoreError("unreadable JWS");
   }
-  if (header.alg !== "ES256" || !Array.isArray(header.x5c) || header.x5c.length !== 3) throw new AppStoreError("unexpected JWS header");
+  if (!header || typeof header !== "object" || !payload || typeof payload !== "object") throw new AppStoreError("unreadable JWS");
+  if (header.alg !== "ES256" || !Array.isArray(header.x5c) || header.x5c.length !== 3 || !header.x5c.every((c) => typeof c === "string")) throw new AppStoreError("unexpected JWS header");
   const [leaf, mid, root] = header.x5c.map((c) => parseCert(b64(c)));
   if (!sameBytes(root.der, opts.root ?? b64(APPLE_ROOT_G3))) throw new AppStoreError("not signed by Apple");
   if (!has(leaf.tbs, OID_APPLE_LEAF) || !has(mid.tbs, OID_APPLE_INTERMEDIATE)) throw new AppStoreError("not an App Store certificate");
-  const at = opts.at ?? (typeof payload.signedDate === "number" ? payload.signedDate : Date.now());
-  for (const c of [leaf, mid, root]) if (at < c.notBefore || at > c.notAfter) throw new AppStoreError("certificate not valid at signing time");
+  const at = opts.at ?? (typeof payload.signedDate === "number" && Number.isFinite(payload.signedDate) ? payload.signedDate : Date.now());
+  for (const c of [leaf, mid, root]) {
+    if (!Number.isFinite(c.notBefore) || !Number.isFinite(c.notAfter) || at < c.notBefore || at > c.notAfter) {
+      throw new AppStoreError("certificate not valid at signing time");
+    }
+  }
   if (!(await signedBy(mid, root)) || !(await signedBy(leaf, mid))) throw new AppStoreError("broken certificate chain");
   if (leaf.curve !== "P-256") throw new AppStoreError("unexpected leaf key");
   const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, await keyOf(leaf), b64urlDecode(s), new TextEncoder().encode(`${h}.${p}`));
@@ -277,8 +308,10 @@ export async function handleNotification(s: Store, body: unknown, opts: VerifyOp
     throw e;
   }
   if (n.data?.bundleId && n.data.bundleId !== BUNDLE_ID) return { status: 200, result: "another app" };
-  if (!(await s.recordNotification(n.notificationUUID, n.notificationType))) return { status: 200, result: "duplicate" };
-  if (!n.data?.signedTransactionInfo) return { status: 200, result: `no transaction (${n.notificationType})` };
+  if (!n.data?.signedTransactionInfo) {
+    if (!(await s.recordNotification(n.notificationUUID, n.notificationType))) return { status: 200, result: "duplicate" };
+    return { status: 200, result: `no transaction (${n.notificationType})` };
+  }
   let t: AppStoreTransaction;
   try {
     t = await verifyAppStoreJws<AppStoreTransaction>(n.data.signedTransactionInfo, opts);
@@ -289,12 +322,19 @@ export async function handleNotification(s: Store, body: unknown, opts: VerifyOp
   const known = await s.purchase(String(t.originalTransactionId));
   const userId = known?.user_id ?? (t.appAccountToken && /^[0-9a-f-]{36}$/i.test(t.appAccountToken) ? t.appAccountToken.toLowerCase() : undefined);
   const household = known?.household_id ?? (userId ? await s.householdOf(userId) : null);
-  if (!userId || !household) return { status: 200, result: "no Wee Hours household for this purchase yet" };
+  if (!userId || !household) {
+    if (!(await s.recordNotification(n.notificationUUID, n.notificationType))) return { status: 200, result: "duplicate" };
+    return { status: 200, result: "no Wee Hours household for this purchase yet" };
+  }
   try {
     await store(s, purchaseRow(t, household, userId, now), now);
   } catch (e) {
-    if (e instanceof AppStoreError) return { status: 200, result: e.message };
+    if (e instanceof AppStoreError) {
+      if (!(await s.recordNotification(n.notificationUUID, n.notificationType))) return { status: 200, result: "duplicate" };
+      return { status: 200, result: e.message };
+    }
     throw e;
   }
+  if (!(await s.recordNotification(n.notificationUUID, n.notificationType))) return { status: 200, result: "duplicate" };
   return { status: 200, result: n.notificationType };
 }

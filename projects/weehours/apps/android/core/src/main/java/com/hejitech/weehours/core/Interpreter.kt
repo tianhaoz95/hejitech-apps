@@ -319,7 +319,16 @@ class VoiceInterpreter(
         }
 
         val (best, conf) = bestAndConf
-        val weakest = conf.entries.minByOrNull { it.value }!!
+        val weakest = conf.entries.minByOrNull { it.value }
+            ?: return Interpretation(
+                transcript = transcript,
+                modelVersion = version,
+                tier = ConfidenceTier.FULL_LIST,
+                candidates = listOf(best),
+                confidence = conf,
+                decidingQuestion = "event_type",
+                reference = context.reference
+            )
         val tier = when {
             weakest.value >= registry.policy.auto -> ConfidenceTier.AUTO
             weakest.value >= registry.policy.pick -> ConfidenceTier.PICK
@@ -387,12 +396,14 @@ class VoiceInterpreter(
                 val v = fields[f.key] ?: continue
                 val key = v.string
                 val opt = if (key != null) f.options?.firstOrNull { it.key == key } else null
+                val num = v.number
+                val str = v.string
                 if (opt != null) {
                     details.add(opt.label)
-                } else if (v.number != null) {
-                    details.add(numberText(v.number!!, f.unit))
-                } else if (!v.string.isNullOrEmpty()) {
-                    details.add(v.string!!)
+                } else if (num != null) {
+                    details.add(numberText(num, f.unit))
+                } else if (!str.isNullOrEmpty()) {
+                    details.add(str)
                 }
             }
             if (fields["ongoing"] == FieldValue.Bool(true)) details.add("in progress")

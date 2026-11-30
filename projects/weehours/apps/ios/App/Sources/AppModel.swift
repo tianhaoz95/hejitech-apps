@@ -102,6 +102,14 @@ final class AppModel: ObservableObject {
     private var completedPreviewTranscript: String = ""
     private let presence = PresenceChannel()
     private var changedSync: Task<Void, Never>?
+    var photoSyncTask: Task<Void, Never>?
+    var inFlightPhotoDownloads: [UUID: Task<URL?, Never>] = [:]
+    private struct PendingWatchAudio {
+        let url: URL
+        let capturedAt: Date
+        let baby: UUID?
+    }
+    private var pendingWatchAudio: [PendingWatchAudio] = []
 
     /// Local-only mode: the household lives on this phone with no account. Everything that only
     /// needs the phone works; signing in later uploads the log (`attachAccount`).
@@ -245,6 +253,7 @@ final class AppModel: ObservableObject {
             phase = .ready
             prewarmModels()
             await refresh()
+            drainPendingWatchAudio()
             setForeground(UIApplication.shared.applicationState != .background)
             if let demo = UserDefaults.standard.string(forKey: "demoText") {
                 try? await Task.sleep(for: .seconds(1))
@@ -329,13 +338,39 @@ final class AppModel: ObservableObject {
 
     func signOut() {
         clearSessionExpiredNotice()
+        presence.disconnect()
+        changedSync?.cancel()
+        changedSync = nil
+        photoSyncTask?.cancel()
+        photoSyncTask = nil
+        for (_, task) in inFlightPhotoDownloads { task.cancel() }
+        inFlightPhotoDownloads.removeAll()
+        for item in pendingWatchAudio { try? FileManager.default.removeItem(at: item.url) }
+        pendingWatchAudio.removeAll()
         // this phone's photo copies belong to the household being left
         try? FileManager.default.removeItem(at: PhotoFiles.directory)
         PhotoFiles.pendingUploads = []
         PhotoFiles.pendingDeletes = []
+        if let store = service?.store {
+            try? store.deleteAll()
+        } else {
+            try? SharedStore.store().deleteAll()
+        }
+        setCachedServerEntitlement(nil, for: household.id)
+        if let storedHouseholdId = SharedStore.household?.id {
+            setCachedServerEntitlement(nil, for: storedHouseholdId)
+        }
         backend.signOut()
-        SharedStore.household = nil
         service = nil
+        entitlement = nil
+        SharedStore.household = nil
+        SharedStore.me = nil
+        SharedStore.snapshot = nil
+        SharedStore.snapshots = [:]
+        hidden = []
+        SharedStore.hiddenChildren = []
+        SharedStore.setLogFor([])
+        SharedStore.reloadWidgets()
         localOnly = false
         phase = .signedOut
     }
@@ -388,8 +423,12 @@ final class AppModel: ObservableObject {
             return
         }
         do {
+            guard let userId = backend.session?.userId else {
+                self.error = BackendError.notSignedIn.localizedDescription
+                return
+            }
             var h = h
-            h.caregivers = [Caregiver(id: backend.session!.userId, name: displayName)]
+            h.caregivers = [Caregiver(id: userId, name: displayName)]
             try await backend.createHousehold(h, displayName: displayName)
             if let saved = try await backend.myHousehold() { await enter(saved) }
         } catch { self.error = error.localizedDescription }
@@ -527,6 +566,8 @@ final class AppModel: ObservableObject {
     /// Re-homes the local log into an authenticated household session.
     private func attachSession(_ session: AuthSession, inviteCode: String?) async throws {
         guard localOnly, let service else { return }
+        var attached = false
+        defer { if !attached { backend.signOut() } }
         let name = SharedStore.defaults.string(forKey: "displayName") ?? "Parent"
         var target: Household
         if let code = inviteCode, !code.isEmpty {
@@ -549,6 +590,7 @@ final class AppModel: ObservableObject {
             return target.active.first { $0.name.lowercased() == name }?.id ?? target.babyId
         }, caregiver: (localUserId, session.userId))
         localOnly = false
+        attached = true
         self.service = nil
         await enter(target)
         await syncNow()
@@ -1101,9 +1143,28 @@ final class AppModel: ObservableObject {
             try await self.postTransactions(signed)
         }
         pro.onChange = { [weak self] in await self?.refreshEntitlement() }
+        pro.startListening()
         await pro.refreshOwned()
         if !localOnly { await pro.syncToServer() }
         await refreshEntitlement()
+    }
+
+    private func cachedServerEntitlementKey(for householdId: UUID) -> String {
+        "serverEntitlement.\(householdId.uuidString)"
+    }
+
+    private func cachedServerEntitlement(for householdId: UUID) -> Entitlement? {
+        SharedStore.defaults.data(forKey: cachedServerEntitlementKey(for: householdId))
+            .flatMap { try? LogCoding.decoder.decode(Entitlement.self, from: $0) }
+    }
+
+    private func setCachedServerEntitlement(_ e: Entitlement?, for householdId: UUID) {
+        let key = cachedServerEntitlementKey(for: householdId)
+        if let e, let data = try? LogCoding.encoder.encode(e) {
+            SharedStore.defaults.set(data, forKey: key)
+        } else {
+            SharedStore.defaults.removeObject(forKey: key)
+        }
     }
 
     /// The household's entitlement: the server's for an account household (shared by every parent),
@@ -1114,9 +1175,15 @@ final class AppModel: ObservableObject {
         if localOnly {
             e = localEntitlement
         } else if let server = try? await backend.fetchEntitlement() {
+            setCachedServerEntitlement(server, for: household.id)
             e = server
+        } else if let cached = entitlement ?? cachedServerEntitlement(for: household.id) {
+            e = cached
         } else {
-            e = entitlement ?? localEntitlement
+            if let owned = ProPurchases.shared.owned {
+                entitlement = Entitlement(trialStartedAt: Date(), plan: owned.plan, expiresAt: owned.plan == .lifetime ? nil : owned.expires)
+            }
+            return
         }
         if let owned = ProPurchases.shared.owned, e.access(now: Date()) != .lifetime {
             if owned.plan == .lifetime || (owned.expires ?? .distantPast) > (e.expiresAt ?? .distantPast) {
@@ -1158,16 +1225,59 @@ final class AppModel: ObservableObject {
         } catch { return nil }
     }
 
+    func enqueueWatchAudio(url: URL, capturedAt: Date, baby: UUID?) {
+        let item = PendingWatchAudio(url: url, capturedAt: capturedAt, baby: baby)
+        if service != nil {
+            Task { await processWatchAudio(item) }
+        } else {
+            pendingWatchAudio.append(item)
+        }
+    }
+
+    private func drainPendingWatchAudio() {
+        guard service != nil, !pendingWatchAudio.isEmpty else { return }
+        let queued = pendingWatchAudio
+        pendingWatchAudio.removeAll()
+        Task {
+            for item in queued {
+                await processWatchAudio(item)
+            }
+        }
+    }
+
+    private func processWatchAudio(_ item: PendingWatchAudio) async {
+        defer { try? FileManager.default.removeItem(at: item.url) }
+        do {
+            let text = try await transcribe(item.url)
+            await handle(transcript: text.english, spoken: text.spoken, capturedAt: item.capturedAt, surface: .watch, babies: item.baby.map { [$0] })
+        } catch {
+            self.error = "Watch audio: \(error.localizedDescription)"
+        }
+    }
+
     // MARK: background
 
     static let syncTask = "com.hejitech.weehours.sync"
 
     static func registerBackgroundTasks(_ model: AppModel) {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: syncTask, using: nil) { task in
-            Task { @MainActor in
+            scheduleBackgroundSync()
+            let lock = NSLock()
+            var finished = false
+            let complete: @Sendable (Bool) -> Void = { success in
+                lock.lock()
+                let shouldComplete = !finished
+                finished = true
+                lock.unlock()
+                if shouldComplete { task.setTaskCompleted(success: success) }
+            }
+            let work = Task { @MainActor in
                 await model.syncNow()   // includes processing captures from the glasses
-                task.setTaskCompleted(success: true)
-                scheduleBackgroundSync()
+                complete(!Task.isCancelled)
+            }
+            task.expirationHandler = {
+                work.cancel()
+                complete(false)
             }
         }
     }
@@ -1243,9 +1353,15 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
             do {
                 let rawBaby = message["baby"] as? String
                 let isAll = rawBaby == "all" && model.shown.count > 1
-                let babies: [UUID] = isAll
-                    ? model.shown.map(\.id)
-                    : [(rawBaby.flatMap(UUID.init(uuidString:)).flatMap { id in model.shown.first { $0.id == id }?.id } ?? model.shown.first?.id).unsafelyUnwrapped]
+                let babies: [UUID]
+                if isAll {
+                    babies = model.shown.map(\.id)
+                } else if let id = rawBaby.flatMap(UUID.init(uuidString:)).flatMap({ id in model.shown.first { $0.id == id }?.id }) ?? model.shown.first?.id {
+                    babies = [id]
+                } else {
+                    replyHandler(["error": "No child set up"])
+                    return
+                }
                 // feeds, sleep and diapers are for born children; movements for ones not born yet
                 let born = babies.filter { model.household.baby($0)?.isExpected != true }
                 var events: [LogEvent] = []
@@ -1309,14 +1425,17 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         let capturedAt = (file.metadata?["capturedAt"] as? Double).map(Date.init(timeIntervalSince1970:)) ?? Date()
         let baby = (file.metadata?["baby"] as? String).flatMap(UUID.init(uuidString:))
         let dest = FileManager.default.temporaryDirectory.appendingPathComponent("watch-\(UUID().uuidString).wav")
-        try? FileManager.default.moveItem(at: file.fileURL, to: dest)
+        do {
+            try FileManager.default.moveItem(at: file.fileURL, to: dest)
+        } catch {
+            return
+        }
         Task { @MainActor in
-            guard let model else { return }
-            do {
-                let text = try await model.transcribe(dest)
+            guard let model else {
                 try? FileManager.default.removeItem(at: dest)
-                await model.handle(transcript: text.english, spoken: text.spoken, capturedAt: capturedAt, surface: .watch, babies: baby.map { [$0] })
-            } catch { model.error = "Watch audio: \(error.localizedDescription)" }
+                return
+            }
+            model.enqueueWatchAudio(url: dest, capturedAt: capturedAt, baby: baby)
         }
     }
 }

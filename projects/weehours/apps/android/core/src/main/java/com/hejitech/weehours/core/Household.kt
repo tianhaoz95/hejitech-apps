@@ -136,7 +136,7 @@ data class Household(
             return if (list.isEmpty()) babies.take(1) else list
         }
 
-    val firstBaby: Baby get() = active.first()
+    val firstBaby: Baby get() = active.firstOrNull() ?: babies.firstOrNull() ?: Baby(name = "Baby")
     val babyId: UUID get() = firstBaby.id
     val babyName: String get() = firstBaby.name
     val birthDate: Date? get() = firstBaby.birthDate
@@ -188,7 +188,7 @@ object HouseholdSerializer : KSerializer<Household> {
     override fun deserialize(decoder: Decoder): Household {
         val jsonDecoder = decoder as JsonDecoder
         val obj = jsonDecoder.decodeJsonElement().jsonObject
-        val id = UUID.fromString(obj["id"]!!.jsonPrimitive.content)
+        val id = obj["id"]?.jsonPrimitive?.content?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID()
         val name = obj["name"]?.jsonPrimitive?.content ?: "Our family"
         val babiesList = obj["babies"]?.jsonArray?.map {
             LogCoding.json.decodeFromJsonElement(Baby.serializer(), it)

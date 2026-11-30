@@ -53,6 +53,7 @@ public enum BackendError: Error, LocalizedError {
     /// refresh token): only signing in again helps, so the client has dropped it.
     case sessionExpired
     case decode(String)
+    case invalidURL(String)
 
     public var errorDescription: String? {
         switch self {
@@ -60,6 +61,7 @@ public enum BackendError: Error, LocalizedError {
         case .notSignedIn: return "Not signed in"
         case .sessionExpired: return "You were signed out. Sign in again to upload your entries."
         case .decode(let s): return "Unexpected server response: \(s)"
+        case .invalidURL(let s): return "Invalid server URL: \(s)"
         }
     }
 }
@@ -84,18 +86,20 @@ public struct AccessToken: Codable, Hashable, Sendable, Identifiable {
 /// the watch, widgets and tests can use it too.
 public final class SupabaseClient: @unchecked Sendable {
     public let config: BackendConfig
-    public private(set) var session: AuthSession?
+    private var _session: AuthSession?
+    public var session: AuthSession? { lock.withLock { _session } }
     private let http: URLSession
     private let lock = NSLock()
     /// One refresh at a time: refresh tokens rotate, so parallel refreshes would race each other.
     private var refreshing: Task<Void, Error>?
+    private var sessionGeneration: UInt64 = 0
     public var onSessionChange: ((AuthSession?) -> Void)?
     /// Called after the server refused the session for good and the client dropped it.
     public var onSessionExpired: (() -> Void)?
 
     public init(config: BackendConfig, session: AuthSession? = nil, http: URLSession = .shared) {
         self.config = config
-        self.session = session
+        self._session = session
         self.http = http
     }
 
@@ -141,23 +145,40 @@ public final class SupabaseClient: @unchecked Sendable {
         return Data((0..<bytes).map { _ in UInt8.random(in: .min ... .max, using: &rng) }).base64URLEncoded
     }
 
-    public func refreshIfNeeded() async throws {
-        guard let s = currentSession() else { throw BackendError.notSignedIn }
-        if s.expiresAt.timeIntervalSinceNow > 60 { return }
+    public func refreshIfNeeded(force: Bool = false) async throws {
+        guard let initial = currentSession() else { throw BackendError.notSignedIn }
+        if !force, initial.expiresAt.timeIntervalSinceNow > 60 { return }
+        let originalAccessToken = initial.accessToken
         let task: Task<Void, Error> = lock.withLock {
             if let t = refreshing { return t }
+            let gen = sessionGeneration
             let t = Task { [weak self] in
                 guard let self else { return }
-                defer { self.lock.withLock { self.refreshing = nil } }
-                // another caller may have refreshed while this one waited
-                guard let s = self.currentSession() else { throw BackendError.notSignedIn }
-                if s.expiresAt.timeIntervalSinceNow > 60 { return }
+                defer {
+                    self.lock.withLock {
+                        if self.sessionGeneration == gen {
+                            self.refreshing = nil
+                        }
+                    }
+                }
+                // another caller may have refreshed or signed out while this one waited
+                let state: (session: AuthSession?, gen: UInt64) = self.lock.withLock { (self._session, self.sessionGeneration) }
+                guard state.gen == gen, let s = state.session else { throw BackendError.notSignedIn }
+                if !force, s.expiresAt.timeIntervalSinceNow > 60 { return }
+                if force, s.accessToken != originalAccessToken { return }
                 do {
-                    _ = try await self.authRequest("token?grant_type=refresh_token", body: ["refresh_token": s.refreshToken])
+                    _ = try await self.authRequest("token?grant_type=refresh_token", body: ["refresh_token": s.refreshToken], expectedGeneration: gen)
                 } catch BackendError.http(let code, let body) where Self.isDeadSession(code, body) {
                     // Retrying the same token can never work: drop the session so the app asks to sign in.
-                    if self.currentSession()?.refreshToken == s.refreshToken {
-                        self.setSession(nil)
+                    let shouldExpire: Bool = self.lock.withLock {
+                        guard self.sessionGeneration == gen, self._session?.refreshToken == s.refreshToken else { return false }
+                        self.sessionGeneration &+= 1
+                        self._session = nil
+                        self.refreshing = nil
+                        return true
+                    }
+                    if shouldExpire {
+                        self.onSessionChange?(nil)
                         self.onSessionExpired?()
                     }
                     throw BackendError.sessionExpired
@@ -178,7 +199,15 @@ public final class SupabaseClient: @unchecked Sendable {
     }
 
     public func signOut() {
-        setSession(nil)
+        let taskToCancel: Task<Void, Error>? = lock.withLock {
+            sessionGeneration &+= 1
+            let t = refreshing
+            refreshing = nil
+            _session = nil
+            return t
+        }
+        taskToCancel?.cancel()
+        onSessionChange?(nil)
     }
 
     /// The session's access token, refreshed when it's about to expire: for the site Worker's
@@ -190,19 +219,54 @@ public final class SupabaseClient: @unchecked Sendable {
     }
 
     private func currentSession() -> AuthSession? {
-        lock.lock(); defer { lock.unlock() }
-        return session
+        lock.withLock { _session }
     }
 
-    private func setSession(_ s: AuthSession?) {
-        lock.lock()
-        session = s
-        lock.unlock()
-        onSessionChange?(s)
+    @discardableResult
+    private func setSession(_ s: AuthSession?, expectedGeneration: UInt64? = nil) -> Bool {
+        let applied: Bool = lock.withLock {
+            if let expectedGeneration, sessionGeneration != expectedGeneration {
+                return false
+            }
+            if expectedGeneration == nil {
+                sessionGeneration &+= 1
+            }
+            _session = s
+            return true
+        }
+        if applied {
+            onSessionChange?(s)
+        }
+        return applied
     }
 
-    private func authRequest(_ path: String, body: [String: String]) async throws -> AuthSession {
-        var req = URLRequest(url: URL(string: "\(config.url.absoluteString)/auth/v1/\(path)")!)
+    private func buildURL(path: String) throws -> URL {
+        guard var components = URLComponents(url: config.url, resolvingAgainstBaseURL: false) else {
+            throw BackendError.invalidURL(path)
+        }
+        let rawPath: String
+        let rawQuery: String?
+        if let qIdx = path.firstIndex(of: "?") {
+            rawPath = String(path[..<qIdx])
+            rawQuery = String(path[path.index(after: qIdx)...])
+        } else {
+            rawPath = path
+            rawQuery = nil
+        }
+        let basePath = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
+        let normalizedPath = rawPath.hasPrefix("/") ? rawPath : "/" + rawPath
+        components.path = basePath + normalizedPath
+        if let rawQuery {
+            components.query = rawQuery
+        }
+        guard let url = components.url else {
+            throw BackendError.invalidURL(path)
+        }
+        return url
+    }
+
+    private func authRequest(_ path: String, body: [String: String], expectedGeneration: UInt64? = nil) async throws -> AuthSession {
+        var req = URLRequest(url: try buildURL(path: "/auth/v1/\(path)"))
         req.httpMethod = "POST"
         req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -217,7 +281,9 @@ public final class SupabaseClient: @unchecked Sendable {
         let expires = (obj["expires_in"] as? Double) ?? 3600
         let s = AuthSession(accessToken: access, refreshToken: refresh, userId: id, email: user["email"] as? String,
                             expiresAt: Date().addingTimeInterval(expires))
-        setSession(s)
+        guard setSession(s, expectedGeneration: expectedGeneration) else {
+            throw BackendError.notSignedIn
+        }
         return s
     }
 
@@ -230,25 +296,32 @@ public final class SupabaseClient: @unchecked Sendable {
 
     public func request(_ method: String, _ path: String, json: Data? = nil, prefer: String? = nil,
                         contentType: String = "application/json", headers: [String: String] = [:]) async throws -> Data {
-        try await refreshIfNeeded()
-        guard let s = currentSession() else { throw BackendError.notSignedIn }
-        var req = URLRequest(url: URL(string: "\(config.url.absoluteString)\(path)")!)
-        req.httpMethod = method
-        req.timeoutInterval = 15
-        req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(s.accessToken)", forHTTPHeaderField: "Authorization")
-        req.setValue(contentType, forHTTPHeaderField: "Content-Type")
-        if path.hasPrefix("/rest/") {
-            req.setValue(BackendConfig.schema, forHTTPHeaderField: "Accept-Profile")
-            req.setValue(BackendConfig.schema, forHTTPHeaderField: "Content-Profile")
+        let url = try buildURL(path: path)
+        for attempt in 0..<2 {
+            try await refreshIfNeeded(force: attempt > 0)
+            guard let s = currentSession() else { throw BackendError.notSignedIn }
+            var req = URLRequest(url: url)
+            req.httpMethod = method
+            req.timeoutInterval = 15
+            req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(s.accessToken)", forHTTPHeaderField: "Authorization")
+            req.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            if path.hasPrefix("/rest/") {
+                req.setValue(BackendConfig.schema, forHTTPHeaderField: "Accept-Profile")
+                req.setValue(BackendConfig.schema, forHTTPHeaderField: "Content-Profile")
+            }
+            if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
+            for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+            if json != nil, contentType.hasPrefix("image/") { req.timeoutInterval = 60 }
+            req.httpBody = json
+            let (data, resp) = try await http.data(for: req)
+            if (resp as? HTTPURLResponse)?.statusCode == 401, attempt == 0 {
+                continue
+            }
+            try Self.check(resp, data)
+            return data
         }
-        if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
-        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-        if json != nil, contentType.hasPrefix("image/") { req.timeoutInterval = 60 }
-        req.httpBody = json
-        let (data, resp) = try await http.data(for: req)
-        try Self.check(resp, data)
-        return data
+        throw BackendError.sessionExpired
     }
 
     public func rpc(_ fn: String, _ args: [String: Any] = [:]) async throws -> Data {

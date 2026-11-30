@@ -33,7 +33,11 @@ final class ProPurchases: ObservableObject {
 
     private var updates: Task<Void, Never>?
 
-    private init() {
+    private init() {}
+
+    /// Starts listening for StoreKit transaction updates after `sendToServer` is wired up.
+    func startListening() {
+        guard updates == nil else { return }
         updates = Task { [weak self] in
             for await result in Transaction.updates {
                 guard let self else { return }

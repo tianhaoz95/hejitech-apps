@@ -152,9 +152,12 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
 
     func toggleRecording() {
         if recording {
+            let url = recorder?.url
             recorder?.stop()
+            recorder = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             recording = false
-            if let url = recorder?.url {
+            if let url {
                 WCSession.default.transferFile(url, metadata: ["capturedAt": startedAt.timeIntervalSince1970, "baby": child])
                 confirmation = "Captured ✓ · your iPhone will log it"
                 WKInterfaceDevice.current().play(.click)
@@ -183,6 +186,10 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext ctx: [String: Any]) {
         Task { @MainActor in self.apply(ctx) }
+    }
+
+    nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
     }
 
     private func apply(_ ctx: [String: Any]) {

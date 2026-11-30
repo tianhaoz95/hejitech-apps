@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.Serializable
 import java.util.Date
@@ -94,6 +96,7 @@ class PhoneLink(private val context: Context) {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queueMutex = Mutex()
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _household = MutableStateFlow(Household())
@@ -293,38 +296,53 @@ class PhoneLink(private val context: Context) {
     }
 
     private fun enqueueAndFlush(msg: WatchActionMessage) {
-        val queue = loadQueue().toMutableList()
-        queue.add(msg)
-        saveQueue(queue)
-        flushQueue()
+        scope.launch {
+            queueMutex.withLock {
+                val queue = loadQueue().toMutableList()
+                queue.add(msg)
+                saveQueue(queue)
+            }
+            flushQueueLocked()
+        }
     }
 
     fun flushQueue() {
         scope.launch {
-            val queue = loadQueue().toMutableList()
-            if (queue.isEmpty()) return@launch
-            try {
-                val nodes = Wearable.getNodeClient(context).connectedNodes.await()
-                if (nodes.isEmpty()) return@launch
-                val msgClient = Wearable.getMessageClient(context)
-                val deliveredIds = mutableSetOf<String>()
-                for (item in queue) {
-                    val bytes = LogCoding.json.encodeToString(WatchActionMessage.serializer(), item).toByteArray(Charsets.UTF_8)
-                    for (node in nodes) {
-                        msgClient.sendMessage(node.id, PATH_ACTION, bytes).await()
-                    }
-                    deliveredIds.add(item.id)
+            flushQueueLocked()
+        }
+    }
+
+    private suspend fun flushQueueLocked() = queueMutex.withLock {
+        val snapshot = loadQueue()
+        if (snapshot.isEmpty()) return@withLock
+        val deliveredIds = mutableSetOf<String>()
+        try {
+            val nodes = Wearable.getNodeClient(context).connectedNodes.await()
+            if (nodes.isEmpty()) return@withLock
+            val msgClient = Wearable.getMessageClient(context)
+            for (item in snapshot) {
+                val bytes = LogCoding.json.encodeToString(WatchActionMessage.serializer(), item).toByteArray(Charsets.UTF_8)
+                for (node in nodes) {
+                    msgClient.sendMessage(node.id, PATH_ACTION, bytes).await()
                 }
-                val remaining = queue.filterNot { it.id in deliveredIds }
+                deliveredIds.add(item.id)
+            }
+        } catch (_: Exception) {
+        } finally {
+            if (deliveredIds.isNotEmpty()) {
+                val remaining = loadQueue().filterNot { it.id in deliveredIds }
                 saveQueue(remaining)
-            } catch (_: Exception) {
             }
         }
     }
 
     fun acknowledgeAction(id: String) {
-        val remaining = loadQueue().filterNot { it.id == id }
-        saveQueue(remaining)
+        scope.launch {
+            queueMutex.withLock {
+                val remaining = loadQueue().filterNot { it.id == id }
+                saveQueue(remaining)
+            }
+        }
     }
 
     private fun loadQueue(): List<WatchActionMessage> {

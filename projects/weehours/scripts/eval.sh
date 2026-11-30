@@ -6,8 +6,24 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LAYA_PORT="${LAYA_PORT:-8089}"
 if ! curl -s "http://127.0.0.1:${LAYA_PORT}/health" | grep -q ok; then
   "${LLAMA_SERVER_BIN:-llama-server}" -m "${LAYA_MODEL:?set LAYA_MODEL}" --port "$LAYA_PORT" -ub 2048 -b 2048 >/tmp/llama-server.log 2>&1 &
-  trap 'kill %1 2>/dev/null || true' EXIT
-  for _ in $(seq 1 60); do curl -s "http://127.0.0.1:${LAYA_PORT}/health" | grep -q ok && break; sleep 1; done
+  LLAMA_PID=$!
+  trap 'kill "$LLAMA_PID" 2>/dev/null || true' EXIT
+  ready=false
+  for _ in $(seq 1 60); do
+    if ! kill -0 "$LLAMA_PID" 2>/dev/null; then
+      echo "error: llama-server exited prematurely (see /tmp/llama-server.log)" >&2
+      exit 1
+    fi
+    if curl -s "http://127.0.0.1:${LAYA_PORT}/health" | grep -q ok; then
+      ready=true
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$ready" != "true" ]]; then
+    echo "error: llama-server did not become healthy within 60s (see /tmp/llama-server.log)" >&2
+    exit 1
+  fi
 fi
 cd "$ROOT/apps/ios/LogCore"
 swift build -c release --product logeval

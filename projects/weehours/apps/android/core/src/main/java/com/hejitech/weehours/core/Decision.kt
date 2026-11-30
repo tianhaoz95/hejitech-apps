@@ -59,8 +59,13 @@ data class DecisionAnswer(
 ) {
     val top: Pair<String, Double>
         get() {
-            val i = probabilities.indices.maxByOrNull { probabilities[it] } ?: 0
-            return options[i] to probabilities[i]
+            if (options.isEmpty() || probabilities.isEmpty()) return "" to 0.0
+            val count = minOf(options.size, probabilities.size)
+            var bestIdx = 0
+            for (i in 1 until count) {
+                if (probabilities[i] > probabilities[bestIdx]) bestIdx = i
+            }
+            return options[bestIdx] to probabilities[bestIdx]
         }
 
     fun ranked(): List<Pair<String, Double>> =

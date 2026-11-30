@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -418,18 +419,23 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun refreshAllSurfaces(lastEvent: LogEvent? = null) {
-        try {
-            reminders.syncNotifications(service)
-            Widgets.refreshAll(appContext)
-            WearBridge.pushContext(
-                context = appContext,
-                service = service,
-                selectedBabyId = primaryBaby.id,
-                pinnedCategories = _watchPinnedCategories.value,
-                compassSlots = _watchCompassSlots.value,
-                lastEvent = lastEvent
-            )
-        } catch (_: Exception) {
+        val selectedBabyId = primaryBaby.id
+        val pinned = _watchPinnedCategories.value
+        val compass = _watchCompassSlots.value
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                reminders.syncNotifications(service)
+                Widgets.refreshAll(appContext)
+                WearBridge.pushContext(
+                    context = appContext,
+                    service = service,
+                    selectedBabyId = selectedBabyId,
+                    pinnedCategories = pinned,
+                    compassSlots = compass,
+                    lastEvent = lastEvent
+                )
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -773,9 +779,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 val destFile = File(photosDir, fileName)
 
                 var takenAt = Date()
+                var orientation = ExifInterface.ORIENTATION_NORMAL
                 appContext.contentResolver.openInputStream(uri)?.use { exifStream ->
                     try {
                         val exif = ExifInterface(exifStream)
+                        orientation = exif.getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )
                         val dt = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
                             ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
                         if (!dt.isNullOrBlank()) {
@@ -786,31 +797,87 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                val rawBytes = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@launch
-                val original = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return@launch
-                val maxEdge = max(original.width, original.height)
+                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                appContext.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, boundsOpts)
+                } ?: return@launch
+                val rawW = boundsOpts.outWidth
+                val rawH = boundsOpts.outHeight
+                if (rawW <= 0 || rawH <= 0) return@launch
+
+                var sampleSize = 1
+                while ((rawW / sampleSize) > 2048 || (rawH / sampleSize) > 2048) {
+                    sampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                val decoded = appContext.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, decodeOpts)
+                } ?: return@launch
+
+                val matrix = Matrix()
+                when (orientation) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                    ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                    ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                    ExifInterface.ORIENTATION_TRANSPOSE -> {
+                        matrix.postRotate(90f)
+                        matrix.postScale(-1f, 1f)
+                    }
+                    ExifInterface.ORIENTATION_TRANSVERSE -> {
+                        matrix.postRotate(270f)
+                        matrix.postScale(-1f, 1f)
+                    }
+                }
+                val oriented = if (!matrix.isIdentity) {
+                    val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                    if (rotated !== decoded) decoded.recycle()
+                    rotated
+                } else {
+                    decoded
+                }
+                val maxEdge = max(oriented.width, oriented.height)
                 val scaled = if (maxEdge > 2048) {
                     val ratio = 2048f / maxEdge.toFloat()
-                    Bitmap.createScaledBitmap(
-                        original,
-                        (original.width * ratio).roundToInt().coerceAtLeast(1),
-                        (original.height * ratio).roundToInt().coerceAtLeast(1),
+                    val resized = Bitmap.createScaledBitmap(
+                        oriented,
+                        (oriented.width * ratio).roundToInt().coerceAtLeast(1),
+                        (oriented.height * ratio).roundToInt().coerceAtLeast(1),
                         true
                     )
+                    if (resized !== oriented) oriented.recycle()
+                    resized
                 } else {
-                    original
+                    oriented
                 }
 
+                val finalWidth = scaled.width
+                val finalHeight = scaled.height
                 val out = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                try {
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                } finally {
+                    scaled.recycle()
+                }
                 val jpegBytes = out.toByteArray()
-                FileOutputStream(destFile).use { it.write(jpegBytes) }
+                val tmpDest = File(photosDir, "$fileName.tmp")
+                try {
+                    FileOutputStream(tmpDest).use { it.write(jpegBytes) }
+                    if (!tmpDest.renameTo(destFile)) {
+                        FileOutputStream(destFile).use { it.write(jpegBytes) }
+                        tmpDest.delete()
+                    }
+                } catch (ioe: Exception) {
+                    tmpDest.delete()
+                    throw ioe
+                }
 
                 val e = service.attachPhoto(
                     id = photoId,
                     to = targetEvent,
-                    width = scaled.width,
-                    height = scaled.height,
+                    width = finalWidth,
+                    height = finalHeight,
                     takenAt = takenAt,
                     surface = Surface.PHONE
                 )
@@ -935,8 +1002,16 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 _currentTab.value = MainTab.NOW
             }
             "auth" -> {
+                val oauthError = uri.getQueryParameter("error_description")
+                    ?: uri.getQueryParameter("error")
+                if (!oauthError.isNullOrBlank()) {
+                    prefs.edit().remove("pkce_verifier").apply()
+                    showToast("OAuth failed: $oauthError")
+                    return
+                }
                 val code = uri.getQueryParameter("code")
                 val verifier = prefs.getString("pkce_verifier", null)
+                prefs.edit().remove("pkce_verifier").apply()
                 if (!code.isNullOrBlank() && !verifier.isNullOrBlank()) {
                     viewModelScope.launch {
                         try {
@@ -981,7 +1056,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOut() {
-        presence?.disconnect()
+        presence?.dispose()
         presence = null
         supabase.signOut()
         persistSession(null)
@@ -1012,9 +1087,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             try {
                 val code = supabase.createInvite()
                 _inviteCode.value = code
-            } catch (_: Exception) {
-                val fallback = UUID.randomUUID().uuidString().take(6).uppercase(Locale.US)
-                _inviteCode.value = fallback
+            } catch (e: Exception) {
+                _inviteCode.value = null
+                showToast("Could not create invite code: ${e.localizedMessage ?: "sign in required"}")
             }
         }
     }
@@ -1024,8 +1099,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             try {
                 val code = supabase.createInvite()
                 _caregiverPass.value = code
-            } catch (_: Exception) {
-                _caregiverPass.value = UUID.randomUUID().uuidString().take(8).uppercase(Locale.US)
+            } catch (e: Exception) {
+                _caregiverPass.value = null
+                showToast("Could not create caregiver pass: ${e.localizedMessage ?: "sign in required"}")
             }
         }
     }
@@ -1040,16 +1116,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 val code = supabase.requestGlassesPairingCode()
                 if (code != null) {
                     _glassesCode.value = code
-                    return@launch
+                } else {
+                    _glassesCode.value = null
+                    showToast("Could not generate glasses pairing code")
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                _glassesCode.value = null
+                showToast("Could not generate glasses pairing code: ${e.localizedMessage ?: "sign in required"}")
             }
-            val randomSix = (100000..999999).random().toString()
-            _glassesCode.value = GlassesPairingCode(
-                code = randomSix,
-                createdAt = Date(),
-                expiresAt = Date(System.currentTimeMillis() + 10 * 60_000L)
-            )
         }
     }
 
@@ -1069,16 +1143,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 val raw = supabase.createAccessToken(name = name.ifBlank { "Claude / MCP" }, scope = "read_write")
                 refreshAccessTokens()
                 onMinted(raw)
-            } catch (_: Exception) {
-                val localToken = "wh_pat_${UUID.randomUUID().uuidString().take(24)}"
-                val item = AccessToken(
-                    id = UUID.randomUUID(),
-                    name = name.ifBlank { "Claude / MCP" },
-                    scope = "read_write",
-                    createdAt = Date()
-                )
-                _accessTokens.value = _accessTokens.value + item
-                onMinted(localToken)
+            } catch (e: Exception) {
+                showToast("Could not create access token: ${e.localizedMessage ?: "sign in required"}")
             }
         }
     }
@@ -1100,7 +1166,6 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             try {
                 if (supabase.isAuthenticated) {
                     service.sync()
-                    service.processRemoteCaptures()
                     try {
                         _entitlement.value = supabase.fetchEntitlement()
                     } catch (_: Exception) {
@@ -1111,7 +1176,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                         if (!f.exists()) {
                             try {
                                 val bytes = supabase.downloadPhoto(p.storageKey)
-                                f.writeBytes(bytes)
+                                val tmp = File(f.parentFile, "${f.name}.tmp")
+                                try {
+                                    tmp.writeBytes(bytes)
+                                    if (!tmp.renameTo(f)) {
+                                        f.writeBytes(bytes)
+                                        tmp.delete()
+                                    }
+                                } catch (e: Exception) {
+                                    tmp.delete()
+                                    throw e
+                                }
                             } catch (_: Exception) {
                             }
                         }
@@ -1126,20 +1201,22 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun connectPresence() {
-        presence?.disconnect()
+        presence?.dispose()
         val ch = PresenceChannel().apply {
             onActivity = { act ->
                 _partnerActivity.value = act
             }
             onChanged = {
-                syncNow()
+                viewModelScope.launch {
+                    syncNow()
+                }
             }
         }
         ch.connect(
             household = household.id,
             url = supabase.config.url,
             anonKey = supabase.config.anonKey,
-            token = supabase.session?.accessToken
+            tokenProvider = { supabase.session?.accessToken }
         )
         presence = ch
     }
@@ -1167,9 +1244,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        WearBridge.onExternalActionApplied = null
         timerJob?.cancel()
-        presence?.disconnect()
+        presence?.dispose()
+        presence = null
         voice.shutdown()
-        store.close()
     }
 }

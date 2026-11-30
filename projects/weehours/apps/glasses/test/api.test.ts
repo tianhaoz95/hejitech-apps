@@ -124,4 +124,93 @@ describe("outbox", () => {
     expect(api.paired).toBe(false);
     expect(kv.data.get("outbox")).toBe("[]");
   });
+
+  it("serializes concurrent enqueueEvent calls without clobbering", async () => {
+    const data = new Map<string, string>();
+    const slowKv: KV = {
+      async get(k) {
+        await new Promise((r) => setTimeout(r, 5));
+        return data.get(k) ?? null;
+      },
+      async set(k, v) {
+        await new Promise((r) => setTimeout(r, 5));
+        data.set(k, v);
+      },
+    };
+    data.set("device_token", "wh_t");
+    const w = worker({ "GET /api/glasses/state": () => ok(STATE) });
+    const api = new Api("https://x.test", slowKv, w.impl);
+    await api.restore();
+    await api.loadState();
+
+    const e1 = api.newEvent("feed.bottle.start", {}, "ring", "b1");
+    const e2 = api.newEvent("diaper", { kind: "wet" }, "ring", "b1");
+    const e3 = api.newEvent("sleep.start", {}, "ring", "b1");
+    await Promise.all([api.enqueueEvent(e1), api.enqueueEvent(e2), api.enqueueEvent(e3)]);
+
+    expect((await api.queued()).map((e) => e.id)).toEqual([e1.id, e2.id, e3.id]);
+  });
+
+  it("preserves events enqueued while flush() is in flight", async () => {
+    const kv = memory();
+    kv.data.set("device_token", "wh_t");
+    let onFetchStarted!: () => void;
+    const fetchStarted = new Promise<void>((r) => { onFetchStarted = r; });
+    let releaseFlush!: () => void;
+    const gate = new Promise<void>((r) => { releaseFlush = r; });
+    const impl = (async (url: string, init: RequestInit = {}) => {
+      const path = new URL(url).pathname;
+      if (path === "/api/glasses/state") return ok(STATE);
+      if (path === "/api/glasses/events") {
+        onFetchStarted();
+        await gate;
+        return ok({ accepted: [], rejected: [] });
+      }
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const api = new Api("https://x.test", kv, impl);
+    await api.restore();
+    await api.loadState();
+
+    const e1 = api.newEvent("feed.bottle.start", {}, "ring", "b1");
+    const e2 = api.newEvent("diaper", { kind: "wet" }, "ring", "b1");
+    await api.enqueueEvent(e1);
+
+    const flushing = api.flush();
+    await fetchStarted;
+    await api.enqueueEvent(e2);
+    releaseFlush();
+
+    expect(await flushing).toBe(1);
+    expect((await api.queued()).map((e) => e.id)).toEqual([e2.id]);
+  });
+
+  it("flush() returns early without wiping outbox when state is null", async () => {
+    const { api } = await paired({});
+    const e1 = api.newEvent("sleep.start", {}, "ring", "b1");
+    await api.enqueueEvent(e1);
+    api.state = null;
+    expect(await api.flush()).toBe(1);
+    expect((await api.queued()).map((e) => e.id)).toEqual([e1.id]);
+  });
+
+  it("drops captures on permanent 4xx errors but retries 408/429/5xx", async () => {
+    let status = 413;
+    const { api } = await paired({
+      "POST /api/glasses/captures": () => new Response("too large", { status }),
+    });
+    await api.enqueueCapture(new Uint8Array([1, 2, 3, 4]), null, "ring", "b1");
+    expect(await api.flush()).toBe(0);
+
+    status = 429;
+    await api.enqueueCapture(new Uint8Array([1, 2, 3, 4]), null, "ring", "b1");
+    expect(await api.flush()).toBe(1);
+
+    status = 408;
+    expect(await api.flush()).toBe(1);
+
+    status = 400;
+    expect(await api.flush()).toBe(0);
+  });
 });

@@ -5,11 +5,13 @@ import type { Db } from "./mcp.ts";
 export function purchaseStore(db: Db): Store {
   return {
     async householdOf(userId) {
-      const { data } = await db.from("members").select("household_id").eq("user_id", userId).limit(1).maybeSingle();
+      const { data, error } = await db.from("members").select("household_id").eq("user_id", userId).limit(1).maybeSingle();
+      if (error) throw new Error(`household lookup: ${error.message}`);
       return (data?.household_id as string | undefined) ?? null;
     },
     async purchase(otid) {
-      const { data } = await db.from("app_store_purchases").select("*").eq("original_transaction_id", otid).maybeSingle();
+      const { data, error } = await db.from("app_store_purchases").select("*").eq("original_transaction_id", otid).maybeSingle();
+      if (error) throw new Error(`load purchase: ${error.message}`);
       return (data as PurchaseRow | null) ?? null;
     },
     async savePurchase(row) {
@@ -17,7 +19,8 @@ export function purchaseStore(db: Db): Store {
       if (error) throw new Error(`save purchase: ${error.message}`);
     },
     async householdPurchases(householdId) {
-      const { data } = await db.from("app_store_purchases").select("*").eq("household_id", householdId);
+      const { data, error } = await db.from("app_store_purchases").select("*").eq("household_id", householdId);
+      if (error) throw new Error(`load household purchases: ${error.message}`);
       return (data as PurchaseRow[] | null) ?? [];
     },
     async setEntitlement(householdId, e) {
@@ -27,7 +30,9 @@ export function purchaseStore(db: Db): Store {
     },
     async recordNotification(uuid, type) {
       const { error } = await db.from("app_store_notifications").insert({ id: uuid, type });
-      return !error; // a duplicate id fails the insert
+      if (!error) return true;
+      if (error.code === "23505") return false;
+      throw new Error(`record notification: ${error.message}`);
     },
   };
 }

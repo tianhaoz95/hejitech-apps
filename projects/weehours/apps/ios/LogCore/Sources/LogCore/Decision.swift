@@ -399,6 +399,8 @@ public enum Parsers {
         "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100,
     ]
 
+    private static let durationMinutesRegex = try? NSRegularExpression(pattern: #"(\d+(?:\.\d+)?|[a-z]+)\s*(?:minutes|minute|mins|min)\b(?!\s+ago)"#)
+
     /// A required spec field from what was said, so a voice entry is complete: text fields take the
     /// sentence ("gave him some infant tylenol" as the medicine), a choice the option whose words
     /// appear (else "other" where there is one), a temperature the number said (°F above 45).
@@ -420,8 +422,8 @@ public enum Parsers {
             return options.contains { $0.key == "other" } && said.isEmpty ? .string("other") : nil
         case "number" where f.unit == "minutes":
             // a duration ("for ten minutes", "20 min"), not a time ("ten minutes ago")
-            let re = try! NSRegularExpression(pattern: #"(\d+(?:\.\d+)?|[a-z]+)\s*(?:minutes|minute|mins|min)\b(?!\s+ago)"#)
-            guard let m = re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range(at: 1), in: t),
+            guard let re = Self.durationMinutesRegex,
+                  let m = re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range(at: 1), in: t),
                   let n = Double(t[r]) ?? wordNumbers[String(t[r])], n > 0 else { return nil }
             return .number(n)
         case "number" where f.unit == "celsius":

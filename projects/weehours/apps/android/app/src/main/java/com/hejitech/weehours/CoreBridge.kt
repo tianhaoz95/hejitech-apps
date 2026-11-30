@@ -65,14 +65,25 @@ data class CompassSlot(
 object CoreBridge {
     val timedCategories = setOf("tummy_time", "skin_to_skin", "crying", "bath", "contraction")
 
+    @Volatile
+    private var sharedStore: SQLiteLogStore? = null
+
     fun isTimedActivity(category: String): Boolean = category in timedCategories
+
+    fun getStore(context: Context): SQLiteLogStore {
+        return sharedStore ?: synchronized(this) {
+            sharedStore ?: SQLiteLogStore(
+                context.applicationContext,
+                File(context.applicationContext.filesDir, "weehours.sqlite")
+            ).also { sharedStore = it }
+        }
+    }
 
     fun openStoreAndService(
         context: Context,
         backend: SupabaseClient? = null
     ): Pair<SQLiteLogStore, LogService> {
-        val dbFile = File(context.filesDir, "weehours.sqlite")
-        val store = SQLiteLogStore(context.applicationContext, dbFile)
+        val store = getStore(context)
         val household = store.value("household")?.let {
             try { LogCoding.json.decodeFromString(Household.serializer(), it) } catch (_: Exception) { null }
         } ?: Household()
@@ -389,7 +400,14 @@ fun LogService.logCare(
             baby = targetBaby
         )
     }
-    val spec = EventRegistry.shared.type(normalizedType)!!
+    val spec = EventRegistry.shared.type(normalizedType)
+        ?: return log(
+            type = SystemType.NOTE,
+            fields = mapOf("transcript" to FieldValue.Str(fields["note"]?.string ?: fields["title"]?.string ?: category)),
+            occurredAt = at,
+            provenance = Provenance(surface = surface, input = InputKind.TAP),
+            baby = targetBaby
+        )
     ensureCategoryEnabled(spec.category)
     val validFields = mutableMapOf<String, FieldValue>()
     when (normalizedType) {
@@ -433,8 +451,7 @@ fun LogService.startTimedActivity(
     at: Date = Date()
 ): LogEvent {
     val type = if (EventRegistry.shared.type(category) != null) category else "tummy_time"
-    val spec = EventRegistry.shared.type(type)!!
-    ensureCategoryEnabled(spec.category)
+    EventRegistry.shared.type(type)?.let { ensureCategoryEnabled(it.category) }
     return startTimed(type = type, at = at, baby = baby ?: household.babyId, surface = surface)
 }
 

@@ -32,24 +32,33 @@ async function render() {
     return;
   }
 
-  const { data: household } = await supabase.rpc("my_household");
+  const { data: household, error: householdError } = await supabase.rpc("my_household");
+  if (householdError) return problem(`Couldn't load your household: ${householdError.message}`);
   const clientName = params.get("client") || "An AI assistant";
   const domain = params.get("domain");
   const host = params.get("redirect_host") ?? "";
   const loopback = params.get("loopback") === "1";
 
+  const errorEl = el("p", { class: "error", style: "text-align: left", hidden: true });
   const decide = (decision: "approve" | "deny") => async () => {
+    errorEl.hidden = true;
     for (const b of buttons) b.disabled = true;
-    const { data: fresh } = await supabase.auth.getSession();
-    const res = await fetch("/authorize", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${fresh.session?.access_token ?? ""}` },
-      body: JSON.stringify({ handle, decision }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { redirectTo?: string | null; error?: string };
-    if (body.redirectTo) return location.replace(body.redirectTo);
-    problem(body.error ?? "Something went wrong. Try again from your assistant.");
+    try {
+      const { data: fresh } = await supabase.auth.getSession();
+      const res = await fetch("/authorize", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${fresh.session?.access_token ?? ""}` },
+        body: JSON.stringify({ handle, decision }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { redirectTo?: string | null; error?: string };
+      if (body.redirectTo) return location.replace(body.redirectTo);
+      problem(body.error ?? "Something went wrong. Try again from your assistant.");
+    } catch (e) {
+      errorEl.textContent = (e as Error).message || "Network error. Please try again.";
+      errorEl.hidden = false;
+      for (const b of buttons) b.disabled = false;
+    }
   };
   const buttons = [
     el("button", { class: "btn primary", type: "button", onclick: decide("approve") }, "Allow"),
@@ -72,6 +81,7 @@ async function render() {
     ),
     loopback && el("p", { class: "error", style: "text-align: left" }, `Access will be sent to an app on this computer (${host}). Continue only if you just started connecting from your AI assistant.`),
     !household && el("p", { class: "error", style: "text-align: left" }, "This account has no household yet. Set one up in the iPhone app first, or the assistant will have nothing to read."),
+    errorEl,
     el("div", { style: "display: grid; gap: 10px" }, ...buttons),
     el("p", { class: "muted small", style: "margin: 16px 0 0; text-align: left" },
       `Signed in as ${session.user.email ?? "your account"}. After approving, you'll return to ${host}. Disconnect any time from your `,

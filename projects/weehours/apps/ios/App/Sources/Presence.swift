@@ -35,7 +35,10 @@ final class PresenceChannel {
     /// Joins `weehours:<household>`. Safe to call repeatedly.
     func connect(household: UUID, url: URL, anonKey: String, token: String?) {
         let topic = "realtime:weehours:\(household.uuidString.lowercased())"
-        if wanted, topic == self.topic, task != nil { return }
+        if wanted, topic == self.topic, task != nil {
+            config = (url, anonKey, token)
+            return
+        }
         disconnect()
         wanted = true
         self.topic = topic
@@ -91,8 +94,11 @@ final class PresenceChannel {
                 guard let self, self.task === task else { return }
                 switch result {
                 case .success(let message):
-                    self.failures = 0
-                    if case .string(let text) = message { self.handle(text) }
+                    switch message {
+                    case .string(let text): self.handle(text)
+                    case .data: self.failures = 0
+                    @unknown default: break
+                    }
                     self.receive(task)
                 case .failure:
                     self.reconnectLater()
@@ -116,9 +122,16 @@ final class PresenceChannel {
     }
 
     private func handle(_ text: String) {
-        guard let obj = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
-              obj["event"] as? String == "broadcast",
-              let outer = obj["payload"] as? [String: Any], let event = outer["event"] as? String,
+        guard let obj = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else { return }
+        let eventName = obj["event"] as? String
+        let payload = obj["payload"] as? [String: Any]
+        let isErrorFrame = eventName == "phx_error"
+            || (eventName == "phx_reply" && (payload?["status"] as? String) == "error")
+        if !isErrorFrame {
+            failures = 0
+        }
+        guard eventName == "broadcast",
+              let outer = payload, let event = outer["event"] as? String,
               let p = outer["payload"] as? [String: Any] else { return }
         switch event {
         case "changed": onChanged?((p["caregiver"] as? String).flatMap(UUID.init(uuidString:)))

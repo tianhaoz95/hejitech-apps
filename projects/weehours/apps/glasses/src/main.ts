@@ -18,6 +18,10 @@ import { concat, durationMs, wav } from "./wav.ts";
 const PRODUCTION = "https://weehours.hejitech.workers.dev";
 const LOCAL = "http://127.0.0.1:8788";
 const BRIDGE_TIMEOUT_MS = 5_000;
+const REFRESH_INTERVAL_MS = 15_000;
+const MAX_BACKOFF_MS = 5 * 60_000;
+const MAX_RECORDING_MS = 60_000;
+const MAX_RECORDING_BYTES = 16_000 * 2 * (MAX_RECORDING_MS / 1000);
 const params = new URLSearchParams(location.search);
 const apiBase = params.get("api") ?? (import.meta.env.DEV ? LOCAL : PRODUCTION);
 const debug = params.has("debug") || import.meta.env.DEV;
@@ -30,8 +34,24 @@ const kv: KV = {
     try { return localStorage.getItem(k); } catch { return null; }
   },
   async set(k, v) {
-    if (bridge) { await bridge.setLocalStorage(k, v).catch(() => false); return; }
-    try { localStorage.setItem(k, v); } catch { /* preview without storage */ }
+    if (bridge) {
+      const ok = await bridge.setLocalStorage(k, v).catch((e) => {
+        log(`storage write failed (${k}): ${(e as Error).message}`);
+        throw e;
+      });
+      if (ok === false) {
+        const err = new Error(`bridge setLocalStorage(${k}) returned false`);
+        log(`storage write failed (${k}): ${err.message}`);
+        throw err;
+      }
+      return;
+    }
+    try {
+      localStorage.setItem(k, v);
+    } catch (e) {
+      log(`storage write failed (${k}): ${(e as Error).message}`);
+      throw e;
+    }
   },
 };
 
@@ -43,7 +63,51 @@ let world: World = { statusLine: "Loading…", openFeed: null, sleeping: false, 
 let focus: string | null = null;
 let queued = 0;
 let frames: Uint8Array[] = [];
+let recordedBytes = 0;
 let recordingSurface: "glasses" | "ring" = "ring";
+let recordingTimer: ReturnType<typeof setTimeout> | null = null;
+let refreshing = false;
+let refreshQueued = false;
+let backoffMs = 0;
+let nextRefreshAt = 0;
+let pairing = false;
+
+function clearRecordingTimer() {
+  if (recordingTimer !== null) {
+    clearTimeout(recordingTimer);
+    recordingTimer = null;
+  }
+}
+
+async function stopAudioControl() {
+  clearRecordingTimer();
+  if (!bridge) return;
+  try {
+    await bridge.audioControl(false);
+  } catch (e) {
+    log(`audioControl(false) failed: ${(e as Error).message}`);
+  }
+}
+
+function resetControllerState() {
+  if (controller.mode === "recording") {
+    frames = [];
+    recordedBytes = 0;
+    void stopAudioControl();
+  }
+  controller.reset();
+}
+
+function armRecordingTimer() {
+  clearRecordingTimer();
+  recordingTimer = setTimeout(() => {
+    recordingTimer = null;
+    if (controller.mode === "recording") {
+      log("recording reached max duration; auto-stopping");
+      void onInput("long_press_release", recordingSurface);
+    }
+  }, MAX_RECORDING_MS);
+}
 
 function log(msg: string) {
   console.log(`[wee-hours] ${msg}`);
@@ -66,8 +130,12 @@ async function render() {
   $("hud").textContent = text;
   renderPage();
   if (!bridge || text === lastHud) return;
-  lastHud = text;
-  await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: 1, containerName: "hud", contentOffset: 0, contentLength: text.length, content: text })).catch(() => false);
+  try {
+    const ok = await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: 1, containerName: "hud", contentOffset: 0, contentLength: text.length, content: text }));
+    if (ok !== false) lastHud = text;
+  } catch (e) {
+    log(`HUD upgrade failed: ${(e as Error).message}`);
+  }
 }
 
 /** The phone-side page inside the Even app: pairing, or what's connected. */
@@ -82,34 +150,61 @@ function renderPage() {
   $("queue").textContent = queued ? `${queued} waiting to send (offline)` : "Everything is sent";
 }
 
-async function refresh() {
-  if (!api.paired) return render();
-  try {
-    if (!api.state) await api.loadState();   // the outbox only sends this household's entries
-    queued = await api.flush();
-    const s0 = await api.loadState();
-    const events = [...s0.events, ...(await api.queued())];
-    const kids = api.loggable;
-    if (!kids.some((c) => c.id === focus)) focus = kids[0]?.id ?? null;
-    const d = derive(events, focus ?? undefined);
-    const st = status(d, { pendingCaptures: s0.children.length > 1 ? 0 : s0.pending_captures });
-    const child = kids.find((c) => c.id === focus);
-    world = {
-      statusLine: kids.length ? statusLine(st, Date.now()) + (queued ? ` · ${queued} offline` : "") : "Logging opens once your baby arrives",
-      openFeed: (st.open_feed_kind as World["openFeed"]) ?? null,
-      sleeping: st.sleeping_since !== undefined,
-      nextSide: st.next_side ?? null,
-      defaultFeed: child?.default_feed ?? s0.household.default_feed ?? "bottle",
-      me: s0.me.id,
-      onDuty: st.on_duty ?? null,
-      children: kids.map((c) => ({ id: c.id, name: c.name })),
-      focus,
-    };
-  } catch (e) {
-    if (e instanceof Unpaired) log(`unpaired: ${e.message}`);
-    else log(`offline: ${(e as Error).message}`);
+async function refresh(force = false) {
+  if (!force && Date.now() < nextRefreshAt) return;
+  if (refreshing) {
+    refreshQueued = true;
+    return;
   }
-  await render();
+  refreshing = true;
+  try {
+    if (!api.paired) {
+      await render();
+      return;
+    }
+    try {
+      if (!api.state) await api.loadState();   // the outbox only sends this household's entries
+      queued = await api.flush();
+      const s0 = await api.loadState();
+      const events = [...s0.events, ...(await api.queued())];
+      const kids = api.loggable;
+      if (!kids.some((c) => c.id === focus)) focus = kids[0]?.id ?? null;
+      const d = derive(events, focus ?? undefined);
+      const st = status(d, { pendingCaptures: s0.children.length > 1 ? 0 : s0.pending_captures });
+      const child = kids.find((c) => c.id === focus);
+      world = {
+        statusLine: kids.length ? statusLine(st, Date.now()) + (queued ? ` · ${queued} offline` : "") : "Logging opens once your baby arrives",
+        openFeed: (st.open_feed_kind as World["openFeed"]) ?? null,
+        sleeping: st.sleeping_since !== undefined,
+        nextSide: st.next_side ?? null,
+        defaultFeed: child?.default_feed ?? s0.household.default_feed ?? "bottle",
+        me: s0.me.id,
+        onDuty: st.on_duty ?? null,
+        children: kids.map((c) => ({ id: c.id, name: c.name })),
+        focus,
+      };
+      backoffMs = 0;
+      nextRefreshAt = 0;
+    } catch (e) {
+      if (e instanceof Unpaired) {
+        log(`unpaired: ${e.message}`);
+        resetControllerState();
+        backoffMs = 0;
+        nextRefreshAt = 0;
+      } else {
+        backoffMs = backoffMs ? Math.min(backoffMs * 2, MAX_BACKOFF_MS) : REFRESH_INTERVAL_MS;
+        nextRefreshAt = Date.now() + backoffMs;
+        log(`offline: ${(e as Error).message}`);
+      }
+    }
+    await render();
+  } finally {
+    refreshing = false;
+    if (refreshQueued) {
+      refreshQueued = false;
+      void refresh(true);
+    }
+  }
 }
 
 async function onInput(input: Input, surface: "glasses" | "ring") {
@@ -156,18 +251,37 @@ async function onInput(input: Input, surface: "glasses" | "ring") {
         }
       } else if (c.kind === "startRecording") {
         frames = [];
+        recordedBytes = 0;
         recordingSurface = surface;
-        if (bridge) await bridge.audioControl(true, AudioInputSource.Glasses);
+        if (bridge) {
+          try {
+            await bridge.audioControl(true, AudioInputSource.Glasses);
+          } catch (e) {
+            controller.mode = "status";
+            log(`audioControl(true) failed: ${(e as Error).message}`);
+            controller.flash("Mic unavailable", Date.now());
+            continue;
+          }
+        }
+        armRecordingTimer();
         controller.flash("● Listening… release to send", Date.now());
       } else if (c.kind === "stopRecording") {
-        if (bridge) await bridge.audioControl(false);
+        await stopAudioControl();
+        frames = [];
+        recordedBytes = 0;
         controller.flash("Demo: Captured ✓ (Phone will log)", Date.now());
+      } else if (c.kind === "cancelRecording") {
+        await stopAudioControl();
+        frames = [];
+        recordedBytes = 0;
       }
     }
     await render();
     return;
   }
 
+  backoffMs = 0;
+  nextRefreshAt = 0;
   if (!api.state) { log("still connecting"); return; }
   if (!focus) {
     controller.flash("Nothing to log until your baby arrives", Date.now());
@@ -181,33 +295,60 @@ async function onInput(input: Input, surface: "glasses" | "ring") {
       else controller.flash("Exit", Date.now());
     } else if (c.kind === "focus") {
       focus = c.id;
-      await kv.set("focus", c.id);
+      await kv.set("focus", c.id).catch(() => {});
       controller.flash(`Logging for ${api.loggable.find((k) => k.id === c.id)?.name ?? ""}`, Date.now());
     } else if (c.kind === "log" || c.kind === "undo") {
       const row = c.kind === "log" ? api.newEvent(c.type, c.fields, surface, focus) : api.newEvent("undo", {}, surface, focus, c.id);
-      await api.enqueueEvent(row);
-      controller.committed({ id: row.id, type: row.type, at: Date.now() }, LABELS[row.type] ?? row.type, Date.now());
-      log(`logged ${row.type} ${JSON.stringify(row.fields)}`);
+      try {
+        await api.enqueueEvent(row);
+        controller.committed({ id: row.id, type: row.type, at: Date.now() }, LABELS[row.type] ?? row.type, Date.now());
+        log(`logged ${row.type} ${JSON.stringify(row.fields)}`);
+      } catch (e) {
+        controller.flash("Storage full — couldn't save", Date.now());
+        log(`enqueueEvent failed: ${(e as Error).message}`);
+      }
     } else if (c.kind === "startRecording") {
       frames = [];
+      recordedBytes = 0;
       recordingSurface = surface;
-      if (bridge) await bridge.audioControl(true, AudioInputSource.Glasses);
+      if (bridge) {
+        try {
+          await bridge.audioControl(true, AudioInputSource.Glasses);
+        } catch (e) {
+          controller.mode = "status";
+          log(`audioControl(true) failed: ${(e as Error).message}`);
+          controller.flash("Mic unavailable", Date.now());
+          continue;
+        }
+      }
+      armRecordingTimer();
       log("recording");
     } else if (c.kind === "stopRecording") {
-      if (bridge) await bridge.audioControl(false);
+      await stopAudioControl();
       const pcm = concat(frames);
       frames = [];
+      recordedBytes = 0;
       if (durationMs(pcm) < 300 && !params.has("fakeaudio")) {
         controller.flash("Too short, hold while you speak", Date.now());
       } else {
         const audio = pcm.length ? pcm : new Uint8Array(3200);
-        const id = await api.enqueueCapture(wav(audio), c.attachTo, recordingSurface, focus);
-        log(`capture ${id} (${Math.round(durationMs(audio))} ms) attach_to=${c.attachTo ?? "-"}`);
+        try {
+          const id = await api.enqueueCapture(wav(audio), c.attachTo, recordingSurface, focus);
+          log(`capture ${id} (${Math.round(durationMs(audio))} ms) attach_to=${c.attachTo ?? "-"}`);
+        } catch (e) {
+          controller.flash("Storage full — couldn't save", Date.now());
+          log(`enqueueCapture failed: ${(e as Error).message}`);
+        }
       }
+    } else if (c.kind === "cancelRecording") {
+      await stopAudioControl();
+      frames = [];
+      recordedBytes = 0;
+      log("recording cancelled");
     }
   }
   await render();
-  if (commands.length) await refresh();
+  if (commands.length) await refresh(true);
 }
 
 function inputFrom(event: EvenHubEvent): { input: Input; surface: "glasses" | "ring" } | null {
@@ -228,30 +369,51 @@ function inputFrom(event: EvenHubEvent): { input: Input; surface: "glasses" | "r
 }
 
 async function pair(code: string) {
+  if (pairing) return;
+  pairing = true;
+  const btn = $("pair-form").querySelector<HTMLButtonElement>("button");
+  if (btn) btn.disabled = true;
   const error = $("pair-error");
   error.textContent = "";
   try {
     const { name } = await api.pair(code);
     log(`paired with ${name || "household"}`);
     ($("code") as HTMLInputElement).value = "";
+    resetControllerState();
     controller.flash("Paired ✓", Date.now());
-    await refresh();
+    backoffMs = 0;
+    nextRefreshAt = 0;
+    await refresh(true);
   } catch (e) {
     error.textContent = (e as Error).message;
     log(`pairing failed: ${(e as Error).message}`);
+  } finally {
+    pairing = false;
+    if (btn) btn.disabled = false;
   }
 }
 
 async function boot() {
   bridge = await detectBridge();
   if (bridge) {
-    await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({
-      containerTotalNum: 1,
-      textObject: [new TextContainerProperty({ containerID: 1, containerName: "hud", xPosition: 8, yPosition: 96, width: 560, height: 96, content: "Wee Hours", isEventCapture: 1 })],
-    }));
+    try {
+      await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({
+        containerTotalNum: 1,
+        textObject: [new TextContainerProperty({ containerID: 1, containerName: "hud", xPosition: 8, yPosition: 96, width: 560, height: 96, content: "Wee Hours", isEventCapture: 1 })],
+      }));
+    } catch (e) {
+      log(`createStartUpPageContainer failed: ${(e as Error).message}`);
+    }
     bridge.onEvenHubEvent((event: EvenHubEvent) => {
       if (event.audioEvent) {
-        if (controller.mode === "recording") frames.push(event.audioEvent.audioPcm);
+        if (controller.mode === "recording") {
+          frames.push(event.audioEvent.audioPcm);
+          recordedBytes += event.audioEvent.audioPcm.length;
+          if (recordedBytes >= MAX_RECORDING_BYTES) {
+            log("recording reached max size; auto-stopping");
+            void onInput("long_press_release", recordingSurface);
+          }
+        }
         return;
       }
       const i = inputFrom(event);
@@ -272,24 +434,40 @@ async function boot() {
   // Two taps (a WebView may not show confirm()).
   const unpair = $("unpair") as HTMLButtonElement;
   let armed = 0;
+  let unpairTimer: ReturnType<typeof setTimeout> | null = null;
   unpair.addEventListener("click", () => {
     if (Date.now() - armed > 4_000) {
       armed = Date.now();
       unpair.textContent = "Tap again to unpair";
-      setTimeout(() => { unpair.textContent = "Unpair these glasses"; }, 4_000);
+      if (unpairTimer !== null) clearTimeout(unpairTimer);
+      unpairTimer = setTimeout(() => {
+        unpairTimer = null;
+        unpair.textContent = "Unpair these glasses";
+      }, 4_000);
       return;
+    }
+    if (unpairTimer !== null) {
+      clearTimeout(unpairTimer);
+      unpairTimer = null;
     }
     armed = 0;
     unpair.textContent = "Unpair these glasses";
-    void api.forget().then(() => { log("unpaired"); return render(); });   // the phone's list keeps the token until it's unpaired there
+    resetControllerState();
+    void api.forget().then(() => { log("unpaired"); return render(); }, (e) => { log(`unpair failed: ${(e as Error).message}`); return render(); });   // the phone's list keeps the token until it's unpaired there
+  });
+
+  window.addEventListener("online", () => {
+    backoffMs = 0;
+    nextRefreshAt = 0;
+    void refresh(true);
   });
 
   await api.restore();
   focus = await kv.get("focus");
   const code = params.get("pair");
   if (code) await pair(code);   // ?pair= (simulator, tests) re-pairs even when already paired
-  else await refresh();
-  setInterval(() => void refresh(), 15_000);
+  else await refresh(true);
+  setInterval(() => void refresh(false), REFRESH_INTERVAL_MS);
   setInterval(() => void render(), 1_000);
 }
 

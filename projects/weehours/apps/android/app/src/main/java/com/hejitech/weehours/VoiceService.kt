@@ -80,7 +80,7 @@ class VoiceService(
 
             val capturesDir = File(context.filesDir, "captures").apply { mkdirs() }
             val audioFile = File(capturesDir, "$currentCaptureId.m4a")
-            currentAudioPath = "captures/${audioFile.name}"
+            currentAudioPath = null
 
             if (!SpeechRecognizer.isRecognitionAvailable(context)) {
                 // Fall back to audio recorder + manual/quick transcript entry
@@ -227,8 +227,10 @@ class VoiceService(
             recorder.prepare()
             recorder.start()
             mediaRecorder = recorder
+            currentAudioPath = "captures/${outputFile.name}"
         } catch (_: Exception) {
             mediaRecorder = null
+            currentAudioPath = null
         }
     }
 
@@ -297,10 +299,19 @@ class VoiceService(
     }
 
     fun shutdown() {
-        stopInternal(deliver = false)
-        try {
-            tts?.shutdown()
-        } catch (_: Exception) {
+        mainHandler.removeCallbacksAndMessages(null)
+        val cleanup = {
+            stopInternal(deliver = false)
+            try {
+                tts?.shutdown()
+            } catch (_: Exception) {
+            }
+            tts = null
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            cleanup()
+        } else {
+            mainHandler.post(cleanup)
         }
     }
 }

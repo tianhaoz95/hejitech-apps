@@ -117,8 +117,9 @@ struct GrowthSheet: View {
                         let entries = Dictionary(uniqueKeysWithValues: amounts)
                         let field = Growth.field(type)
                         model.performEach(amounts.map(\.0)) { [type, at] s, baby, group in
-                            try s.log(type: type, fields: [field: .number(Growth.stored(type, entries[baby]!))].merging(group) { $1 },
-                                      occurredAt: at, provenance: Provenance(surface: .phone, input: .tap), baby: baby)
+                            guard let value = entries[baby] else { return nil }
+                            return try s.log(type: type, fields: [field: .number(Growth.stored(type, value))].merging(group) { $1 },
+                                             occurredAt: at, provenance: Provenance(surface: .phone, input: .tap), baby: baby)
                         }
                         dismiss()
                     }

@@ -92,6 +92,7 @@ async function broadcastChanged(deps: GlassesDeps, householdId: string) {
     method: "POST",
     headers: { apikey: deps.serviceKey, Authorization: `Bearer ${deps.serviceKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({ messages: [{ topic: `weehours:${householdId.toLowerCase()}`, event: "changed", payload: {}, private: false }] }),
+    signal: AbortSignal.timeout(8000),
   }).catch(() => undefined);
 }
 
@@ -103,9 +104,10 @@ interface Child {
   archived_at: string | null;
 }
 
-async function children(db: Db, householdId: string): Promise<Child[]> {
-  const { data } = await db.from("babies").select("id, name, birth_date, settings, archived_at").eq("household_id", householdId).order("position").order("created_at");
-  return ((data ?? []) as Child[]).filter((c) => !c.archived_at);
+async function children(db: Db, householdId: string): Promise<{ kids: Child[]; error: { message: string } | null }> {
+  const { data, error } = await db.from("babies").select("id, name, birth_date, settings, archived_at").eq("household_id", householdId).order("position").order("created_at");
+  if (error) return { kids: [], error };
+  return { kids: ((data ?? []) as Child[]).filter((c) => !c.archived_at), error: null };
 }
 
 export async function handleGlasses(req: Request, url: URL, deps: GlassesDeps, ctx?: ExecutionContext): Promise<Response> {
@@ -161,18 +163,21 @@ export async function handleGlasses(req: Request, url: URL, deps: GlassesDeps, c
 
   // ------------------------------------------------------------ what the HUD shows
   if (path === "/api/glasses/state" && req.method === "GET") {
-    const [{ data: h }, kids, { data: me }] = await Promise.all([
+    const [{ data: h, error: hErr }, { kids, error: kErr }, { data: me, error: mErr }] = await Promise.all([
       db.from("households").select("id, name, settings").eq("id", who.householdId).maybeSingle(),
       children(db, who.householdId),
       db.from("members").select("display_name").eq("household_id", who.householdId).eq("user_id", who.userId).maybeSingle(),
     ]);
+    if (hErr || kErr || mErr) return reply({ error: "database unavailable" }, 502);
     if (!h) return reply({ error: "household not found" }, 404);
-    const days = Math.min(7, Math.max(1, Number(url.searchParams.get("days") ?? 3)));
+    const rawDays = Number(url.searchParams.get("days") ?? 3);
+    const days = Math.min(7, Math.max(1, Number.isFinite(rawDays) ? rawDays : 3));
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
-    const [{ data: events }, { count }] = await Promise.all([
+    const [{ data: events, error: eErr }, { count, error: cErr }] = await Promise.all([
       db.from("events").select("*").eq("household_id", who.householdId).or(`occurred_at.gte.${since},logged_at.gte.${since}`).order("seq").limit(2000),
       db.from("captures").select("id", { count: "exact", head: true }).eq("household_id", who.householdId).eq("status", "pending"),
     ]);
+    if (eErr || cErr) return reply({ error: "database unavailable" }, 502);
     const settings = (h.settings ?? {}) as Record<string, unknown>;
     return reply({
       me: { id: who.userId, name: (me?.display_name as string | undefined) ?? null },
@@ -196,7 +201,8 @@ export async function handleGlasses(req: Request, url: URL, deps: GlassesDeps, c
     const body = (await req.json().catch(() => null)) as { events?: unknown } | null;
     const list = Array.isArray(body?.events) ? (body!.events as Record<string, unknown>[]) : null;
     if (!list || list.length > MAX_EVENTS) return reply({ error: `send {"events": [...]} with at most ${MAX_EVENTS}` }, 400);
-    const kids = await children(db, who.householdId);
+    const { kids, error: kErr } = await children(db, who.householdId);
+    if (kErr) return reply({ error: "database unavailable" }, 502);
     const rows: LogEvent[] = [];
     const rejected: { id: unknown; error: string }[] = [];
     for (const e of list) {
@@ -230,9 +236,17 @@ export async function handleGlasses(req: Request, url: URL, deps: GlassesDeps, c
     if (!SURFACES.has(surface)) return reply({ error: "surface must be glasses or ring" }, 400);
     if (Number.isNaN(Date.parse(capturedAt))) return reply({ error: "captured_at must be a timestamp" }, 400);
     if (attachTo && !UUID.test(attachTo)) return reply({ error: "attach_to must be a uuid" }, 400);
+    const contentLength = Number(req.headers.get("Content-Length") ?? "");
+    if (Number.isFinite(contentLength) && contentLength > MAX_AUDIO_BYTES) {
+      return reply({ error: "audio must be a WAV file up to 4 MB" }, 413);
+    }
     const audio = await req.arrayBuffer();
     if (audio.byteLength < 44 || audio.byteLength > MAX_AUDIO_BYTES) return reply({ error: "audio must be a WAV file up to 4 MB" }, 400);
-    if (baby && !(await children(db, who.householdId)).some((c) => c.id === baby)) return reply({ error: "unknown child" }, 400);
+    if (baby) {
+      const { kids, error: kErr } = await children(db, who.householdId);
+      if (kErr) return reply({ error: "database unavailable" }, 502);
+      if (!kids.some((c) => c.id === baby)) return reply({ error: "unknown child" }, 400);
+    }
     const audioPath = `${who.householdId}/${id}.wav`;
     const up = await db.storage.from(BUCKET).upload(audioPath, audio, { contentType: "audio/wav", upsert: true });
     if (up.error) return reply({ error: up.error.message }, 500);
@@ -242,7 +256,10 @@ export async function handleGlasses(req: Request, url: URL, deps: GlassesDeps, c
     };
     if (baby) row.baby_id = baby;
     const { error } = await db.from("captures").upsert(row, { onConflict: "id", ignoreDuplicates: true });
-    if (error) return reply({ error: error.message }, 500);
+    if (error) {
+      await db.storage.from(BUCKET).remove([audioPath]).catch(() => undefined);
+      return reply({ error: error.message }, 500);
+    }
     await later(ctx, broadcastChanged(deps, who.householdId));
     return reply({ ok: true, id });
   }

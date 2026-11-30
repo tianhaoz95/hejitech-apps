@@ -1,6 +1,8 @@
 package com.hejitech.weehours.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -92,6 +94,7 @@ class SupabaseClient(
         .build()
 ) {
     private val lock = Any()
+    private val refreshMutex = Mutex()
     var session: AuthSession? = initialSession
         private set
     var onSessionUpdated: ((AuthSession?) -> Unit)? = null
@@ -150,12 +153,43 @@ class SupabaseClient(
     }
 
     suspend fun refreshIfNeeded() {
-        val s = currentSession() ?: throw BackendError.NotSignedIn
-        if ((s.expiresAt.time - System.currentTimeMillis()) > 60_000L) return
-        val body = buildJsonObject {
-            put("refresh_token", JsonPrimitive(s.refreshToken))
+        val initial = currentSession() ?: throw BackendError.NotSignedIn
+        if ((initial.expiresAt.time - System.currentTimeMillis()) > 60_000L) return
+        refreshMutex.withLock {
+            val s = currentSession() ?: throw BackendError.NotSignedIn
+            if ((s.expiresAt.time - System.currentTimeMillis()) > 60_000L) return
+            val body = buildJsonObject {
+                put("refresh_token", JsonPrimitive(s.refreshToken))
+            }
+            try {
+                authRequest("token?grant_type=refresh_token", body)
+            } catch (e: BackendError.Http) {
+                if (e.code == 400 || e.code == 401) {
+                    updateSession(null)
+                }
+                throw e
+            }
         }
-        authRequest("token?grant_type=refresh_token", body)
+    }
+
+    private suspend fun refreshOnUnauthorized(failedAccessToken: String) {
+        refreshMutex.withLock {
+            val s = currentSession() ?: throw BackendError.NotSignedIn
+            if (s.accessToken != failedAccessToken && (s.expiresAt.time - System.currentTimeMillis()) > 60_000L) {
+                return
+            }
+            val body = buildJsonObject {
+                put("refresh_token", JsonPrimitive(s.refreshToken))
+            }
+            try {
+                authRequest("token?grant_type=refresh_token", body)
+            } catch (e: BackendError.Http) {
+                if (e.code == 400 || e.code == 401) {
+                    updateSession(null)
+                }
+                throw e
+            }
+        }
     }
 
     fun signOut() {
@@ -215,27 +249,38 @@ class SupabaseClient(
         headers: Map<String, String> = emptyMap()
     ): ByteArray = withContext(Dispatchers.IO) {
         refreshIfNeeded()
-        val s = currentSession() ?: throw BackendError.NotSignedIn
         val base = config.url.trimEnd('/')
-        val reqBody = body?.toRequestBody(contentType.toMediaType())
-            ?: if (method == "POST" || method == "PUT" || method == "PATCH") ByteArray(0).toRequestBody(contentType.toMediaType()) else null
-        val builder = Request.Builder()
-            .url("$base$path")
-            .method(method, reqBody)
-            .header("apikey", config.anonKey)
-            .header("Authorization", "Bearer ${s.accessToken}")
-            .header("Content-Type", contentType)
-        if (path.startsWith("/rest/")) {
-            builder.header("Accept-Profile", BackendConfig.schema)
-            builder.header("Content-Profile", BackendConfig.schema)
+        fun executeOnce(token: String): Pair<Int, ByteArray> {
+            val reqBody = body?.toRequestBody(contentType.toMediaType())
+                ?: if (method == "POST" || method == "PUT" || method == "PATCH") ByteArray(0).toRequestBody(contentType.toMediaType()) else null
+            val builder = Request.Builder()
+                .url("$base$path")
+                .method(method, reqBody)
+                .header("apikey", config.anonKey)
+                .header("Authorization", "Bearer $token")
+                .header("Content-Type", contentType)
+            if (path.startsWith("/rest/")) {
+                builder.header("Accept-Profile", BackendConfig.schema)
+                builder.header("Content-Profile", BackendConfig.schema)
+            }
+            if (prefer != null) builder.header("Prefer", prefer)
+            for ((k, v) in headers) builder.header(k, v)
+            return http.newCall(builder.build()).execute().use { resp ->
+                resp.code to (resp.body?.bytes() ?: ByteArray(0))
+            }
         }
-        if (prefer != null) builder.header("Prefer", prefer)
-        for ((k, v) in headers) builder.header(k, v)
-        http.newCall(builder.build()).execute().use { resp ->
-            val respBytes = resp.body?.bytes() ?: ByteArray(0)
-            check(resp.code, respBytes)
-            respBytes
+
+        val firstSession = currentSession() ?: throw BackendError.NotSignedIn
+        val (code, respBytes) = executeOnce(firstSession.accessToken)
+        if (code == 401) {
+            refreshOnUnauthorized(firstSession.accessToken)
+            val retrySession = currentSession() ?: throw BackendError.NotSignedIn
+            val (retryCode, retryBytes) = executeOnce(retrySession.accessToken)
+            check(retryCode, retryBytes)
+            return@withContext retryBytes
         }
+        check(code, respBytes)
+        respBytes
     }
 
     suspend fun rpc(fn: String, args: JsonObject = JsonObject(emptyMap())): ByteArray =

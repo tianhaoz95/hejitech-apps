@@ -52,16 +52,22 @@ public actor LayaDecisionModel: DecisionModel {
         // warmUp instead of stalling the user's first voice log.
         for count in [3, 32] {
             var batch = llama_batch_init(Int32(count), 0, 1)
+            defer { llama_batch_free(batch) }
+            guard let tokenBuf = batch.token,
+                  let posBuf = batch.pos,
+                  let nSeqBuf = batch.n_seq_id,
+                  let seqIdBuf = batch.seq_id,
+                  let logitsBuf = batch.logits else { continue }
             for i in 0..<count {
-                batch.token[i] = (i == 0) ? cls : sep
-                batch.pos[i] = Int32(i)
-                batch.n_seq_id[i] = 1
-                batch.seq_id[i]![0] = 0
-                batch.logits[i] = 1
+                guard let seqPtr = seqIdBuf[i] else { continue }
+                tokenBuf[i] = (i == 0) ? cls : sep
+                posBuf[i] = Int32(i)
+                nSeqBuf[i] = 1
+                seqPtr[0] = 0
+                logitsBuf[i] = 1
             }
             batch.n_tokens = Int32(count)
             _ = llama_encode(context, batch)
-            llama_batch_free(batch)
         }
         isShaderWarmed = true
     }
@@ -196,15 +202,22 @@ public actor LayaDecisionModel: DecisionModel {
                 head = built
             }
 
-            let budget = max(2, maxTotal - head.prefixTokens.count)
+            guard head.prefixTokens.count <= maxTotal else {
+                throw DecisionError.badResponse("question prompt exceeds context budget (\(head.prefixTokens.count) > \(maxTotal))")
+            }
+            let budget = maxTotal - head.prefixTokens.count
             var tokens = [Int32]()
             tokens.reserveCapacity(min(maxTotal, head.prefixTokens.count + stateSuffix.count))
             tokens.append(contentsOf: head.prefixTokens)
-            if stateSuffix.count <= budget {
-                tokens.append(contentsOf: stateSuffix)
-            } else {
-                tokens.append(contentsOf: stateSuffix.prefix(budget - 1))
-                tokens.append(sep)
+            if budget > 0 {
+                if stateSuffix.count <= budget {
+                    tokens.append(contentsOf: stateSuffix)
+                } else if budget >= 2 {
+                    tokens.append(contentsOf: stateSuffix.prefix(budget - 1))
+                    tokens.append(sep)
+                } else {
+                    tokens.append(sep)
+                }
             }
             return LayaPrompt.Layout(tokens: tokens, markers: head.markers)
         }
@@ -212,8 +225,18 @@ public actor LayaDecisionModel: DecisionModel {
 
     private func scoreBatch(_ layouts: [LayaPrompt.Layout], context: OpaquePointer) throws -> [[Float]] {
         let totalTokens = layouts.reduce(0) { $0 + $1.tokens.count }
+        guard totalTokens > 0, totalTokens <= Int(Self.contextTokens) else {
+            throw DecisionError.badResponse("batch token count \(totalTokens) exceeds context budget \(Self.contextTokens)")
+        }
         var batch = llama_batch_init(Int32(totalTokens), 0, 1)
         defer { llama_batch_free(batch) }
+        guard let tokenBuf = batch.token,
+              let posBuf = batch.pos,
+              let nSeqBuf = batch.n_seq_id,
+              let seqIdBuf = batch.seq_id,
+              let logitsBuf = batch.logits else {
+            throw DecisionError.unavailable("batch allocation failed")
+        }
 
         var offset = 0
         var questionOffsets: [Int] = []
@@ -224,11 +247,14 @@ public actor LayaDecisionModel: DecisionModel {
             let seqId = Int32(seqIdx)
             for (pos, tok) in layout.tokens.enumerated() {
                 let idx = offset + pos
-                batch.token[idx] = tok
-                batch.pos[idx] = Int32(pos)
-                batch.n_seq_id[idx] = 1
-                batch.seq_id[idx]![0] = seqId
-                batch.logits[idx] = 1
+                guard let seqPtr = seqIdBuf[idx] else {
+                    throw DecisionError.unavailable("batch sequence allocation failed")
+                }
+                tokenBuf[idx] = tok
+                posBuf[idx] = Int32(pos)
+                nSeqBuf[idx] = 1
+                seqPtr[0] = seqId
+                logitsBuf[idx] = 1
             }
             offset += layout.tokens.count
         }

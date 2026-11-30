@@ -60,7 +60,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        intent?.data?.let { model.handleDeepLink(it) }
+        if (savedInstanceState == null) {
+            intent?.data?.let {
+                model.handleDeepLink(it)
+                intent.data = null
+            }
+        }
 
         setContent {
             WeeHoursTheme {
@@ -84,7 +89,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.data?.let { model.handleDeepLink(it) }
+        intent.data?.let {
+            model.handleDeepLink(it)
+            intent.data = null
+        }
     }
 }
 

@@ -217,10 +217,13 @@ interface Child {
 }
 
 async function household(admin: Db, id: string) {
-  const { data: h } = await admin.from("households").select("id, name, settings").eq("id", id).single();
-  const { data: babies } = await admin.from("babies").select("id, name, birth_date, settings, position, archived_at")
+  const { data: h, error: hErr } = await admin.from("households").select("id, name, settings").eq("id", id).single();
+  if (hErr) throw new Error(hErr.message);
+  const { data: babies, error: bErr } = await admin.from("babies").select("id, name, birth_date, settings, position, archived_at")
     .eq("household_id", id).order("position").order("created_at");
-  const { data: members } = await admin.from("members").select("user_id, display_name").eq("household_id", id);
+  if (bErr) throw new Error(bErr.message);
+  const { data: members, error: mErr } = await admin.from("members").select("user_id, display_name").eq("household_id", id);
+  if (mErr) throw new Error(mErr.message);
   const all = (babies ?? []) as Child[];
   const active = all.filter((b) => !b.archived_at);
   return { h, all, children: active.length ? active : all.slice(0, 1), members: members ?? [] };
@@ -320,6 +323,7 @@ export async function callTool(name: string, args: Record<string, unknown>, call
       };
     case "get_baby_profile": {
       const c = args.child ? pick(args.child, true)[0] : children[0];
+      if (!c) throw new Error("this household has no children yet");
       return { ...profile(c), tracking: settings.categories ?? null, caregivers: caregivers(members, settings), household: h?.name };
     }
     case "list_event_types":
@@ -327,10 +331,16 @@ export async function callTool(name: string, args: Record<string, unknown>, call
     case "list_events": {
       const only = args.child ? pick(args.child, true) : null;
       const d = derive(await loadAll(admin, caller.householdId), only?.length === 1 ? only[0].id : undefined);
-      const since = Date.parse(String(args.since ?? new Date(Date.now() - 86_400_000).toISOString()));
-      const until = Date.parse(String(args.until ?? new Date(Date.now() + 1).toISOString()));
+      const sinceStr = args.since === undefined || args.since === null ? new Date(Date.now() - 86_400_000).toISOString() : String(args.since);
+      const since = Date.parse(sinceStr);
+      if (!Number.isFinite(since)) throw new Error(`invalid since timestamp: ${sinceStr}`);
+      const untilStr = args.until === undefined || args.until === null ? new Date(Date.now() + 1).toISOString() : String(args.until);
+      const until = Date.parse(untilStr);
+      if (!Number.isFinite(until)) throw new Error(`invalid until timestamp: ${untilStr}`);
       const types = (args.types as string[] | undefined) ?? [];
-      const limit = Math.min(Number(args.limit ?? 500), 5000);
+      const rawLimit = args.limit === undefined || args.limit === null ? 500 : Number(args.limit);
+      if (!Number.isFinite(rawLimit) || rawLimit < 1) throw new Error("limit must be a positive number");
+      const limit = Math.min(Math.floor(rawLimit), 5000);
       const photosOf = photoCounts(d);
       return d.effective
         .filter((e) => d.status.get(e.id) === "active" || d.status.get(e.id) === "duplicate_unresolved")
@@ -349,9 +359,18 @@ export async function callTool(name: string, args: Record<string, unknown>, call
     }
     case "log_event": {
       const targets = pick(args.child, true);
+      if (!targets.length) throw new Error("this household has no children yet");
       const fields = { ...((args.fields as Record<string, unknown>) ?? {}) };
       if (targets.length > 1) fields.group = crypto.randomUUID();   // logged together: the app undoes them together
-      const at = String(args.occurred_at ?? new Date().toISOString());
+      let at: string;
+      if (args.occurred_at === undefined || args.occurred_at === null) {
+        at = new Date().toISOString();
+      } else {
+        const rawAt = String(args.occurred_at);
+        const ms = Date.parse(rawAt);
+        if (!Number.isFinite(ms)) throw new Error(`invalid occurred_at timestamp: ${rawAt}`);
+        at = new Date(ms).toISOString();
+      }
       const rows = [];
       for (const c of targets) rows.push(await write(String(args.type), fields, at, c.id));
       const out = rows.map((r) => ({ logged: r.id, type: r.type, occurred_at: r.occurred_at, child: childName(r.baby_id) }));
@@ -397,12 +416,20 @@ export async function callTool(name: string, args: Record<string, unknown>, call
       const existing = new Set<string>();
       for (let i = 0; i < rows.length; i += 200) {
         const ids = rows.slice(i, i + 200).map((r) => r.id as string);
-        const { data } = await admin.from("events").select("id").eq("household_id", caller.householdId).in("id", ids);
+        const { data, error } = await admin.from("events").select("id").eq("household_id", caller.householdId).in("id", ids);
+        if (error) throw new Error(error.message);
         for (const r of data ?? []) existing.add(r.id as string);
       }
-      const fresh = rows.filter((r) => !existing.has(r.id as string));
+      const seen = new Set<string>();
+      const fresh: Record<string, unknown>[] = [];
+      for (const r of rows) {
+        const id = r.id as string;
+        if (existing.has(id) || seen.has(id)) continue;
+        seen.add(id);
+        fresh.push(r);
+      }
       if (!args.dry_run && fresh.length) {
-        const { error } = await admin.from("events").insert(fresh);
+        const { error } = await admin.from("events").upsert(fresh, { onConflict: "id", ignoreDuplicates: true });
         if (error) throw new Error(error.message);
       }
       const byType: Record<string, number> = {};
@@ -415,13 +442,19 @@ export async function callTool(name: string, args: Record<string, unknown>, call
       };
     }
     case "undo_import": {
+      if (caller.scope !== "write") throw new Error("this token is read-only");
       const id = String(args.import_id ?? "");
-      const { data } = await admin.from("events").select("id, baby_id").eq("household_id", caller.householdId)
-        .eq("provenance->>import_id", id);
+      const imported: { id: string; baby_id: string }[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await admin.from("events").select("id, baby_id").eq("household_id", caller.householdId)
+          .eq("provenance->>import_id", id).order("seq").range(from, from + 999);
+        if (error) throw new Error(error.message);
+        imported.push(...((data ?? []) as { id: string; baby_id: string }[]));
+        if (!data || data.length < 1000) break;
+      }
       const all = await loadAll(admin, caller.householdId);
       const undone = new Set(all.filter((e) => e.type === "undo" && e.supersedes).map((e) => e.supersedes as string));
-      const targets = (data ?? []).filter((e) => !undone.has(e.id as string));
-      if (caller.scope !== "write") throw new Error("this token is read-only");
+      const targets = imported.filter((e) => !undone.has(e.id));
       const now = new Date().toISOString();
       const rows = targets.map((t) => ({
         id: crypto.randomUUID(), household_id: caller.householdId, baby_id: t.baby_id, type: "undo", fields: {}, occurred_at: now,
@@ -449,13 +482,18 @@ export async function callTool(name: string, args: Record<string, unknown>, call
       return { tracking: next.categories };
     }
     case "undo_event": {
-      const { data: target } = await admin.from("events").select("baby_id").eq("household_id", caller.householdId).eq("id", String(args.id)).maybeSingle();
-      const row = await write("undo", {}, new Date().toISOString(), target?.baby_id ?? children[0].id, String(args.id));
+      const { data: target, error: targetErr } = await admin.from("events").select("baby_id").eq("household_id", caller.householdId).eq("id", String(args.id)).maybeSingle();
+      if (targetErr) throw new Error(targetErr.message);
+      const babyId = target?.baby_id ?? children[0]?.id;
+      if (!babyId) throw new Error("this household has no children yet");
+      const row = await write("undo", {}, new Date().toISOString(), babyId, String(args.id));
       return { undone: args.id, event: row.id };
     }
     case "resolve_duplicate": {
+      const babyId = children[0]?.id;
+      if (!babyId) throw new Error("this household has no children yet");
       const row = await write("resolve", { original: String(args.original), duplicate: String(args.duplicate), resolution: String(args.resolution) },
-        new Date().toISOString(), children[0].id);
+        new Date().toISOString(), babyId);
       return { resolved: row.id };
     }
     default:
@@ -554,11 +592,18 @@ export async function handleMcp(req: Request, caller: Caller, admin: Db): Promis
   if (req.method === "GET") return json({ name: "wee-hours-mcp", transport: "streamable-http" }, 405);
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
 
-  let msg: { id?: string | number; method: string; params?: Record<string, unknown> };
+  let raw: unknown;
   try {
-    msg = await req.json();
+    raw = await req.json();
   } catch {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "invalid request" } }, 400);
+  }
+  const msg = raw as { id?: string | number; method?: unknown; params?: Record<string, unknown> };
+  if (typeof msg.method !== "string") {
+    return json({ jsonrpc: "2.0", id: msg.id ?? null, error: { code: -32600, message: "invalid request" } }, 400);
   }
   const reply = (result: unknown) => json({ jsonrpc: "2.0", id: msg.id ?? null, result });
   const fail = (code: number, message: string) => json({ jsonrpc: "2.0", id: msg.id ?? null, error: { code, message } });

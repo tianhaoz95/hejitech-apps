@@ -136,6 +136,20 @@ extension AppModel {
     /// Runs with every sync: uploads waiting photos and deletes removed ones. Offline is fine: they wait.
     func syncPhotos() async {
         guard !localOnly else { return }
+        if let existing = photoSyncTask {
+            await existing.value
+            return
+        }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.runSyncPhotos()
+        }
+        photoSyncTask = task
+        defer { photoSyncTask = nil }
+        await task.value
+    }
+
+    private func runSyncPhotos() async {
         for key in PhotoFiles.pendingDeletes {
             do {
                 try await backend.deletePhoto(key: key)
@@ -162,9 +176,22 @@ extension AppModel {
     func photoFile(_ photo: EntryPhoto) async -> URL? {
         let url = PhotoFiles.url(photo.id)
         if FileManager.default.fileExists(atPath: url.path) { return url }
-        guard !localOnly, let data = try? await backend.downloadPhoto(key: photo.storageKey) else { return nil }
-        try? data.write(to: url, options: .atomic)
-        return url
+        guard !localOnly else { return nil }
+        if let existing = inFlightPhotoDownloads[photo.id] {
+            return await existing.value
+        }
+        let task = Task<URL?, Never> { [backend] in
+            guard let data = try? await backend.downloadPhoto(key: photo.storageKey) else { return nil }
+            do {
+                try data.write(to: url, options: .atomic)
+                return url
+            } catch {
+                return nil
+            }
+        }
+        inFlightPhotoDownloads[photo.id] = task
+        defer { inFlightPhotoDownloads[photo.id] = nil }
+        return await task.value
     }
 
     /// Whether a photo was added here and is still on its way up.
@@ -240,13 +267,13 @@ struct PhotoViewing: Identifiable {
 struct PhotoViewer: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    let photos: [EntryPhoto]
+    @State private var photos: [EntryPhoto]
     @State private var index: Int
     @State private var confirmRemove = false
     @State private var file: URL?
 
     init(_ viewing: PhotoViewing) {
-        photos = viewing.photos
+        _photos = State(initialValue: viewing.photos)
         _index = State(initialValue: min(viewing.start, max(0, viewing.photos.count - 1)))
     }
 
@@ -288,12 +315,17 @@ struct PhotoViewer: View {
                 Button("Remove photo", role: .destructive) {
                     guard let p = current else { return }
                     model.removePhoto(p)
-                    if photos.count == 1 { dismiss() } else if index == photos.count - 1 { index -= 1 }
+                    photos.removeAll { $0.id == p.id }
+                    if photos.isEmpty {
+                        dismiss()
+                    } else {
+                        index = min(index, photos.count - 1)
+                    }
                 }
             } message: {
                 Text("It's removed for everyone in the household. A copy you saved to Photos stays there.")
             }
-            .task(id: index) { file = nil; if let p = current { file = await model.photoFile(p) } }
+            .task(id: current?.id) { file = nil; if let p = current { file = await model.photoFile(p) } }
         }
     }
 
@@ -493,7 +525,7 @@ struct PhotoGalleryView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(day.formatted(date: .complete, time: .omitted)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                         LazyVGrid(columns: columns, spacing: 4) {
-                            ForEach(days[day]!) { p in
+                            ForEach(days[day] ?? []) { p in
                                 Button { viewing = PhotoViewing(photos: photos, start: photos.firstIndex(of: p) ?? 0) } label: {
                                     GeometryReader { geo in PhotoThumb(photo: p, size: geo.size.width) }
                                         .aspectRatio(1, contentMode: .fit)

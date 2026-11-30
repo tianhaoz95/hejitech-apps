@@ -24,15 +24,25 @@ async function waitFor(fn, label, timeout = 30_000) {
   throw new Error(`timed out: ${label}`);
 }
 const input = async (action) => {
-  await fetch(`${sim}/api/input`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+  const res = await fetch(`${sim}/api/input`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+  assert.ok(res.ok, `POST /api/input (${action}) failed: ${res.status}`);
   await sleep(900);
 };
 const shot = async (name) => {
   const res = await fetch(`${sim}/api/screenshot/glasses`);
+  assert.ok(res.ok, `GET /api/screenshot/glasses (${name}) failed: ${res.status}`);
   writeFileSync(join(shots, `glasses-${name}.png`), Buffer.from(await res.arrayBuffer()));
 };
-const console_ = async () => (await (await fetch(`${sim}/api/console`)).json());
-const rest = async (path) => (await fetch(`http://127.0.0.1:55421/rest/v1/${path}`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Accept-Profile": "weehours" } })).json();
+const console_ = async () => {
+  const res = await fetch(`${sim}/api/console`);
+  assert.ok(res.ok, `GET /api/console failed: ${res.status}`);
+  return res.json();
+};
+const rest = async (path) => {
+  const res = await fetch(`http://127.0.0.1:55421/rest/v1/${path}`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Accept-Profile": "weehours" } });
+  assert.ok(res.ok, `GET /rest/v1/${path} failed: ${res.status}`);
+  return res.json();
+};
 
 const before = new Date().toISOString();
 await waitFor(async () => (await fetch(`${sim}/api/ping`)).ok, "simulator up");

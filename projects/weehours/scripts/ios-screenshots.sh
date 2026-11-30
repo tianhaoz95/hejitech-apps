@@ -17,6 +17,17 @@ xcodegen generate >/dev/null
 xcodebuild -project WeeHours.xcodeproj -scheme App -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath "$DD" \
   build CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO -quiet
 SIM=$(xcrun simctl list devices available | grep "$DEVICE (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+if [[ -z "$SIM" ]]; then
+  echo "error: no available iOS simulator matching '$DEVICE'" >&2
+  exit 1
+fi
+TMPDIR="$(mktemp -d)"
+cleanup() {
+  rm -rf "$TMPDIR"
+  xcrun simctl status_bar "$SIM" clear 2>/dev/null || true
+}
+trap cleanup EXIT
+
 xcrun simctl boot "$SIM" 2>/dev/null || true
 xcrun simctl status_bar "$SIM" override --time "3:12" --batteryState discharging --batteryLevel 64 --wifiBars 3 2>/dev/null || true
 xcrun simctl uninstall "$SIM" com.hejitech.weehours 2>/dev/null || true
@@ -32,6 +43,10 @@ fi
 
 # What's New would cover every screen after a version bump
 SEEN=$(sed -nE 's/.*static let currentVersion = "([^"]+)".*/\1/p' "$ROOT/apps/ios/App/Sources/WhatsNewView.swift")
+if [[ -z "$SEEN" ]]; then
+  echo "error: currentVersion not found in $ROOT/apps/ios/App/Sources/WhatsNewView.swift" >&2
+  exit 1
+fi
 
 shot() {  # name, extra launch args…
   local name=$1; shift
@@ -39,7 +54,7 @@ shot() {  # name, extra launch args…
     -autoSignIn parent1@example.com -skipPermissions YES -decisionBackend "$BACKEND" -last_seen_whats_new_version "$SEEN" "$@" >/dev/null
   sleep "${WAIT:-12}"
   # simctl may not write outside temp locations, so capture there and move
-  local tmp; tmp="$(mktemp -d)/shot.png"
+  local tmp="$TMPDIR/ios-$name.png"
   xcrun simctl io "$SIM" screenshot "$tmp" >/dev/null 2>&1
   mv "$tmp" "$OUT/ios-$name.png"
   echo "  ios-$name.png"
@@ -51,4 +66,3 @@ shot timeline -screen timeline
 shot settings -screen settings
 shot paywall -screen paywall
 shot agents -screen agents
-xcrun simctl status_bar "$SIM" clear 2>/dev/null || true

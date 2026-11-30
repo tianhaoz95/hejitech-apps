@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.1.3"
+    static let currentVersion = "1.1.4"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,35 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.1.4",
+            date: "November 2026",
+            tagline: "Stability & reliability hardening",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "arrow.triangle.2.circlepath",
+                    tint: Theme.accent,
+                    title: "More reliable sync, sign-out, and offline Pro access",
+                    description: "Hardened session refresh and database writes so concurrent syncs never race, signing out cleanly clears local household data and widgets, and your household's Pro access stays recognized when offline.",
+                    kind: .fix
+                ),
+                WhatsNewItem(
+                    icon: "applewatch",
+                    tint: Theme.accent,
+                    title: "Watch voice notes wait for startup",
+                    description: "Voice recordings arriving from your watch before the phone app finishes opening are now queued and processed as soon as your household loads instead of being dropped.",
+                    kind: .fix
+                ),
+                WhatsNewItem(
+                    icon: "eyeglasses",
+                    tint: Theme.accent,
+                    title: "Steadier glasses & companion reliability",
+                    description: "Improved recording timers, audio cleanup, and outbox error handling on Even G2 glasses so a failed upload never blocks later entries, alongside matching sync and widget hardening on Android and Wear OS.",
+                    kind: .fix
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.1.3",
             date: "November 2026",

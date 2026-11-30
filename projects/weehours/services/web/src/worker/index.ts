@@ -16,7 +16,7 @@ import { AuthorizationError, OAuthProvider, type OAuthHelpers } from "@cloudflar
 import { createClient } from "@supabase/supabase-js";
 import { derive, status, statusLine, validate, type LogEvent } from "@weehours/core";
 import { handleAccountDelete } from "./account.ts";
-import { handleGlasses } from "./glasses.ts";
+import { handleGlasses, sha256 } from "./glasses.ts";
 import { handlePurchases } from "./purchases.ts";
 import { handleMcp, type Caller, type Db } from "./mcp.ts";
 
@@ -62,10 +62,17 @@ async function householdOf(db: Db, userId: string): Promise<string | null> {
 async function supabaseUser(env: Env, req: Request): Promise<{ id: string; email?: string } | null> {
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!jwt) return null;
-  const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${jwt}` } });
-  if (!res.ok) return null;
-  const u = (await res.json()) as { id: string; email?: string };
-  return { id: u.id, email: u.email };
+  try {
+    const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${jwt}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const u = (await res.json()) as { id: string; email?: string };
+    return { id: u.id, email: u.email };
+  } catch {
+    return null;
+  }
 }
 
 const json = (body: unknown, status = 200, headers?: HeadersInit) => {
@@ -184,12 +191,19 @@ async function caregiverPass(req: Request, env: Env, url: URL): Promise<Response
   const db = admin(env);
   const { data } = await db.rpc("resolve_access_token", { p_token: token });
   const row = Array.isArray(data) ? (data[0] as { user_id: string; household_id: string; scope: "read" | "write" } | undefined) : undefined;
-  if (!row) {
+  const { data: member } = row
+    ? await db.from("members").select("user_id").eq("household_id", row.household_id).eq("user_id", row.user_id).maybeSingle()
+    : { data: null };
+  if (!row || !member) {
     return new Response(passHtml("Pass expired or revoked", `<div class="card"><p>This caregiver pass is no longer active. Ask the parents to share a new link from Wee Hours → Settings.</p></div>`),
       { status: 403, headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
-  const { data: tokens } = await db.from("access_tokens").select("name, revoked_at").eq("household_id", row.household_id).is("revoked_at", null).order("last_used_at", { ascending: false }).limit(10);
-  const passMeta = (tokens ?? []).map((t) => String(t.name ?? "")).find((n) => n.startsWith("pass:")) ?? "pass:Caregiver|0|";
+  const { data: tokenRow } = await db.from("access_tokens").select("name").eq("token_hash", await sha256(token)).is("revoked_at", null).maybeSingle();
+  const passMeta = typeof tokenRow?.name === "string" ? tokenRow.name : "";
+  if (!passMeta.startsWith("pass:")) {
+    return new Response(passHtml("Pass expired or revoked", `<div class="card"><p>This caregiver pass is no longer active. Ask the parents to share a new link from Wee Hours → Settings.</p></div>`),
+      { status: 403, headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
   const [, rawBody = "Caregiver|0|"] = passMeta.split("pass:");
   const [sitterName = "Caregiver", expStr = "0", pinnedNote = ""] = rawBody.split("|");
   const expiresSec = Number(expStr) || 0;
@@ -203,9 +217,17 @@ async function caregiverPass(req: Request, env: Env, url: URL): Promise<Response
   const children = active.length ? active : [{ id: "", name: "Baby", settings: null, archived_at: null }];
 
   if (req.method === "POST" && isLog && row.scope === "write") {
-    const form = await req.formData();
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      return new Response("Bad request", { status: 400 });
+    }
     const type = String(form.get("type") ?? "");
     const babyId = String(form.get("baby") ?? children[0].id);
+    if (!active.some((b) => b.id === babyId)) {
+      return new Response("Invalid baby", { status: 400 });
+    }
     const kind = String(form.get("kind") ?? "");
     const note = String(form.get("note") ?? "").trim();
     const fields: Record<string, string | number | boolean> = {};
@@ -214,11 +236,15 @@ async function caregiverPass(req: Request, env: Env, url: URL): Promise<Response
     if (type === "note" && note) fields.transcript = `[${sitterName}] ${note}`;
     if (type === "note" ? Boolean(note) : validate(type, fields) === null) {
       const now = new Date().toISOString();
-      await db.from("events").insert({
+      const { error } = await db.from("events").insert({
         id: crypto.randomUUID(), household_id: row.household_id, baby_id: babyId, type, fields,
         occurred_at: now, logged_at: now, logged_by: row.user_id,
         provenance: { surface: "mcp", input: "tap", caller: `pass:${sitterName}` },
       });
+      if (error) {
+        return new Response(passHtml("Couldn't log entry", `<div class="card"><p>Couldn't save that entry right now. Please try again.</p></div>`),
+          { status: 500, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      }
     }
     return Response.redirect(`${url.origin}/pass/${token}?logged=1`, 303);
   }
@@ -343,9 +369,12 @@ function getProvider(env: Env): OAuthProvider<Env> {
     // Agents that can't do OAuth use personal access tokens from the app (only hashes are stored).
     resolveExternalToken: async ({ token, env: e }) => {
       if (!token.startsWith("wh_")) return null;
-      const { data } = await admin(e as Env).rpc("resolve_access_token", { p_token: token });
+      const db = admin(e as Env);
+      const { data } = await db.rpc("resolve_access_token", { p_token: token });
       const row = Array.isArray(data) ? (data[0] as { user_id: string; household_id: string; scope: "read" | "write" } | undefined) : undefined;
       if (!row) return null;
+      const { data: member } = await db.from("members").select("user_id").eq("household_id", row.household_id).eq("user_id", row.user_id).maybeSingle();
+      if (!member) return null;
       const props: Props = { userId: row.user_id, householdId: row.household_id, scope: row.scope, via: "token" };
       return { props, audience: resource };
     },

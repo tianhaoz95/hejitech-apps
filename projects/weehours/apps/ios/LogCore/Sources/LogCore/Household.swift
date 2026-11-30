@@ -220,7 +220,7 @@ public struct Household: Codable, Hashable, Sendable {
     }
 
     /// The first child: what older surfaces and a log entry without a child default to.
-    public var firstBaby: Baby { active[0] }
+    public var firstBaby: Baby { active.first ?? Baby(id: id, name: "Baby") }
     public var babyId: UUID { firstBaby.id }
     public var babyName: String { firstBaby.name }
     public var birthDate: Date? { firstBaby.birthDate }

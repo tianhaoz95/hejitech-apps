@@ -81,6 +81,10 @@ enum SharedStore {
         for b in shown(h) { all[b.id] = try? await service.status(baby: b.id) }
         snapshots = all
         if let first = shown(h).first, let s = all[first.id] { snapshot = s }
+        reloadWidgets()
+    }
+
+    static func reloadWidgets() {
         #if canImport(WidgetKit)
         WidgetCenter.shared.reloadAllTimelines()
         #endif

@@ -15,12 +15,19 @@ HF="https://huggingface.co"
 source "$ROOT/eval/laya.env"   # LAYA_REPO, LAYA_FILE, LAYA_REVISION: the Laya model in use
 mkdir -p "$OUT/whisper"
 
+CURL_RETRY=(--retry 4 --retry-delay 2 --retry-all-errors --connect-timeout 15)
+cleanup() {
+  find "$OUT" -name '*.part' -delete 2>/dev/null || true
+}
+trap cleanup EXIT
+
 if [[ ! -s "$OUT/Laya-Q8_0.gguf" ]]; then
   if [[ -n "${LAYA_MODEL:-}" ]]; then
-    cp "$LAYA_MODEL" "$OUT/Laya-Q8_0.gguf"
+    cp "$LAYA_MODEL" "$OUT/Laya-Q8_0.gguf.part"
+    mv "$OUT/Laya-Q8_0.gguf.part" "$OUT/Laya-Q8_0.gguf"
   else
     echo "Downloading Laya-Q8_0.gguf…"
-    curl -fL --progress-bar -o "$OUT/Laya-Q8_0.gguf.part" "$HF/$LAYA_REPO/resolve/${LAYA_REVISION:-main}/$LAYA_FILE"
+    curl -fL "${CURL_RETRY[@]}" --progress-bar -o "$OUT/Laya-Q8_0.gguf.part" "$HF/$LAYA_REPO/resolve/${LAYA_REVISION:-main}/$LAYA_FILE"
     mv "$OUT/Laya-Q8_0.gguf.part" "$OUT/Laya-Q8_0.gguf"
   fi
 fi
@@ -30,17 +37,21 @@ fetch_whisper() {
   local variant="$1" tokenizer_repo="$2" tokenizer_dir="$OUT/whisper/$3"
   if [[ ! -f "$OUT/whisper/$variant/.complete" ]]; then
     echo "Downloading WhisperKit ${variant}…"
-    curl -fsSL "$HF/api/models/argmaxinc/whisperkit-coreml/tree/main/$variant?recursive=true" |
+    curl -fsSL "${CURL_RETRY[@]}" "$HF/api/models/argmaxinc/whisperkit-coreml/tree/main/$variant?recursive=true" |
       python3 -c 'import json,sys; [print(x["path"]) for x in json.load(sys.stdin) if x["type"] == "file"]' |
       while read -r path; do
         mkdir -p "$OUT/whisper/$(dirname "$path")"
-        curl -fsSL -o "$OUT/whisper/$path" "$HF/argmaxinc/whisperkit-coreml/resolve/main/$path"
+        curl -fsSL "${CURL_RETRY[@]}" -o "$OUT/whisper/$path.part" "$HF/argmaxinc/whisperkit-coreml/resolve/main/$path"
+        mv "$OUT/whisper/$path.part" "$OUT/whisper/$path"
       done
     touch "$OUT/whisper/$variant/.complete"
   fi
   mkdir -p "$tokenizer_dir"
   for f in tokenizer.json tokenizer_config.json; do
-    [[ -s "$tokenizer_dir/$f" ]] || curl -fsSL -o "$tokenizer_dir/$f" "$HF/$tokenizer_repo/resolve/main/$f"
+    if [[ ! -s "$tokenizer_dir/$f" ]]; then
+      curl -fsSL "${CURL_RETRY[@]}" -o "$tokenizer_dir/$f.part" "$HF/$tokenizer_repo/resolve/main/$f"
+      mv "$tokenizer_dir/$f.part" "$tokenizer_dir/$f"
+    fi
   done
 }
 fetch_whisper openai_whisper-base.en openai/whisper-base.en tokenizer

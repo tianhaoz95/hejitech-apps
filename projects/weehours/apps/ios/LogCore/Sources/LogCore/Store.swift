@@ -11,6 +11,7 @@ public protocol LogStore: Sendable {
     func markSynced(_ ids: [UUID]) throws
 
     func saveCapture(_ capture: Capture, synced: Bool) throws
+    func markCapturesSynced(_ captures: [Capture]) throws
     func captures() throws -> [Capture]
     func unsyncedCaptures() throws -> [Capture]
 
@@ -27,7 +28,7 @@ public protocol LogStore: Sendable {
 
 public final class SQLiteLogStore: LogStore, @unchecked Sendable {
     private var db: OpaquePointer?
-    private let lock = NSLock()
+    private let lock = NSRecursiveLock()
 
     public convenience init(url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -38,8 +39,8 @@ public final class SQLiteLogStore: LogStore, @unchecked Sendable {
         guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK else {
             throw StoreError.open(path)
         }
+        try exec("PRAGMA busy_timeout=5000;")
         try exec("PRAGMA journal_mode=WAL;")
-        try exec("PRAGMA busy_timeout=3000;")
         try exec("""
             CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, json TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS captures (id TEXT PRIMARY KEY, json TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0);
@@ -83,13 +84,26 @@ public final class SQLiteLogStore: LogStore, @unchecked Sendable {
         }
     }
 
+    private func transaction(_ body: () throws -> Void) throws {
+        lock.lock(); defer { lock.unlock() }
+        try exec("BEGIN IMMEDIATE;")
+        do {
+            try body()
+            try exec("COMMIT;")
+        } catch {
+            try? exec("ROLLBACK;")
+            throw error
+        }
+    }
+
     private func json<T: Encodable>(_ v: T) throws -> String { String(decoding: try LogCoding.encoder.encode(v), as: UTF8.self) }
 
     private func decodeRows<T: Decodable>(_ sql: String, _ type: T.Type) throws -> [T] {
         var out: [T] = []
         var bad = 0
         try run(sql, []) { stmt in
-            let text = String(cString: sqlite3_column_text(stmt, 0))
+            guard let c = sqlite3_column_text(stmt, 0) else { bad += 1; return }
+            let text = String(cString: c)
             if let v = try? LogCoding.decoder.decode(T.self, from: Data(text.utf8)) { out.append(v) } else { bad += 1 }
         }
         return out
@@ -101,9 +115,12 @@ public final class SQLiteLogStore: LogStore, @unchecked Sendable {
     }
 
     public func upsertRemote(_ events: [LogEvent]) throws {
-        for e in events {
-            try run("INSERT INTO events (id, json, synced) VALUES (?, ?, 1) ON CONFLICT(id) DO UPDATE SET synced = 1",
-                    [e.id.uuidString, try json(e)])
+        guard !events.isEmpty else { return }
+        try transaction {
+            for e in events {
+                try run("INSERT INTO events (id, json, synced) VALUES (?, ?, 1) ON CONFLICT(id) DO UPDATE SET synced = 1",
+                        [e.id.uuidString, try json(e)])
+            }
         }
     }
 
@@ -111,12 +128,24 @@ public final class SQLiteLogStore: LogStore, @unchecked Sendable {
     public func unsyncedEvents() throws -> [LogEvent] { try decodeRows("SELECT json FROM events WHERE synced = 0", LogEvent.self) }
 
     public func markSynced(_ ids: [UUID]) throws {
-        for id in ids { try run("UPDATE events SET synced = 1 WHERE id = ?", [id.uuidString]) }
+        guard !ids.isEmpty else { return }
+        try transaction {
+            for id in ids { try run("UPDATE events SET synced = 1 WHERE id = ?", [id.uuidString]) }
+        }
     }
 
     public func saveCapture(_ capture: Capture, synced: Bool) throws {
         try run("INSERT INTO captures (id, json, synced) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json, synced = excluded.synced",
                 [capture.id.uuidString, try json(capture), synced ? "1" : "0"])
+    }
+
+    public func markCapturesSynced(_ captures: [Capture]) throws {
+        guard !captures.isEmpty else { return }
+        try transaction {
+            for c in captures {
+                try run("UPDATE captures SET synced = 1 WHERE id = ? AND json = ?", [c.id.uuidString, try json(c)])
+            }
+        }
     }
 
     public func captures() throws -> [Capture] { try decodeRows("SELECT json FROM captures", Capture.self) }
@@ -135,20 +164,22 @@ public final class SQLiteLogStore: LogStore, @unchecked Sendable {
     }
 
     public func rehome(household: UUID, baby: (UUID) -> UUID, caregiver: (from: UUID, to: UUID)) throws {
-        func swap(_ id: UUID) -> UUID { id == caregiver.from ? caregiver.to : id }
-        for var e in try unsyncedEvents() {
-            e.householdId = household
-            e.babyId = baby(e.babyId)
-            e.loggedBy = swap(e.loggedBy)
-            if e.string("caregiver") == caregiver.from.uuidString { e.fields["caregiver"] = .string(caregiver.to.uuidString) }
-            try run("UPDATE events SET json = ? WHERE id = ? AND synced = 0", [try json(e), e.id.uuidString])
-        }
-        for var c in try unsyncedCaptures() {
-            c.householdId = household
-            c.babyId = c.babyId.map(baby)
-            c.loggedBy = swap(c.loggedBy)
-            if let p = c.processedBy { c.processedBy = swap(p) }
-            try saveCapture(c, synced: false)
+        try transaction {
+            func swap(_ id: UUID) -> UUID { id == caregiver.from ? caregiver.to : id }
+            for var e in try unsyncedEvents() {
+                e.householdId = household
+                e.babyId = baby(e.babyId)
+                e.loggedBy = swap(e.loggedBy)
+                if e.string("caregiver") == caregiver.from.uuidString { e.fields["caregiver"] = .string(caregiver.to.uuidString) }
+                try run("UPDATE events SET json = ? WHERE id = ? AND synced = 0", [try json(e), e.id.uuidString])
+            }
+            for var c in try unsyncedCaptures() {
+                c.householdId = household
+                c.babyId = c.babyId.map(baby)
+                c.loggedBy = swap(c.loggedBy)
+                if let p = c.processedBy { c.processedBy = swap(p) }
+                try saveCapture(c, synced: false)
+            }
         }
     }
 

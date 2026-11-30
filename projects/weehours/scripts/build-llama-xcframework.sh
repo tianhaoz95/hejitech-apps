@@ -16,15 +16,20 @@ git fetch --depth 1 origin "$LLAMA_COMMIT" 2>/dev/null || git fetch origin
 git checkout -q "$LLAMA_COMMIT"
 ./build-xcframework.sh ios-sim ios-device macos
 mkdir -p "$ROOT/apps/ios/Vendor"
-rm -rf "$OUT"
-rsync -a --exclude dSYMs build-apple/llama.xcframework "$ROOT/apps/ios/Vendor/"
+rm -rf "$OUT.tmp"
+trap 'rm -rf "$OUT.tmp"' EXIT
+rsync -a --exclude dSYMs build-apple/llama.xcframework/ "$OUT.tmp/"
 # the dSYMs are not shipped; drop their references so SwiftPM accepts the framework
-python3 - "$OUT/Info.plist" <<'PY'
+python3 - "$OUT.tmp/Info.plist" <<'PY'
 import plistlib, sys
 p = sys.argv[1]
-d = plistlib.load(open(p, "rb"))
+with open(p, "rb") as f:
+    d = plistlib.load(f)
 for lib in d["AvailableLibraries"]:
     lib.pop("DebugSymbolsPath", None)
-plistlib.dump(d, open(p, "wb"))
+with open(p, "wb") as f:
+    plistlib.dump(d, f)
 PY
+rm -rf "$OUT"
+mv "$OUT.tmp" "$OUT"
 echo "built $OUT"

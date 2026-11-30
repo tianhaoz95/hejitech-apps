@@ -2,7 +2,7 @@
 // the Swift LogCore tests read.
 import { describe, expect, it } from "vitest";
 import fixtures from "../../../spec/fixtures/status.json";
-import { dailySummary, derive, photoCounts, status, statusLine, validate, type LogEvent } from "../src/core.ts";
+import { dailySummary, derive, duration, milkStash, photoCounts, shiftSummary, status, statusLine, validate, type LogEvent } from "../src/core.ts";
 
 const now = Date.parse(fixtures.now);
 
@@ -69,6 +69,15 @@ describe("validation", () => {
     expect(validate("tummy_time", { minutes: 0 })).toMatch(/minutes/);
     expect(validate("potty", { result: "tried" }, ["diaper"])).toMatch(/turned off/);
   });
+
+  it("guards against non-object fields, prototype keys, and non-finite numbers", () => {
+    expect(validate("diaper", null as unknown as Record<string, never>)).toMatch(/object/);
+    expect(validate("diaper", [] as unknown as Record<string, never>)).toMatch(/object/);
+    expect(validate("bath", { toString: "anything" } as unknown as Record<string, string>)).toBeNull();
+    expect(validate("feed.bottle.finish", { consumed_fraction: Number.NaN })).toMatch(/consumed_fraction/);
+    expect(validate("feed.bottle.finish", { consumed_ml: Number.POSITIVE_INFINITY })).toMatch(/consumed_ml/);
+    expect(validate("temperature", { temp_c: Number.NaN })).toMatch(/temp_c/);
+  });
 });
 
 describe("dailySummary", () => {
@@ -131,6 +140,42 @@ describe("dailySummary", () => {
     expect(summary.sleep.current_wake_window_minutes).toBe(90); // 13:30 to 15:00 is 90 mins
     expect(summary.medications.length).toBe(1);
     expect(summary.medications[0].medicine).toBe("Acetaminophen");
+  });
+
+  it("reads temp_c first, falls back to degrees_celsius/fahrenheit, and guards bad dates", () => {
+    const today = "2026-10-22";
+    const mk = (id: string, fields: Record<string, number>): LogEvent => ({
+      id, household_id: "h", baby_id: "b1", type: "temperature", fields,
+      occurred_at: `${today}T10:00:00.000Z`, logged_at: `${today}T10:00:00.000Z`,
+      logged_by: "p1", provenance: { surface: "phone", input: "tap" }, supersedes: null,
+    });
+    const testNow = Date.parse(`${today}T15:00:00.000Z`);
+    expect(dailySummary(derive([mk("t1", { temp_c: 37.8, degrees_celsius: 36.5 })], "b1"), today, () => 120, testNow).temperature?.celsius).toBe(37.8);
+    expect(dailySummary(derive([mk("t2", { degrees_celsius: 37.2 })], "b1"), today, () => 120, testNow).temperature?.celsius).toBe(37.2);
+    expect(dailySummary(derive([mk("t3", { degrees_fahrenheit: 100.4 })], "b1"), today, () => 120, testNow).temperature?.celsius).toBe(38);
+    expect(dailySummary(derive([], "b1"), "not-a-date", () => 120, testNow).date).toBe(today);
+    expect(duration(Number.NaN)).toBe("0m");
+    expect(duration(Number.POSITIVE_INFINITY)).toBe("0m");
+    const stash = milkStash(derive([
+      {
+        id: "p1", household_id: "h", baby_id: "b1", type: "pump", fields: { amount_ml: Number.NaN, storage: "fridge" },
+        occurred_at: `${today}T08:00:00.000Z`, logged_at: `${today}T08:00:00.000Z`,
+        logged_by: "p1", provenance: { surface: "phone", input: "tap" }, supersedes: null,
+      },
+      {
+        id: "p2", household_id: "h", baby_id: "b1", type: "pump", fields: { amount_ml: 90, storage: "fridge" },
+        occurred_at: `${today}T09:00:00.000Z`, logged_at: `${today}T09:00:00.000Z`,
+        logged_by: "p1", provenance: { surface: "phone", input: "tap" }, supersedes: null,
+      },
+    ], "b1"), () => 120);
+    expect(stash.fridge_ml).toBe(90);
+    expect(shiftSummary(derive([
+      {
+        id: "d1", household_id: "h", baby_id: "b1", type: "duty", fields: { caregiver: "p1" },
+        occurred_at: "not-a-date", logged_at: `${today}T08:00:00.000Z`,
+        logged_by: "p1", provenance: { surface: "phone", input: "tap" }, supersedes: null,
+      },
+    ]), () => 120, testNow)).toBeNull();
   });
 });
 

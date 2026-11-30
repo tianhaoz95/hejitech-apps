@@ -39,6 +39,7 @@ public actor LogService {
     public var transcriber: Transcriber?
     public var backend: SupabaseClient?
     private let registry: EventRegistry
+    private var inFlightSync: Task<SyncReport, Error>?
 
     public init(store: LogStore, household: Household, me: UUID, interpreter: VoiceInterpreter,
                 transcriber: Transcriber? = nil, backend: SupabaseClient? = nil, registry: EventRegistry = .shared) {
@@ -372,6 +373,16 @@ public actor LogService {
     /// Push the outbox, pull new events, then process captures other devices uploaded.
     @discardableResult
     public func sync() async throws -> SyncReport {
+        if let existing = inFlightSync {
+            return try await existing.value
+        }
+        let task = Task { try await self.runSync() }
+        inFlightSync = task
+        defer { inFlightSync = nil }
+        return try await task.value
+    }
+
+    private func runSync() async throws -> SyncReport {
         guard let backend else { return SyncReport() }
         var report = SyncReport()
         let outbox = try store.unsyncedEvents()
@@ -381,7 +392,7 @@ public actor LogService {
 
         let caps = try store.unsyncedCaptures()
         try await backend.pushCaptures(caps)
-        for c in caps { try store.saveCapture(c, synced: true) }
+        try store.markCapturesSynced(caps)
 
         var cursor = Int64(try store.value("seq") ?? "0") ?? 0
         while true {
@@ -402,9 +413,13 @@ public actor LogService {
         guard let backend else { return 0 }
         let remote = try await backend.openCaptures(household: household.id)
         var processed = 0
+        var audioPathsToDelete: [String] = []
         for c in remote {
             if c.status == .needsReview {
-                try store.saveCapture(c, synced: true)
+                let local = try store.captures().first { $0.id == c.id }
+                if local?.status != .done && local?.status != .dismissed {
+                    try store.saveCapture(c, synced: true)
+                }
                 continue
             }
             var transcript = c.transcript
@@ -413,8 +428,8 @@ public actor LogService {
                 let audio = try await backend.downloadAudio(path: path)
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(c.id).wav")
                 try audio.write(to: url)
+                defer { try? FileManager.default.removeItem(at: url) }
                 (transcript, spoken) = try await transcriber.transcribeSpoken(fileURL: url)
-                try? FileManager.default.removeItem(at: url)
             }
             guard let transcript else { continue }
             let r = try await processVoice(transcript: transcript, spoken: spoken, surface: c.surface, capturedAt: c.capturedAt,
@@ -422,16 +437,19 @@ public actor LogService {
             var done = r.capture
             done.audioPath = nil
             try store.saveCapture(done, synced: false)
-            if let path = c.audioPath { try? await backend.deleteAudio(path: path) }
+            if let path = c.audioPath { audioPathsToDelete.append(path) }
             processed += 1
         }
         if processed > 0 {
             let caps = try store.unsyncedCaptures()
             try await backend.pushCaptures(caps)
-            for c in caps { try store.saveCapture(c, synced: true) }
+            try store.markCapturesSynced(caps)
             let outbox = try store.unsyncedEvents()
             try await backend.pushEvents(outbox)
             try store.markSynced(outbox.map(\.id))
+            for path in audioPathsToDelete {
+                try? await backend.deleteAudio(path: path)
+            }
         }
         return processed
     }

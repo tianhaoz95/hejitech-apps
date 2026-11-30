@@ -18,6 +18,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.Serializable
 import java.util.Date
@@ -65,8 +67,40 @@ object WearBridge {
     const val PATH_ACTION = "/weehours/action"
     const val PATH_ACK = "/weehours/ack"
     private const val KEY_PAYLOAD = "payload_json"
+    private const val KEY_PROCESSED_IDS = "wear_processed_action_ids"
+    private const val MAX_PROCESSED_IDS = 200
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val actionMutex = Mutex()
+    private val processedIds = LinkedHashSet<String>()
+    private var processedIdsLoaded = false
+
+    private fun isAlreadyProcessedLocked(context: Context, id: String): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences("weehours_prefs", Context.MODE_PRIVATE)
+        if (!processedIdsLoaded) {
+            val saved = prefs.getString(KEY_PROCESSED_IDS, null).orEmpty()
+            if (saved.isNotEmpty()) {
+                for (entry in saved.split(",")) {
+                    if (entry.isNotEmpty()) processedIds.add(entry)
+                }
+            }
+            processedIdsLoaded = true
+        }
+        return id in processedIds
+    }
+
+    private fun recordProcessedLocked(context: Context, id: String) {
+        processedIds.add(id)
+        while (processedIds.size > MAX_PROCESSED_IDS) {
+            val iter = processedIds.iterator()
+            if (iter.hasNext()) {
+                iter.next()
+                iter.remove()
+            }
+        }
+        val prefs = context.applicationContext.getSharedPreferences("weehours_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_PROCESSED_IDS, processedIds.joinToString(",")).apply()
+    }
 
     @Volatile
     var onExternalActionApplied: (() -> Unit)? = null
@@ -138,98 +172,100 @@ object WearBridge {
         context: Context,
         msg: WatchActionMessage,
         serviceOverride: LogService? = null
-    ): LogEvent? {
-        val opened = if (serviceOverride == null) CoreBridge.openStoreAndService(context) else null
-        val ownedStore = opened?.first
-        val service = serviceOverride ?: opened!!.second
+    ): LogEvent? = actionMutex.withLock {
+        if (msg.id.isNotBlank() && isAlreadyProcessedLocked(context, msg.id)) {
+            return@withLock null
+        }
 
-        try {
-            val targetBaby: UUID = msg.babyId?.let {
-                try { UUID.fromString(it) } catch (_: Exception) { null }
-            } ?: service.household.babyId
-            val at = Date(msg.occurredAtMs)
-            var created: LogEvent? = null
+        val service = serviceOverride ?: CoreBridge.openStoreAndService(context).second
 
-            when (msg.kind) {
-                "tap" -> {
-                    created = when (msg.action) {
-                        "feed.toggle" -> service.toggleFeed(baby = targetBaby, surface = Surface.WATCH, now = at)
-                        "feed.breast.left" -> service.startNursing(side = "left", baby = targetBaby, surface = Surface.WATCH, at = at)
-                        "feed.breast.right" -> service.startNursing(side = "right", baby = targetBaby, surface = Surface.WATCH, at = at)
-                        "feed.breast.switch" -> service.switchNursingSide(baby = targetBaby, surface = Surface.WATCH, at = at)
-                        "diaper.wet" -> service.logDiaper(kind = "wet", baby = targetBaby, surface = Surface.WATCH, at = at, needsDetails = msg.needsDetails)
-                        "diaper.dirty" -> service.logDiaper(kind = "dirty", baby = targetBaby, surface = Surface.WATCH, at = at, needsDetails = msg.needsDetails)
-                        "diaper.both" -> service.logDiaper(kind = "both", baby = targetBaby, surface = Surface.WATCH, at = at, needsDetails = msg.needsDetails)
-                        "sleep.toggle" -> service.toggleSleep(baby = targetBaby, surface = Surface.WATCH, now = at)
-                        "movement.kick" -> service.logMovement(baby = targetBaby, surface = Surface.WATCH, at = at)
-                        else -> null
-                    }
-                }
-                "bottle" -> {
-                    val fraction = msg.fraction ?: 1.0
-                    created = service.finishBottle(
-                        consumedFraction = fraction,
-                        baby = targetBaby,
-                        surface = Surface.WATCH,
-                        at = at
-                    )
-                }
-                "care" -> {
-                    val cat = msg.category ?: msg.action
-                    created = if (CoreBridge.isTimedActivity(cat)) {
-                        service.startTimedActivity(category = cat, baby = targetBaby, surface = Surface.WATCH, at = at)
-                    } else {
-                        service.logCare(category = cat, baby = targetBaby, surface = Surface.WATCH, at = at)
-                    }
-                }
-                "stop_timed" -> {
-                    val cat = msg.category ?: msg.action
-                    created = service.stopTimedActivity(category = cat, baby = targetBaby, surface = Surface.WATCH, at = at)
-                }
-                "undo" -> {
-                    val targetId = msg.action.takeIf { it.isNotEmpty() }?.let {
-                        try { UUID.fromString(it) } catch (_: Exception) { null }
-                    } ?: service.derived(baby = targetBaby).counted.lastOrNull()?.id
-                    if (targetId != null) {
-                        created = service.undo(id = targetId, surface = Surface.WATCH)
-                    }
-                }
-                "voice" -> {
-                    val text = msg.transcript?.trim().orEmpty()
-                    if (text.isNotEmpty()) {
-                        val res = service.processVoice(
-                            transcript = text,
-                            surface = Surface.WATCH,
-                            capturedAt = at,
-                            babies = listOf(targetBaby),
-                            quickCapture = true
-                        )
-                        created = res.events.firstOrNull()
-                    }
+        val targetBaby: UUID = msg.babyId?.let {
+            try { UUID.fromString(it) } catch (_: Exception) { null }
+        } ?: service.household.babyId
+        val at = Date(msg.occurredAtMs)
+        var created: LogEvent? = null
+
+        when (msg.kind) {
+            "tap" -> {
+                created = when (msg.action) {
+                    "feed.toggle" -> service.toggleFeed(baby = targetBaby, surface = Surface.WATCH, now = at)
+                    "feed.breast.left" -> service.startNursing(side = "left", baby = targetBaby, surface = Surface.WATCH, at = at)
+                    "feed.breast.right" -> service.startNursing(side = "right", baby = targetBaby, surface = Surface.WATCH, at = at)
+                    "feed.breast.switch" -> service.switchNursingSide(baby = targetBaby, surface = Surface.WATCH, at = at)
+                    "diaper.wet" -> service.logDiaper(kind = "wet", baby = targetBaby, surface = Surface.WATCH, at = at, needsDetails = msg.needsDetails)
+                    "diaper.dirty" -> service.logDiaper(kind = "dirty", baby = targetBaby, surface = Surface.WATCH, at = at, needsDetails = msg.needsDetails)
+                    "diaper.both" -> service.logDiaper(kind = "both", baby = targetBaby, surface = Surface.WATCH, at = at, needsDetails = msg.needsDetails)
+                    "sleep.toggle" -> service.toggleSleep(baby = targetBaby, surface = Surface.WATCH, now = at)
+                    "movement.kick" -> service.logMovement(baby = targetBaby, surface = Surface.WATCH, at = at)
+                    else -> null
                 }
             }
-
-            val prefs = context.getSharedPreferences("weehours_prefs", Context.MODE_PRIVATE)
-            val pinnedRaw = prefs.getString("watch_pinned", "bath,tummy_time,medicine,temperature") ?: ""
-            val pinned = pinnedRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            val slotsRaw = prefs.getString("watch_compass", null)
-            val slots = CompassSlot.decodeOverrides(slotsRaw)
-
-            pushContext(
-                context = context,
-                service = service,
-                selectedBabyId = targetBaby,
-                pinnedCategories = pinned,
-                compassSlots = slots,
-                lastEvent = created
-            )
-            Widgets.refreshAll(context)
-            ReminderScheduler(context).syncNotifications(service)
-            onExternalActionApplied?.invoke()
-            return created
-        } finally {
-            ownedStore?.close()
+            "bottle" -> {
+                val fraction = msg.fraction ?: 1.0
+                created = service.finishBottle(
+                    consumedFraction = fraction,
+                    baby = targetBaby,
+                    surface = Surface.WATCH,
+                    at = at
+                )
+            }
+            "care" -> {
+                val cat = msg.category ?: msg.action
+                created = if (CoreBridge.isTimedActivity(cat)) {
+                    service.startTimedActivity(category = cat, baby = targetBaby, surface = Surface.WATCH, at = at)
+                } else {
+                    service.logCare(category = cat, baby = targetBaby, surface = Surface.WATCH, at = at)
+                }
+            }
+            "stop_timed" -> {
+                val cat = msg.category ?: msg.action
+                created = service.stopTimedActivity(category = cat, baby = targetBaby, surface = Surface.WATCH, at = at)
+            }
+            "undo" -> {
+                val targetId = msg.action.takeIf { it.isNotEmpty() }?.let {
+                    try { UUID.fromString(it) } catch (_: Exception) { null }
+                } ?: service.derived(baby = targetBaby).counted.lastOrNull()?.id
+                if (targetId != null) {
+                    created = service.undo(id = targetId, surface = Surface.WATCH)
+                }
+            }
+            "voice" -> {
+                val text = msg.transcript?.trim().orEmpty()
+                if (text.isNotEmpty()) {
+                    val res = service.processVoice(
+                        transcript = text,
+                        surface = Surface.WATCH,
+                        capturedAt = at,
+                        babies = listOf(targetBaby),
+                        quickCapture = true
+                    )
+                    created = res.events.firstOrNull()
+                }
+            }
         }
+
+        if (msg.id.isNotBlank()) {
+            recordProcessedLocked(context, msg.id)
+        }
+
+        val prefs = context.getSharedPreferences("weehours_prefs", Context.MODE_PRIVATE)
+        val pinnedRaw = prefs.getString("watch_pinned", "bath,tummy_time,medicine,temperature") ?: ""
+        val pinned = pinnedRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val slotsRaw = prefs.getString("watch_compass", null)
+        val slots = CompassSlot.decodeOverrides(slotsRaw)
+
+        pushContext(
+            context = context,
+            service = service,
+            selectedBabyId = targetBaby,
+            pinnedCategories = pinned,
+            compassSlots = slots,
+            lastEvent = created
+        )
+        Widgets.refreshAll(context)
+        ReminderScheduler(context).syncNotifications(service)
+        onExternalActionApplied?.invoke()
+        created
     }
 }
 

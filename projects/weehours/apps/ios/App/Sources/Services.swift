@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import LayaRuntime
 import LogCore
+import os
 import Security
 import Translation
 import UserNotifications
@@ -36,15 +37,33 @@ enum Keychain {
 final class Recorder: NSObject, @unchecked Sendable {
     private var recorder: AVAudioRecorder?
     private var engine: AVAudioEngine?
+    private var interruptionObserver: NSObjectProtocol?
     private let lock = NSLock()
     private var liveSamples: [Float] = []
     private var lastSpeechSampleCount: Int = 0
     private(set) var url: URL?
 
+    deinit {
+        if let interruptionObserver {
+            NotificationCenter.default.removeObserver(interruptionObserver)
+        }
+    }
+
     func start() throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
         try session.setActive(true)
+        if interruptionObserver == nil {
+            interruptionObserver = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.interruptionNotification,
+                object: session,
+                queue: nil
+            ) { [weak self] notification in
+                guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                      AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+                self?.handleInterruption()
+            }
+        }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("utterance-\(UUID().uuidString).wav")
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
                                        AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false]
@@ -131,19 +150,28 @@ final class Recorder: NSObject, @unchecked Sendable {
     private func samplesFromWAV() -> [Float] {
         // Fallback: read raw 16-bit PCM samples directly from the active WAV file (skipping the 44-byte header)
         guard let url, let data = try? Data(contentsOf: url), data.count > 44 else { return [] }
-        let pcm = data.subdata(in: 44..<data.count)
-        let count = pcm.count / 2
-        return pcm.withUnsafeBytes { raw in
-            guard let ptr = raw.baseAddress?.assumingMemoryBound(to: Int16.self) else { return [] }
+        let count = (data.count - 44) / 2
+        return data.withUnsafeBytes { raw in
             var out = [Float](repeating: 0, count: count)
             for i in 0..<count {
-                out[i] = Float(Int16(littleEndian: ptr[i])) / 32768.0
+                let sample = raw.loadUnaligned(fromByteOffset: 44 + i * 2, as: Int16.self)
+                out[i] = Float(Int16(littleEndian: sample)) / 32768.0
             }
             return out
         }
     }
 
+    private func handleInterruption() {
+        stopTap()
+        recorder?.stop()
+        recorder = nil
+    }
+
     func stop() -> URL? {
+        if let interruptionObserver {
+            NotificationCenter.default.removeObserver(interruptionObserver)
+            self.interruptionObserver = nil
+        }
         stopTap()
         recorder?.stop()
         recorder = nil
@@ -275,16 +303,20 @@ actor WhisperTranscriber: Transcriber {
     private var pipe: (key: String, kit: WhisperKit)?
     private var loading: (key: String, task: Task<WhisperKit, Error>)?
     let model: String
-    nonisolated(unsafe) private var previewCancelled = false
+    private let previewCancelled = OSAllocatedUnfairLock(initialState: false)
 
     init(model: String = "base.en") { self.model = model }
 
     nonisolated func cancelPreview() {
-        previewCancelled = true
+        previewCancelled.withLock { $0 = true }
     }
 
     nonisolated func resetPreviewCancellation() {
-        previewCancelled = false
+        previewCancelled.withLock { $0 = false }
+    }
+
+    nonisolated private var isPreviewCancelled: Bool {
+        previewCancelled.withLock { $0 }
     }
 
     func warmUp() async { _ = try? await loaded(for: VoiceLanguage.current) }
@@ -403,16 +435,16 @@ actor WhisperTranscriber: Transcriber {
     /// Live preview transcription directly from in-memory 16 kHz mono samples while recording.
     /// Other languages show what's being said, untranslated (translating every 750 ms would flicker).
     func transcribe(samples: [Float]) async throws -> String {
-        guard samples.count >= 8_000, !previewCancelled else { return "" }
+        guard samples.count >= 8_000, !isPreviewCancelled else { return "" }
         let language = VoiceLanguage.current
         let p = try await loaded(for: language)
-        guard !previewCancelled else { return "" }
+        guard !isPreviewCancelled else { return "" }
         let options = language.translates ? verbatimOptions(p, language) : pipelineOptions(p, language)
         let results = try await p.transcribe(audioArray: samples, decodeOptions: options, callback: { [weak self] _ in
             guard let self else { return false }
-            return !self.previewCancelled
+            return !self.isPreviewCancelled
         })
-        guard !previewCancelled else { throw CancellationError() }
+        guard !isPreviewCancelled else { throw CancellationError() }
         return Self.cleanLiveText(results.map(\.text).joined(separator: " "))
     }
 
@@ -464,6 +496,7 @@ final class ModelManager: ObservableObject {
 
     /// ~450 MB, downloaded once on Wi-Fi; never bundled in the app binary.
     func download() async {
+        guard progress == nil else { return }
         progress = 0
         error = nil
         do {

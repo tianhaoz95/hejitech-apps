@@ -28,13 +28,11 @@ object Widgets {
         var line = "Nothing logged yet"
         if (dbFile.exists()) {
             try {
-                val (store, service) = CoreBridge.openStoreAndService(context)
-                store.use {
-                    val baby = service.household.firstBaby
-                    val snap = StatusSnapshot(service.derived(baby = baby.id), now = Date())
-                    title = baby.name
-                    line = snap.line(now = Date(), expecting = baby.isExpected)
-                }
+                val (_, service) = CoreBridge.openStoreAndService(context)
+                val baby = service.household.firstBaby
+                val snap = StatusSnapshot(service.derived(baby = baby.id), now = Date())
+                title = baby.name
+                line = snap.line(now = Date(), expecting = baby.isExpected)
             } catch (_: Exception) {
             }
         }
@@ -56,17 +54,15 @@ object Widgets {
         var lines = "Nothing logged yet"
         if (dbFile.exists()) {
             try {
-                val (store, service) = CoreBridge.openStoreAndService(context)
-                store.use {
-                    val now = Date()
-                    title = service.household.name
-                    val summaries = service.household.active.map { baby ->
-                        val snap = StatusSnapshot(service.derived(baby = baby.id), now = now)
-                        "${baby.name}: ${snap.line(now = now, expecting = baby.isExpected)}"
-                    }
-                    if (summaries.isNotEmpty()) {
-                        lines = summaries.joinToString("\n")
-                    }
+                val (_, service) = CoreBridge.openStoreAndService(context)
+                val now = Date()
+                title = service.household.name
+                val summaries = service.household.active.map { baby ->
+                    val snap = StatusSnapshot(service.derived(baby = baby.id), now = now)
+                    "${baby.name}: ${snap.line(now = now, expecting = baby.isExpected)}"
+                }
+                if (summaries.isNotEmpty()) {
+                    lines = summaries.joinToString("\n")
                 }
             } catch (_: Exception) {
             }

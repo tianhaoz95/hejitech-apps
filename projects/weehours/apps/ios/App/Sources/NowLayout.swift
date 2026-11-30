@@ -140,7 +140,7 @@ enum NowLayout {
     static func place(_ order: [NowItem], shown: [NowItem], as arranged: [NowItem]) -> [NowItem] {
         guard Set(arranged) == Set(shown), arranged.count == shown.count else { return order }
         var next = arranged.makeIterator()
-        return order.map { shown.contains($0) ? next.next()! : $0 }
+        return order.map { shown.contains($0) ? (next.next() ?? $0) : $0 }
     }
 
     /// What this household can have, so arranging doesn't list a milk stash nobody keeps.

@@ -49,6 +49,7 @@ export async function revokeApple(key: AppleKey, code: string, f: typeof fetch):
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(o).toString(),
+    signal: AbortSignal.timeout(8000),
   });
   const res = await f("https://appleid.apple.com/auth/token", form({ client_id: key.clientId, client_secret: secret, code, grant_type: "authorization_code" }));
   if (!res.ok) return false;

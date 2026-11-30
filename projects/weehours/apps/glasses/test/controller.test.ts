@@ -75,6 +75,47 @@ describe("ring gestures", () => {
     expect(c.hud(world(), 1_000)).toContain("✓ Diaper");
     expect(c.hud(world(), 10_000)).toContain("hold: speak");
   });
+
+  it("double press while recording cancels back to status", () => {
+    const c = new GlassesController();
+    expect(c.handle("long_press", world(), 0)).toEqual([{ kind: "startRecording" }]);
+    expect(c.mode).toBe("recording");
+    expect(c.handle("double_click", world(), 1_000)).toEqual([{ kind: "cancelRecording" }]);
+    expect(c.mode).toBe("status");
+  });
+
+  it("clamps menuIndex when the menu shrinks before handling input", () => {
+    const c = new GlassesController();
+    c.committed({ id: "e1", type: "feed.breast.start", at: 0 }, "Nursing", 0);
+    const bigWorld = world({ openFeed: "breast", nextSide: "right" });
+    c.handle("down", bigWorld, 0);
+    const bigItems = c.menu(bigWorld);
+    c.menuIndex = bigItems.length - 1; // "Back" on larger menu
+
+    const smallWorld = world({ openFeed: null });
+    const smallItems = c.menu(smallWorld);
+    expect(c.menuIndex).toBeGreaterThan(smallItems.length - 1);
+
+    // Click should clamp to last item ("Back") instead of out-of-bounds undefined
+    expect(c.handle("click", smallWorld, 0)).toEqual([]);
+    expect(c.mode).toBe("status");
+
+    // Up should clamp first and move to second-to-last ("Exit Wee Hours")
+    c.handle("down", smallWorld, 0);
+    c.menuIndex = bigItems.length - 1;
+    c.handle("up", smallWorld, 0);
+    expect(c.handle("click", smallWorld, 0)).toEqual([{ kind: "exit" }]);
+  });
+
+  it("reset clears mode and lastCommit", () => {
+    const c = new GlassesController();
+    c.committed({ id: "e1", type: "diaper", at: 0 }, "Diaper", 0);
+    c.handle("long_press", world(), 1_000);
+    expect(c.mode).toBe("recording");
+    c.reset();
+    expect(c.mode).toBe("status");
+    expect(c.lastCommit).toBeNull();
+  });
 });
 
 describe("several children", () => {

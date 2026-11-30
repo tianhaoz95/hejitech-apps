@@ -33,7 +33,8 @@ const confirmWord = (h: Household) => (children(h).length > 1 ? h.name : h.baby_
 
 function ageText(birth: string | null) {
   const age = birth ? Math.floor((Date.now() - Date.parse(birth)) / DAY) : null;
-  return age === null ? "" : age < 14 ? `${age} days old` : age < 120 ? `${Math.floor(age / 7)} weeks old` : `${Math.floor(age / 30)} months old`;
+  if (age === null || !Number.isFinite(age) || age < 0) return "";
+  return age < 14 ? `${age} days old` : age < 120 ? `${Math.floor(age / 7)} weeks old` : `${Math.floor(age / 30)} months old`;
 }
 
 interface Token {
@@ -157,24 +158,35 @@ function tokenList(tokens: Token[], reload: () => void) {
     { class: "list" },
     ...tokens.map((t) => {
       const meta = `${t.scope === "write" ? "read + write" : "read only"} · created ${fmtDate(t.created_at)} · ${t.last_used_at ? `used ${relative(t.last_used_at)}` : "never used"}`;
-      const action = t.revoked_at
-        ? el("span", {}, el("span", { class: "pill" }, "revoked"), " ", el("button", {
-            class: "btn small",
-            type: "button",
-            onclick: async () => {
-              await rpc("delete_access_token", { p_id: t.id }).catch((e) => alert(e.message));
-              reload();
-            },
-          }, "Delete"))
-        : el("button", {
-            class: "btn danger small",
-            type: "button",
-            onclick: async () => {
-              if (!confirm(`Revoke "${tokenName(t.name)}"? Assistants using it lose access immediately.`)) return;
-              await rpc("revoke_access_token", { p_id: t.id }).catch((e) => alert(e.message));
-              reload();
-            },
-          }, "Revoke");
+      let action: HTMLElement;
+      if (t.revoked_at) {
+        const delBtn = el("button", { class: "btn small", type: "button" }, "Delete");
+        delBtn.addEventListener("click", async () => {
+          delBtn.disabled = true;
+          try {
+            await rpc("delete_access_token", { p_id: t.id });
+            reload();
+          } catch (e) {
+            alert((e as Error).message);
+            delBtn.disabled = false;
+          }
+        });
+        action = el("span", {}, el("span", { class: "pill" }, "revoked"), " ", delBtn);
+      } else {
+        const revBtn = el("button", { class: "btn danger small", type: "button" }, "Revoke");
+        revBtn.addEventListener("click", async () => {
+          if (!confirm(`Revoke "${tokenName(t.name)}"? Assistants using it lose access immediately.`)) return;
+          revBtn.disabled = true;
+          try {
+            await rpc("revoke_access_token", { p_id: t.id });
+            reload();
+          } catch (e) {
+            alert((e as Error).message);
+            revBtn.disabled = false;
+          }
+        });
+        action = revBtn;
+      }
       return el("div", { class: "item" }, el("div", {}, el("div", {}, tokenName(t.name)), el("div", { class: "muted small" }, meta)), action);
     }),
   );
@@ -201,21 +213,29 @@ async function grantsPanel(reload: () => void) {
     el(
       "div",
       { class: "list" },
-      ...data.map((g) =>
-        el("div", { class: "item" },
+      ...data.map((g) => {
+        const discBtn = el("button", { class: "btn danger small", type: "button" }, "Disconnect");
+        discBtn.addEventListener("click", async () => {
+          if (!confirm(`Disconnect ${g.client_name || "this assistant"}?`)) return;
+          discBtn.disabled = true;
+          try {
+            const r = await grantsApi("DELETE", `/${encodeURIComponent(g.id)}`);
+            if (!r.ok) {
+              alert(`Couldn't disconnect (${r.status})`);
+              discBtn.disabled = false;
+              return;
+            }
+            reload();
+          } catch (e) {
+            alert((e as Error).message);
+            discBtn.disabled = false;
+          }
+        });
+        return el("div", { class: "item" },
           el("div", {}, el("div", {}, g.client_name || "Unnamed client"), el("div", { class: "muted small" }, `connected ${fmtDate(g.created_at)}`)),
-          el("button", {
-            class: "btn danger small",
-            type: "button",
-            onclick: async () => {
-              if (!confirm(`Disconnect ${g.client_name || "this assistant"}?`)) return;
-              const r = await grantsApi("DELETE", `/${encodeURIComponent(g.id)}`);
-              if (!r.ok) alert(`Couldn't disconnect (${r.status})`);
-              reload();
-            },
-          }, "Disconnect"),
-        ),
-      ),
+          discBtn,
+        );
+      }),
     ),
   );
 }
@@ -267,11 +287,13 @@ function dataPanel(h: Household) {
       // Storage only deletes through its API: remove the capture audio and photos first, then the rows.
       const bucket = supabase.storage.from("weehours");
       for (const folder of [h.id, `${h.id}/photos`]) {
-        for (;;) {
-          const { data: files } = await bucket.list(folder, { limit: 1000 });
+        for (let page = 0; page < 100; page++) {
+          const { data: files, error: listErr } = await bucket.list(folder, { limit: 1000 });
+          if (listErr) throw new Error(listErr.message);
           const names = (files ?? []).filter((f) => f.id).map((f) => `${folder}/${f.name}`);
           if (!names.length) break;
-          await bucket.remove(names);
+          const { error: rmErr } = await bucket.remove(names);
+          if (rmErr) throw new Error(rmErr.message);
         }
       }
       await rpc("delete_household");
@@ -279,7 +301,7 @@ function dataPanel(h: Household) {
       const session = await currentSession();
       const res = await fetch("/api/account/delete", { method: "POST", headers: { Authorization: `Bearer ${session?.access_token ?? ""}` }, body: "{}" });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete your account.");
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
       show(el("div", { class: "panel signin" }, el("h1", { style: "font-size: 28px" }, "Deleted"), el("p", { class: "muted" }, "Your Wee Hours account, your household's log, photos, voice captures and access tokens have been deleted from our servers. Entries still on a phone stay there until you delete the app or its data.")));
     } catch (e) {
       alert((e as Error).message);
@@ -334,6 +356,9 @@ async function render() {
       supabase.from("captures").select("id", { count: "exact", head: true }).eq("household_id", h.id).eq("status", "needs_review"),
       loadTokens(),
     ]);
+    if (recent.error) throw new Error(recent.error.message);
+    if (pending.error) throw new Error(pending.error.message);
+    if (picks.error) throw new Error(picks.error.message);
     const kids = children(h);
     const counts = kids.length === 1 ? { pendingCaptures: pending.count ?? 0, pendingPicks: picks.count ?? 0 } : {};
     const lines = kids.map((child) => ({ child, line: statusLine(status(derive((recent.data ?? []) as LogEvent[], child.id), counts), Date.now()) }));

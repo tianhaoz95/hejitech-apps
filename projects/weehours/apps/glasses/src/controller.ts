@@ -34,6 +34,7 @@ export type Command =
   | { kind: "focus"; id: string }
   | { kind: "startRecording" }
   | { kind: "stopRecording"; attachTo: string | null }
+  | { kind: "cancelRecording" }
   | { kind: "exit" };
 
 type Mode = "status" | "menu" | "diaper" | "recording";
@@ -98,6 +99,11 @@ export class GlassesController {
           this.flash("Captured ✓ · your phone will log it", now);
           return [{ kind: "stopRecording", attachTo: attach }];
         }
+        if (input === "double_click") {
+          this.mode = "status";
+          this.flash("Cancelled", now);
+          return [{ kind: "cancelRecording" }];
+        }
         return [];
 
       case "diaper":
@@ -112,6 +118,7 @@ export class GlassesController {
 
       case "menu": {
         const items = this.menu(world);
+        this.menuIndex = Math.min(this.menuIndex, items.length - 1);
         if (input === "up") this.menuIndex = (this.menuIndex + items.length - 1) % items.length;
         else if (input === "down") this.menuIndex = (this.menuIndex + 1) % items.length;
         else if (input === "double_click") this.mode = "status";
@@ -155,6 +162,13 @@ export class GlassesController {
 
   flash(text: string, now: number) {
     this.message = { text, until: now + MESSAGE_MS };
+  }
+
+  reset() {
+    this.mode = "status";
+    this.menuIndex = 0;
+    this.diaperIndex = 0;
+    this.lastCommit = null;
   }
 
   /** Two lines for the HUD: the status line, then the current prompt or confirmation. */

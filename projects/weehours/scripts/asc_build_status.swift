@@ -31,8 +31,16 @@ func token() throws -> String {
     return "\(header).\(claims).\(base64url(signature.rawRepresentation))"
 }
 
-func get(_ path: String) async throws -> [String: Any] {
-    var req = URLRequest(url: URL(string: "https://api.appstoreconnect.apple.com\(path)")!)
+func get(_ path: String, query: [URLQueryItem] = []) async throws -> [String: Any] {
+    var comps = URLComponents()
+    comps.scheme = "https"
+    comps.host = "api.appstoreconnect.apple.com"
+    comps.path = path
+    if !query.isEmpty { comps.queryItems = query }
+    guard let url = comps.url else {
+        throw NSError(domain: "asc", code: -1, userInfo: [NSLocalizedDescriptionKey: "invalid URL for path: \(path)"])
+    }
+    var req = URLRequest(url: url)
     req.setValue("Bearer \(try token())", forHTTPHeaderField: "Authorization")
     let (data, resp) = try await URLSession.shared.data(for: req)
     let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -40,17 +48,33 @@ func get(_ path: String) async throws -> [String: Any] {
     return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
 }
 
-let apps = try await get("/v1/apps?filter[bundleId]=\(bundleID)")
-guard let app = (apps["data"] as? [[String: Any]])?.first?["id"] as? String else {
+let deadline = Date().addingTimeInterval(timeout)
+var appID: String?
+for attempt in 1...5 {
+    do {
+        let apps = try await get("/v1/apps", query: [URLQueryItem(name: "filter[bundleId]", value: bundleID)])
+        appID = (apps["data"] as? [[String: Any]])?.first?["id"] as? String
+        break
+    } catch let err as NSError {
+        let transient = err.domain != "asc" || err.code == 0 || err.code == 429 || err.code >= 500
+        if !transient || attempt == 5 || Date() >= deadline {
+            throw err
+        }
+        try await Task.sleep(for: .seconds(5))
+    }
+}
+guard let app = appID else {
     print("error: no App Store Connect app for \(bundleID)")
     exit(1)
 }
 
-let deadline = Date().addingTimeInterval(timeout)
 var last = ""
 while Date() < deadline {
     // a transient API error is retried like an unfinished build
-    if let uploads = try? await get("/v1/apps/\(app)/buildUploads?limit=20"),
+    if let uploads = try? await get("/v1/apps/\(app)/buildUploads", query: [
+        URLQueryItem(name: "filter[cfBundleVersion]", value: build),
+        URLQueryItem(name: "limit", value: "20"),
+    ]),
        let upload = (uploads["data"] as? [[String: Any]])?.first(where: { (($0["attributes"] as? [String: Any])?["cfBundleVersion"] as? String) == build }),
        let state = (upload["attributes"] as? [String: Any])?["state"] as? [String: Any] {
         let name = state["state"] as? String ?? "?"

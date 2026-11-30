@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -37,10 +38,14 @@ data class PartnerActivity(
 }
 
 class PresenceChannel(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .build()
+    private val client: OkHttpClient = sharedClient
 ) {
+    private data class ConnectionConfig(
+        val url: String,
+        val anonKey: String,
+        val tokenProvider: () -> String?
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var webSocket: WebSocket? = null
     private var heartbeatJob: Job? = null
@@ -49,19 +54,24 @@ class PresenceChannel(
     private var topic = ""
     private var wanted = false
     private var failures = 0
-    private var config: Triple<String, String, String?>? = null
+    private var config: ConnectionConfig? = null
 
     var onActivity: ((PartnerActivity) -> Unit)? = null
     var onChanged: ((UUID?) -> Unit)? = null
 
     @Synchronized
     fun connect(household: UUID, url: String, anonKey: String, token: String?) {
+        connect(household = household, url = url, anonKey = anonKey, tokenProvider = { token })
+    }
+
+    @Synchronized
+    fun connect(household: UUID, url: String, anonKey: String, tokenProvider: () -> String?) {
         val newTopic = "realtime:weehours:${household.toString().lowercase(Locale.ROOT)}"
         if (wanted && newTopic == topic && webSocket != null) return
         disconnect()
         wanted = true
         topic = newTopic
-        config = Triple(url, anonKey, token)
+        config = ConnectionConfig(url, anonKey, tokenProvider)
         open()
     }
 
@@ -72,6 +82,17 @@ class PresenceChannel(
         heartbeatJob?.cancel()
         webSocket?.close(1000, "Going away")
         webSocket = null
+    }
+
+    @Synchronized
+    fun dispose() {
+        disconnect()
+        scope.cancel()
+    }
+
+    @Synchronized
+    private fun resetFailures() {
+        failures = 0
     }
 
     @Synchronized
@@ -88,21 +109,21 @@ class PresenceChannel(
     @Synchronized
     private fun open() {
         val cfg = config ?: return
-        val base = cfg.first.trimEnd('/')
+        val base = cfg.url.trimEnd('/')
         val wsBase = when {
             base.startsWith("https://") -> "wss://" + base.removePrefix("https://")
             base.startsWith("http://") -> "ws://" + base.removePrefix("http://")
             else -> base
         }
-        val wsUrl = "$wsBase/realtime/v1/websocket?apikey=${URLEncoder.encode(cfg.second, "UTF-8")}&vsn=1.0.0"
+        val wsUrl = "$wsBase/realtime/v1/websocket?apikey=${URLEncoder.encode(cfg.anonKey, "UTF-8")}&vsn=1.0.0"
         val req = Request.Builder().url(wsUrl).build()
         val ws = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                failures = 0
+                resetFailures()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                failures = 0
+                resetFailures()
                 handle(text)
             }
 
@@ -115,6 +136,7 @@ class PresenceChannel(
             }
         })
         webSocket = ws
+        val currentToken = cfg.tokenProvider()
         val join = buildJsonObject {
             put(
                 "config",
@@ -129,7 +151,7 @@ class PresenceChannel(
                     put("private", JsonPrimitive(false))
                 }
             )
-            if (cfg.third != null) put("access_token", JsonPrimitive(cfg.third))
+            if (currentToken != null) put("access_token", JsonPrimitive(currentToken))
         }
         push(event = "phx_join", payload = join)
         heartbeatJob?.cancel()
@@ -205,6 +227,14 @@ class PresenceChannel(
                     )
                 )
             }
+        }
+    }
+
+    companion object {
+        private val sharedClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .build()
         }
     }
 }

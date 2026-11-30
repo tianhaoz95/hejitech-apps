@@ -1,6 +1,8 @@
 package com.hejitech.weehours
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,22 +76,22 @@ import kotlin.math.roundToInt
 @Composable
 fun OnboardingScreen(model: AppModel) {
     val context = LocalContext.current
-    var householdName by remember { mutableStateOf("Our Family") }
-    var caregiverName by remember { mutableStateOf("Parent") }
-    var babyName by remember { mutableStateOf("Baby") }
-    var dateStr by remember {
+    var householdName by rememberSaveable { mutableStateOf("Our Family") }
+    var caregiverName by rememberSaveable { mutableStateOf("Parent") }
+    var babyName by rememberSaveable { mutableStateOf("Baby") }
+    var dateStr by rememberSaveable {
         mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
     }
-    var isExpecting by remember { mutableStateOf(false) }
-    var bottleMl by remember { mutableDoubleStateOf(120.0) }
-    var defaultFeed by remember { mutableStateOf("bottle") }
+    var isExpecting by rememberSaveable { mutableStateOf(false) }
+    var bottleMl by rememberSaveable { mutableDoubleStateOf(120.0) }
+    var defaultFeed by rememberSaveable { mutableStateOf("bottle") }
 
-    var authMode by remember { mutableStateOf("setup") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var isSignUp by remember { mutableStateOf(true) }
-    var inviteCode by remember { mutableStateOf("") }
-    var passToken by remember { mutableStateOf("") }
+    var authMode by rememberSaveable { mutableStateOf("setup") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var isSignUp by rememberSaveable { mutableStateOf(true) }
+    var inviteCode by rememberSaveable { mutableStateOf("") }
+    var passToken by rememberSaveable { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -400,7 +403,15 @@ fun OnboardingScreen(model: AppModel) {
                         OutlinedButton(
                             onClick = {
                                 val uri = model.beginGoogleOAuth()
-                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                } catch (_: ActivityNotFoundException) {
+                                    Toast.makeText(
+                                        context,
+                                        "No browser app found to complete Google sign-in.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
