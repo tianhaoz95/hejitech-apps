@@ -37,7 +37,10 @@ jobs:
         run: npm test
       - name: Typecheck
         working-directory: projects/flightplan/services/server
-        run: npx -y -p typescript@5.9 -p @types/node@24 tsc -p tsconfig.json
+        # The server has no dependencies; bring the compiler and Node's types in from outside.
+        run: |
+          npm install --silent --no-save --prefix "$RUNNER_TEMP/tsc" typescript@5.9 @types/node@24
+          "$RUNNER_TEMP/tsc/node_modules/.bin/tsc" -p tsconfig.json --typeRoots "$RUNNER_TEMP/tsc/node_modules/@types"
       - name: Docker image builds and serves
         working-directory: projects/flightplan/services/server
         run: |
