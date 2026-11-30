@@ -592,9 +592,11 @@ public final class SshTabViewController: UIViewController {
     // MARK: - Host Management & Authentication
 
     @objc private func selectHostTapped() {
-        let alert = UIAlertController(title: "Select SSH Host", message: nil, preferredStyle: .actionSheet)
-        for host in store.hosts {
-            alert.addAction(UIAlertAction(title: "\(host.displayTitle) (\(host.connectionString))", style: .default) { [weak self] _ in
+        // An in-workspace dialog, never a UIKit action sheet: on the external monitor a system sheet
+        // draws above the virtual cursor, which then can't reach it.
+        var actions: [DesktopAlertAction] = store.hosts.map { host in
+            let mark = host.id == tabItem.hostId ? "✓ " : ""
+            return DesktopAlertAction(title: "\(mark)\(host.displayTitle) (\(host.connectionString))", style: .default) { [weak self] _ in
                 guard let self else { return }
                 self.store.tree = PaneTreeOps.updateTab(self.store.tree, paneId: self.paneId, tabId: self.tabItem.id) { t in
                     t.hostId = host.id
@@ -605,17 +607,17 @@ public final class SshTabViewController: UIViewController {
                 if host.autoConnect == true && !self.isTerminalConnected {
                     self.initiateConnection(host: host)
                 }
-            })
+            }
         }
-        alert.addAction(UIAlertAction(title: "Simulate Changed Host Key Warning…", style: .destructive) { [weak self] _ in
+        actions.append(DesktopAlertAction(title: "Simulate Changed Host Key Warning…", style: .destructive) { [weak self] _ in
             self?.simulateChangedHostKeyWarning()
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if let pop = alert.popoverPresentationController {
-            pop.sourceView = hostButton
-            pop.sourceRect = hostButton.bounds
-        }
-        present(alert, animated: true)
+        actions.append(DesktopAlertAction(title: "Cancel", style: .cancel))
+        showDesktopAlert(
+            title: "Select SSH Host",
+            message: store.hosts.isEmpty ? "No saved hosts yet. Add one in Hosts & Keys." : nil,
+            actions: actions
+        )
     }
 
     @objc private func connectOrDisconnectTapped() {

@@ -17,10 +17,17 @@ struct ReleaseNotes: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "0.1.27"
+    static let currentVersion = "0.1.28"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     static let releases: [ReleaseNotes] = [
+        ReleaseNotes(version: "0.1.28", date: "November 2026", items: [
+            WhatsNewItem(
+                icon: "cursorarrow.click",
+                title: "No More Pop-Ups Under the Cursor",
+                description: "On the external monitor, choosing an SSH host, a new tab's tool, space options and web page drop-downs now open in Tether's own dialogs, so the cursor always stays on top and can click them. Date, time and color fields take typed values, and the Files picker opens on your phone."
+            ),
+        ]),
         ReleaseNotes(version: "0.1.27", date: "November 2026", items: [
             WhatsNewItem(
                 icon: "display",

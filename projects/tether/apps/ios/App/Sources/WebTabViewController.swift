@@ -230,6 +230,34 @@ public final class WebTabViewController: UIViewController, WKNavigationDelegate,
             }
             if (!target) return;
 
+            // 2b. Controls whose WebKit UI is a system popover (select lists, date/time/color pickers, file
+            // pickers) are answered by Tether's own dialog instead: on the external monitor a popover
+            // draws above the virtual cursor, which then can't reach it.
+            var pickerEl = target.closest ? target.closest('select, input') : null;
+            if (!pickerEl && target.tagName === 'LABEL' && target.control) pickerEl = target.control;
+            if (pickerEl && !pickerEl.disabled) {
+                var pickerType = (pickerEl.type || '').toLowerCase();
+                if (pickerEl.tagName === 'SELECT' && !pickerEl.multiple) {
+                    window.__tetherPickerTarget = pickerEl;
+                    var opts = [];
+                    for (var oi = 0; oi < pickerEl.options.length; oi++) {
+                        var o = pickerEl.options[oi];
+                        var group = o.parentElement && o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '';
+                        opts.push({ label: (group ? group + ' › ' : '') + (o.label || o.text || o.value), disabled: !!o.disabled || (o.parentElement && o.parentElement.disabled) });
+                    }
+                    var lbl = (pickerEl.labels && pickerEl.labels[0] && pickerEl.labels[0].innerText) || pickerEl.getAttribute('aria-label') || pickerEl.name || '';
+                    return JSON.stringify({ kind: 'select', label: lbl.trim(), selected: pickerEl.selectedIndex, options: opts });
+                }
+                var formats = { 'date': 'YYYY-MM-DD', 'time': 'HH:MM', 'datetime-local': 'YYYY-MM-DDTHH:MM', 'month': 'YYYY-MM', 'week': 'YYYY-W##', 'color': '#RRGGBB' };
+                if (pickerEl.tagName === 'INPUT' && formats[pickerType] && !pickerEl.readOnly) {
+                    window.__tetherPickerTarget = pickerEl;
+                    return JSON.stringify({ kind: 'value', type: pickerType, format: formats[pickerType], value: pickerEl.value || '' });
+                }
+                if (pickerEl.tagName === 'INPUT' && pickerType === 'file') {
+                    return JSON.stringify({ kind: 'file' });
+                }
+            }
+
             // 3. Dispatch standard pointer/mouse sequence
             var commonOpts = {
                 bubbles: true,
@@ -282,9 +310,91 @@ public final class WebTabViewController: UIViewController, WKNavigationDelegate,
                 }
             }
             window.__tetherTypingTarget = input || null;
+            return null;
         })();
         """
-        webView.evaluateJavaScript(script, completionHandler: nil)
+        webView.evaluateJavaScript(script) { [weak self] result, _ in
+            guard let json = result as? String, let data = json.data(using: .utf8),
+                  let picker = try? JSONDecoder().decode(WebPickerRequest.self, from: data) else { return }
+            Task { @MainActor in self?.showWebPicker(picker) }
+        }
+    }
+
+    /// What a clicked page control wants WebKit to show as a system popover.
+    private struct WebPickerRequest: Decodable {
+        struct Option: Decodable {
+            let label: String
+            let disabled: Bool?
+        }
+        let kind: String
+        let label: String?
+        let selected: Int?
+        let options: [Option]?
+        let type: String?
+        let format: String?
+        let value: String?
+    }
+
+    private func showWebPicker(_ picker: WebPickerRequest) {
+        switch picker.kind {
+        case "select":
+            let options = picker.options ?? []
+            var actions: [DesktopAlertAction] = []
+            for (idx, option) in options.enumerated() where option.disabled != true {
+                let mark = idx == picker.selected ? "✓ " : ""
+                actions.append(DesktopAlertAction(title: "\(mark)\(option.label)", style: .default) { [weak self] _ in
+                    self?.applyWebPicker(script: "el.selectedIndex = \(idx);")
+                })
+            }
+            actions.append(DesktopAlertAction(title: "Cancel", style: .cancel))
+            let title = (picker.label?.isEmpty == false) ? picker.label! : "Choose an Option"
+            showDesktopAlert(title: title, message: nil, actions: actions)
+        case "value":
+            showDesktopAlert(
+                title: picker.type == "color" ? "Choose a Color" : "Enter a Value",
+                message: "Format: \(picker.format ?? "")",
+                actions: [
+                    DesktopAlertAction(title: "Cancel", style: .cancel),
+                    DesktopAlertAction(title: "Set", style: .default) { [weak self] text in
+                        let value = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard let literal = Self.jsStringLiteral(value) else { return }
+                        self?.applyWebPicker(script: "el.value = \(literal);")
+                    }
+                ],
+                textFieldPlaceholder: picker.format ?? "",
+                textFieldDefaultText: picker.value ?? ""
+            )
+        case "file":
+            showDesktopAlert(
+                title: "File Uploads",
+                message: "Web pages can't open the file picker here. Add the file to a Files tab, or open this page on your phone to upload it.",
+                actions: [DesktopAlertAction(title: "OK", style: .default)]
+            )
+        default:
+            break
+        }
+    }
+
+    /// Runs `script` with `el` bound to the control the picker was opened for, then fires the events a
+    /// real choice would.
+    private func applyWebPicker(script: String) {
+        let full = """
+        (function() {
+            var el = window.__tetherPickerTarget;
+            if (!el) return;
+            \(script)
+            el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            window.__tetherPickerTarget = null;
+        })();
+        """
+        webView.evaluateJavaScript(full, completionHandler: nil)
+    }
+
+    private static func jsStringLiteral(_ value: String) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: [value]),
+              let array = String(data: data, encoding: .utf8) else { return nil }
+        return String(array.dropFirst().dropLast())
     }
 
     public func handleKeyInput(text: String) {
@@ -730,6 +840,8 @@ public final class WebTabViewController: UIViewController, WKNavigationDelegate,
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
         webView.uiDelegate = self
+        // Link previews and context menus are system popovers that draw above the external monitor's cursor.
+        webView.allowsLinkPreview = false
         webView.allowsBackForwardNavigationGestures = true
 
         statusBanner.translatesAutoresizingMaskIntoConstraints = false
@@ -1281,6 +1393,15 @@ public final class WebTabViewController: UIViewController, WKNavigationDelegate,
             textFieldPlaceholder: "Enter text…",
             textFieldDefaultText: defaultText
         )
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo,
+        completionHandler: @escaping (UIContextMenuConfiguration?) -> Void
+    ) {
+        // No system context menus (they'd cover the virtual cursor on the external monitor).
+        completionHandler(nil)
     }
 
     public func webView(

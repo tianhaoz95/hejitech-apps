@@ -307,10 +307,18 @@ public final class TilingWorkspaceViewController: UIViewController {
             pillStack.layer.borderWidth = 1
             pillStack.layer.borderColor = isCurrent ? UIColor(red: 0.22, green: 0.74, blue: 0.97, alpha: 0.6).cgColor : UIColor(white: 1.0, alpha: 0.12).cgColor
 
+            // Clicking the current space opens its options in an in-workspace dialog (no UIMenu: system
+            // menus draw above the external monitor's virtual cursor).
             let btn = DesktopActionButton { [weak self] in
-                self?.store.switchToWorkspace(at: idx)
+                guard let self else { return }
+                if idx == self.store.activeWorkspaceIndex {
+                    self.showWorkspaceOptions(at: idx)
+                } else {
+                    self.store.switchToWorkspace(at: idx)
+                }
             }
             btn.translatesAutoresizingMaskIntoConstraints = false
+            btn.accessibilityHint = isCurrent ? "Shows Rename and Close options" : nil
 
             var config = UIButton.Configuration.plain()
             config.title = ws.name
@@ -319,20 +327,6 @@ public final class TilingWorkspaceViewController: UIViewController {
             btn.configuration = config
             btn.titleLabel?.font = .systemFont(ofSize: 11, weight: isCurrent ? .bold : .medium)
 
-            var menuElements: [UIMenuElement] = [
-                UIAction(title: "Rename Space…", image: UIImage(systemName: "pencil")) { [weak self] _ in
-                    self?.promptRenameWorkspace(at: idx)
-                }
-            ]
-            if store.workspaces.count > 1 {
-                menuElements.append(
-                    UIAction(title: "Close Space", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
-                        self?.store.removeWorkspace(at: idx)
-                    }
-                )
-            }
-            btn.menu = UIMenu(title: ws.name, children: menuElements)
-            btn.showsMenuAsPrimaryAction = false
             pillStack.addArrangedSubview(btn)
 
             if store.workspaces.count > 1 {
@@ -367,6 +361,42 @@ public final class TilingWorkspaceViewController: UIViewController {
         addBtn.layer.borderWidth = 1
         addBtn.layer.borderColor = UIColor(white: 1.0, alpha: 0.12).cgColor
         workspaceSwitcherStack.addArrangedSubview(addBtn)
+    }
+
+    private func showWorkspaceOptions(at index: Int) {
+        guard store.workspaces.indices.contains(index) else { return }
+        var actions = [
+            DesktopAlertAction(title: "Rename Space…", style: .default) { [weak self] _ in
+                // Opened after this dialog has gone, so the rename dialog isn't removed with it.
+                DispatchQueue.main.async { self?.promptRenameWorkspace(at: index) }
+            }
+        ]
+        if store.workspaces.count > 1 {
+            actions.append(DesktopAlertAction(title: "Close Space", style: .destructive) { [weak self] _ in
+                self?.store.removeWorkspace(at: index)
+            })
+        }
+        actions.append(DesktopAlertAction(title: "Cancel", style: .cancel))
+        showDesktopDialog(title: store.workspaces[index].name, message: nil, actions: actions)
+    }
+
+    private func showNewTabChooser(inPaneId paneId: String) {
+        showDesktopDialog(
+            title: "New Tab",
+            message: nil,
+            actions: [
+                DesktopAlertAction(title: "Web Browser", style: .default) { [weak self] _ in
+                    self?.store.openTab(type: .web, inPaneId: paneId)
+                },
+                DesktopAlertAction(title: "SSH Terminal", style: .default) { [weak self] _ in
+                    self?.store.openTab(type: .ssh, inPaneId: paneId)
+                },
+                DesktopAlertAction(title: "File Explorer", style: .default) { [weak self] _ in
+                    self?.store.openTab(type: .files, inPaneId: paneId)
+                },
+                DesktopAlertAction(title: "Cancel", style: .cancel),
+            ]
+        )
     }
 
     private func promptRenameWorkspace(at index: Int) {
@@ -693,27 +723,16 @@ public final class TilingWorkspaceViewController: UIViewController {
         rightControls.alignment = .center
         rightControls.frame = CGRect(x: max(0, container.bounds.width - rightControlsWidth - 4), y: 2, width: rightControlsWidth, height: 28)
 
+        // Picks the tool in an in-workspace dialog (no UIMenu: system menus draw above the virtual cursor).
         let addTabBtn = DesktopActionButton { [weak self] in
-            self?.store.openTab(type: .web, inPaneId: pane.id)
+            self?.showNewTabChooser(inPaneId: pane.id)
         }
         let plusConfig = UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)
         addTabBtn.setImage(UIImage(systemName: "plus", withConfiguration: plusConfig), for: .normal)
         addTabBtn.tintColor = UIColor(red: 0.22, green: 0.74, blue: 0.97, alpha: 1.0)
         addTabBtn.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
         addTabBtn.layer.cornerRadius = 3
-        addTabBtn.showsMenuAsPrimaryAction = true
         addTabBtn.accessibilityLabel = "New Tab (⌘T)"
-        addTabBtn.menu = UIMenu(title: "New Tab (⌘T)", children: [
-            UIAction(title: "Web Browser", image: UIImage(systemName: "globe")) { [weak self] _ in
-                self?.store.openTab(type: .web, inPaneId: pane.id)
-            },
-            UIAction(title: "SSH Terminal", image: UIImage(systemName: "terminal.fill")) { [weak self] _ in
-                self?.store.openTab(type: .ssh, inPaneId: pane.id)
-            },
-            UIAction(title: "File Explorer", image: UIImage(systemName: "folder.fill")) { [weak self] _ in
-                self?.store.openTab(type: .files, inPaneId: pane.id)
-            }
-        ])
         addTabBtn.frame = CGRect(x: 0, y: 0, width: 24, height: 22)
         rightControls.addArrangedSubview(addTabBtn)
 

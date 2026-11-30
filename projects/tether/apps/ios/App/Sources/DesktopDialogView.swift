@@ -33,6 +33,8 @@ public final class DesktopDialogView: UIView, UITextFieldDelegate {
     private let messageLabel = UILabel()
     private let inputField = UITextField()
     private let buttonStack = UIStackView()
+    /// Long choice lists (SSH hosts, web page <select> options) scroll inside the card instead of running off screen.
+    private let actionsScroll = UIScrollView()
 
     public var onDismiss: (() -> Void)?
     private var actions: [DesktopAlertAction] = []
@@ -121,16 +123,19 @@ public final class DesktopDialogView: UIView, UITextFieldDelegate {
         hasInputField = (placeholder != nil || defaultText != nil)
         inputField.isHidden = !hasInputField
 
-        // Action Buttons (vertical list when > 3 actions so labels never truncate to "...")
+        // Action Buttons (vertical list when > 3 actions or long labels, so labels never truncate to "...")
         buttonStack.translatesAutoresizingMaskIntoConstraints = false
-        buttonStack.axis = actions.count > 3 ? .vertical : .horizontal
-        buttonStack.spacing = actions.count > 3 ? 8 : 10
+        let useList = actions.count > 3 || actions.contains { $0.title.count > 16 }
+        buttonStack.axis = useList ? .vertical : .horizontal
+        buttonStack.spacing = useList ? 8 : 10
         buttonStack.distribution = .fillEqually
 
         for (idx, action) in actions.enumerated() {
             let btn = UIButton(type: .system)
             btn.setTitle(action.title, for: .normal)
             btn.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+            btn.titleLabel?.lineBreakMode = .byTruncatingMiddle
+            btn.contentEdgeInsets = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
             btn.layer.cornerRadius = 6
             btn.heightAnchor.constraint(equalToConstant: 38).isActive = true
             btn.tag = idx
@@ -159,7 +164,30 @@ public final class DesktopDialogView: UIView, UITextFieldDelegate {
         if hasInputField {
             card.addSubview(inputField)
         }
-        card.addSubview(buttonStack)
+        let isList = buttonStack.axis == .vertical
+        let actionsContainer: UIView
+        if isList {
+            actionsScroll.translatesAutoresizingMaskIntoConstraints = false
+            actionsScroll.showsVerticalScrollIndicator = true
+            actionsScroll.indicatorStyle = .white
+            actionsScroll.addSubview(buttonStack)
+            card.addSubview(actionsScroll)
+            let fitHeight = actionsScroll.heightAnchor.constraint(equalTo: buttonStack.heightAnchor)
+            fitHeight.priority = .defaultHigh
+            NSLayoutConstraint.activate([
+                buttonStack.topAnchor.constraint(equalTo: actionsScroll.contentLayoutGuide.topAnchor),
+                buttonStack.leadingAnchor.constraint(equalTo: actionsScroll.contentLayoutGuide.leadingAnchor),
+                buttonStack.trailingAnchor.constraint(equalTo: actionsScroll.contentLayoutGuide.trailingAnchor),
+                buttonStack.bottomAnchor.constraint(equalTo: actionsScroll.contentLayoutGuide.bottomAnchor),
+                buttonStack.widthAnchor.constraint(equalTo: actionsScroll.frameLayoutGuide.widthAnchor),
+                fitHeight,
+                actionsScroll.heightAnchor.constraint(lessThanOrEqualToConstant: 360),
+            ])
+            actionsContainer = actionsScroll
+        } else {
+            card.addSubview(buttonStack)
+            actionsContainer = buttonStack
+        }
 
         NSLayoutConstraint.activate([
             backdrop.topAnchor.constraint(equalTo: topAnchor),
@@ -192,17 +220,17 @@ public final class DesktopDialogView: UIView, UITextFieldDelegate {
                 inputField.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
                 inputField.heightAnchor.constraint(equalToConstant: 36),
 
-                buttonStack.topAnchor.constraint(equalTo: inputField.bottomAnchor, constant: 16),
-                buttonStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
-                buttonStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
-                buttonStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
+                actionsContainer.topAnchor.constraint(equalTo: inputField.bottomAnchor, constant: 16),
+                actionsContainer.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+                actionsContainer.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+                actionsContainer.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
             ])
         } else {
             NSLayoutConstraint.activate([
-                buttonStack.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 16),
-                buttonStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
-                buttonStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
-                buttonStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
+                actionsContainer.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 16),
+                actionsContainer.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+                actionsContainer.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+                actionsContainer.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
             ])
         }
     }
@@ -289,6 +317,14 @@ extension UIViewController {
             current = c.parent
         }
         return DisplayHost.shared.externalWorkspaceVC ?? DisplayHost.shared.primaryWorkspaceVC
+    }
+
+    /// System view controllers that can't be drawn inside the workspace (the Files picker) open on the
+    /// phone's screen, which takes touch, instead of over the external monitor's virtual cursor.
+    public func presentOnPhone(_ controller: UIViewController, animated: Bool = true) {
+        var host: UIViewController? = DisplayHost.shared.primaryWindow?.rootViewController ?? self
+        while let next = host?.presentedViewController, !next.isBeingDismissed { host = next }
+        (host ?? self).present(controller, animated: animated)
     }
 
     public func showDesktopAlert(

@@ -358,7 +358,15 @@ public final class FilesTabViewController: UIViewController, UITableViewDataSour
     @objc private func uploadOrPickDocumentTapped() {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
         picker.delegate = self
-        present(picker, animated: true)
+        let onExternal = view.window != nil && view.window === DisplayHost.shared.externalWindow
+        presentOnPhone(picker)
+        if onExternal {
+            showDesktopAlert(
+                title: "Choose a File on Your Phone",
+                message: "The file picker opened on your phone's screen. Pick a file there to add it to \(currentPath).",
+                actions: [DesktopAlertAction(title: "OK", style: .default)]
+            )
+        }
     }
 
     public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
