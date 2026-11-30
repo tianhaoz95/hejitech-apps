@@ -29,10 +29,15 @@ public struct ReleaseNotes: Identifiable, Sendable {
 public struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    public static let currentVersion = "0.7.2"
+    public static let currentVersion = "0.7.3"
     public static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     public static let releases: [ReleaseNotes] = [
+        ReleaseNotes(version: "0.7.3", date: "November 2026", items: [
+            WhatsNewItem(icon: "headphones", title: "Jump from audio to card", description: "Tap the playing card in the audio bar to jump straight to it in the reader."),
+            WhatsNewItem(icon: "slider.horizontal.3", title: "Smarter brief editor", description: "See your card budget live and let section IDs fill themselves in from titles on iPhone and the web, with a live glasses preview on the web."),
+            WhatsNewItem(icon: "eyeglasses", title: "Synced glasses bookmarks", description: "Bookmarks made on your glasses now sync directly with your account alongside a cleaner card menu."),
+        ]),
         ReleaseNotes(version: "0.7.2", date: "November 2026", items: [
             WhatsNewItem(icon: "bookmark", title: "Faster bookmarking & cleaner reader", description: "Toggle bookmarks with instant confirmation, see a cleaner windowed position indicator on long editions, and read cards with refined spacing and layout."),
             WhatsNewItem(icon: "speedometer", title: "Audio speed & scrubbing on web", description: "Adjust playback speed and scrub through Glance and Deep Dive audio in the web and glasses preview player."),

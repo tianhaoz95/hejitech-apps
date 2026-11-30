@@ -520,6 +520,12 @@ public final class AppModel: ObservableObject {
         }
     }
 
+    public func goToCard(slug: String) {
+        guard let bundle = currentBundle,
+              let idx = bundle.cards.firstIndex(where: { $0.slug == slug }) else { return }
+        currentCardIndex = idx
+    }
+
     // MARK: sync
 
     /// Fetches the editions list, the edition on screen (or the latest) and, signed in, the brief.
@@ -585,18 +591,35 @@ public final class AppModel: ObservableObject {
         }
     }
 
-    public func loadEdition(date: String) async {
+    public func loadEdition(date: String, cardSlug: String? = nil) async {
+        if let slug = cardSlug,
+           let bundle = currentBundle,
+           bundle.date == date,
+           !TourBuilder.isTour(bundle) {
+            goToCard(slug: slug)
+            return
+        }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
             apply(try await api.fetchEdition(date: date))
-            currentCardIndex = 0
+            if let slug = cardSlug,
+               let idx = currentBundle?.cards.firstIndex(where: { $0.slug == slug }) {
+                currentCardIndex = idx
+            } else {
+                currentCardIndex = 0
+            }
         } catch {
             if let cached = await OfflineStore.shared.loadEdition(date: date) {
                 isOffline = true
                 currentBundle = cached
-                currentCardIndex = 0
+                if let slug = cardSlug,
+                   let idx = cached.cards.firstIndex(where: { $0.slug == slug }) {
+                    currentCardIndex = idx
+                } else {
+                    currentCardIndex = 0
+                }
                 return
             }
             self.errorMessage = "Couldn't open the \(date) edition: \(error.localizedDescription)"

@@ -83,6 +83,16 @@ label.check input { width: auto; }
 .budget-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .budget-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width .15s ease; }
 .budget-fill.over { background: var(--warn); }
+.brief-hud-wrap { display: grid; gap: 6px; }
+.brief-hud-label { font: 600 11.5px/1 "SF Mono", ui-monospace, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.brief-hud-preview {
+  margin: 0; padding: 10px 12px; border-radius: 8px;
+  background: #060b07; color: #3dff7a; border: 1.5px solid rgb(61 255 122 / .55);
+  font: 12.5px/1.38 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  white-space: pre-wrap; overflow-x: auto; max-width: 440px;
+}
+.advanced-id summary { cursor: pointer; list-style: none; }
+.advanced-id summary::-webkit-details-marker { display: none; }
 .sticky-save-bar {
   position: sticky; bottom: 14px; z-index: 9; margin-top: 16px;
   display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;

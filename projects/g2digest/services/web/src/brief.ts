@@ -2,8 +2,8 @@
 // user only; saving a changed brief bumps brief_version, and the next edition follows it with no
 // other change anywhere. Checked live with the same rules the Worker applies before saving.
 import {
-  BRIEF_PRESETS, checkBrief, DEEP_DIVE_POLICIES, QUIET_BEHAVIORS, SOURCE_KINDS, starterSection, TEMPLATES, WEEKDAYS,
-  type Brief, type Section,
+  BRIEF_PRESETS, checkBrief, DEEP_DIVE_POLICIES, QUIET_BEHAVIORS, renderCard, screenText, SOURCE_KINDS, starterSection, TEMPLATES, WEEKDAYS,
+  type Brief, type Bundle, type CardInput, type Section,
 } from "@g2digest/core";
 import { api, el, requireSession, spinner } from "./supabase.ts";
 
@@ -102,6 +102,108 @@ function check(label: string, get: () => boolean, set: (v: boolean) => void) {
   return el("label", { class: "check" }, i, label);
 }
 
+function slugifySectionId(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+}
+
+function uniqueSectionId(base: string, current: Section): string {
+  const taken = new Set(brief.sections.filter((x) => x !== current).map((x) => x.id));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
+function templatePreviewText(s: Section): string {
+  const secId = s.id || "section";
+  const secTitle = s.title.trim() || "SECTION";
+  const glance = s.audio.glance ? { script: "Preview.", audio_path: "preview-glance.mp3", duration_sec: 30 } : undefined;
+  const deep_dive = s.audio.deep_dive !== "never" ? { script: "Preview.", audio_path: "preview-deep-dive.mp3", duration_sec: 240 } : undefined;
+  let card: CardInput;
+  switch (s.template) {
+    case "metric":
+      card = {
+        slug: "preview",
+        kind: "section",
+        section_id: secId,
+        template: "metric",
+        title: "Daily snapshot",
+        metrics: [
+          { label: "INDEX A", value: "104.2 (+1.4%)" },
+          { label: "INDEX B", value: "42.8 (-0.3%)" },
+        ],
+        body: "Primary driver behind today's move in one concise line.",
+        glance,
+        deep_dive,
+      };
+      break;
+    case "discovery":
+      card = {
+        slug: "preview",
+        kind: "section",
+        section_id: secId,
+        template: "discovery",
+        title: "Top ranked item today",
+        body: "Short summary of the highest-ranked new finding from your sources.",
+        method_keyword: "METHOD",
+        glance,
+        deep_dive,
+      };
+      break;
+    case "agenda":
+      card = {
+        slug: "preview",
+        kind: "section",
+        section_id: secId,
+        template: "agenda",
+        title: "Three items today",
+        body: "09:00 First block · 13:30 Second block · 16:00 Third block.",
+        glance,
+        deep_dive,
+      };
+      break;
+    case "note":
+      card = {
+        slug: "preview",
+        kind: "section",
+        section_id: secId,
+        template: "note",
+        title: "Single note item",
+        body: "One self-contained takeaway formatted to read in a single glance.",
+        glance,
+        deep_dive,
+      };
+      break;
+    default:
+      card = {
+        slug: "preview",
+        kind: "section",
+        section_id: secId,
+        template: "status",
+        title: "Tracked item updated",
+        body: "One clear change since yesterday, with what moved and why it matters now.",
+        glance,
+        deep_dive,
+      };
+      break;
+  }
+  const bundle: Bundle = {
+    date: "2026-10-22",
+    guide_version: "0.4",
+    brief_version: version || 1,
+    edition: {
+      title: brief?.title || "Preview",
+      sections: [{ section_id: secId, title: secTitle, body: "", sources: [] }],
+    },
+    cards: [card],
+  };
+  return screenText(renderCard(bundle, card, 0).lines);
+}
+
 function sectionCard(s: Section, i: number): HTMLElement {
   const move = (d: number) => () => {
     const j = i + d;
@@ -115,6 +217,36 @@ function sectionCard(s: Section, i: number): HTMLElement {
   const showQuery = kind === "web_news" || kind === "rss" || kind === "feed";
   const showUrls = kind === "rss" || kind === "feed";
 
+  const headTitle = el("b", {}, `${i + 1}. ${s.title || "Untitled"}`);
+  const headBadge = el("span", { class: "badge" }, `${s.template} · max ${s.max_cards} · ${s.source.kind}`);
+  const previewPre = el("pre", { class: "brief-hud-preview", "aria-label": "Glasses card preview" }, templatePreviewText(s));
+  const idSummary = el("span", { class: "muted small" }, `Advanced · section id: ${s.id}`);
+  const idInput = text(() => s.id, (v) => {
+    s.id = v;
+    idSummary.textContent = `Advanced · section id: ${s.id}`;
+    previewPre.textContent = templatePreviewText(s);
+  });
+
+  const syncPreview = () => {
+    headTitle.textContent = `${i + 1}. ${s.title || "Untitled"}`;
+    headBadge.textContent = `${s.template} · max ${s.max_cards} · ${s.source.kind}`;
+    previewPre.textContent = templatePreviewText(s);
+  };
+
+  let prevAutoSlug = slugifySectionId(s.title);
+  const titleInput = text(() => s.title, (v) => {
+    const wasAuto = /^section-\d+$/.test(s.id) || s.id === prevAutoSlug || s.id === "";
+    s.title = v;
+    const nextSlug = slugifySectionId(v);
+    if (wasAuto && nextSlug) {
+      s.id = uniqueSectionId(nextSlug, s);
+      idInput.value = s.id;
+      idSummary.textContent = `Advanced · section id: ${s.id}`;
+    }
+    prevAutoSlug = nextSlug;
+    syncPreview();
+  }, { maxlength: "18" });
+
   const sourceSelect = select(SOURCE_KINDS, () => s.source.kind, (v) => {
     s.source.kind = v;
     drawSections();
@@ -126,25 +258,28 @@ function sectionCard(s: Section, i: number): HTMLElement {
 
   return el("details", { class: "section-card", open: true },
     el("summary", { class: "section-card-head" },
-      el("span", { class: "row", style: "gap: 6px" },
-        el("b", {}, `${i + 1}. ${s.title || "Untitled"}`),
-        el("span", { class: "badge" }, `${s.template} · max ${s.max_cards} · ${s.source.kind}`)),
+      el("span", { class: "row", style: "gap: 6px" }, headTitle, headBadge),
       el("div", { class: "row" },
         el("button", { class: "btn sm", type: "button", title: "Move up", onclick: (e: Event) => { e.preventDefault(); move(-1)(); } }, "↑"),
         el("button", { class: "btn sm", type: "button", title: "Move down", onclick: (e: Event) => { e.preventDefault(); move(1)(); } }, "↓"),
         el("button", { class: "btn sm danger", type: "button", onclick: (e: Event) => { e.preventDefault(); brief.sections.splice(i, 1); changed(); drawSections(); } }, "Remove"))),
     el("div", { class: "stack", style: "margin-top: 10px" },
+      el("div", { class: "brief-hud-wrap" },
+        el("div", { class: "brief-hud-label" }, "On the glasses (576 × 288)"),
+        previewPre),
       el("div", { class: "fields" },
-        field("Title", text(() => s.title, (v) => (s.title = v), { maxlength: "18" }), "card kicker"),
-        field("Id", text(() => s.id, (v) => (s.id = v)), "kebab-case"),
-        field("Template", select(TEMPLATES, () => s.template, (v) => (s.template = v), TEMPLATE_HELP)),
-        field("Max cards", num(() => s.max_cards, (v) => (s.max_cards = v), { min: "1", max: "10" }), "a ceiling, not a quota"),
+        field("Title", titleInput, "card kicker"),
+        field("Template", select(TEMPLATES, () => s.template, (v) => { s.template = v; syncPreview(); }, TEMPLATE_HELP)),
+        field("Max cards", num(() => s.max_cards, (v) => { s.max_cards = v; syncPreview(); }, { min: "1", max: "10" }), "a ceiling, not a quota"),
         field("Quiet day", select(QUIET_BEHAVIORS, () => s.quiet_behavior, (v) => (s.quiet_behavior = v), QUIET_HELP)),
-        field("Deep dive", select(DEEP_DIVE_POLICIES, () => s.audio.deep_dive, (v) => (s.audio.deep_dive = v))),
-        el("div", { class: "field" }, el("span", {}, el("b", {}, "Glance audio")), check("every card gets a ~30 s glance", () => s.audio.glance, (v) => (s.audio.glance = v)))),
+        field("Deep dive", select(DEEP_DIVE_POLICIES, () => s.audio.deep_dive, (v) => { s.audio.deep_dive = v; syncPreview(); })),
+        el("div", { class: "field" }, el("span", {}, el("b", {}, "Glance audio")), check("every card gets a ~30 s glance", () => s.audio.glance, (v) => { s.audio.glance = v; syncPreview(); }))),
       el("div", { class: "fields" }, ...sourceFields),
       showUrls ? field("Feed URLs", area(() => (s.source.urls ?? []).join("\n"), (v) => (s.source.urls = lines(v).length ? lines(v) : undefined), { rows: "2", placeholder: "one per line (rss, feed)" })) : null,
-      field("Instructions", area(() => s.instructions, (v) => (s.instructions = v), { rows: "4" }), "what counts, how to rank, what a quiet day looks like")));
+      field("Instructions", area(() => s.instructions, (v) => (s.instructions = v), { rows: "4" }), "what counts, how to rank, what a quiet day looks like"),
+      el("details", { class: "advanced-id" },
+        el("summary", {}, idSummary),
+        el("div", { style: "margin-top: 8px; max-width: 280px" }, field("Section id", idInput, "kebab-case")))));
 }
 
 const sectionsBox = el("div", { class: "stack" });

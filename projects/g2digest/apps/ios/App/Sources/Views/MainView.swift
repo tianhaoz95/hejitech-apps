@@ -28,7 +28,14 @@ public struct MainView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                AudioPlayerBarView()
+                AudioPlayerBarView { card in
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        appModel.goToCard(slug: card.slug)
+                        if appModel.viewMode == .article {
+                            appModel.viewMode = .native
+                        }
+                    }
+                }
             }
             .overlay(alignment: .top) {
                 if let toast = appModel.toastMessage {

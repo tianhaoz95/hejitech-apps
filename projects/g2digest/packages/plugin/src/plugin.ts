@@ -57,18 +57,55 @@ const K = {
 
 type MenuAction = Gesture | "exit" | "editions" | "bookmark" | "jump" | "commute";
 
-/** Contextual menu (tap, then long-press on the R1 when the firmware routes it to a menu). */
-const MENU: { id: number; name: string; gesture: MenuAction }[] = [
-  { id: 1, name: "Deep dive", gesture: "long_press" },
-  { id: 2, name: "Glance audio", gesture: "tap" },
-  { id: 3, name: "Stop audio", gesture: "stop" },
-  { id: 7, name: "Bookmark card", gesture: "bookmark" },
-  { id: 8, name: "Jump to section", gesture: "jump" },
-  { id: 9, name: "Commute mode", gesture: "commute" },
-  { id: 4, name: "Next card", gesture: "next" },
-  { id: 6, name: "All editions", gesture: "editions" },
-  { id: 5, name: "Exit", gesture: "exit" },
-];
+export interface CardMenuItem {
+  id: number;
+  name: string;
+  gesture: MenuAction;
+}
+
+export interface CardMenuState {
+  audioActive: boolean;
+  bookmarked: boolean;
+  commute: boolean;
+  hasSections: boolean;
+  isTour: boolean;
+}
+
+const MENU_ACTIONS: Record<number, MenuAction> = {
+  1: "long_press",
+  2: "tap",
+  3: "stop",
+  4: "next",
+  5: "exit",
+  6: "editions",
+  7: "bookmark",
+  8: "jump",
+  9: "commute",
+};
+
+/** Contextual menu (tap, then long-press on the R1 when the firmware routes it to a menu), adapted to live state. */
+export function buildCardMenu(state: CardMenuState): CardMenuItem[] {
+  const items: CardMenuItem[] = [
+    { id: 1, name: "Deep dive", gesture: "long_press" },
+    { id: 2, name: "Glance audio", gesture: "tap" },
+  ];
+  if (state.audioActive) {
+    items.push({ id: 3, name: "Stop audio", gesture: "stop" });
+  }
+  if (!state.isTour) {
+    items.push({ id: 7, name: state.bookmarked ? "Remove bookmark" : "Bookmark card", gesture: "bookmark" });
+  }
+  if (state.hasSections) {
+    items.push({ id: 8, name: "Jump to section", gesture: "jump" });
+  }
+  items.push(
+    { id: 9, name: state.commute ? "Commute mode: ON" : "Commute mode: OFF", gesture: "commute" },
+    { id: 4, name: "Next card", gesture: "next" },
+    { id: 6, name: "All editions", gesture: "editions" },
+    { id: 5, name: "Exit", gesture: "exit" },
+  );
+  return items;
+}
 
 const GESTURES: Partial<Record<OsEventTypeList, Gesture>> = {
   [OsEventTypeList.CLICK_EVENT]: "tap",
@@ -157,15 +194,29 @@ export async function bootPlugin(opts: PluginOptions) {
   let readDates = new Set<string>(JSON.parse((await kv.get(K.read)) ?? "[]") as string[]);
   let positions: Record<string, number> = JSON.parse((await kv.get(K.positions)) ?? "{}") as Record<string, number>;
   let cachedDates = new Set<string>();
+  const bookmarkedKeys = new Set<string>();
   let activeDate: string | null = null;
-  let lastText = "", lastDots = "", pushedText = "", pushedDots = "";
+  let lastText = "", lastDots = "", pushedText = "", pushedDots = "", pushedMenuSig = "";
+  const bookmarkKey = (date: string, slug: string) => `${date}:${slug}`;
+  const currentMenuItems = () => {
+    const b = reader.bundle;
+    const c = b?.cards[reader.state.index];
+    return buildCardMenu({
+      audioActive: Boolean(reader.state.audio),
+      bookmarked: Boolean(b && c && bookmarkedKeys.has(bookmarkKey(b.date, c.slug))),
+      commute: reader.autoAdvance,
+      hasSections: Boolean(b?.cards.some((x) => x.kind === "section" && x.section_id)),
+      isTour: isTour(b),
+    });
+  };
+  const menuSig = (items: CardMenuItem[]) => items.map((m) => `${m.id}:${m.name}`).join("|");
   // The card frame and the list share the same border, so both pages look like one app.
   const frame = {
     xPosition: 0, yPosition: 0, width: DISPLAY.width, height: DISPLAY.height,
     borderWidth: FRAME.border, borderColor: FRAME.color, borderRadius: FRAME.radius, paddingLength: FRAME.padding, isEventCapture: 1,
   };
   const inset = FRAME.border + FRAME.padding;
-  const cardPage = () => ({
+  const cardPage = (items = currentMenuItems()) => ({
     containerTotalNum: 2,
     textObject: [
       new TextContainerProperty({ ...frame, containerID: CARD.id, containerName: CARD.name, content: lastText, zOrderIndex: 0 }),
@@ -175,7 +226,7 @@ export async function bootPlugin(opts: PluginOptions) {
         width: DOTS_PX, height: DISPLAY.height - 2 * inset, borderWidth: 0, paddingLength: 0, isEventCapture: 0, content: lastDots, zOrderIndex: 1,
       }),
     ],
-    menuObject: new MenuContainerProperty({ menuItems: MENU.map((m) => new MenuItemProperty({ itemID: m.id, itemName: m.name })) }),
+    menuObject: new MenuContainerProperty({ menuItems: items.map((m) => new MenuItemProperty({ itemID: m.id, itemName: m.name })) }),
   });
   /** createStartUpPageContainer works once per session; every later page change rebuilds. */
   let started = false;
@@ -190,6 +241,15 @@ export async function bootPlugin(opts: PluginOptions) {
     lastText = text;
     lastDots = dots;
     if (!bridge || page !== "cards") return;
+    const items = currentMenuItems();
+    const sig = menuSig(items);
+    if (sig !== pushedMenuSig) {
+      pushedText = text;
+      pushedDots = dots;
+      pushedMenuSig = sig;
+      await draw(cardPage(items));
+      return;
+    }
     if (text !== pushedText) {
       pushedText = text;
       await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: CARD.id, containerName: CARD.name, content: text }));
@@ -202,11 +262,13 @@ export async function bootPlugin(opts: PluginOptions) {
   /** Draw the cards page for what the reader holds. */
   async function showCards() {
     if (!bridge) return;
+    const items = currentMenuItems();
     page = "cards";
     pushedText = lastText;
     pushedDots = lastDots;
+    pushedMenuSig = menuSig(items);
     shownRows = "";
-    await draw(cardPage());
+    await draw(cardPage(items));
   }
 
   // ------------------------------------------------------------------ reader
@@ -263,13 +325,13 @@ export async function bootPlugin(opts: PluginOptions) {
   if (bridge) {
     bridge.onEvenHubEvent((event: EvenHubEvent) => {
       if (event.menuItemClickEvent?.itemID) {
-        const m = MENU.find((x) => x.id === event.menuItemClickEvent!.itemID);
-        if (m?.gesture === "exit") void bridge.shutDownPageContainer(1).catch(() => false);
-        else if (m?.gesture === "editions") reader.gesture("stop").then(() => goHome());
-        else if (m?.gesture === "bookmark") void bookmarkCurrentCard();
-        else if (m?.gesture === "jump") void showSections();
-        else if (m?.gesture === "commute") void toggleCommute();
-        else if (m) void reader.gesture(m.gesture);
+        const gesture = MENU_ACTIONS[event.menuItemClickEvent.itemID];
+        if (gesture === "exit") void bridge.shutDownPageContainer(1).catch(() => false);
+        else if (gesture === "editions") reader.gesture("stop").then(() => goHome());
+        else if (gesture === "bookmark") void bookmarkCurrentCard();
+        else if (gesture === "jump") void showSections();
+        else if (gesture === "commute") void toggleCommute();
+        else if (gesture) void reader.gesture(gesture);
         return;
       }
       const sys = event.sysEvent ?? event.textEvent ?? event.listEvent;
@@ -312,6 +374,7 @@ export async function bootPlugin(opts: PluginOptions) {
   ui.onCommute(async (on) => {
     reader.autoAdvance = on;
     await kv.set(K.commute, on ? "1" : "0");
+    if (page === "cards") await showCards();
   });
 
   async function toggleCommute() {
@@ -319,6 +382,7 @@ export async function bootPlugin(opts: PluginOptions) {
     ui.setCommute(reader.autoAdvance);
     await kv.set(K.commute, reader.autoAdvance ? "1" : "0");
     reader.flash(reader.autoAdvance ? "COMMUTE MODE ON" : "COMMUTE MODE OFF");
+    if (page === "cards") await showCards();
   }
 
   // ------------------------------------------------------------------ the list of editions
@@ -363,11 +427,38 @@ export async function bootPlugin(opts: PluginOptions) {
     await kv.set(K.read, JSON.stringify(recent));
     renderPhoneList();
   }
+  const deleteAuthed = async (path: string) => {
+    const token = await kv.get(K.token);
+    if (!token) return null;
+    return fetch(`${api}${path}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => null);
+  };
+  async function syncBookmarks() {
+    const res = await authed("/api/bookmarks");
+    if (!res?.ok) return;
+    const rows = (await res.json().catch(() => [])) as { edition_date: string; card_slug: string }[];
+    bookmarkedKeys.clear();
+    for (const r of rows) bookmarkedKeys.add(bookmarkKey(r.edition_date, r.card_slug));
+  }
   async function bookmarkCurrentCard() {
     const b = reader.bundle;
     if (!b || isTour(b)) return reader.flash("PAIR TO BOOKMARK");
     const c = b.cards[reader.state.index];
     if (!c) return;
+    const key = bookmarkKey(b.date, c.slug);
+    if (bookmarkedKeys.has(key)) {
+      const res = await deleteAuthed(`/api/bookmarks/${b.date}/${c.slug}`);
+      if (res?.ok) {
+        bookmarkedKeys.delete(key);
+        reader.flash("BOOKMARK REMOVED");
+        if (page === "cards") await showCards();
+      } else {
+        reader.flash("OFFLINE");
+      }
+      return;
+    }
     const secTitle = c.section_id ? b.edition.sections.find((s) => s.section_id === c.section_id)?.title : undefined;
     const item: PendingBookmark = {
       edition_date: b.date,
@@ -379,12 +470,16 @@ export async function bootPlugin(opts: PluginOptions) {
     };
     const res = await sendAuthed("/api/bookmarks", item);
     if (res?.ok) {
+      bookmarkedKeys.add(key);
       reader.flash("BOOKMARKED");
+      if (page === "cards") await showCards();
     } else {
       const q = JSON.parse((await kv.get(K.pendingBookmarks)) ?? "[]") as PendingBookmark[];
       if (!q.some((x) => x.edition_date === item.edition_date && x.card_slug === item.card_slug)) q.push(item);
       await kv.set(K.pendingBookmarks, JSON.stringify(q));
+      bookmarkedKeys.add(key);
       reader.flash("BOOKMARK QUEUED");
+      if (page === "cards") await showCards();
     }
   }
   async function flushPendingBookmarks() {
@@ -541,7 +636,7 @@ export async function bootPlugin(opts: PluginOptions) {
     if (res?.ok) {
       list = (await res.json()) as EditionRow[];
       await kv.set(K.list, JSON.stringify(list));
-      void flushPendingBookmarks();
+      void flushPendingBookmarks().then(() => syncBookmarks());
     } else {
       // Offline: show every edition cached on the phone (newest first).
       const map = await loadCachedBundles();
@@ -592,6 +687,7 @@ export async function bootPlugin(opts: PluginOptions) {
     activeDate = null;
     positions = {};
     cachedDates = new Set();
+    bookmarkedKeys.clear();
     await kv.set(K.token, "");
     await kv.set(K.bundle, "");
     await kv.set(K.bundles, "");

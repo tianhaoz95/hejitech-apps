@@ -21,7 +21,8 @@ public struct EditionsHistorySheet: View {
                             ForEach(appModel.searchHits) { hit in
                                 Button {
                                     Task {
-                                        await appModel.loadEdition(date: hit.date)
+                                        await appModel.loadEdition(date: hit.date, cardSlug: hit.cardSlug)
+                                        if appModel.viewMode == .article { appModel.viewMode = .native }
                                         dismiss()
                                     }
                                 } label: {
@@ -40,7 +41,8 @@ public struct EditionsHistorySheet: View {
                         ForEach(appModel.bookmarks) { bm in
                             Button {
                                 Task {
-                                    await appModel.loadEdition(date: bm.editionDate)
+                                    await appModel.loadEdition(date: bm.editionDate, cardSlug: bm.cardSlug)
+                                    if appModel.viewMode == .article { appModel.viewMode = .native }
                                     dismiss()
                                 }
                             } label: {

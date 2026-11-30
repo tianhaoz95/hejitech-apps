@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { Bundle } from "@g2digest/core";
 import { Reader, type AudioOut } from "../src/reader.ts";
+import { buildCardMenu } from "../src/plugin.ts";
 
 const bundle: Bundle = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../core/fixtures/2026-10-22/bundle.json"), "utf8"));
 
@@ -101,5 +102,26 @@ describe("Reader", () => {
     reader.jumpTo(0);
     expect(reader.state.index).toBe(0);
     expect(reader.state.audio).toBeNull();
+  });
+});
+
+describe("buildCardMenu", () => {
+  it("hides Stop audio when idle and shows live commute and bookmark labels", () => {
+    const idle = buildCardMenu({ audioActive: false, bookmarked: false, commute: false, hasSections: true, isTour: false });
+    expect(idle.some((m) => m.id === 3)).toBe(false);
+    expect(idle.find((m) => m.id === 7)?.name).toBe("Bookmark card");
+    expect(idle.find((m) => m.id === 9)?.name).toBe("Commute mode: OFF");
+
+    const active = buildCardMenu({ audioActive: true, bookmarked: true, commute: true, hasSections: true, isTour: false });
+    expect(active.find((m) => m.id === 3)?.name).toBe("Stop audio");
+    expect(active.find((m) => m.id === 7)?.name).toBe("Remove bookmark");
+    expect(active.find((m) => m.id === 9)?.name).toBe("Commute mode: ON");
+  });
+
+  it("omits bookmark and section jump on tour cards without sections", () => {
+    const tourMenu = buildCardMenu({ audioActive: false, bookmarked: false, commute: false, hasSections: false, isTour: true });
+    expect(tourMenu.some((m) => m.id === 7)).toBe(false);
+    expect(tourMenu.some((m) => m.id === 8)).toBe(false);
+    expect(tourMenu.at(-1)?.name).toBe("Exit");
   });
 });

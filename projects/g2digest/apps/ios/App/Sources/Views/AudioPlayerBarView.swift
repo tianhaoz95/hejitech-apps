@@ -3,38 +3,62 @@ import G2DigestKit
 
 public struct AudioPlayerBarView: View {
     @ObservedObject var player = AudioPlayerService.shared
+    public var onTapCard: ((CardInput) -> Void)?
 
-    public init() {}
+    public init(onTapCard: ((CardInput) -> Void)? = nil) {
+        self.onTapCard = onTapCard
+    }
 
     public var body: some View {
         if let card = player.currentCard {
             VStack(spacing: 8) {
                 // Top row: Mode badge, Title, Speed, Play/Pause, Close
                 HStack(spacing: 12) {
-                    // Mode icon
-                    Image(systemName: player.currentMode == .glance ? "play.circle.fill" : "headphones.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(Color.accentColor)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(player.currentMode.displayTitle.uppercased())
-                                .font(.caption2.bold())
+                    Button {
+                        onTapCard?(card)
+                    } label: {
+                        HStack(spacing: 10) {
+                            // Mode icon
+                            Image(systemName: player.currentMode == .glance ? "play.circle.fill" : "headphones.circle.fill")
+                                .font(.title2)
                                 .foregroundStyle(Color.accentColor)
 
-                            Text("•")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(player.currentMode.displayTitle.uppercased())
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(Color.accentColor)
 
-                            Text(timeFormatted(player.currentTime) + " / " + timeFormatted(player.duration))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                    if player.queue.count > 1 {
+                                        Text("\(player.queueIndex + 1)/\(player.queue.count)")
+                                            .font(.caption2.bold().monospacedDigit())
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(Color.accentColor.opacity(0.16))
+                                            .foregroundStyle(Color.accentColor)
+                                            .clipShape(Capsule())
+                                    }
+
+                                    Text("•")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+
+                                    Text(timeFormatted(player.currentTime) + " / " + timeFormatted(player.duration))
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Text(card.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                            }
                         }
-
-                        Text(card.title)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(onTapCard == nil)
+                    .accessibilityHint("Jumps to the card currently playing")
 
                     Spacer()
 

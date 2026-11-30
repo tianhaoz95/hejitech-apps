@@ -66,6 +66,51 @@ public struct NativeReaderView: View {
                 .padding(.horizontal)
                 .padding(.top, 8)
 
+                // Interactive Section Jump Strip
+                let chips = sectionChips(for: bundle)
+                if chips.count >= 3 {
+                    let activeId = activeChipId(for: card)
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(chips) { chip in
+                                    let selected = chip.id == activeId
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            appModel.goToCard(index: chip.cardIndex)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            if chip.hasAlert {
+                                                Circle()
+                                                    .fill(Color.red)
+                                                    .frame(width: 6, height: 6)
+                                            }
+                                            Text(chip.label)
+                                                .font(.caption.weight(selected ? .semibold : .medium))
+                                                .lineLimit(1)
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(selected ? Color.accentColor : Color(.secondarySystemBackground))
+                                        .foregroundStyle(selected ? Color.black : Color.primary)
+                                        .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .id(chip.id)
+                                }
+                            }
+                            .padding(.horizontal)
+                            .padding(.vertical, 6)
+                        }
+                        .onChange(of: activeId) { id in
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                proxy.scrollTo(id, anchor: .center)
+                            }
+                        }
+                    }
+                }
+
                 // Swipeable Card Pager
                 TabView(selection: Binding(
                     get: { min(appModel.currentCardIndex, total - 1) },
@@ -180,6 +225,7 @@ public struct NativeReaderView: View {
                 // Audio Action Buttons
                 VStack(spacing: 10) {
                     if card.glance != nil {
+                        let isActiveGlance = isActiveTrack(card: card, mode: .glance)
                         Button {
                             player.play(card: card, mode: .glance)
                         } label: {
@@ -191,18 +237,30 @@ public struct NativeReaderView: View {
                                 if let sec = card.glance?.durationSec {
                                     Text("\(Int(sec))s")
                                         .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(isPlayingThis(card: card, mode: .glance) ? Color.black.opacity(0.75) : .secondary)
                                 }
                             }
                             .padding()
                             .frame(maxWidth: .infinity)
                             .background(isPlayingThis(card: card, mode: .glance) ? Color.accentColor : Color(.secondarySystemBackground))
                             .foregroundStyle(isPlayingThis(card: card, mode: .glance) ? Color.black : Color.primary)
+                            .overlay(alignment: .bottomLeading) {
+                                if isActiveGlance && player.duration > 0 {
+                                    GeometryReader { geo in
+                                        let ratio = max(0, min(1, player.currentTime / player.duration))
+                                        Rectangle()
+                                            .fill(isPlayingThis(card: card, mode: .glance) ? Color.black.opacity(0.28) : Color.accentColor)
+                                            .frame(width: geo.size.width * ratio, height: 3)
+                                    }
+                                    .frame(height: 3)
+                                }
+                            }
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
                     }
 
                     if card.deepDive != nil {
+                        let isActiveDeep = isActiveTrack(card: card, mode: .deepDive)
                         Button {
                             player.play(card: card, mode: .deepDive)
                         } label: {
@@ -216,13 +274,24 @@ public struct NativeReaderView: View {
                                     let remainder = Int(sec) % 60
                                     Text(String(format: "%d:%02d", mins, remainder))
                                         .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(isPlayingThis(card: card, mode: .deepDive) ? Color.black.opacity(0.75) : .secondary)
                                 }
                             }
                             .padding()
                             .frame(maxWidth: .infinity)
                             .background(isPlayingThis(card: card, mode: .deepDive) ? Color.accentColor : Color(.secondarySystemBackground))
                             .foregroundStyle(isPlayingThis(card: card, mode: .deepDive) ? Color.black : Color.primary)
+                            .overlay(alignment: .bottomLeading) {
+                                if isActiveDeep && player.duration > 0 {
+                                    GeometryReader { geo in
+                                        let ratio = max(0, min(1, player.currentTime / player.duration))
+                                        Rectangle()
+                                            .fill(isPlayingThis(card: card, mode: .deepDive) ? Color.black.opacity(0.28) : Color.accentColor)
+                                            .frame(width: geo.size.width * ratio, height: 3)
+                                    }
+                                    .frame(height: 3)
+                                }
+                            }
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
                     }
@@ -296,7 +365,55 @@ public struct NativeReaderView: View {
         .animation(.easeInOut(duration: 0.15), value: currentIdx)
     }
 
+    private struct SectionChip: Identifiable {
+        let id: String
+        let label: String
+        let cardIndex: Int
+        let hasAlert: Bool
+    }
+
+    private func sectionChips(for bundle: BundleData) -> [SectionChip] {
+        var chips: [SectionChip] = []
+        var seenSections = Set<String>()
+        for (idx, c) in bundle.cards.enumerated() {
+            switch c.kind {
+            case .cover:
+                if !chips.contains(where: { $0.id == "__cover" }) {
+                    chips.append(SectionChip(id: "__cover", label: "Cover", cardIndex: idx, hasAlert: false))
+                }
+            case .tldr:
+                if !chips.contains(where: { $0.id == "__tldr" }) {
+                    chips.append(SectionChip(id: "__tldr", label: "TL;DR", cardIndex: idx, hasAlert: false))
+                }
+            case .section:
+                guard let secId = c.sectionId, !seenSections.contains(secId) else { continue }
+                seenSections.insert(secId)
+                let title = bundle.edition.sections.first(where: { $0.sectionId == secId })?.title ?? secId
+                let hasAlert = bundle.cards.contains { $0.sectionId == secId && $0.alert == true }
+                chips.append(SectionChip(id: secId, label: title, cardIndex: idx, hasAlert: hasAlert))
+            case .end:
+                if !chips.contains(where: { $0.id == "__end" }) {
+                    chips.append(SectionChip(id: "__end", label: "End", cardIndex: idx, hasAlert: false))
+                }
+            }
+        }
+        return chips
+    }
+
+    private func activeChipId(for card: CardInput) -> String {
+        switch card.kind {
+        case .cover: "__cover"
+        case .tldr: "__tldr"
+        case .section: card.sectionId ?? ""
+        case .end: "__end"
+        }
+    }
+
+    private func isActiveTrack(card: CardInput, mode: AudioTrackMode) -> Bool {
+        player.currentCard?.slug == card.slug && player.currentMode == mode
+    }
+
     private func isPlayingThis(card: CardInput, mode: AudioTrackMode) -> Bool {
-        player.currentCard?.slug == card.slug && player.currentMode == mode && player.isPlaying
+        isActiveTrack(card: card, mode: mode) && player.isPlaying
     }
 }

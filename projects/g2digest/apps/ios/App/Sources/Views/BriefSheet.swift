@@ -113,6 +113,7 @@ struct BriefForm: View {
                     LabeledContent("Audio budget", value: "\(brief.totalAudioBudgetSec / 60) min")
                 }
                 Toggle("TL;DR card", isOn: $brief.tldr)
+                CardBudgetMeter(brief: brief)
             } header: {
                 Text("Edition")
             } footer: {
@@ -218,10 +219,70 @@ struct BriefForm: View {
     }
 }
 
+/// Visual card ceiling meter matching the web editor (`updateBudgetMeter` in `brief.ts`).
+private struct CardBudgetMeter: View {
+    let brief: Brief
+
+    var body: some View {
+        let fixed = 2 + (brief.tldr ? 1 : 0)
+        let sectionSum = brief.sections.reduce(0) { $0 + $1.maxCards }
+        let totalMax = fixed + sectionSum
+        let budget = max(1, brief.totalCardBudget)
+        let over = totalMax - budget
+        let ratio = min(1.0, Double(totalMax) / Double(budget))
+
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Card ceiling: \(totalMax) of \(budget)")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                if over > 0 {
+                    Text("Over by \(over) — later trim first")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                } else {
+                    Text("\(budget - totalMax) headroom")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(.tertiarySystemFill))
+                    Capsule()
+                        .fill(over > 0 ? Color.orange : Color.accentColor)
+                        .frame(width: geo.size.width * ratio)
+                }
+            }
+            .frame(height: 6)
+            Text("\(fixed) fixed (Cover, \(brief.tldr ? "TL;DR, " : "")End) + \(sectionSum) across \(brief.sections.count) section\(brief.sections.count == 1 ? "" : "s")")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
 /// One section of the brief, every field the web editor has.
 struct SectionEditor: View {
     @Binding var section: BriefSection
     @Binding var brief: Brief
+    @State private var showAdvancedId = false
+    @State private var lastAutoSlug = ""
+
+    private static func slugify(_ title: String) -> String {
+        let lowered = title.lowercased()
+        let replaced = lowered.replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
+        return String(replaced.trimmingCharacters(in: CharacterSet(charactersIn: "-")).prefix(32))
+    }
+
+    private func uniqueId(from base: String) -> String {
+        let otherIds = Set(brief.sections.map(\.id)).subtracting([section.id])
+        if !otherIds.contains(base) { return base }
+        var n = 2
+        while otherIds.contains("\(base)-\(n)") { n += 1 }
+        return "\(base)-\(n)"
+    }
 
     var body: some View {
         Form {
@@ -229,20 +290,35 @@ struct SectionEditor: View {
                 LabeledContent("Title") {
                     TextField("Section", text: $section.title)
                         .multilineTextAlignment(.trailing)
-                        .onChange(of: section.title) { t in if t.count > 18 { section.title = String(t.prefix(18)) } }
+                        .onChange(of: section.title) { t in
+                            if t.count > 18 { section.title = String(t.prefix(18)) }
+                            let wasAuto = section.id.isEmpty
+                                || section.id == lastAutoSlug
+                                || section.id.range(of: "^section-\\d+$", options: .regularExpression) != nil
+                            let nextSlug = Self.slugify(section.title)
+                            if wasAuto && !nextSlug.isEmpty {
+                                section.id = uniqueId(from: nextSlug)
+                            }
+                            lastAutoSlug = nextSlug
+                        }
                 }
-                LabeledContent("Id") {
-                    TextField("kebab-case", text: $section.id)
-                        .multilineTextAlignment(.trailing)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .font(.body.monospaced())
+                DisclosureGroup("Advanced · ID: \(section.id)", isExpanded: $showAdvancedId) {
+                    LabeledContent("Id") {
+                        TextField("kebab-case", text: $section.id)
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(.body.monospaced())
+                    }
                 }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             } footer: {
-                Text("The title is the card kicker (\(section.title.count)/18). The id is lowercase-kebab-case and unique in the brief.")
+                Text("The title is the card kicker (\(section.title.count)/18). The id is auto-derived in kebab-case.")
             }
 
             Section {
+                TemplateHUDPreview(section: section)
                 Picker("Template", selection: $section.template) {
                     ForEach(CardTemplate.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                 }
@@ -317,6 +393,118 @@ struct SectionEditor: View {
         }
         .navigationTitle(section.title.isEmpty ? "Section" : section.title)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { lastAutoSlug = Self.slugify(section.title) }
+    }
+}
+
+/// Live 576×288 green-HUD preview of how a card in this section looks on the glasses.
+private struct TemplateHUDPreview: View {
+    let section: BriefSection
+    private let hudGreen = Color(red: 0.0, green: 0.95, blue: 0.45)
+
+    private var sampleCard: CardInput {
+        let glance = section.audio.glance ? CardAudio(script: "Preview.", audioPath: "preview-glance.mp3", durationSec: 30) : nil
+        let deep = section.audio.deepDive != .never ? CardAudio(script: "Preview.", audioPath: "preview-deep-dive.mp3", durationSec: 240) : nil
+        let kicker = section.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "SECTION" : section.title
+        switch section.template {
+        case .metric:
+            return CardInput(
+                slug: "preview",
+                kind: .section,
+                sectionId: kicker,
+                template: .metric,
+                title: "Daily snapshot",
+                body: "Primary driver behind today's move in one concise line.",
+                metrics: [
+                    CardMetric(label: "INDEX A", value: "104.2 (+1.4%)"),
+                    CardMetric(label: "INDEX B", value: "42.8 (-0.3%)"),
+                ],
+                glance: glance,
+                deepDive: deep
+            )
+        case .discovery:
+            return CardInput(
+                slug: "preview",
+                kind: .section,
+                sectionId: kicker,
+                template: .discovery,
+                title: "Top ranked item today",
+                body: "Short summary of the highest-ranked new finding from your sources.",
+                methodKeyword: "METHOD",
+                glance: glance,
+                deepDive: deep
+            )
+        case .agenda:
+            return CardInput(
+                slug: "preview",
+                kind: .section,
+                sectionId: kicker,
+                template: .agenda,
+                title: "Three items today",
+                body: "09:00 First block · 13:30 Second block · 16:00 Third block.",
+                glance: glance,
+                deepDive: deep
+            )
+        case .note:
+            return CardInput(
+                slug: "preview",
+                kind: .section,
+                sectionId: kicker,
+                template: .note,
+                title: "Single note item",
+                body: "One self-contained takeaway formatted to read in a single glance.",
+                glance: glance,
+                deepDive: deep
+            )
+        case .status:
+            return CardInput(
+                slug: "preview",
+                kind: .section,
+                sectionId: kicker,
+                template: .status,
+                title: "Tracked item updated",
+                body: "One clear change since yesterday, with what moved and why it matters now.",
+                glance: glance,
+                deepDive: deep
+            )
+        }
+    }
+
+    var body: some View {
+        let frame = HUDFormatter.format(card: sampleCard, index: 0, total: 1, isPlayingAudio: false)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("ON THE GLASSES (576 × 288)")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(.secondary)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.black)
+                RoundedRectangle(cornerRadius: 5)
+                    .stroke(hudGreen.opacity(0.75), lineWidth: 1.25)
+                    .padding(5)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(0..<frame.lines.count, id: \.self) { i in
+                        let line = frame.lines[i]
+                        Text(line.isEmpty ? " " : line)
+                            .font(.system(size: 11, weight: i == 0 ? .bold : .regular))
+                            .foregroundStyle(hudGreen)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    Spacer(minLength: 4)
+                    Text(frame.footer)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(hudGreen)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(11)
+            }
+            .aspectRatio(2.0, contentMode: .fit)
+        }
+        .padding(.vertical, 4)
     }
 }
 

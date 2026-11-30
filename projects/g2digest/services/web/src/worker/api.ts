@@ -162,6 +162,15 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
 
   // ------------------------------------------------------------ editions, bookmarks, signals (session or device)
   if (path === "/api/device" && req.method === "GET") return reply({ paired: true, via: who.via });
+  if (path === "/api/bookmarks" && req.method === "GET") {
+    const { data } = await db.from("bookmarks").select("edition_date, card_slug, card_title, section_title, body, source_url, created_at").eq("user_id", who.userId).order("created_at", { ascending: false }).limit(100);
+    return reply(data ?? []);
+  }
+  const delBmDevice = path.match(/^\/api\/bookmarks\/(\d{4}-\d{2}-\d{2})\/([a-z0-9-]+)$/);
+  if (delBmDevice && req.method === "DELETE") {
+    await db.from("bookmarks").delete().eq("user_id", who.userId).eq("edition_date", delBmDevice[1]).eq("card_slug", delBmDevice[2]);
+    return reply({ ok: true });
+  }
   if (path === "/api/bookmarks" && req.method === "POST") {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     const editionDate = String(body?.edition_date ?? "");
@@ -267,17 +276,6 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
       alert_count: b.cards.filter((c) => c.alert).length,
     }).catch(() => undefined);
     return reply({ ok: true, date: row.date, status: "published" });
-  }
-
-  // ------------------------------------------------------------ bookmarks list & delete
-  if (path === "/api/bookmarks" && req.method === "GET") {
-    const { data } = await db.from("bookmarks").select("edition_date, card_slug, card_title, section_title, body, source_url, created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(100);
-    return reply(data ?? []);
-  }
-  const delBm = path.match(/^\/api\/bookmarks\/(\d{4}-\d{2}-\d{2})\/([a-z0-9-]+)$/);
-  if (delBm && req.method === "DELETE") {
-    await db.from("bookmarks").delete().eq("user_id", userId).eq("edition_date", delBm[1]).eq("card_slug", delBm[2]);
-    return reply({ ok: true });
   }
 
   // ------------------------------------------------------------ build runs, onboarding & reader signals
