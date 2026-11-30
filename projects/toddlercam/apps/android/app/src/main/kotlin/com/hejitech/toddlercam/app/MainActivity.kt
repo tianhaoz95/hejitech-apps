@@ -12,6 +12,7 @@ import com.hejitech.toddlercam.app.audio.SoundManager
 import com.hejitech.toddlercam.app.camera.DualCameraManager
 import com.hejitech.toddlercam.app.ui.ToddlerCameraScreen
 import com.hejitech.toddlercam.app.wear.PhoneWearableManager
+import com.hejitech.toddlercam.core.CameraCaptureMode
 import com.hejitech.toddlercam.core.FaceEmojiType
 import com.hejitech.toddlercam.core.SoundType
 import com.hejitech.toddlercam.core.WatchActionMessage
@@ -58,18 +59,39 @@ class MainActivity : ComponentActivity() {
         setContent {
             ToddlerCameraScreen(
                 cameraManager = cameraManager,
-                soundManager = soundManager
+                soundManager = soundManager,
+                onRequestAudioPermission = { requestAudioPermissionIfNeeded() }
             )
+        }
+    }
+
+    private fun requestAudioPermissionIfNeeded() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
         }
     }
 
     private fun handleWatchAction(action: WatchActionMessage) {
         when (action.action) {
             WatchConstants.ACTION_SHUTTER -> {
-                soundManager.play(SoundType.SHUTTER)
-                cameraManager.capturePhoto { photo ->
-                    wearableManager.sendThumbnailToWatch(photo.thumbnailBytes)
+                if (cameraManager.state.value.captureMode == CameraCaptureMode.VIDEO.rawValue) {
+                    soundManager.play(if (cameraManager.state.value.isRecordingVideo) SoundType.POP else SoundType.BOING)
+                    cameraManager.toggleVideoRecording()
+                } else {
+                    soundManager.play(SoundType.SHUTTER)
+                    cameraManager.capturePhoto { photo ->
+                        wearableManager.sendThumbnailToWatch(photo.thumbnailBytes)
+                    }
                 }
+            }
+            WatchConstants.ACTION_START_VIDEO -> {
+                cameraManager.setCaptureMode(CameraCaptureMode.VIDEO)
+                soundManager.play(SoundType.BOING)
+                cameraManager.startVideoRecording()
+            }
+            WatchConstants.ACTION_STOP_VIDEO -> {
+                soundManager.play(SoundType.POP)
+                cameraManager.stopVideoRecording()
             }
             WatchConstants.ACTION_PLAY_SOUND -> {
                 val sound = action.sound?.let { SoundType.fromRaw(it) } ?: SoundType.QUACK

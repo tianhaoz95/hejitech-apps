@@ -3,6 +3,7 @@ import AVFoundation
 
 public struct DualCameraPreviewView: View {
     @ObservedObject var cameraManager = DualCameraManager.shared
+    @ObservedObject var keepsakePrefs = KeepsakePreferences.shared
     public var onBackgroundTouch: ((CGPoint) -> Void)? = nil
 
     public init(onBackgroundTouch: ((CGPoint) -> Void)? = nil) {
@@ -14,6 +15,8 @@ public struct DualCameraPreviewView: View {
             ZStack {
                 if cameraManager.permissionStatus == .denied {
                     permissionDeniedView
+                } else if keepsakePrefs.layout == .splitScreen {
+                    splitScreenLayout(geo: geo)
                 } else {
                     pipLayout(geo: geo)
                 }
@@ -126,6 +129,60 @@ public struct DualCameraPreviewView: View {
                     .padding(.top, topOffset)
                 }
                 Spacer()
+            }
+        }
+        .frame(width: screenSize.width, height: screenSize.height)
+    }
+
+    // MARK: - Split-Screen (50/50) Layout
+    @ViewBuilder
+    private func splitScreenLayout(geo: GeometryProxy) -> some View {
+        let screenSize = geo.size
+        let halfHeight = screenSize.height / 2.0
+        let halfSize = CGSize(width: screenSize.width, height: halfHeight)
+        let secondaryPos: ActiveCameraPosition = (cameraManager.primaryPosition == .back) ? .front : .back
+
+        ZStack {
+            VStack(spacing: 0) {
+                cameraFeed(position: cameraManager.primaryPosition, isPrimary: true, targetSize: halfSize)
+                    .frame(width: screenSize.width, height: halfHeight)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        onBackgroundTouch?(location)
+                    }
+                    .clipped()
+
+                cameraFeed(position: secondaryPos, isPrimary: false, targetSize: halfSize)
+                    .frame(width: screenSize.width, height: halfHeight)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        onBackgroundTouch?(CGPoint(x: location.x, y: location.y + halfHeight))
+                    }
+                    .clipped()
+            }
+
+            // Golden divider bar + swap button in the center
+            Rectangle()
+                .fill(Color.yellow)
+                .frame(width: screenSize.width, height: 4)
+
+            Button(action: {
+                cameraManager.swapCameras()
+            }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 13, weight: .bold))
+                    Text("Swap")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.black.opacity(0.70))
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(Color.yellow, lineWidth: 2)
+                )
             }
         }
         .frame(width: screenSize.width, height: screenSize.height)

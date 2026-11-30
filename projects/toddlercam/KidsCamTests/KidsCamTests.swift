@@ -62,6 +62,63 @@ final class KidsCamTests: XCTestCase {
         )
         XCTAssertEqual(compositeFrontPrimary.size.width, 1200)
         XCTAssertEqual(compositeFrontPrimary.size.height, 1600)
+
+        let compositeSplit = DualPhotoRenderer.composeDualPhoto(
+            backImage: back,
+            frontImage: front,
+            primaryPosition: .back,
+            layout: .splitScreen,
+            showWatermark: false
+        )
+        XCTAssertEqual(compositeSplit.size.width, 1200)
+        XCTAssertEqual(compositeSplit.size.height, 1600)
+    }
+
+    func testKeepsakePreferencesPersistence() {
+        let suiteName = "com.hejitech.kidscam.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let prefs = KeepsakePreferences(defaults: defaults)
+        XCTAssertEqual(prefs.layout, .pip)
+        XCTAssertTrue(prefs.showWatermark)
+        XCTAssertFalse(prefs.saveSeparateOriginals)
+
+        prefs.layout = .splitScreen
+        prefs.showWatermark = false
+        prefs.saveSeparateOriginals = true
+
+        let reloaded = KeepsakePreferences(defaults: defaults)
+        XCTAssertEqual(reloaded.layout, .splitScreen)
+        XCTAssertFalse(reloaded.showWatermark)
+        XCTAssertTrue(reloaded.saveSeparateOriginals)
+    }
+
+    func testGPUDualVideoPixelBufferCompositing() {
+        let back = DualPhotoRenderer.renderSimulatedBackCamera()
+        let front = DualPhotoRenderer.renderSimulatedFrontCamera()
+        let ciContext = CIContext()
+        let size = CGSize(width: 720, height: 960)
+
+        for layout in DualCameraLayout.allCases {
+            let buffer = DualPhotoRenderer.renderVideoPixelBuffer(
+                backImage: back,
+                frontImage: front,
+                primaryPosition: .back,
+                layout: layout,
+                showWatermark: true,
+                filter: nil,
+                isDemo: false,
+                size: size,
+                pool: nil,
+                ciContext: ciContext
+            )
+            XCTAssertNotNil(buffer)
+            if let buffer = buffer {
+                XCTAssertEqual(CVPixelBufferGetWidth(buffer), 720)
+                XCTAssertEqual(CVPixelBufferGetHeight(buffer), 960)
+            }
+        }
     }
 
     func testFaceTrackingMovementAndHeadRoll() {

@@ -13,6 +13,7 @@
 		1BE2C481F07BAFCC957D517C /* DualPhotoRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40BDCE52ED843B09CFE6B850 /* DualPhotoRenderer.swift */; };
 		23EB0A594B950757FFC263CE /* SoundEffectManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 885BF7738A033DC6F5155B59 /* SoundEffectManager.swift */; };
 		2766B1CBF946903BD2756298 /* KidsCamWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83961FBD0C064E672550C000 /* KidsCamWatchApp.swift */; };
+		2CEA414CFBC00DF420DB378F /* ToddlerCamAlbumManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0F6B2AD69069B42627B7B0 /* ToddlerCamAlbumManager.swift */; };
 		3A015E1F5529E1B4726AF7EA /* pop.wav in Resources */ = {isa = PBXBuildFile; fileRef = C70CC044D2B4FAD8407A5DD9 /* pop.wav */; };
 		3A53F5886B028174156BD6F1 /* KidsCamWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 138EF078FCEED1B17A6E0985 /* KidsCamWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		3BFD0B2FF07FD830F7182279 /* ToddlerCameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49D8280B1C25F9966D1442B3 /* ToddlerCameraView.swift */; };
@@ -45,6 +46,7 @@
 		CA913D24FD2FA189291DE2BD /* KidsCamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A2E5D13D16645BBDE61388 /* KidsCamTests.swift */; };
 		D47BC09F71E1A12C4B0B945C /* KidsCamWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 3679C3BD47BA9737BA8D7D52 /* KidsCamWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D5A60C303643640C701D4F28 /* WatchFaceEmojiSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A519B067B60A4040AFFF2F8 /* WatchFaceEmojiSettingsView.swift */; };
+		D95D009C7EB79618CC91AA9D /* KeepsakePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92525E60352AAEC753516A45 /* KeepsakePreferences.swift */; };
 		DADF8C56FFA3DAEA6D7257DC /* WatchRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF15EEFFD09EBC8DD427163C /* WatchRequest.swift */; };
 		E47577B3F7CE4ABF75DF1865 /* KidsCamApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 737216B573A6A29EDB38396B /* KidsCamApp.swift */; };
 		E67A573CC2B04E6E875AF1D2 /* PhotoGalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D0AFFEA3BDA24AA39B416D /* PhotoGalleryView.swift */; };
@@ -136,6 +138,7 @@
 		7E11630D803D921EBF890A70 /* FaceTrackingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceTrackingManager.swift; sourceTree = "<group>"; };
 		83961FBD0C064E672550C000 /* KidsCamWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KidsCamWatchApp.swift; sourceTree = "<group>"; };
 		885BF7738A033DC6F5155B59 /* SoundEffectManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEffectManager.swift; sourceTree = "<group>"; };
+		92525E60352AAEC753516A45 /* KeepsakePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeepsakePreferences.swift; sourceTree = "<group>"; };
 		93E2F7C293F791EC5022149C /* boing.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = boing.wav; sourceTree = "<group>"; };
 		944CF982CDD371490B52BE30 /* SillySoundboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SillySoundboardView.swift; sourceTree = "<group>"; };
 		9E1C8B3AB108E225168F6AAC /* woof.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = woof.wav; sourceTree = "<group>"; };
@@ -157,6 +160,7 @@
 		E60F3BBD12CAFA8B7942DC89 /* giggle.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = giggle.wav; sourceTree = "<group>"; };
 		E89F84A9C3784393466695C4 /* DualCameraManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DualCameraManager.swift; sourceTree = "<group>"; };
 		E9EA2C387B2F50EAC2B9EC2C /* KidsCamComplications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KidsCamComplications.swift; sourceTree = "<group>"; };
+		EA0F6B2AD69069B42627B7B0 /* ToddlerCamAlbumManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToddlerCamAlbumManager.swift; sourceTree = "<group>"; };
 		F2B64254390B4030DCF8F0A0 /* DualVideoRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DualVideoRecorder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -188,6 +192,7 @@
 			isa = PBXGroup;
 			children = (
 				16D0AFFEA3BDA24AA39B416D /* PhotoGalleryView.swift */,
+				EA0F6B2AD69069B42627B7B0 /* ToddlerCamAlbumManager.swift */,
 			);
 			path = Gallery;
 			sourceTree = "<group>";
@@ -384,6 +389,7 @@
 				DB656FA5882BC918CF3B836B /* DualCameraPreviewView.swift */,
 				40BDCE52ED843B09CFE6B850 /* DualPhotoRenderer.swift */,
 				F2B64254390B4030DCF8F0A0 /* DualVideoRecorder.swift */,
+				92525E60352AAEC753516A45 /* KeepsakePreferences.swift */,
 				D0B73E51D610A5E00A7D7C2F /* SimulatorCameraStreamer.swift */,
 			);
 			path = Camera;
@@ -564,6 +570,7 @@
 				99E3DABAA808D71A8FF46FD5 /* FaceTrackingManager.swift in Sources */,
 				9D9E4D209F0640E244CB6E0C /* GuidedAccessGuideView.swift in Sources */,
 				FEC484C1424F7AE4115358E8 /* GuidedAccessManager.swift in Sources */,
+				D95D009C7EB79618CC91AA9D /* KeepsakePreferences.swift in Sources */,
 				E47577B3F7CE4ABF75DF1865 /* KidsCamApp.swift in Sources */,
 				A526B9E78C53E288CF70DEBF /* ParentFeedback.swift in Sources */,
 				581CFAE9A399DC84D2405AFB /* ParentGateView.swift in Sources */,
@@ -571,6 +578,7 @@
 				E67A573CC2B04E6E875AF1D2 /* PhotoGalleryView.swift in Sources */,
 				B2764F240EFD58DA4C7F07C6 /* SimulatorCameraStreamer.swift in Sources */,
 				23EB0A594B950757FFC263CE /* SoundEffectManager.swift in Sources */,
+				2CEA414CFBC00DF420DB378F /* ToddlerCamAlbumManager.swift in Sources */,
 				3BFD0B2FF07FD830F7182279 /* ToddlerCameraView.swift in Sources */,
 				F9B4C76C4297C136199C1DAA /* ToddlerControlBar.swift in Sources */,
 				5CCEE52A06AA5F19BA63CC04 /* ToddlerLockOverlay.swift in Sources */,
@@ -684,7 +692,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.2.8;
+				MARKETING_VERSION = 1.2.10;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -788,7 +796,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.2.8;
+				MARKETING_VERSION = 1.2.10;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

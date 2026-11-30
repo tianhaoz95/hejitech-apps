@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import CoreGraphics
+import CoreImage
 
 public final class DualPhotoRenderer {
 
@@ -10,7 +11,9 @@ public final class DualPhotoRenderer {
         primaryPosition: ActiveCameraPosition,
         filter: FaceEmojiType? = FaceTrackingManager.shared.activeFilter,
         sticker: String? = nil,
-        isDemo: Bool = DualCameraManager.shared.isDemoMode
+        isDemo: Bool = DualCameraManager.shared.isDemoMode,
+        layout: DualCameraLayout = KeepsakePreferences.shared.layout,
+        showWatermark: Bool = KeepsakePreferences.shared.showWatermark
     ) -> UIImage {
         let size = CGSize(width: 1200, height: 1600)
         let format = UIGraphicsImageRendererFormat()
@@ -21,88 +24,281 @@ public final class DualPhotoRenderer {
             let cg = ctx.cgContext
 
             let mainImage = (primaryPosition == .back) ? backImage : frontImage
-            let pipImage = (primaryPosition == .back) ? frontImage : backImage
+            let secondaryImage = (primaryPosition == .back) ? frontImage : backImage
 
-            let pipWidth: CGFloat = size.width * 0.30
-            let pipHeight: CGFloat = pipWidth * (4.0 / 3.0)
-            let pipRect = CGRect(x: size.width - pipWidth - 36, y: 50, width: pipWidth, height: pipHeight)
+            let frontTargetRect: CGRect
 
-            // Picture-in-Picture (PiP) Layout with zero stretching
-            // 1. Draw main full image using Aspect Fill
-            drawImageAspectFill(mainImage, in: CGRect(origin: .zero, size: size), context: cg)
+            switch layout {
+            case .pip:
+                let pipWidth: CGFloat = size.width * 0.30
+                let pipHeight: CGFloat = pipWidth * (4.0 / 3.0)
+                let pipRect = CGRect(x: size.width - pipWidth - 36, y: 50, width: pipWidth, height: pipHeight)
 
-            // 2. Draw PiP overlay in top right using Aspect Fill
-            // Shadow & rounded border
-            cg.saveGState()
-            cg.setShadow(offset: CGSize(width: 0, height: 8), blur: 16, color: UIColor.black.withAlphaComponent(0.35).cgColor)
-            let clipPath = UIBezierPath(roundedRect: pipRect, cornerRadius: 28)
-            UIColor.white.setStroke()
-            clipPath.lineWidth = 10
-            clipPath.stroke()
-            clipPath.addClip()
-            drawImageAspectFill(pipImage, in: pipRect, context: cg)
-            cg.restoreGState()
+                // 1. Draw main full image using Aspect Fill
+                drawImageAspectFill(mainImage, in: CGRect(origin: .zero, size: size), context: cg)
 
-            // Border outline
-            let borderPath = UIBezierPath(roundedRect: pipRect, cornerRadius: 28)
-            UIColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1.0).setStroke()
-            borderPath.lineWidth = 6
-            borderPath.stroke()
+                // 2. Draw PiP overlay in top right using Aspect Fill
+                cg.saveGState()
+                cg.setShadow(offset: CGSize(width: 0, height: 8), blur: 16, color: UIColor.black.withAlphaComponent(0.35).cgColor)
+                let clipPath = UIBezierPath(roundedRect: pipRect, cornerRadius: 28)
+                UIColor.white.setStroke()
+                clipPath.lineWidth = 10
+                clipPath.stroke()
+                clipPath.addClip()
+                drawImageAspectFill(secondaryImage, in: pipRect, context: cg)
+                cg.restoreGState()
+
+                // Border outline
+                let borderPath = UIBezierPath(roundedRect: pipRect, cornerRadius: 28)
+                UIColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1.0).setStroke()
+                borderPath.lineWidth = 6
+                borderPath.stroke()
+
+                frontTargetRect = (primaryPosition == .front) ? CGRect(origin: .zero, size: size) : pipRect
+
+            case .splitScreen:
+                let halfHeight = size.height / 2.0
+                let topRect = CGRect(x: 0, y: 0, width: size.width, height: halfHeight)
+                let bottomRect = CGRect(x: 0, y: halfHeight, width: size.width, height: halfHeight)
+
+                drawImageAspectFill(mainImage, in: topRect, context: cg)
+                drawImageAspectFill(secondaryImage, in: bottomRect, context: cg)
+
+                // Crisp golden divider between top and bottom cameras
+                let dividerRect = CGRect(x: 0, y: halfHeight - 4, width: size.width, height: 8)
+                UIColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1.0).setFill()
+                cg.fill(dividerRect)
+
+                frontTargetRect = (primaryPosition == .front) ? topRect : bottomRect
+            }
 
             // Draw Vision-tracked face emoji flying around face if active
             if let active = filter {
-                let isFrontPrimary = (primaryPosition == .front)
-                let targetRect: CGRect = isFrontPrimary ? CGRect(origin: .zero, size: size) : pipRect
-                let time = Date().timeIntervalSinceReferenceDate
-                let period: Double = 3.6
-                let angle = (time.truncatingRemainder(dividingBy: period)) / period * (2.0 * .pi)
-
-                let emojiPt = FaceTrackingManager.shared.flyingEmojiPosition(angle: angle, in: targetRect.size)
-                let trailPt1 = FaceTrackingManager.shared.flyingEmojiPosition(angle: angle - 0.22, in: targetRect.size)
-                let trailPt2 = FaceTrackingManager.shared.flyingEmojiPosition(angle: angle - 0.44, in: targetRect.size)
-
-                let finalEmojiPt = CGPoint(x: targetRect.origin.x + emojiPt.x, y: targetRect.origin.y + emojiPt.y)
-                let finalTrailPt1 = CGPoint(x: targetRect.origin.x + trailPt1.x, y: targetRect.origin.y + trailPt1.y)
-                let finalTrailPt2 = CGPoint(x: targetRect.origin.x + trailPt2.x, y: targetRect.origin.y + trailPt2.y)
-
-                let rawSize = FaceTrackingManager.shared.emojiSize(in: targetRect.size, for: active)
-                let emojiFontSize = isFrontPrimary ? rawSize : (rawSize * 0.85)
-
-                // Trail sparkles
-                let trailFont2 = UIFont.systemFont(ofSize: emojiFontSize * 0.36)
-                let trailStr2 = NSString(string: "✨")
-                let trailSize2 = trailStr2.size(withAttributes: [.font: trailFont2])
-                cg.saveGState()
-                cg.setAlpha(0.45)
-                trailStr2.draw(at: CGPoint(x: finalTrailPt2.x - trailSize2.width / 2.0, y: finalTrailPt2.y - trailSize2.height / 2.0), withAttributes: [.font: trailFont2])
-                cg.restoreGState()
-
-                let trailFont1 = UIFont.systemFont(ofSize: emojiFontSize * 0.46)
-                let trailStr1 = NSString(string: "💫")
-                let trailSize1 = trailStr1.size(withAttributes: [.font: trailFont1])
-                cg.saveGState()
-                cg.setAlpha(0.70)
-                trailStr1.draw(at: CGPoint(x: finalTrailPt1.x - trailSize1.width / 2.0, y: finalTrailPt1.y - trailSize1.height / 2.0), withAttributes: [.font: trailFont1])
-                cg.restoreGState()
-
-                // Main flying companion emoji
-                let font = UIFont.systemFont(ofSize: emojiFontSize)
-                let attrs: [NSAttributedString.Key: Any] = [.font: font]
-                let str = NSString(string: active.emoji)
-                let strSize = str.size(withAttributes: attrs)
-
-                let bankAngle = CGFloat(FaceTrackingManager.shared.headRoll + cos(angle) * 0.20)
-                cg.saveGState()
-                cg.translateBy(x: finalEmojiPt.x, y: finalEmojiPt.y)
-                cg.rotate(by: bankAngle)
-                let drawOrigin = CGPoint(x: -(strSize.width / 2.0), y: -(strSize.height / 2.0))
-                str.draw(at: drawOrigin, withAttributes: attrs)
-                cg.restoreGState()
+                let isFrontLarge = (layout == .splitScreen) || (primaryPosition == .front)
+                drawFlyingEmoji(active, in: frontTargetRect, isLarge: isFrontLarge, context: cg)
             }
 
-            // Watermark ribbon at bottom
+            // Watermark ribbon at bottom (always kept in demo mode for AI disclosure)
+            if showWatermark || isDemo {
+                drawWatermark(size: size, isDemo: isDemo)
+            }
+        }
+    }
+
+    private static func drawFlyingEmoji(_ active: FaceEmojiType, in targetRect: CGRect, isLarge: Bool, context cg: CGContext) {
+        let time = Date().timeIntervalSinceReferenceDate
+        let period: Double = 3.6
+        let angle = (time.truncatingRemainder(dividingBy: period)) / period * (2.0 * .pi)
+
+        let emojiPt = FaceTrackingManager.shared.flyingEmojiPosition(angle: angle, in: targetRect.size)
+        let trailPt1 = FaceTrackingManager.shared.flyingEmojiPosition(angle: angle - 0.22, in: targetRect.size)
+        let trailPt2 = FaceTrackingManager.shared.flyingEmojiPosition(angle: angle - 0.44, in: targetRect.size)
+
+        let finalEmojiPt = CGPoint(x: targetRect.origin.x + emojiPt.x, y: targetRect.origin.y + emojiPt.y)
+        let finalTrailPt1 = CGPoint(x: targetRect.origin.x + trailPt1.x, y: targetRect.origin.y + trailPt1.y)
+        let finalTrailPt2 = CGPoint(x: targetRect.origin.x + trailPt2.x, y: targetRect.origin.y + trailPt2.y)
+
+        let rawSize = FaceTrackingManager.shared.emojiSize(in: targetRect.size, for: active)
+        let emojiFontSize = isLarge ? rawSize : (rawSize * 0.85)
+
+        // Trail sparkles
+        let trailFont2 = UIFont.systemFont(ofSize: emojiFontSize * 0.36)
+        let trailStr2 = NSString(string: "✨")
+        let trailSize2 = trailStr2.size(withAttributes: [.font: trailFont2])
+        cg.saveGState()
+        cg.setAlpha(0.45)
+        trailStr2.draw(at: CGPoint(x: finalTrailPt2.x - trailSize2.width / 2.0, y: finalTrailPt2.y - trailSize2.height / 2.0), withAttributes: [.font: trailFont2])
+        cg.restoreGState()
+
+        let trailFont1 = UIFont.systemFont(ofSize: emojiFontSize * 0.46)
+        let trailStr1 = NSString(string: "💫")
+        let trailSize1 = trailStr1.size(withAttributes: [.font: trailFont1])
+        cg.saveGState()
+        cg.setAlpha(0.70)
+        trailStr1.draw(at: CGPoint(x: finalTrailPt1.x - trailSize1.width / 2.0, y: finalTrailPt1.y - trailSize1.height / 2.0), withAttributes: [.font: trailFont1])
+        cg.restoreGState()
+
+        // Main flying companion emoji
+        let font = UIFont.systemFont(ofSize: emojiFontSize)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font]
+        let str = NSString(string: active.emoji)
+        let strSize = str.size(withAttributes: attrs)
+
+        let bankAngle = CGFloat(FaceTrackingManager.shared.headRoll + cos(angle) * 0.20)
+        cg.saveGState()
+        cg.translateBy(x: finalEmojiPt.x, y: finalEmojiPt.y)
+        cg.rotate(by: bankAngle)
+        let drawOrigin = CGPoint(x: -(strSize.width / 2.0), y: -(strSize.height / 2.0))
+        str.draw(at: drawOrigin, withAttributes: attrs)
+        cg.restoreGState()
+    }
+
+    // MARK: - GPU-Backed Video Frame Compositing (Pooled CVPixelBuffer)
+
+    /// Composites a dual-camera video frame directly into a pooled `CVPixelBuffer` at `size` using
+    /// Core Image (Metal) for image scaling/compositing and lightweight CG drawing for overlays.
+    public static func renderVideoPixelBuffer(
+        backImage: UIImage,
+        frontImage: UIImage,
+        primaryPosition: ActiveCameraPosition,
+        layout: DualCameraLayout = KeepsakePreferences.shared.layout,
+        showWatermark: Bool = KeepsakePreferences.shared.showWatermark,
+        filter: FaceEmojiType? = FaceTrackingManager.shared.activeFilter,
+        isDemo: Bool = DualCameraManager.shared.isDemoMode,
+        size: CGSize,
+        pool: CVPixelBufferPool?,
+        ciContext: CIContext
+    ) -> CVPixelBuffer? {
+        var pixelBuffer: CVPixelBuffer?
+        if let pool = pool {
+            let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixelBuffer)
+            if status != kCVReturnSuccess {
+                pixelBuffer = nil
+            }
+        }
+        if pixelBuffer == nil {
+            let attrs = [
+                kCVPixelBufferCGImageCompatibilityKey: kCFBooleanTrue,
+                kCVPixelBufferCGBitmapContextCompatibilityKey: kCFBooleanTrue
+            ] as CFDictionary
+            let status = CVPixelBufferCreate(
+                kCFAllocatorDefault,
+                Int(size.width),
+                Int(size.height),
+                kCVPixelFormatType_32BGRA,
+                attrs,
+                &pixelBuffer
+            )
+            guard status == kCVReturnSuccess else { return nil }
+        }
+        guard let buffer = pixelBuffer else { return nil }
+
+        let mainImage = (primaryPosition == .back) ? backImage : frontImage
+        let secondaryImage = (primaryPosition == .back) ? frontImage : backImage
+        let scaleFactor = size.width / 1200.0
+        let fullBounds = CGRect(origin: .zero, size: size)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+
+        // Step 1: GPU-composite the full-resolution camera images into the pooled CVPixelBuffer.
+        if let mainCI = ciImage(from: mainImage), let secondaryCI = ciImage(from: secondaryImage) {
+            let compositedCI: CIImage
+            switch layout {
+            case .pip:
+                let mainFitted = aspectFillCIImage(mainCI, in: fullBounds)
+                let pipWidth = size.width * 0.30
+                let pipHeight = pipWidth * (4.0 / 3.0)
+                let marginX = 36.0 * scaleFactor
+                let marginTop = 50.0 * scaleFactor
+                // CIImage uses bottom-left origin; top-right in UIKit maps to y = H - marginTop - pipHeight.
+                let pipRectCI = CGRect(
+                    x: size.width - pipWidth - marginX,
+                    y: size.height - marginTop - pipHeight,
+                    width: pipWidth,
+                    height: pipHeight
+                )
+                let pipFitted = aspectFillCIImage(secondaryCI, in: pipRectCI)
+                compositedCI = pipFitted.composited(over: mainFitted).cropped(to: fullBounds)
+
+            case .splitScreen:
+                let halfHeight = size.height / 2.0
+                // Top half in UIKit = upper y range in CIImage.
+                let topRectCI = CGRect(x: 0, y: halfHeight, width: size.width, height: halfHeight)
+                let bottomRectCI = CGRect(x: 0, y: 0, width: size.width, height: halfHeight)
+                let topFitted = aspectFillCIImage(mainCI, in: topRectCI)
+                let bottomFitted = aspectFillCIImage(secondaryCI, in: bottomRectCI)
+                compositedCI = topFitted.composited(over: bottomFitted).cropped(to: fullBounds)
+            }
+
+            ciContext.render(compositedCI, to: buffer, bounds: fullBounds, colorSpace: colorSpace)
+        }
+
+        // Step 2: Lightweight vector overlays (border/divider, face emoji, optional watermark).
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+
+        guard let baseAddress = CVPixelBufferGetBaseAddress(buffer),
+              let cg = CGContext(
+                  data: baseAddress,
+                  width: Int(size.width),
+                  height: Int(size.height),
+                  bitsPerComponent: 8,
+                  bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                  space: colorSpace,
+                  bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+              ) else {
+            return buffer
+        }
+
+        // Flip CGContext to UIKit top-left origin for overlays.
+        cg.translateBy(x: 0, y: size.height)
+        cg.scaleBy(x: 1, y: -1)
+        UIGraphicsPushContext(cg)
+        defer { UIGraphicsPopContext() }
+
+        let frontTargetRect: CGRect
+        switch layout {
+        case .pip:
+            let pipWidth = size.width * 0.30
+            let pipHeight = pipWidth * (4.0 / 3.0)
+            let pipRect = CGRect(
+                x: size.width - pipWidth - 36.0 * scaleFactor,
+                y: 50.0 * scaleFactor,
+                width: pipWidth,
+                height: pipHeight
+            )
+            let borderPath = UIBezierPath(roundedRect: pipRect, cornerRadius: 16.0 * scaleFactor)
+            UIColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1.0).setStroke()
+            borderPath.lineWidth = max(3.0, 6.0 * scaleFactor)
+            borderPath.stroke()
+            frontTargetRect = (primaryPosition == .front) ? fullBounds : pipRect
+
+        case .splitScreen:
+            let halfHeight = size.height / 2.0
+            let dividerHeight = max(4.0, 8.0 * scaleFactor)
+            UIColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1.0).setFill()
+            cg.fill(CGRect(x: 0, y: halfHeight - dividerHeight / 2.0, width: size.width, height: dividerHeight))
+            frontTargetRect = (primaryPosition == .front)
+                ? CGRect(x: 0, y: 0, width: size.width, height: halfHeight)
+                : CGRect(x: 0, y: halfHeight, width: size.width, height: halfHeight)
+        }
+
+        if let active = filter {
+            let isFrontLarge = (layout == .splitScreen) || (primaryPosition == .front)
+            drawFlyingEmoji(active, in: frontTargetRect, isLarge: isFrontLarge, context: cg)
+        }
+
+        if showWatermark || isDemo {
             drawWatermark(size: size, isDemo: isDemo)
         }
+
+        return buffer
+    }
+
+    private static func ciImage(from image: UIImage) -> CIImage? {
+        if let ci = image.ciImage {
+            return ci
+        }
+        if let cg = image.cgImage {
+            return CIImage(cgImage: cg)
+        }
+        return nil
+    }
+
+    private static func aspectFillCIImage(_ image: CIImage, in rect: CGRect) -> CIImage {
+        let extent = image.extent
+        guard extent.width > 0, extent.height > 0 else { return image }
+
+        let scaleX = rect.width / extent.width
+        let scaleY = rect.height / extent.height
+        let scale = max(scaleX, scaleY)
+
+        let scaledW = extent.width * scale
+        let scaledH = extent.height * scale
+        let tx = rect.origin.x - extent.origin.x * scale - (scaledW - rect.width) * 0.5
+        let ty = rect.origin.y - extent.origin.y * scale - (scaledH - rect.height) * 0.5
+
+        let transform = CGAffineTransform(translationX: tx, y: ty).scaledBy(x: scale, y: scale)
+        return image.transformed(by: transform).cropped(to: rect)
     }
 
     // MARK: - Aspect Ratio Preservation (Zero Distortion)
@@ -183,8 +379,16 @@ public final class DualPhotoRenderer {
         return buffer
     }
 
+    private static let watermarkDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
     private static func drawWatermark(size: CGSize, isDemo: Bool = false) {
-        let ribbonHeight: CGFloat = isDemo ? 104 : 80
+        let s = size.width / 1200.0
+        let ribbonHeight: CGFloat = (isDemo ? 104 : 80) * s
 
         let colors = [UIColor.black.withAlphaComponent(0.65).cgColor, UIColor.clear.cgColor]
         let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -194,35 +398,32 @@ public final class DualPhotoRenderer {
         }
 
         let title = "📸 ToddlerCam Dual Shot"
-        let font = UIFont.systemFont(ofSize: isDemo ? 24 : 28, weight: .bold)
+        let font = UIFont.systemFont(ofSize: (isDemo ? 24 : 28) * s, weight: .bold)
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: UIColor.white
         ]
         let titleStr = NSString(string: title)
-        let titleY = isDemo ? (size.height - 74) : (size.height - 55)
-        titleStr.draw(at: CGPoint(x: 30, y: titleY), withAttributes: attrs)
+        let titleY = isDemo ? (size.height - 74 * s) : (size.height - 55 * s)
+        titleStr.draw(at: CGPoint(x: 30 * s, y: titleY), withAttributes: attrs)
 
         if isDemo {
             let demoTag = "AI-Generated Demonstration • Does not represent a real person"
             let demoAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 18, weight: .semibold),
+                .font: UIFont.systemFont(ofSize: 18 * s, weight: .semibold),
                 .foregroundColor: UIColor(red: 1.0, green: 0.9, blue: 0.4, alpha: 0.95)
             ]
             let demoStr = NSString(string: demoTag)
-            demoStr.draw(at: CGPoint(x: 30, y: size.height - 40), withAttributes: demoAttrs)
+            demoStr.draw(at: CGPoint(x: 30 * s, y: size.height - 40 * s), withAttributes: demoAttrs)
         }
 
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        let dateStr = NSString(string: formatter.string(from: Date()))
+        let dateStr = NSString(string: watermarkDateFormatter.string(from: Date()))
         let dateAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 22, weight: .medium),
+            .font: UIFont.systemFont(ofSize: 22 * s, weight: .medium),
             .foregroundColor: UIColor(white: 0.9, alpha: 0.9)
         ]
         let dateSize = dateStr.size(withAttributes: dateAttrs)
-        dateStr.draw(at: CGPoint(x: size.width - dateSize.width - 30, y: titleY + (isDemo ? 1 : 3)), withAttributes: dateAttrs)
+        dateStr.draw(at: CGPoint(x: size.width - dateSize.width - 30 * s, y: titleY + (isDemo ? 1 : 3) * s), withAttributes: dateAttrs)
     }
 
     public static func renderSimulatedBackCamera() -> UIImage {

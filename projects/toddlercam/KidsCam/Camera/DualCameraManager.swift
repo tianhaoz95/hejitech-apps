@@ -93,10 +93,12 @@ public final class DualCameraManager: NSObject, ObservableObject {
     @Published public var demoBabyFrame: UIImage?
     @Published public var demoNatureFrame: UIImage?
 
+    private var singleCamSession: AVCaptureSession?
     private var backPhotoOutput: AVCapturePhotoOutput?
     private var frontPhotoOutput: AVCapturePhotoOutput?
     private var frontVideoOutput: AVCaptureVideoDataOutput?
     private var backVideoOutput: AVCaptureVideoDataOutput?
+    private var audioOutput: AVCaptureAudioDataOutput?
     /// The newest frame from each camera, for video recording (`getCurrentFrames`). Written on
     /// `sessionQueue`, read on the recorder's queue.
     private let liveFrameLock = NSLock()
@@ -106,6 +108,7 @@ public final class DualCameraManager: NSObject, ObservableObject {
     private var pendingBackPhoto: UIImage?
     private var pendingFrontPhoto: UIImage?
     private let sessionQueue = DispatchQueue(label: "com.hejitech.kidscam.sessionQueue")
+    private let audioQueue = DispatchQueue(label: "com.hejitech.kidscam.audioQueue")
 
     public override init() {
         super.init()
@@ -309,6 +312,10 @@ public final class DualCameraManager: NSObject, ObservableObject {
                 }
             }
 
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+                self.attachAudioUnlocked(to: session)
+            }
+
             session.commitConfiguration()
             self.multiCamSession = session
             session.startRunning()
@@ -348,7 +355,12 @@ public final class DualCameraManager: NSObject, ObservableObject {
                 self.backVideoOutput = videoOut
             }
 
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+                self.attachAudioUnlocked(to: session)
+            }
+
             session.commitConfiguration()
+            self.singleCamSession = session
             session.startRunning()
 
             DispatchQueue.main.async {
@@ -356,6 +368,88 @@ public final class DualCameraManager: NSObject, ObservableObject {
                 self.frontPreviewLayer = layer
                 self.isRunning = session.isRunning
             }
+        }
+    }
+
+    /// Must be called inside `session.beginConfiguration()` / `commitConfiguration()` on `sessionQueue`.
+    private func attachAudioUnlocked(to session: AVCaptureSession) {
+        guard self.audioOutput == nil,
+              let mic = AVCaptureDevice.default(for: .audio),
+              let micInput = try? AVCaptureDeviceInput(device: mic) else {
+            return
+        }
+
+        let audioOut = AVCaptureAudioDataOutput()
+        audioOut.setSampleBufferDelegate(self, queue: audioQueue)
+
+        if session is AVCaptureMultiCamSession {
+            guard session.canAddInput(micInput), session.canAddOutput(audioOut) else { return }
+            session.addInputWithNoConnections(micInput)
+            session.addOutputWithNoConnections(audioOut)
+            if let audioPort = micInput.ports(for: .audio, sourceDeviceType: mic.deviceType, sourceDevicePosition: .unspecified).first {
+                let conn = AVCaptureConnection(inputPorts: [audioPort], output: audioOut)
+                if session.canAddConnection(conn) {
+                    session.addConnection(conn)
+                    self.audioOutput = audioOut
+                }
+            }
+        } else {
+            guard session.canAddInput(micInput), session.canAddOutput(audioOut) else { return }
+            session.addInput(micInput)
+            session.addOutput(audioOut)
+            self.audioOutput = audioOut
+        }
+    }
+
+    private func ensureAudioAttached(completion: @escaping (Bool) -> Void) {
+        guard hasPhysicalCameras, !isDemoMode, let activeSession = (multiCamSession ?? singleCamSession) else {
+            completion(false)
+            return
+        }
+
+        let configureSession: () -> Void = { [weak self] in
+            guard let self = self else {
+                completion(false)
+                return
+            }
+            self.sessionQueue.async {
+                if self.audioOutput == nil {
+                    activeSession.beginConfiguration()
+                    self.attachAudioUnlocked(to: activeSession)
+                    activeSession.commitConfiguration()
+                }
+                let attached = (self.audioOutput != nil)
+                if attached {
+                    try? AVAudioSession.sharedInstance().setCategory(
+                        .playAndRecord,
+                        mode: .videoRecording,
+                        options: [.defaultToSpeaker, .mixWithOthers]
+                    )
+                    try? AVAudioSession.sharedInstance().setActive(true)
+                }
+                DispatchQueue.main.async {
+                    completion(attached)
+                }
+            }
+        }
+
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            configureSession()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .audio) { granted in
+                if granted {
+                    configureSession()
+                } else {
+                    DispatchQueue.main.async {
+                        completion(false)
+                    }
+                }
+            }
+        case .denied, .restricted:
+            completion(false)
+        @unknown default:
+            completion(false)
         }
     }
 
@@ -495,26 +589,30 @@ public final class DualCameraManager: NSObject, ObservableObject {
         SoundEffectManager.shared.triggerHapticSuccess()
         WatchConnectivityManager.shared.syncStateToWatch()
 
-        DualVideoRecorder.shared.startRecording(
-            videoSize: CGSize(width: 720, height: 960),
-            onDurationUpdate: { [weak self] duration in
-                DispatchQueue.main.async {
-                    self?.videoRecordingDuration = duration
+        ensureAudioAttached { [weak self] includeAudio in
+            guard let self = self, self.isRecordingVideo else { return }
+            DualVideoRecorder.shared.startRecording(
+                videoSize: CGSize(width: 720, height: 960),
+                includeAudio: includeAudio,
+                onDurationUpdate: { [weak self] duration in
+                    DispatchQueue.main.async {
+                        self?.videoRecordingDuration = duration
+                    }
+                },
+                completion: { [weak self] result in
+                    guard let self = self else { return }
+                    self.isRecordingVideo = false
+                    switch result {
+                    case .success(let url):
+                        self.latestVideoURL = url
+                        SoundEffectManager.shared.triggerHapticSuccess()
+                    case .failure(let error):
+                        print("[DualCameraManager] Video recording error: \(error)")
+                    }
+                    WatchConnectivityManager.shared.syncStateToWatch()
                 }
-            },
-            completion: { [weak self] result in
-                guard let self = self else { return }
-                self.isRecordingVideo = false
-                switch result {
-                case .success(let url):
-                    self.latestVideoURL = url
-                    SoundEffectManager.shared.triggerHapticSuccess()
-                case .failure(let error):
-                    print("[DualCameraManager] Video recording error: \(error)")
-                }
-                WatchConnectivityManager.shared.syncStateToWatch()
-            }
-        )
+            )
+        }
     }
 
     public func stopVideoRecording() {
@@ -655,17 +753,23 @@ public final class DualCameraManager: NSObject, ObservableObject {
     }
 
     private func saveToPhotoLibrary(photo: CapturedDualPhoto) {
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else { return }
-            PHPhotoLibrary.shared().performChanges({
-                let request = PHAssetChangeRequest.creationRequestForAsset(from: photo.compositeImage)
-                request.creationDate = photo.timestamp
-            }, completionHandler: { success, error in
-                if let error = error {
-                    print("[DualCameraManager] PhotoLibrary save error: \(error)")
-                }
-            })
+        ToddlerCamAlbumManager.shared.recordSessionPhoto(photo)
+
+        var extras: [UIImage] = []
+        if KeepsakePreferences.shared.saveSeparateOriginals {
+            if let back = photo.backImage {
+                extras.append(back)
+            }
+            if let front = photo.frontImage, front !== photo.backImage {
+                extras.append(front)
+            }
         }
+
+        ToddlerCamAlbumManager.shared.savePhoto(
+            photo.compositeImage,
+            timestamp: photo.timestamp,
+            extraOriginals: extras
+        )
     }
 }
 
@@ -689,8 +793,13 @@ extension DualCameraManager: AVCapturePhotoCaptureDelegate {
     }
 }
 
-extension DualCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
+extension DualCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
     public func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if output == audioOutput {
+            DualVideoRecorder.shared.appendAudioSampleBuffer(sampleBuffer)
+            return
+        }
+
         let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
         if output == frontVideoOutput {
             FaceTrackingManager.shared.processSampleBuffer(sampleBuffer, orientation: .up)

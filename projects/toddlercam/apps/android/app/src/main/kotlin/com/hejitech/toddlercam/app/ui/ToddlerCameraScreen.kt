@@ -32,6 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hejitech.toddlercam.app.audio.SoundManager
 import com.hejitech.toddlercam.app.camera.DualCameraManager
+import com.hejitech.toddlercam.core.CameraCaptureMode
 import com.hejitech.toddlercam.core.FaceEmojiType
 import com.hejitech.toddlercam.core.SoundType
 import kotlinx.coroutines.delay
@@ -48,12 +49,15 @@ enum class ActiveDialog {
 fun ToddlerCameraScreen(
     cameraManager: DualCameraManager,
     soundManager: SoundManager,
+    onRequestAudioPermission: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by cameraManager.state.collectAsState()
     val latestPhoto by cameraManager.latestPhoto.collectAsState()
     val isFlash by cameraManager.isFlashActive.collectAsState()
+    val isConcurrentSupported by cameraManager.isConcurrentCameraSupported.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentCaptureMode = CameraCaptureMode.fromRaw(state.captureMode)
 
     var activeDialog by remember { mutableStateOf(ActiveDialog.NONE) }
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
@@ -125,12 +129,16 @@ fun ToddlerCameraScreen(
             }
         }
 
-        // 2. Picture-in-Picture Floating Selfie Window (Top Right)
+        // 2. Picture-in-Picture Floating Window (Top Right) — Live Concurrent Preview when supported
+        val showLivePip = isConcurrentSupported &&
+            !cameraManager.isDemoMode &&
+            currentCaptureMode == CameraCaptureMode.PHOTO
+
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 44.dp, end = 16.dp)
-                .size(width = 100.dp, height = 135.dp)
+                .size(width = 104.dp, height = 140.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color(0x99263238))
                 .border(3.dp, Color(0xFFFFD54F), RoundedCornerShape(20.dp))
@@ -140,15 +148,47 @@ fun ToddlerCameraScreen(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (state.primaryPosition == "back") "👶 Selfie" else "📸 Back",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+            if (showLivePip) {
+                AndroidView(
+                    factory = { ctx ->
+                        PreviewView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                            scaleType = PreviewView.ScaleType.FILL_CENTER
+                        }.also { pipPv ->
+                            cameraManager.attachSecondaryPreview(pipPv)
+                        }
+                    },
+                    onRelease = {
+                        cameraManager.attachSecondaryPreview(null)
+                    },
+                    modifier = Modifier.fillMaxSize()
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(text = "Tap to swap", fontSize = 9.sp, color = Color.LightGray)
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xAA000000))
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                ) {
+                    Text(text = "🔄", fontSize = 11.sp)
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (state.primaryPosition == "back") "👶 Selfie" else "📸 Back",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(text = "Tap to swap", fontSize = 9.sp, color = Color.LightGray)
+                }
             }
         }
 
@@ -193,6 +233,7 @@ fun ToddlerCameraScreen(
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Header Bar (Status & Recording Badge)
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
@@ -203,11 +244,41 @@ fun ToddlerCameraScreen(
                     Text(text = "📸", fontSize = 14.sp)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "ToddlerCam",
+                        text = if (showLivePip) "ToddlerCam Dual" else "ToddlerCam",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
+                }
+            }
+
+            if (state.isRecordingVideo) {
+                Spacer(modifier = Modifier.width(8.dp))
+                val mins = state.videoRecordingDurationSec / 60
+                val secs = state.videoRecordingDurationSec % 60
+                val formatted = "%02d:%02d".format(mins, secs)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xCC000000))
+                        .border(1.5.dp, Color(0xFFE53935), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE53935))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "REC $formatted",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
         }
@@ -220,10 +291,24 @@ fun ToddlerCameraScreen(
                 .padding(bottom = 24.dp)
         ) {
             ToddlerControlBar(
+                captureMode = currentCaptureMode,
+                isRecordingVideo = state.isRecordingVideo,
+                onSelectCaptureMode = { mode ->
+                    soundManager.play(SoundType.POP)
+                    if (mode == CameraCaptureMode.VIDEO) {
+                        onRequestAudioPermission()
+                    }
+                    cameraManager.setCaptureMode(mode)
+                },
                 onShutter = {
-                    soundManager.play(SoundType.SHUTTER)
-                    cameraManager.capturePhoto { photo ->
-                        // Photo saved to media store & thumbnail broadcast to watch
+                    if (currentCaptureMode == CameraCaptureMode.VIDEO) {
+                        soundManager.play(if (state.isRecordingVideo) SoundType.POP else SoundType.BOING)
+                        cameraManager.toggleVideoRecording()
+                    } else {
+                        soundManager.play(SoundType.SHUTTER)
+                        cameraManager.capturePhoto { _ ->
+                            // Photo saved to media store & thumbnail broadcast to watch
+                        }
                     }
                 },
                 onOpenGallery = {

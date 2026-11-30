@@ -2,6 +2,7 @@ import SwiftUI
 
 public struct ParentHubView: View {
     @ObservedObject var cameraManager = DualCameraManager.shared
+    @ObservedObject var keepsakePrefs = KeepsakePreferences.shared
     @ObservedObject var soundManager = SoundEffectManager.shared
     @ObservedObject var watchConn = WatchConnectivityManager.shared
     @ObservedObject var guidedManager = GuidedAccessManager.shared
@@ -112,13 +113,19 @@ public struct ParentHubView: View {
                 }
 
                 // Section 3: Camera Preferences
-                Section(header: Text("Camera Preferences")) {
-                    HStack {
-                        Text("Camera Layout")
-                        Spacer()
-                        Text("Picture-in-Picture (PiP)")
-                            .foregroundColor(.secondary)
+                Section(
+                    header: Text("Camera Preferences"),
+                    footer: Text("Photos and videos are saved to the dedicated \"ToddlerCam\" album in Photos.")
+                ) {
+                    Picker("Camera Layout", selection: $keepsakePrefs.layout) {
+                        ForEach(DualCameraLayout.allCases) { layout in
+                            Text(layout.displayName).tag(layout)
+                        }
                     }
+
+                    Toggle("Date & Watermark Ribbon", isOn: $keepsakePrefs.showWatermark)
+
+                    Toggle("Also Save Front & Back Originals", isOn: $keepsakePrefs.saveSeparateOriginals)
 
                     Toggle("Sound Effects", isOn: Binding(
                         get: { !soundManager.isMuted },
