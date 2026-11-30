@@ -11,6 +11,7 @@ public struct ParentHubView: View {
     @State private var showGuidedAccessSheet = false
     @State private var showWatchFaceSheet = false
     @State private var showGallerySheet = false
+    @State private var showWhatsNewSheet = false
     @AppStorage(ParentFeedback.key) private var shakeToReport = false
     @ObservedObject private var feedback = ParentFeedback.shared
 
@@ -177,6 +178,32 @@ public struct ParentHubView: View {
 
                 // Section 7: App Info
                 Section(header: Text("About ToddlerCam")) {
+                    Button(action: {
+                        showWhatsNewSheet = true
+                    }) {
+                        HStack(spacing: 14) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 20))
+                                .foregroundColor(.orange)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("What's New")
+                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                    .foregroundColor(.primary)
+                                Text("Recent features & updates (v\(WhatsNewView.currentVersion))")
+                                    .font(.system(size: 12, weight: .regular, design: .rounded))
+                                    .foregroundColor(.secondary)
+                            }
+
+                            Spacer()
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+
                     HStack {
                         Text("Version")
                         Spacer()
@@ -210,6 +237,14 @@ public struct ParentHubView: View {
             }
             .sheet(isPresented: $showGallerySheet) {
                 PhotoGalleryView()
+            }
+            .sheet(isPresented: $showWhatsNewSheet) {
+                WhatsNewView()
+            }
+            .onAppear {
+                if WhatsNewView.shouldShowAutomatically || ProcessInfo.processInfo.arguments.contains("-showWhatsNew") {
+                    showWhatsNewSheet = true
+                }
             }
 
         }

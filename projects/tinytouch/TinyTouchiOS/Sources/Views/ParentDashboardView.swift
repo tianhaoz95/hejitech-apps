@@ -8,6 +8,7 @@ struct ParentDashboardView: View {
     @State private var showingSyncAlert = false
     @State private var syncAlertTitle = "Settings Synced"
     @State private var syncAlertMessage = ""
+    @State private var showingWhatsNew = false
     @AppStorage(ParentFeedback.key) private var shakeToReport = false
     @ObservedObject private var feedback = ParentFeedback.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -71,6 +72,14 @@ struct ParentDashboardView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(syncAlertMessage)
+            }
+            .sheet(isPresented: $showingWhatsNew) {
+                WhatsNewView()
+            }
+            .onAppear {
+                if WhatsNewView.shouldShowAutomatically || ProcessInfo.processInfo.arguments.contains("-showWhatsNew") {
+                    showingWhatsNew = true
+                }
             }
         }
     }
@@ -444,6 +453,40 @@ struct ParentDashboardView: View {
                             .foregroundColor(.secondary)
                     }
                     
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .padding(14)
+                .background(Color(uiColor: .secondarySystemBackground))
+                .cornerRadius(16)
+            }
+
+            Button(action: {
+                IOSHapticsManager.shared.playTap()
+                showingWhatsNew = true
+            }) {
+                HStack(spacing: 16) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.purple.opacity(0.15))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: "sparkles")
+                            .font(.subheadline.weight(.bold))
+                            .accessibilityHidden(true)
+                            .foregroundColor(.purple)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("What's New")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.primary)
+                        Text("Recent features & updates (v\(WhatsNewView.currentVersion))")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption)

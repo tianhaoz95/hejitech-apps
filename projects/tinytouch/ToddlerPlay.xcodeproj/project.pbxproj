@@ -18,64 +18,65 @@
 		00000000000000000000020E /* GamePreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000020D /* GamePreviewView.swift */; };
 		000000000000000000000210 /* ParentDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000020F /* ParentDashboardView.swift */; };
 		000000000000000000000212 /* SafetyGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000211 /* SafetyGuideView.swift */; };
-		000000000000000000000214 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000213 /* Assets.xcassets */; };
-		000000000000000000000216 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000215 /* PrivacyInfo.xcprivacy */; };
-		000000000000000000000218 /* boing.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000217 /* boing.wav */; };
-		00000000000000000000021A /* bubble_pop.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000219 /* bubble_pop.wav */; };
-		00000000000000000000021C /* chime_a4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000021B /* chime_a4.wav */; };
-		00000000000000000000021E /* chime_c4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000021D /* chime_c4.wav */; };
-		000000000000000000000220 /* chime_c5.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000021F /* chime_c5.wav */; };
-		000000000000000000000222 /* chime_d4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000221 /* chime_d4.wav */; };
-		000000000000000000000224 /* chime_e4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000223 /* chime_e4.wav */; };
-		000000000000000000000226 /* chime_g4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000225 /* chime_g4.wav */; };
-		000000000000000000000228 /* lullaby.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000227 /* lullaby.wav */; };
-		00000000000000000000022A /* meow.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000229 /* meow.wav */; };
-		00000000000000000000022C /* moo.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000022B /* moo.wav */; };
-		00000000000000000000022E /* quack.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000022D /* quack.wav */; };
-		000000000000000000000230 /* ribbit.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000022F /* ribbit.wav */; };
-		000000000000000000000232 /* sparkle.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000231 /* sparkle.wav */; };
-		000000000000000000000234 /* unlock.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000233 /* unlock.wav */; };
-		000000000000000000000236 /* woof.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000235 /* woof.wav */; };
-		000000000000000000000238 /* TinyTouchIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000237 /* TinyTouchIntents.swift */; };
-		00000000000000000000023A /* TinyTouchShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000239 /* TinyTouchShortcuts.swift */; };
-		00000000000000000000023C /* GameMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000023B /* GameMode.swift */; };
-		00000000000000000000023E /* SettingsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000023D /* SettingsSync.swift */; };
-		000000000000000000000240 /* HapticsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000023F /* HapticsManager.swift */; };
-		000000000000000000000242 /* SessionKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000241 /* SessionKeeper.swift */; };
-		000000000000000000000244 /* SoundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000243 /* SoundManager.swift */; };
-		000000000000000000000246 /* TinyTouchLaunchRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000245 /* TinyTouchLaunchRequest.swift */; };
-		000000000000000000000248 /* WatchConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000247 /* WatchConnectivityManager.swift */; };
-		00000000000000000000024A /* ToddlerPlayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000249 /* ToddlerPlayApp.swift */; };
-		00000000000000000000024C /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000024B /* AppState.swift */; };
-		00000000000000000000024E /* ShapeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000024D /* ShapeViews.swift */; };
-		000000000000000000000250 /* AnimalFriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000024F /* AnimalFriendsView.swift */; };
-		000000000000000000000252 /* BubblePopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000251 /* BubblePopView.swift */; };
-		000000000000000000000254 /* SleepyMoonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000253 /* SleepyMoonView.swift */; };
-		000000000000000000000256 /* SoundGardenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000255 /* SoundGardenView.swift */; };
-		000000000000000000000258 /* SparkleCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000257 /* SparkleCanvasView.swift */; };
-		00000000000000000000025A /* MainContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000259 /* MainContainerView.swift */; };
-		00000000000000000000025C /* ParentDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000025B /* ParentDashboardView.swift */; };
-		00000000000000000000025E /* ParentGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000025D /* ParentGuideView.swift */; };
-		000000000000000000000260 /* ParentShieldButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000025F /* ParentShieldButton.swift */; };
-		000000000000000000000262 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000261 /* Assets.xcassets */; };
-		000000000000000000000264 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000263 /* PrivacyInfo.xcprivacy */; };
-		000000000000000000000266 /* boing.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000265 /* boing.wav */; };
-		000000000000000000000268 /* bubble_pop.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000267 /* bubble_pop.wav */; };
-		00000000000000000000026A /* chime_a4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000269 /* chime_a4.wav */; };
-		00000000000000000000026C /* chime_c4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000026B /* chime_c4.wav */; };
-		00000000000000000000026E /* chime_c5.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000026D /* chime_c5.wav */; };
-		000000000000000000000270 /* chime_d4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000026F /* chime_d4.wav */; };
-		000000000000000000000272 /* chime_e4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000271 /* chime_e4.wav */; };
-		000000000000000000000274 /* chime_g4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000273 /* chime_g4.wav */; };
-		000000000000000000000276 /* lullaby.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000275 /* lullaby.wav */; };
-		000000000000000000000278 /* meow.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000277 /* meow.wav */; };
-		00000000000000000000027A /* moo.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000279 /* moo.wav */; };
-		00000000000000000000027C /* quack.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000027B /* quack.wav */; };
-		00000000000000000000027E /* ribbit.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000027D /* ribbit.wav */; };
-		000000000000000000000280 /* sparkle.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000027F /* sparkle.wav */; };
-		000000000000000000000282 /* unlock.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000281 /* unlock.wav */; };
-		000000000000000000000284 /* woof.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000283 /* woof.wav */; };
-		000000000000000000000286 /* TinyTouchWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000285 /* TinyTouchWidget.swift */; };
+		000000000000000000000214 /* WhatsNewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000213 /* WhatsNewView.swift */; };
+		000000000000000000000216 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000215 /* Assets.xcassets */; };
+		000000000000000000000218 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000217 /* PrivacyInfo.xcprivacy */; };
+		00000000000000000000021A /* boing.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000219 /* boing.wav */; };
+		00000000000000000000021C /* bubble_pop.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000021B /* bubble_pop.wav */; };
+		00000000000000000000021E /* chime_a4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000021D /* chime_a4.wav */; };
+		000000000000000000000220 /* chime_c4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000021F /* chime_c4.wav */; };
+		000000000000000000000222 /* chime_c5.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000221 /* chime_c5.wav */; };
+		000000000000000000000224 /* chime_d4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000223 /* chime_d4.wav */; };
+		000000000000000000000226 /* chime_e4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000225 /* chime_e4.wav */; };
+		000000000000000000000228 /* chime_g4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000227 /* chime_g4.wav */; };
+		00000000000000000000022A /* lullaby.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000229 /* lullaby.wav */; };
+		00000000000000000000022C /* meow.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000022B /* meow.wav */; };
+		00000000000000000000022E /* moo.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000022D /* moo.wav */; };
+		000000000000000000000230 /* quack.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000022F /* quack.wav */; };
+		000000000000000000000232 /* ribbit.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000231 /* ribbit.wav */; };
+		000000000000000000000234 /* sparkle.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000233 /* sparkle.wav */; };
+		000000000000000000000236 /* unlock.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000235 /* unlock.wav */; };
+		000000000000000000000238 /* woof.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000237 /* woof.wav */; };
+		00000000000000000000023A /* TinyTouchIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000239 /* TinyTouchIntents.swift */; };
+		00000000000000000000023C /* TinyTouchShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000023B /* TinyTouchShortcuts.swift */; };
+		00000000000000000000023E /* GameMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000023D /* GameMode.swift */; };
+		000000000000000000000240 /* SettingsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000023F /* SettingsSync.swift */; };
+		000000000000000000000242 /* HapticsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000241 /* HapticsManager.swift */; };
+		000000000000000000000244 /* SessionKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000243 /* SessionKeeper.swift */; };
+		000000000000000000000246 /* SoundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000245 /* SoundManager.swift */; };
+		000000000000000000000248 /* TinyTouchLaunchRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000247 /* TinyTouchLaunchRequest.swift */; };
+		00000000000000000000024A /* WatchConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000249 /* WatchConnectivityManager.swift */; };
+		00000000000000000000024C /* ToddlerPlayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000024B /* ToddlerPlayApp.swift */; };
+		00000000000000000000024E /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000024D /* AppState.swift */; };
+		000000000000000000000250 /* ShapeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000024F /* ShapeViews.swift */; };
+		000000000000000000000252 /* AnimalFriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000251 /* AnimalFriendsView.swift */; };
+		000000000000000000000254 /* BubblePopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000253 /* BubblePopView.swift */; };
+		000000000000000000000256 /* SleepyMoonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000255 /* SleepyMoonView.swift */; };
+		000000000000000000000258 /* SoundGardenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000257 /* SoundGardenView.swift */; };
+		00000000000000000000025A /* SparkleCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000259 /* SparkleCanvasView.swift */; };
+		00000000000000000000025C /* MainContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000025B /* MainContainerView.swift */; };
+		00000000000000000000025E /* ParentDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000025D /* ParentDashboardView.swift */; };
+		000000000000000000000260 /* ParentGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000025F /* ParentGuideView.swift */; };
+		000000000000000000000262 /* ParentShieldButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000261 /* ParentShieldButton.swift */; };
+		000000000000000000000264 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000263 /* Assets.xcassets */; };
+		000000000000000000000266 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000265 /* PrivacyInfo.xcprivacy */; };
+		000000000000000000000268 /* boing.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000267 /* boing.wav */; };
+		00000000000000000000026A /* bubble_pop.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000269 /* bubble_pop.wav */; };
+		00000000000000000000026C /* chime_a4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000026B /* chime_a4.wav */; };
+		00000000000000000000026E /* chime_c4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000026D /* chime_c4.wav */; };
+		000000000000000000000270 /* chime_c5.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000026F /* chime_c5.wav */; };
+		000000000000000000000272 /* chime_d4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000271 /* chime_d4.wav */; };
+		000000000000000000000274 /* chime_e4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000273 /* chime_e4.wav */; };
+		000000000000000000000276 /* chime_g4.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000275 /* chime_g4.wav */; };
+		000000000000000000000278 /* lullaby.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000277 /* lullaby.wav */; };
+		00000000000000000000027A /* meow.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000279 /* meow.wav */; };
+		00000000000000000000027C /* moo.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000027B /* moo.wav */; };
+		00000000000000000000027E /* quack.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000027D /* quack.wav */; };
+		000000000000000000000280 /* ribbit.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000027F /* ribbit.wav */; };
+		000000000000000000000282 /* sparkle.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000281 /* sparkle.wav */; };
+		000000000000000000000284 /* unlock.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000283 /* unlock.wav */; };
+		000000000000000000000286 /* woof.wav in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000285 /* woof.wav */; };
+		000000000000000000000288 /* TinyTouchWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000287 /* TinyTouchWidget.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -133,64 +134,65 @@
 		00000000000000000000020D /* GamePreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TinyTouchiOS/Sources/Views/GamePreviewView.swift"; sourceTree = "<group>"; };
 		00000000000000000000020F /* ParentDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TinyTouchiOS/Sources/Views/ParentDashboardView.swift"; sourceTree = "<group>"; };
 		000000000000000000000211 /* SafetyGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TinyTouchiOS/Sources/Views/SafetyGuideView.swift"; sourceTree = "<group>"; };
-		000000000000000000000213 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "TinyTouchiOS/Resources/Assets.xcassets"; sourceTree = "<group>"; };
-		000000000000000000000215 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "TinyTouchiOS/Resources/PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
-		000000000000000000000217 /* boing.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/boing.wav"; sourceTree = "<group>"; };
-		000000000000000000000219 /* bubble_pop.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/bubble_pop.wav"; sourceTree = "<group>"; };
-		00000000000000000000021B /* chime_a4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_a4.wav"; sourceTree = "<group>"; };
-		00000000000000000000021D /* chime_c4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_c4.wav"; sourceTree = "<group>"; };
-		00000000000000000000021F /* chime_c5.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_c5.wav"; sourceTree = "<group>"; };
-		000000000000000000000221 /* chime_d4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_d4.wav"; sourceTree = "<group>"; };
-		000000000000000000000223 /* chime_e4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_e4.wav"; sourceTree = "<group>"; };
-		000000000000000000000225 /* chime_g4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_g4.wav"; sourceTree = "<group>"; };
-		000000000000000000000227 /* lullaby.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/lullaby.wav"; sourceTree = "<group>"; };
-		000000000000000000000229 /* meow.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/meow.wav"; sourceTree = "<group>"; };
-		00000000000000000000022B /* moo.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/moo.wav"; sourceTree = "<group>"; };
-		00000000000000000000022D /* quack.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/quack.wav"; sourceTree = "<group>"; };
-		00000000000000000000022F /* ribbit.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/ribbit.wav"; sourceTree = "<group>"; };
-		000000000000000000000231 /* sparkle.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/sparkle.wav"; sourceTree = "<group>"; };
-		000000000000000000000233 /* unlock.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/unlock.wav"; sourceTree = "<group>"; };
-		000000000000000000000235 /* woof.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/woof.wav"; sourceTree = "<group>"; };
-		000000000000000000000237 /* TinyTouchIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Intents/TinyTouchIntents.swift"; sourceTree = "<group>"; };
-		000000000000000000000239 /* TinyTouchShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Intents/TinyTouchShortcuts.swift"; sourceTree = "<group>"; };
-		00000000000000000000023B /* GameMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Models/GameMode.swift"; sourceTree = "<group>"; };
-		00000000000000000000023D /* SettingsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Models/SettingsSync.swift"; sourceTree = "<group>"; };
-		00000000000000000000023F /* HapticsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/HapticsManager.swift"; sourceTree = "<group>"; };
-		000000000000000000000241 /* SessionKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/SessionKeeper.swift"; sourceTree = "<group>"; };
-		000000000000000000000243 /* SoundManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/SoundManager.swift"; sourceTree = "<group>"; };
-		000000000000000000000245 /* TinyTouchLaunchRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/TinyTouchLaunchRequest.swift"; sourceTree = "<group>"; };
-		000000000000000000000247 /* WatchConnectivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/WatchConnectivityManager.swift"; sourceTree = "<group>"; };
-		000000000000000000000249 /* ToddlerPlayApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/ToddlerPlayApp.swift"; sourceTree = "<group>"; };
-		00000000000000000000024B /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/ViewModels/AppState.swift"; sourceTree = "<group>"; };
-		00000000000000000000024D /* ShapeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Components/ShapeViews.swift"; sourceTree = "<group>"; };
-		00000000000000000000024F /* AnimalFriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/AnimalFriendsView.swift"; sourceTree = "<group>"; };
-		000000000000000000000251 /* BubblePopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/BubblePopView.swift"; sourceTree = "<group>"; };
-		000000000000000000000253 /* SleepyMoonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/SleepyMoonView.swift"; sourceTree = "<group>"; };
-		000000000000000000000255 /* SoundGardenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/SoundGardenView.swift"; sourceTree = "<group>"; };
-		000000000000000000000257 /* SparkleCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/SparkleCanvasView.swift"; sourceTree = "<group>"; };
-		000000000000000000000259 /* MainContainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/MainContainerView.swift"; sourceTree = "<group>"; };
-		00000000000000000000025B /* ParentDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/ParentLock/ParentDashboardView.swift"; sourceTree = "<group>"; };
-		00000000000000000000025D /* ParentGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/ParentLock/ParentGuideView.swift"; sourceTree = "<group>"; };
-		00000000000000000000025F /* ParentShieldButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/ParentLock/ParentShieldButton.swift"; sourceTree = "<group>"; };
-		000000000000000000000261 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "ToddlerPlay/Resources/Assets.xcassets"; sourceTree = "<group>"; };
-		000000000000000000000263 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "ToddlerPlay/Resources/PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
-		000000000000000000000265 /* boing.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/boing.wav"; sourceTree = "<group>"; };
-		000000000000000000000267 /* bubble_pop.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/bubble_pop.wav"; sourceTree = "<group>"; };
-		000000000000000000000269 /* chime_a4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_a4.wav"; sourceTree = "<group>"; };
-		00000000000000000000026B /* chime_c4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_c4.wav"; sourceTree = "<group>"; };
-		00000000000000000000026D /* chime_c5.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_c5.wav"; sourceTree = "<group>"; };
-		00000000000000000000026F /* chime_d4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_d4.wav"; sourceTree = "<group>"; };
-		000000000000000000000271 /* chime_e4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_e4.wav"; sourceTree = "<group>"; };
-		000000000000000000000273 /* chime_g4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_g4.wav"; sourceTree = "<group>"; };
-		000000000000000000000275 /* lullaby.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/lullaby.wav"; sourceTree = "<group>"; };
-		000000000000000000000277 /* meow.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/meow.wav"; sourceTree = "<group>"; };
-		000000000000000000000279 /* moo.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/moo.wav"; sourceTree = "<group>"; };
-		00000000000000000000027B /* quack.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/quack.wav"; sourceTree = "<group>"; };
-		00000000000000000000027D /* ribbit.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/ribbit.wav"; sourceTree = "<group>"; };
-		00000000000000000000027F /* sparkle.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/sparkle.wav"; sourceTree = "<group>"; };
-		000000000000000000000281 /* unlock.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/unlock.wav"; sourceTree = "<group>"; };
-		000000000000000000000283 /* woof.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/woof.wav"; sourceTree = "<group>"; };
-		000000000000000000000285 /* TinyTouchWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TinyTouchWidget/TinyTouchWidget.swift"; sourceTree = "<group>"; };
+		000000000000000000000213 /* WhatsNewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TinyTouchiOS/Sources/Views/WhatsNewView.swift"; sourceTree = "<group>"; };
+		000000000000000000000215 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "TinyTouchiOS/Resources/Assets.xcassets"; sourceTree = "<group>"; };
+		000000000000000000000217 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "TinyTouchiOS/Resources/PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
+		000000000000000000000219 /* boing.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/boing.wav"; sourceTree = "<group>"; };
+		00000000000000000000021B /* bubble_pop.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/bubble_pop.wav"; sourceTree = "<group>"; };
+		00000000000000000000021D /* chime_a4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_a4.wav"; sourceTree = "<group>"; };
+		00000000000000000000021F /* chime_c4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_c4.wav"; sourceTree = "<group>"; };
+		000000000000000000000221 /* chime_c5.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_c5.wav"; sourceTree = "<group>"; };
+		000000000000000000000223 /* chime_d4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_d4.wav"; sourceTree = "<group>"; };
+		000000000000000000000225 /* chime_e4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_e4.wav"; sourceTree = "<group>"; };
+		000000000000000000000227 /* chime_g4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/chime_g4.wav"; sourceTree = "<group>"; };
+		000000000000000000000229 /* lullaby.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/lullaby.wav"; sourceTree = "<group>"; };
+		00000000000000000000022B /* meow.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/meow.wav"; sourceTree = "<group>"; };
+		00000000000000000000022D /* moo.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/moo.wav"; sourceTree = "<group>"; };
+		00000000000000000000022F /* quack.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/quack.wav"; sourceTree = "<group>"; };
+		000000000000000000000231 /* ribbit.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/ribbit.wav"; sourceTree = "<group>"; };
+		000000000000000000000233 /* sparkle.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/sparkle.wav"; sourceTree = "<group>"; };
+		000000000000000000000235 /* unlock.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/unlock.wav"; sourceTree = "<group>"; };
+		000000000000000000000237 /* woof.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "TinyTouchiOS/Resources/Sounds/woof.wav"; sourceTree = "<group>"; };
+		000000000000000000000239 /* TinyTouchIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Intents/TinyTouchIntents.swift"; sourceTree = "<group>"; };
+		00000000000000000000023B /* TinyTouchShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Intents/TinyTouchShortcuts.swift"; sourceTree = "<group>"; };
+		00000000000000000000023D /* GameMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Models/GameMode.swift"; sourceTree = "<group>"; };
+		00000000000000000000023F /* SettingsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Models/SettingsSync.swift"; sourceTree = "<group>"; };
+		000000000000000000000241 /* HapticsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/HapticsManager.swift"; sourceTree = "<group>"; };
+		000000000000000000000243 /* SessionKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/SessionKeeper.swift"; sourceTree = "<group>"; };
+		000000000000000000000245 /* SoundManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/SoundManager.swift"; sourceTree = "<group>"; };
+		000000000000000000000247 /* TinyTouchLaunchRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/TinyTouchLaunchRequest.swift"; sourceTree = "<group>"; };
+		000000000000000000000249 /* WatchConnectivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Services/WatchConnectivityManager.swift"; sourceTree = "<group>"; };
+		00000000000000000000024B /* ToddlerPlayApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/ToddlerPlayApp.swift"; sourceTree = "<group>"; };
+		00000000000000000000024D /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/ViewModels/AppState.swift"; sourceTree = "<group>"; };
+		00000000000000000000024F /* ShapeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Components/ShapeViews.swift"; sourceTree = "<group>"; };
+		000000000000000000000251 /* AnimalFriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/AnimalFriendsView.swift"; sourceTree = "<group>"; };
+		000000000000000000000253 /* BubblePopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/BubblePopView.swift"; sourceTree = "<group>"; };
+		000000000000000000000255 /* SleepyMoonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/SleepyMoonView.swift"; sourceTree = "<group>"; };
+		000000000000000000000257 /* SoundGardenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/SoundGardenView.swift"; sourceTree = "<group>"; };
+		000000000000000000000259 /* SparkleCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/Games/SparkleCanvasView.swift"; sourceTree = "<group>"; };
+		00000000000000000000025B /* MainContainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/MainContainerView.swift"; sourceTree = "<group>"; };
+		00000000000000000000025D /* ParentDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/ParentLock/ParentDashboardView.swift"; sourceTree = "<group>"; };
+		00000000000000000000025F /* ParentGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/ParentLock/ParentGuideView.swift"; sourceTree = "<group>"; };
+		000000000000000000000261 /* ParentShieldButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToddlerPlay/Sources/Views/ParentLock/ParentShieldButton.swift"; sourceTree = "<group>"; };
+		000000000000000000000263 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "ToddlerPlay/Resources/Assets.xcassets"; sourceTree = "<group>"; };
+		000000000000000000000265 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "ToddlerPlay/Resources/PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
+		000000000000000000000267 /* boing.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/boing.wav"; sourceTree = "<group>"; };
+		000000000000000000000269 /* bubble_pop.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/bubble_pop.wav"; sourceTree = "<group>"; };
+		00000000000000000000026B /* chime_a4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_a4.wav"; sourceTree = "<group>"; };
+		00000000000000000000026D /* chime_c4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_c4.wav"; sourceTree = "<group>"; };
+		00000000000000000000026F /* chime_c5.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_c5.wav"; sourceTree = "<group>"; };
+		000000000000000000000271 /* chime_d4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_d4.wav"; sourceTree = "<group>"; };
+		000000000000000000000273 /* chime_e4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_e4.wav"; sourceTree = "<group>"; };
+		000000000000000000000275 /* chime_g4.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/chime_g4.wav"; sourceTree = "<group>"; };
+		000000000000000000000277 /* lullaby.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/lullaby.wav"; sourceTree = "<group>"; };
+		000000000000000000000279 /* meow.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/meow.wav"; sourceTree = "<group>"; };
+		00000000000000000000027B /* moo.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/moo.wav"; sourceTree = "<group>"; };
+		00000000000000000000027D /* quack.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/quack.wav"; sourceTree = "<group>"; };
+		00000000000000000000027F /* ribbit.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/ribbit.wav"; sourceTree = "<group>"; };
+		000000000000000000000281 /* sparkle.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/sparkle.wav"; sourceTree = "<group>"; };
+		000000000000000000000283 /* unlock.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/unlock.wav"; sourceTree = "<group>"; };
+		000000000000000000000285 /* woof.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ToddlerPlay/Resources/Sounds/woof.wav"; sourceTree = "<group>"; };
+		000000000000000000000287 /* TinyTouchWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TinyTouchWidget/TinyTouchWidget.swift"; sourceTree = "<group>"; };
 		002F002F002F002F002F002F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "TinyTouchWidget/Info.plist"; sourceTree = "<group>"; };
 		003300330033003300330033 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "TinyTouchiOS/Info.plist"; sourceTree = "<group>"; };
 		003400340034003400340034 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "ToddlerPlay/Info.plist"; sourceTree = "<group>"; };
@@ -252,6 +254,7 @@
 				00000000000000000000020D /* GamePreviewView.swift */,
 				00000000000000000000020F /* ParentDashboardView.swift */,
 				000000000000000000000211 /* SafetyGuideView.swift */,
+				000000000000000000000213 /* WhatsNewView.swift */,
 			);
 			name = Sources;
 			sourceTree = "<group>";
@@ -259,24 +262,24 @@
 		000900090009000900090009 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000213 /* Assets.xcassets */,
-				000000000000000000000215 /* PrivacyInfo.xcprivacy */,
-				000000000000000000000217 /* boing.wav */,
-				000000000000000000000219 /* bubble_pop.wav */,
-				00000000000000000000021B /* chime_a4.wav */,
-				00000000000000000000021D /* chime_c4.wav */,
-				00000000000000000000021F /* chime_c5.wav */,
-				000000000000000000000221 /* chime_d4.wav */,
-				000000000000000000000223 /* chime_e4.wav */,
-				000000000000000000000225 /* chime_g4.wav */,
-				000000000000000000000227 /* lullaby.wav */,
-				000000000000000000000229 /* meow.wav */,
-				00000000000000000000022B /* moo.wav */,
-				00000000000000000000022D /* quack.wav */,
-				00000000000000000000022F /* ribbit.wav */,
-				000000000000000000000231 /* sparkle.wav */,
-				000000000000000000000233 /* unlock.wav */,
-				000000000000000000000235 /* woof.wav */,
+				000000000000000000000215 /* Assets.xcassets */,
+				000000000000000000000217 /* PrivacyInfo.xcprivacy */,
+				000000000000000000000219 /* boing.wav */,
+				00000000000000000000021B /* bubble_pop.wav */,
+				00000000000000000000021D /* chime_a4.wav */,
+				00000000000000000000021F /* chime_c4.wav */,
+				000000000000000000000221 /* chime_c5.wav */,
+				000000000000000000000223 /* chime_d4.wav */,
+				000000000000000000000225 /* chime_e4.wav */,
+				000000000000000000000227 /* chime_g4.wav */,
+				000000000000000000000229 /* lullaby.wav */,
+				00000000000000000000022B /* meow.wav */,
+				00000000000000000000022D /* moo.wav */,
+				00000000000000000000022F /* quack.wav */,
+				000000000000000000000231 /* ribbit.wav */,
+				000000000000000000000233 /* sparkle.wav */,
+				000000000000000000000235 /* unlock.wav */,
+				000000000000000000000237 /* woof.wav */,
 			);
 			name = Resources;
 			sourceTree = "<group>";
@@ -294,27 +297,27 @@
 		000A000A000A000A000A000A /* Sources */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000237 /* TinyTouchIntents.swift */,
-				000000000000000000000239 /* TinyTouchShortcuts.swift */,
-				00000000000000000000023B /* GameMode.swift */,
-				00000000000000000000023D /* SettingsSync.swift */,
-				00000000000000000000023F /* HapticsManager.swift */,
-				000000000000000000000241 /* SessionKeeper.swift */,
-				000000000000000000000243 /* SoundManager.swift */,
-				000000000000000000000245 /* TinyTouchLaunchRequest.swift */,
-				000000000000000000000247 /* WatchConnectivityManager.swift */,
-				000000000000000000000249 /* ToddlerPlayApp.swift */,
-				00000000000000000000024B /* AppState.swift */,
-				00000000000000000000024D /* ShapeViews.swift */,
-				00000000000000000000024F /* AnimalFriendsView.swift */,
-				000000000000000000000251 /* BubblePopView.swift */,
-				000000000000000000000253 /* SleepyMoonView.swift */,
-				000000000000000000000255 /* SoundGardenView.swift */,
-				000000000000000000000257 /* SparkleCanvasView.swift */,
-				000000000000000000000259 /* MainContainerView.swift */,
-				00000000000000000000025B /* ParentDashboardView.swift */,
-				00000000000000000000025D /* ParentGuideView.swift */,
-				00000000000000000000025F /* ParentShieldButton.swift */,
+				000000000000000000000239 /* TinyTouchIntents.swift */,
+				00000000000000000000023B /* TinyTouchShortcuts.swift */,
+				00000000000000000000023D /* GameMode.swift */,
+				00000000000000000000023F /* SettingsSync.swift */,
+				000000000000000000000241 /* HapticsManager.swift */,
+				000000000000000000000243 /* SessionKeeper.swift */,
+				000000000000000000000245 /* SoundManager.swift */,
+				000000000000000000000247 /* TinyTouchLaunchRequest.swift */,
+				000000000000000000000249 /* WatchConnectivityManager.swift */,
+				00000000000000000000024B /* ToddlerPlayApp.swift */,
+				00000000000000000000024D /* AppState.swift */,
+				00000000000000000000024F /* ShapeViews.swift */,
+				000000000000000000000251 /* AnimalFriendsView.swift */,
+				000000000000000000000253 /* BubblePopView.swift */,
+				000000000000000000000255 /* SleepyMoonView.swift */,
+				000000000000000000000257 /* SoundGardenView.swift */,
+				000000000000000000000259 /* SparkleCanvasView.swift */,
+				00000000000000000000025B /* MainContainerView.swift */,
+				00000000000000000000025D /* ParentDashboardView.swift */,
+				00000000000000000000025F /* ParentGuideView.swift */,
+				000000000000000000000261 /* ParentShieldButton.swift */,
 			);
 			name = Sources;
 			sourceTree = "<group>";
@@ -322,24 +325,24 @@
 		000B000B000B000B000B000B /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000261 /* Assets.xcassets */,
-				000000000000000000000263 /* PrivacyInfo.xcprivacy */,
-				000000000000000000000265 /* boing.wav */,
-				000000000000000000000267 /* bubble_pop.wav */,
-				000000000000000000000269 /* chime_a4.wav */,
-				00000000000000000000026B /* chime_c4.wav */,
-				00000000000000000000026D /* chime_c5.wav */,
-				00000000000000000000026F /* chime_d4.wav */,
-				000000000000000000000271 /* chime_e4.wav */,
-				000000000000000000000273 /* chime_g4.wav */,
-				000000000000000000000275 /* lullaby.wav */,
-				000000000000000000000277 /* meow.wav */,
-				000000000000000000000279 /* moo.wav */,
-				00000000000000000000027B /* quack.wav */,
-				00000000000000000000027D /* ribbit.wav */,
-				00000000000000000000027F /* sparkle.wav */,
-				000000000000000000000281 /* unlock.wav */,
-				000000000000000000000283 /* woof.wav */,
+				000000000000000000000263 /* Assets.xcassets */,
+				000000000000000000000265 /* PrivacyInfo.xcprivacy */,
+				000000000000000000000267 /* boing.wav */,
+				000000000000000000000269 /* bubble_pop.wav */,
+				00000000000000000000026B /* chime_a4.wav */,
+				00000000000000000000026D /* chime_c4.wav */,
+				00000000000000000000026F /* chime_c5.wav */,
+				000000000000000000000271 /* chime_d4.wav */,
+				000000000000000000000273 /* chime_e4.wav */,
+				000000000000000000000275 /* chime_g4.wav */,
+				000000000000000000000277 /* lullaby.wav */,
+				000000000000000000000279 /* meow.wav */,
+				00000000000000000000027B /* moo.wav */,
+				00000000000000000000027D /* quack.wav */,
+				00000000000000000000027F /* ribbit.wav */,
+				000000000000000000000281 /* sparkle.wav */,
+				000000000000000000000283 /* unlock.wav */,
+				000000000000000000000285 /* woof.wav */,
 			);
 			name = Resources;
 			sourceTree = "<group>";
@@ -347,7 +350,7 @@
 		002D002D002D002D002D002D /* TinyTouchWidget */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000285 /* TinyTouchWidget.swift */,
+				000000000000000000000287 /* TinyTouchWidget.swift */,
 				002F002F002F002F002F002F /* Info.plist */,
 			);
 			name = TinyTouchWidget;
@@ -474,24 +477,24 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				000000000000000000000214 /* Assets.xcassets in Resources */,
-				000000000000000000000216 /* PrivacyInfo.xcprivacy in Resources */,
-				000000000000000000000218 /* boing.wav in Resources */,
-				00000000000000000000021A /* bubble_pop.wav in Resources */,
-				00000000000000000000021C /* chime_a4.wav in Resources */,
-				00000000000000000000021E /* chime_c4.wav in Resources */,
-				000000000000000000000220 /* chime_c5.wav in Resources */,
-				000000000000000000000222 /* chime_d4.wav in Resources */,
-				000000000000000000000224 /* chime_e4.wav in Resources */,
-				000000000000000000000226 /* chime_g4.wav in Resources */,
-				000000000000000000000228 /* lullaby.wav in Resources */,
-				00000000000000000000022A /* meow.wav in Resources */,
-				00000000000000000000022C /* moo.wav in Resources */,
-				00000000000000000000022E /* quack.wav in Resources */,
-				000000000000000000000230 /* ribbit.wav in Resources */,
-				000000000000000000000232 /* sparkle.wav in Resources */,
-				000000000000000000000234 /* unlock.wav in Resources */,
-				000000000000000000000236 /* woof.wav in Resources */,
+				000000000000000000000216 /* Assets.xcassets in Resources */,
+				000000000000000000000218 /* PrivacyInfo.xcprivacy in Resources */,
+				00000000000000000000021A /* boing.wav in Resources */,
+				00000000000000000000021C /* bubble_pop.wav in Resources */,
+				00000000000000000000021E /* chime_a4.wav in Resources */,
+				000000000000000000000220 /* chime_c4.wav in Resources */,
+				000000000000000000000222 /* chime_c5.wav in Resources */,
+				000000000000000000000224 /* chime_d4.wav in Resources */,
+				000000000000000000000226 /* chime_e4.wav in Resources */,
+				000000000000000000000228 /* chime_g4.wav in Resources */,
+				00000000000000000000022A /* lullaby.wav in Resources */,
+				00000000000000000000022C /* meow.wav in Resources */,
+				00000000000000000000022E /* moo.wav in Resources */,
+				000000000000000000000230 /* quack.wav in Resources */,
+				000000000000000000000232 /* ribbit.wav in Resources */,
+				000000000000000000000234 /* sparkle.wav in Resources */,
+				000000000000000000000236 /* unlock.wav in Resources */,
+				000000000000000000000238 /* woof.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -499,24 +502,24 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				000000000000000000000262 /* Assets.xcassets in Resources */,
-				000000000000000000000264 /* PrivacyInfo.xcprivacy in Resources */,
-				000000000000000000000266 /* boing.wav in Resources */,
-				000000000000000000000268 /* bubble_pop.wav in Resources */,
-				00000000000000000000026A /* chime_a4.wav in Resources */,
-				00000000000000000000026C /* chime_c4.wav in Resources */,
-				00000000000000000000026E /* chime_c5.wav in Resources */,
-				000000000000000000000270 /* chime_d4.wav in Resources */,
-				000000000000000000000272 /* chime_e4.wav in Resources */,
-				000000000000000000000274 /* chime_g4.wav in Resources */,
-				000000000000000000000276 /* lullaby.wav in Resources */,
-				000000000000000000000278 /* meow.wav in Resources */,
-				00000000000000000000027A /* moo.wav in Resources */,
-				00000000000000000000027C /* quack.wav in Resources */,
-				00000000000000000000027E /* ribbit.wav in Resources */,
-				000000000000000000000280 /* sparkle.wav in Resources */,
-				000000000000000000000282 /* unlock.wav in Resources */,
-				000000000000000000000284 /* woof.wav in Resources */,
+				000000000000000000000264 /* Assets.xcassets in Resources */,
+				000000000000000000000266 /* PrivacyInfo.xcprivacy in Resources */,
+				000000000000000000000268 /* boing.wav in Resources */,
+				00000000000000000000026A /* bubble_pop.wav in Resources */,
+				00000000000000000000026C /* chime_a4.wav in Resources */,
+				00000000000000000000026E /* chime_c4.wav in Resources */,
+				000000000000000000000270 /* chime_c5.wav in Resources */,
+				000000000000000000000272 /* chime_d4.wav in Resources */,
+				000000000000000000000274 /* chime_e4.wav in Resources */,
+				000000000000000000000276 /* chime_g4.wav in Resources */,
+				000000000000000000000278 /* lullaby.wav in Resources */,
+				00000000000000000000027A /* meow.wav in Resources */,
+				00000000000000000000027C /* moo.wav in Resources */,
+				00000000000000000000027E /* quack.wav in Resources */,
+				000000000000000000000280 /* ribbit.wav in Resources */,
+				000000000000000000000282 /* sparkle.wav in Resources */,
+				000000000000000000000284 /* unlock.wav in Resources */,
+				000000000000000000000286 /* woof.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -543,6 +546,7 @@
 				00000000000000000000020E /* GamePreviewView.swift in Sources */,
 				000000000000000000000210 /* ParentDashboardView.swift in Sources */,
 				000000000000000000000212 /* SafetyGuideView.swift in Sources */,
+				000000000000000000000214 /* WhatsNewView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -550,27 +554,27 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				000000000000000000000238 /* TinyTouchIntents.swift in Sources */,
-				00000000000000000000023A /* TinyTouchShortcuts.swift in Sources */,
-				00000000000000000000023C /* GameMode.swift in Sources */,
-				00000000000000000000023E /* SettingsSync.swift in Sources */,
-				000000000000000000000240 /* HapticsManager.swift in Sources */,
-				000000000000000000000242 /* SessionKeeper.swift in Sources */,
-				000000000000000000000244 /* SoundManager.swift in Sources */,
-				000000000000000000000246 /* TinyTouchLaunchRequest.swift in Sources */,
-				000000000000000000000248 /* WatchConnectivityManager.swift in Sources */,
-				00000000000000000000024A /* ToddlerPlayApp.swift in Sources */,
-				00000000000000000000024C /* AppState.swift in Sources */,
-				00000000000000000000024E /* ShapeViews.swift in Sources */,
-				000000000000000000000250 /* AnimalFriendsView.swift in Sources */,
-				000000000000000000000252 /* BubblePopView.swift in Sources */,
-				000000000000000000000254 /* SleepyMoonView.swift in Sources */,
-				000000000000000000000256 /* SoundGardenView.swift in Sources */,
-				000000000000000000000258 /* SparkleCanvasView.swift in Sources */,
-				00000000000000000000025A /* MainContainerView.swift in Sources */,
-				00000000000000000000025C /* ParentDashboardView.swift in Sources */,
-				00000000000000000000025E /* ParentGuideView.swift in Sources */,
-				000000000000000000000260 /* ParentShieldButton.swift in Sources */,
+				00000000000000000000023A /* TinyTouchIntents.swift in Sources */,
+				00000000000000000000023C /* TinyTouchShortcuts.swift in Sources */,
+				00000000000000000000023E /* GameMode.swift in Sources */,
+				000000000000000000000240 /* SettingsSync.swift in Sources */,
+				000000000000000000000242 /* HapticsManager.swift in Sources */,
+				000000000000000000000244 /* SessionKeeper.swift in Sources */,
+				000000000000000000000246 /* SoundManager.swift in Sources */,
+				000000000000000000000248 /* TinyTouchLaunchRequest.swift in Sources */,
+				00000000000000000000024A /* WatchConnectivityManager.swift in Sources */,
+				00000000000000000000024C /* ToddlerPlayApp.swift in Sources */,
+				00000000000000000000024E /* AppState.swift in Sources */,
+				000000000000000000000250 /* ShapeViews.swift in Sources */,
+				000000000000000000000252 /* AnimalFriendsView.swift in Sources */,
+				000000000000000000000254 /* BubblePopView.swift in Sources */,
+				000000000000000000000256 /* SleepyMoonView.swift in Sources */,
+				000000000000000000000258 /* SoundGardenView.swift in Sources */,
+				00000000000000000000025A /* SparkleCanvasView.swift in Sources */,
+				00000000000000000000025C /* MainContainerView.swift in Sources */,
+				00000000000000000000025E /* ParentDashboardView.swift in Sources */,
+				000000000000000000000260 /* ParentGuideView.swift in Sources */,
+				000000000000000000000262 /* ParentShieldButton.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -578,7 +582,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				000000000000000000000286 /* TinyTouchWidget.swift in Sources */,
+				000000000000000000000288 /* TinyTouchWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

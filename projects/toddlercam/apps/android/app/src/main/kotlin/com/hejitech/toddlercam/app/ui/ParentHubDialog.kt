@@ -30,6 +30,13 @@ fun ParentHubDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    var showWhatsNew by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (WhatsNew.shouldShow(context)) {
+            showWhatsNew = true
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -242,7 +249,45 @@ fun ParentHubDialog(
                         }
                     }
 
-                    // 6. Privacy & Child Safety
+                    // 6. What's New
+                    item {
+                        Card(
+                            onClick = { showWhatsNew = true },
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF2A2A2A)),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "✨ What's New",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = Color(0xFFFFB74D)
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Recent features & updates (v${WhatsNew.CURRENT_VERSION})",
+                                        fontSize = 12.sp,
+                                        color = Color.LightGray
+                                    )
+                                }
+                                Text(
+                                    text = "View ›",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFFFB74D)
+                                )
+                            }
+                        }
+                    }
+
+                    // 7. Privacy & Child Safety
                     item {
                         Text(
                             text = "🛡️ 100% Child-Safe & COPPA Compliant\nZero tracking, zero analytics, zero ads, no accounts required. All photos and sounds stay strictly on your device.",
@@ -254,5 +299,12 @@ fun ParentHubDialog(
                 }
             }
         }
+    }
+
+    if (showWhatsNew) {
+        WhatsNewSheet(onDismiss = {
+            WhatsNew.markSeen(context)
+            showWhatsNew = false
+        })
     }
 }

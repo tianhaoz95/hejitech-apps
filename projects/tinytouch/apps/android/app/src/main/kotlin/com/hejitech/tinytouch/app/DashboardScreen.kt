@@ -70,6 +70,7 @@ fun DashboardScreen(
     onSyncNow: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenPreview: () -> Unit,
+    onOpenWhatsNew: () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -130,8 +131,12 @@ fun DashboardScreen(
                 onSetHoldDuration = onSetHoldDuration
             )
 
-            // 5. Quick Links: Guide & Sandbox Preview
-            QuickLinksSection(onOpenGuide = onOpenGuide, onOpenPreview = onOpenPreview)
+            // 5. Quick Links: Guide, Sandbox Preview & What's New
+            QuickLinksSection(
+                onOpenGuide = onOpenGuide,
+                onOpenPreview = onOpenPreview,
+                onOpenWhatsNew = onOpenWhatsNew,
+            )
 
             // 6. Kids Privacy notice
             PrivacyNoticeSection()
@@ -445,7 +450,11 @@ private fun PrefToggleRow(title: String, subtitle: String, checked: Boolean, onC
 }
 
 @Composable
-private fun QuickLinksSection(onOpenGuide: () -> Unit, onOpenPreview: () -> Unit) {
+private fun QuickLinksSection(
+    onOpenGuide: () -> Unit,
+    onOpenPreview: () -> Unit,
+    onOpenWhatsNew: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         QuickLinkRow(
             icon = "🛡️",
@@ -458,6 +467,12 @@ private fun QuickLinksSection(onOpenGuide: () -> Unit, onOpenPreview: () -> Unit
             title = "Interactive Sensory Preview",
             subtitle = "Test sound effects and games on phone",
             onClick = onOpenPreview
+        )
+        QuickLinkRow(
+            icon = "🎉",
+            title = "What's New",
+            subtitle = "Recent features & updates (v${WhatsNew.CURRENT_VERSION})",
+            onClick = onOpenWhatsNew
         )
     }
 }
