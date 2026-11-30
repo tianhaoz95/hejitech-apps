@@ -46,7 +46,17 @@ struct ParentShieldButton: View {
         .contentShape(Rectangle().inset(by: -8)) // comfortable touch target for adult thumb
         .gesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { _ in
+                .onChanged { value in
+                    // Cancel if a toddler drags their finger/palm off the shield target
+                    let dx = value.location.x - 16
+                    let dy = value.location.y - 16
+                    let withinTarget = hypot(dx, dy) <= 36
+                    if !withinTarget {
+                        if isPressing {
+                            cancelHold()
+                        }
+                        return
+                    }
                     if !isPressing {
                         startHold()
                     }

@@ -34,12 +34,13 @@ class CoreTest {
     @Test fun settingsRoundTripWithTheAppleKeys() {
         val p = SettingsPayload(
             currentMode = "lullaby", timerMinutes = 5, soundEnabled = true, voiceEnabled = false,
-            hapticsEnabled = true, lowStimulation = true, lockHoldDuration = 5.0,
+            hapticsEnabled = true, lowStimulation = true, lockHoldDuration = 5.0, volumeLevel = 0.3,
             settingsChangedAt = 1_700_000_000.5, action = SyncKeys.ACTION_TRIGGER_LULLABY, timestamp = 1.0,
         )
         val m = p.toMap()
         assertEquals("lullaby", m["currentMode"])
         assertEquals(5, m["timerMinutes"])
+        assertEquals(0.3, m["volumeLevel"])
         assertEquals(1_700_000_000.5, m["settingsChangedAt"])
         assertEquals("triggerLullaby", m["action"])
         assertEquals(p, SettingsPayload.fromMap(m))
@@ -58,11 +59,21 @@ class CoreTest {
     @Test fun statusRoundTrip() {
         val s = StatusPayload(
             currentMode = "animals", touchesCount = 42, isTimerActive = true, remainingSeconds = 61,
+            timerEndsAt = 1_700_000_061.0,
             soundEnabled = false, voiceEnabled = true, hapticsEnabled = false, lowStimulation = false,
-            lockHoldDuration = 3.0, settingsChangedAt = 12.0, timestamp = 13.0,
+            lockHoldDuration = 3.0, volumeLevel = 0.8, settingsChangedAt = 12.0, timestamp = 13.0,
         )
         assertEquals(42, s.toMap()["touchesCount"])
+        assertEquals(1_700_000_061.0, s.toMap()["timerEndsAt"])
+        assertEquals(0.8, s.toMap()["volumeLevel"])
         assertEquals(s, StatusPayload.fromMap(s.toMap()))
+    }
+
+    @Test fun volumeChoicesAndLabels() {
+        assertEquals(listOf(0.3, 0.8, 1.0), VOLUME_CHOICES)
+        assertEquals("Quiet", volumeLabel(0.3))
+        assertEquals("Normal", volumeLabel(0.8))
+        assertEquals("Loud", volumeLabel(1.0))
     }
 
     @Test fun timerCountsDownAndFiresOnce() {

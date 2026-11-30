@@ -93,14 +93,16 @@ fun AnimalFriendsGame(env: PlayEnv, modifier: Modifier = Modifier) {
             SoundEngine.speak(animal.phrase)
         }
         scope.launch {
-            val angle = rnd(-15f, 15f)
+            val angle = if (env.lowStimulation) rnd(-6f, 6f) else rnd(-15f, 15f)
+            val targetScale = if (env.lowStimulation) 1.12f else 1.3f
+            val damping = if (env.lowStimulation) Spring.DampingRatioLowBouncy else Spring.DampingRatioMediumBouncy
             launch {
-                bounceScale.animateTo(1.3f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-                bounceScale.animateTo(1.0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                bounceScale.animateTo(targetScale, spring(dampingRatio = damping))
+                bounceScale.animateTo(1.0f, spring(dampingRatio = damping))
             }
             launch {
-                bounceAngle.animateTo(angle, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-                bounceAngle.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                bounceAngle.animateTo(angle, spring(dampingRatio = damping))
+                bounceAngle.animateTo(0f, spring(dampingRatio = damping))
             }
         }
     }
@@ -114,7 +116,7 @@ fun AnimalFriendsGame(env: PlayEnv, modifier: Modifier = Modifier) {
             )
     ) {
         val haloBrush = Brush.radialGradient(
-            colors = listOf(animal.color.copy(alpha = 0.35f), Color.Transparent),
+            colors = listOf(animal.color.copy(alpha = if (env.lowStimulation) 0.2f else 0.35f), Color.Transparent),
             radius = 180f
         )
 

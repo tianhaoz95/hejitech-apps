@@ -96,10 +96,21 @@ fun SoundGardenGame(env: PlayEnv, modifier: Modifier = Modifier) {
             val x = 8f + idx * (barWidth + 8f)
             val y = h - barH - 16f
 
+            val topAlpha = if (env.lowStimulation) {
+                if (isActive) 0.72f else 0.42f
+            } else {
+                if (isActive) 1.0f else 0.65f
+            }
+            val bottomAlpha = if (env.lowStimulation) {
+                if (isActive) 0.50f else 0.22f
+            } else {
+                if (isActive) 0.85f else 0.35f
+            }
+
             val brush = Brush.verticalGradient(
                 colors = listOf(
-                    bar.color.copy(alpha = if (isActive) 1.0f else 0.65f),
-                    bar.color.copy(alpha = if (isActive) 0.85f else 0.35f)
+                    bar.color.copy(alpha = topAlpha),
+                    bar.color.copy(alpha = bottomAlpha)
                 ),
                 startY = y,
                 endY = y + barH
@@ -113,11 +124,11 @@ fun SoundGardenGame(env: PlayEnv, modifier: Modifier = Modifier) {
             )
 
             drawRoundRect(
-                color = Color.White.copy(alpha = if (isActive) 0.9f else 0.25f),
+                color = Color.White.copy(alpha = if (isActive) (if (env.lowStimulation) 0.6f else 0.9f) else 0.2f),
                 topLeft = Offset(x, y),
                 size = Size(barWidth, barH),
                 cornerRadius = CornerRadius(16f, 16f),
-                style = Stroke(width = if (isActive) 4f else 2f)
+                style = Stroke(width = if (isActive) 3.5f else 2f)
             )
         }
     }

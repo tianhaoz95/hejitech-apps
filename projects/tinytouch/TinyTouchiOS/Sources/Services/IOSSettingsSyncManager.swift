@@ -38,6 +38,9 @@ final class IOSSettingsSyncManager: NSObject, ObservableObject, WCSessionDelegat
     @Published var lockHoldDuration: Double = 3.0 {
         didSet { saveAndBroadcast() }
     }
+    @Published var volumeLevel: Double = 0.8 {
+        didSet { saveAndBroadcast() }
+    }
     
     // Live Watch Telemetry
     @Published var watchCurrentMode: String = "bubbles"
@@ -45,6 +48,9 @@ final class IOSSettingsSyncManager: NSObject, ObservableObject, WCSessionDelegat
     @Published var watchRemainingSeconds: Int = 0
     @Published var watchIsTimerActive: Bool = false
     @Published var watchLastHeard: Date? = nil
+    
+    private var watchTimerEndsAt: Double = 0
+    private var countdownCancellable: AnyCancellable?
     
     /// When a parent last changed the settings above, here or on the watch (seconds since 1970).
     /// Sent with every payload instead of the send time, so the watch can tell a new change from a
@@ -76,6 +82,8 @@ final class IOSSettingsSyncManager: NSObject, ObservableObject, WCSessionDelegat
             lowStimulation = defaults.bool(forKey: "lowStimulation")
             lockHoldDuration = defaults.double(forKey: "lockHoldDuration")
             if lockHoldDuration == 0 { lockHoldDuration = 3.0 }
+            let savedVol = defaults.double(forKey: "volumeLevel")
+            volumeLevel = savedVol > 0 ? savedVol : 0.8
         }
     }
     
@@ -88,6 +96,7 @@ final class IOSSettingsSyncManager: NSObject, ObservableObject, WCSessionDelegat
         defaults.set(hapticsEnabled, forKey: "hapticsEnabled")
         defaults.set(lowStimulation, forKey: "lowStimulation")
         defaults.set(lockHoldDuration, forKey: "lockHoldDuration")
+        defaults.set(volumeLevel, forKey: "volumeLevel")
         defaults.set(settingsChangedAt, forKey: "settingsChangedAt")
     }
     
@@ -175,8 +184,46 @@ final class IOSSettingsSyncManager: NSObject, ObservableObject, WCSessionDelegat
         if let timerActive = dict["isTimerActive"] as? Bool {
             self.watchIsTimerActive = timerActive
         }
+        if let endsAt = dict["timerEndsAt"] as? Double, endsAt > 0, self.watchIsTimerActive {
+            self.watchTimerEndsAt = endsAt
+            self.startLiveCountdown()
+        } else if self.watchIsTimerActive, self.watchRemainingSeconds > 0 {
+            self.watchTimerEndsAt = Date().timeIntervalSince1970 + Double(self.watchRemainingSeconds)
+            self.startLiveCountdown()
+        } else {
+            self.stopLiveCountdown()
+        }
         self.watchLastHeard = Date()
         adoptWatchSettingsIfNewer(dict)
+    }
+    
+    private func startLiveCountdown() {
+        countdownCancellable?.cancel()
+        updateCountdownDisplay()
+        countdownCancellable = Timer.publish(every: 1.0, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                self?.updateCountdownDisplay()
+            }
+    }
+    
+    private func stopLiveCountdown() {
+        countdownCancellable?.cancel()
+        countdownCancellable = nil
+        watchTimerEndsAt = 0
+    }
+    
+    private func updateCountdownDisplay() {
+        guard watchIsTimerActive, watchTimerEndsAt > 0 else {
+            stopLiveCountdown()
+            return
+        }
+        let left = max(0, Int(ceil(watchTimerEndsAt - Date().timeIntervalSince1970)))
+        watchRemainingSeconds = left
+        if left == 0 {
+            watchIsTimerActive = false
+            stopLiveCountdown()
+        }
     }
 
     /// A parent changed settings on the watch after the last change here: take them over, so this
@@ -191,6 +238,7 @@ final class IOSSettingsSyncManager: NSObject, ObservableObject, WCSessionDelegat
         if let haptics = dict["hapticsEnabled"] as? Bool { hapticsEnabled = haptics }
         if let lowStim = dict["lowStimulation"] as? Bool { lowStimulation = lowStim }
         if let hold = dict["lockHoldDuration"] as? Double, hold > 0 { lockHoldDuration = hold }
+        if let vol = dict["volumeLevel"] as? Double, vol > 0 { volumeLevel = vol }
         settingsChangedAt = watchChangedAt
         saveLocalSettings()
     }
@@ -223,6 +271,7 @@ final class IOSSettingsSyncManager: NSObject, ObservableObject, WCSessionDelegat
             "hapticsEnabled": hapticsEnabled,
             "lowStimulation": lowStimulation,
             "lockHoldDuration": lockHoldDuration,
+            "volumeLevel": volumeLevel,
             "settingsChangedAt": settingsChangedAt,
             "timestamp": Date().timeIntervalSince1970
         ]

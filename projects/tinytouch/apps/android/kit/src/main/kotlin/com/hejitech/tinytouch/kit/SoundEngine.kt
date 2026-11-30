@@ -16,7 +16,6 @@ import java.util.Locale
  * (pitch 1.25). Watches without a speaker or a TTS voice simply stay quiet.
  */
 object SoundEngine {
-    private const val VOLUME = 0.8f
     private const val TAG = "TinyTouchSound"
 
     private val RAW = mapOf(
@@ -33,6 +32,12 @@ object SoundEngine {
             if (!value) stopLullaby()
         }
     var voiceEnabled: Boolean = true
+    var volume: Float = 0.8f
+        set(value) {
+            val clamped = value.coerceIn(0.05f, 1.0f)
+            field = clamped
+            lullaby?.setVolume(clamped * 0.7f, clamped * 0.7f)
+        }
 
     private lateinit var app: Context
     private var pool: SoundPool? = null
@@ -67,7 +72,7 @@ object SoundEngine {
     fun play(name: String) {
         if (!soundEnabled) return
         val id = ids[name] ?: return
-        pool?.play(id, VOLUME, VOLUME, 1, 0, 1f)
+        pool?.play(id, volume, volume, 1, 0, 1f)
     }
 
     fun pop() = play("bubble_pop")
@@ -84,7 +89,7 @@ object SoundEngine {
         lullaby = try {
             MediaPlayer.create(app, R.raw.lullaby)?.apply {
                 isLooping = true
-                setVolume(VOLUME * 0.7f, VOLUME * 0.7f)
+                setVolume(volume * 0.7f, volume * 0.7f)
                 start()
             }
         } catch (e: Exception) {

@@ -39,6 +39,12 @@ final class AppState: ObservableObject {
     @Published var lockHoldDuration: Double = 3.0 { // 3.0 or 5.0 seconds
         didSet { rememberParentChange() }
     }
+    @Published var volumeLevel: Double = 0.8 { // 0.3 (Quiet), 0.8 (Normal), 1.0 (Loud)
+        didSet {
+            SoundManager.shared.volume = Float(volumeLevel)
+            rememberParentChange()
+        }
+    }
 
     /// True while WatchConnectivityManager applies settings from the iPhone: those carry the
     /// iPhone's own change time (see SettingsSync) and aren't a change made on the watch.
@@ -48,6 +54,8 @@ final class AppState: ObservableObject {
     @Published var selectedTimerMinutes: Int = 0 // 0 = unlimited
     @Published var remainingSeconds: Int = 0
     @Published var isTimerActive: Bool = false
+    /// Epoch seconds when the active play timer expires (0 when inactive), synced so the phone ticks live.
+    var timerEndsAt: Double = 0
     
     // Modals & Navigation
     @Published var isParentMenuOpen: Bool = false
@@ -81,6 +89,11 @@ final class AppState: ObservableObject {
             let dur = defaults.double(forKey: "tinyTouch_holdDuration")
             if dur > 0 { lockHoldDuration = dur }
         }
+        if defaults.object(forKey: "tinyTouch_volume") != nil {
+            let vol = defaults.double(forKey: "tinyTouch_volume")
+            if vol > 0 { volumeLevel = vol }
+        }
+        SoundManager.shared.volume = Float(volumeLevel)
         
         // Support command-line flags for UI testing & screenshots
         if CommandLine.arguments.contains("--mode-animals") {
@@ -145,6 +158,7 @@ final class AppState: ObservableObject {
         defaults.set(hapticsEnabled, forKey: "tinyTouch_haptics")
         defaults.set(lowStimulation, forKey: "tinyTouch_lowStim")
         defaults.set(lockHoldDuration, forKey: "tinyTouch_holdDuration")
+        defaults.set(volumeLevel, forKey: "tinyTouch_volume")
         defaults.set(Date().timeIntervalSince1970, forKey: SettingsSync.watchDefaultsKey)
         WatchConnectivityManager.shared.sendStatusUpdate()
     }
@@ -161,9 +175,11 @@ final class AppState: ObservableObject {
         if minutes > 0 {
             remainingSeconds = minutes * 60
             isTimerActive = true
+            timerEndsAt = Date().timeIntervalSince1970 + Double(remainingSeconds)
         } else {
             remainingSeconds = 0
             isTimerActive = false
+            timerEndsAt = 0
         }
         WatchConnectivityManager.shared.sendStatusUpdate()
     }
@@ -176,10 +192,12 @@ final class AppState: ObservableObject {
         if remainingSeconds == 0 {
             // Timer expired! Smoothly transition into calming Lullaby mode
             isTimerActive = false
+            timerEndsAt = 0
             withAnimation(.easeInOut(duration: 1.5)) {
                 self.currentMode = .lullaby
             }
             HapticsManager.shared.playGentlePulse()
+            WatchConnectivityManager.shared.sendStatusUpdate()
         }
     }
     

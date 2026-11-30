@@ -89,6 +89,23 @@ struct ParentDashboardView: View {
                         }
                     }
                     
+                    if appState.soundEnabled {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Image(systemName: "speaker.wave.1.fill")
+                                    .foregroundColor(.cyan)
+                                Text("Volume")
+                                    .font(.system(size: 12))
+                            }
+                            HStack(spacing: 4) {
+                                volumePill(title: "Quiet", level: 0.3)
+                                volumePill(title: "Normal", level: 0.8)
+                                volumePill(title: "Loud", level: 1.0)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    
                     Toggle(isOn: $appState.voiceEnabled) {
                         HStack {
                             Image(systemName: "bubble.left.and.bubble.right.fill")
@@ -180,6 +197,26 @@ struct ParentDashboardView: View {
                 ParentGuideView()
             }
         }
+    }
+    
+    @ViewBuilder
+    private func volumePill(title: String, level: Double) -> some View {
+        let isSelected = abs(appState.volumeLevel - level) < 0.05
+        Button(action: {
+            appState.volumeLevel = level
+            HapticsManager.shared.playTap()
+            SoundManager.shared.playPentatonicChime(index: 2)
+        }) {
+            Text(title)
+                .font(.system(size: 10, weight: .bold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule().fill(isSelected ? Color.cyan : Color.gray.opacity(0.3))
+                )
+                .foregroundColor(isSelected ? .black : .white)
+        }
+        .buttonStyle(.plain)
     }
     
     @ViewBuilder

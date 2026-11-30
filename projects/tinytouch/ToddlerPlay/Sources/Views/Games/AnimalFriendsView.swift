@@ -37,7 +37,7 @@ struct AnimalFriendsView: View {
                 
                 // Subtle warm background halo
                 RadialGradient(
-                    colors: [animal.color.opacity(0.35), Color.clear],
+                    colors: [animal.color.opacity(appState.lowStimulation ? 0.2 : 0.35), Color.clear],
                     center: .center,
                     startRadius: 20,
                     endRadius: 140
@@ -51,11 +51,11 @@ struct AnimalFriendsView: View {
                     ZStack {
                         // Soft glowing podium circle
                         Circle()
-                            .fill(animal.color.opacity(0.25))
+                            .fill(animal.color.opacity(appState.lowStimulation ? 0.16 : 0.25))
                             .frame(width: 140, height: 140)
                         
                         Circle()
-                            .strokeBorder(animal.color.opacity(0.7), lineWidth: 3)
+                            .strokeBorder(animal.color.opacity(appState.lowStimulation ? 0.45 : 0.7), lineWidth: 3)
                             .frame(width: 140, height: 140)
                         
                         // Animal Character
@@ -63,8 +63,20 @@ struct AnimalFriendsView: View {
                             .font(.system(size: 78))
                             .scaleEffect(bounceScale)
                             .rotationEffect(.degrees(bounceAngle))
-                            .animation(.spring(response: 0.35, dampingFraction: 0.45), value: bounceScale)
-                            .animation(.spring(response: 0.35, dampingFraction: 0.45), value: bounceAngle)
+                            .animation(
+                                .spring(
+                                    response: appState.lowStimulation ? 0.5 : 0.35,
+                                    dampingFraction: appState.lowStimulation ? 0.72 : 0.45
+                                ),
+                                value: bounceScale
+                            )
+                            .animation(
+                                .spring(
+                                    response: appState.lowStimulation ? 0.5 : 0.35,
+                                    dampingFraction: appState.lowStimulation ? 0.72 : 0.45
+                                ),
+                                value: bounceAngle
+                            )
                         
                         // Floating hearts / notes on tap
                         ForEach(floatingHearts.indices, id: \.self) { idx in
@@ -77,9 +89,6 @@ struct AnimalFriendsView: View {
                     }
                     .frame(width: 140, height: 140)
                     .contentShape(Circle())
-                    .onTapGesture {
-                        animateAnimal(animal, in: geo.size)
-                    }
                     
                     // Name label with speech cue
                     Text(animal.name)
@@ -109,6 +118,12 @@ struct AnimalFriendsView: View {
                 }
             }
             .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onEnded { _ in
+                        animateAnimal(animal, in: geo.size)
+                    }
+            )
             .focusable()
             .digitalCrownRotation(
                 $crownValue,
@@ -144,9 +159,9 @@ struct AnimalFriendsView: View {
             SoundManager.shared.speak(animal.spokenPhrase)
         }
         
-        // Bouncy spring animation
-        bounceScale = 1.3
-        bounceAngle = Double.random(in: -15...15)
+        // Bouncy spring animation (gentler in low-stimulation mode)
+        bounceScale = appState.lowStimulation ? 1.12 : 1.3
+        bounceAngle = appState.lowStimulation ? Double.random(in: -6...6) : Double.random(in: -15...15)
         
         // Spawn heart
         let heartPos = CGPoint(x: 70 + CGFloat.random(in: -30...30), y: 30)

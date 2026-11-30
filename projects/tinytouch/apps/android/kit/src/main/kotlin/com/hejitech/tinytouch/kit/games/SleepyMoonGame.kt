@@ -19,9 +19,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,11 +38,15 @@ import androidx.compose.ui.unit.sp
 import com.hejitech.tinytouch.kit.Haptics
 import com.hejitech.tinytouch.kit.SoundEngine
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.sin
 
 private data class Star(
     val x: Float,
     val y: Float,
     val size: Float,
+    val phase: Float,
+    val speed: Float,
     var opacity: Float,
 )
 
@@ -47,6 +54,7 @@ private data class Star(
 fun SleepyMoonGame(env: PlayEnv, modifier: Modifier = Modifier) {
     val stars = remember { mutableStateListOf<Star>() }
     val moonScale = remember { Animatable(1f) }
+    var elapsed by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
 
     DisposableEffect(Unit) {
@@ -57,21 +65,28 @@ fun SleepyMoonGame(env: PlayEnv, modifier: Modifier = Modifier) {
     }
 
     Ticker(ms = 100) {
+        elapsed += 0.1f
+        val speedScale = if (env.lowStimulation) 0.5f else 1.0f
+        val minAlpha = if (env.lowStimulation) 0.18f else 0.25f
+        val maxAlpha = if (env.lowStimulation) 0.55f else 0.85f
+        val mid = (minAlpha + maxAlpha) / 2f
+        val amp = (maxAlpha - minAlpha) / 2f
         stars.forEach {
-            it.opacity = rnd(0.2f, 0.95f)
+            it.opacity = mid + amp * sin((elapsed * it.speed * speedScale + it.phase).toDouble()).toFloat()
         }
     }
 
     fun sootheMoon() {
         env.onTouch()
         Haptics.gentlePulse()
-        SoundEngine.boing()
+        SoundEngine.chime(0)
         if (env.voiceEnabled) {
             SoundEngine.speak("Goodnight, sweet dreams.")
         }
         scope.launch {
-            moonScale.animateTo(1.18f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-            moonScale.animateTo(1.0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+            val targetScale = if (env.lowStimulation) 1.08f else 1.14f
+            moonScale.animateTo(targetScale, spring(dampingRatio = Spring.DampingRatioLowBouncy))
+            moonScale.animateTo(1.0f, spring(dampingRatio = Spring.DampingRatioLowBouncy))
         }
     }
 
@@ -91,7 +106,16 @@ fun SleepyMoonGame(env: PlayEnv, modifier: Modifier = Modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (stars.isEmpty()) {
                 repeat(16) {
-                    stars.add(Star(rnd(10f, size.width - 10f), rnd(10f, size.height - 10f), rnd(4f, 9f), rnd(0.3f, 0.9f)))
+                    stars.add(
+                        Star(
+                            x = rnd(10f, size.width - 10f),
+                            y = rnd(10f, size.height - 10f),
+                            size = rnd(4f, 9f),
+                            phase = rnd(0f, (2 * PI).toFloat()),
+                            speed = rnd(0.5f, 1.2f),
+                            opacity = 0.5f
+                        )
+                    )
                 }
             }
             stars.forEach { star ->

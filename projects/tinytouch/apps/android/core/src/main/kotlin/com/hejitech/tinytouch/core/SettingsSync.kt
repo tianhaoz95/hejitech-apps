@@ -28,11 +28,13 @@ object SyncKeys {
     const val HAPTICS = "hapticsEnabled"
     const val LOW_STIMULATION = "lowStimulation"
     const val HOLD_DURATION = "lockHoldDuration"
+    const val VOLUME_LEVEL = "volumeLevel"
     const val ACTION = "action"
     const val TIMESTAMP = "timestamp"
     const val TOUCHES = "touchesCount"
     const val TIMER_ACTIVE = "isTimerActive"
     const val REMAINING = "remainingSeconds"
+    const val TIMER_ENDS_AT = "timerEndsAt"
 
     const val ACTION_TRIGGER_LULLABY = "triggerLullaby"
 }
@@ -46,6 +48,7 @@ data class SettingsPayload(
     val hapticsEnabled: Boolean? = null,
     val lowStimulation: Boolean? = null,
     val lockHoldDuration: Double? = null,
+    val volumeLevel: Double? = null,
     val settingsChangedAt: Double? = null,
     val action: String? = null,
     val timestamp: Double? = null,
@@ -58,6 +61,7 @@ data class SettingsPayload(
         hapticsEnabled?.let { put(SyncKeys.HAPTICS, it) }
         lowStimulation?.let { put(SyncKeys.LOW_STIMULATION, it) }
         lockHoldDuration?.let { put(SyncKeys.HOLD_DURATION, it) }
+        volumeLevel?.let { put(SyncKeys.VOLUME_LEVEL, it) }
         settingsChangedAt?.let { put(SettingsSync.KEY_CHANGED_AT, it) }
         action?.let { put(SyncKeys.ACTION, it) }
         timestamp?.let { put(SyncKeys.TIMESTAMP, it) }
@@ -74,6 +78,7 @@ data class SettingsPayload(
             hapticsEnabled = m[SyncKeys.HAPTICS] as? Boolean,
             lowStimulation = m[SyncKeys.LOW_STIMULATION] as? Boolean,
             lockHoldDuration = (m[SyncKeys.HOLD_DURATION] as? Number)?.toDouble(),
+            volumeLevel = (m[SyncKeys.VOLUME_LEVEL] as? Number)?.toDouble(),
             settingsChangedAt = (m[SettingsSync.KEY_CHANGED_AT] as? Number)?.toDouble(),
             action = m[SyncKeys.ACTION] as? String,
             timestamp = (m[SyncKeys.TIMESTAMP] as? Number)?.toDouble(),
@@ -87,11 +92,13 @@ data class StatusPayload(
     val touchesCount: Int? = null,
     val isTimerActive: Boolean? = null,
     val remainingSeconds: Int? = null,
+    val timerEndsAt: Double? = null,
     val soundEnabled: Boolean? = null,
     val voiceEnabled: Boolean? = null,
     val hapticsEnabled: Boolean? = null,
     val lowStimulation: Boolean? = null,
     val lockHoldDuration: Double? = null,
+    val volumeLevel: Double? = null,
     val settingsChangedAt: Double? = null,
     val timestamp: Double? = null,
 ) {
@@ -100,11 +107,13 @@ data class StatusPayload(
         touchesCount?.let { put(SyncKeys.TOUCHES, it) }
         isTimerActive?.let { put(SyncKeys.TIMER_ACTIVE, it) }
         remainingSeconds?.let { put(SyncKeys.REMAINING, it) }
+        timerEndsAt?.let { put(SyncKeys.TIMER_ENDS_AT, it) }
         soundEnabled?.let { put(SyncKeys.SOUND, it) }
         voiceEnabled?.let { put(SyncKeys.VOICE, it) }
         hapticsEnabled?.let { put(SyncKeys.HAPTICS, it) }
         lowStimulation?.let { put(SyncKeys.LOW_STIMULATION, it) }
         lockHoldDuration?.let { put(SyncKeys.HOLD_DURATION, it) }
+        volumeLevel?.let { put(SyncKeys.VOLUME_LEVEL, it) }
         settingsChangedAt?.let { put(SettingsSync.KEY_CHANGED_AT, it) }
         timestamp?.let { put(SyncKeys.TIMESTAMP, it) }
     }
@@ -115,11 +124,13 @@ data class StatusPayload(
             touchesCount = (m[SyncKeys.TOUCHES] as? Number)?.toInt(),
             isTimerActive = m[SyncKeys.TIMER_ACTIVE] as? Boolean,
             remainingSeconds = (m[SyncKeys.REMAINING] as? Number)?.toInt(),
+            timerEndsAt = (m[SyncKeys.TIMER_ENDS_AT] as? Number)?.toDouble(),
             soundEnabled = m[SyncKeys.SOUND] as? Boolean,
             voiceEnabled = m[SyncKeys.VOICE] as? Boolean,
             hapticsEnabled = m[SyncKeys.HAPTICS] as? Boolean,
             lowStimulation = m[SyncKeys.LOW_STIMULATION] as? Boolean,
             lockHoldDuration = (m[SyncKeys.HOLD_DURATION] as? Number)?.toDouble(),
+            volumeLevel = (m[SyncKeys.VOLUME_LEVEL] as? Number)?.toDouble(),
             settingsChangedAt = (m[SettingsSync.KEY_CHANGED_AT] as? Number)?.toDouble(),
             timestamp = (m[SyncKeys.TIMESTAMP] as? Number)?.toDouble(),
         )

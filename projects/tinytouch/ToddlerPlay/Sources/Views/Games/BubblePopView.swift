@@ -37,6 +37,19 @@ struct BubblePopView: View {
         Color(red: 1.0, green: 0.6, blue: 0.25)   // Orange
     ]
     
+    private let calmBubbleColors: [Color] = [
+        Color(red: 0.48, green: 0.72, blue: 0.78), // Soft Mist Blue
+        Color(red: 0.82, green: 0.58, blue: 0.68), // Dusty Rose
+        Color(red: 0.84, green: 0.78, blue: 0.52), // Warm Cream
+        Color(red: 0.55, green: 0.76, blue: 0.62), // Sage Green
+        Color(red: 0.68, green: 0.58, blue: 0.82), // Muted Lavender
+        Color(red: 0.82, green: 0.64, blue: 0.48)  // Soft Peach
+    ]
+    
+    private var activePalette: [Color] {
+        appState.lowStimulation ? calmBubbleColors : bubbleColors
+    }
+    
     private let shapes = ["star", "heart", "circle", "face"]
     
     var body: some View {
@@ -167,7 +180,7 @@ struct BubblePopView: View {
         let bubbleSize = CGFloat.random(in: 44...68)
         let x = CGFloat.random(in: bubbleSize/2...(size.width - bubbleSize/2))
         let y = randomY ? CGFloat.random(in: 40...(size.height - 40)) : (size.height + bubbleSize)
-        let color = bubbleColors.randomElement() ?? .cyan
+        let color = activePalette.randomElement() ?? .cyan
         let shape = shapes.randomElement() ?? "star"
         let speed = appState.lowStimulation ? CGFloat.random(in: 0.6...1.2) : CGFloat.random(in: 1.0...2.2)
         
@@ -226,9 +239,9 @@ struct BubblePopView: View {
                 x: point.x,
                 y: point.y,
                 size: CGFloat.random(in: 46...64),
-                color: bubbleColors.randomElement() ?? .yellow,
+                color: activePalette.randomElement() ?? .yellow,
                 shapeName: shapes.randomElement() ?? "star",
-                speed: 1.2
+                speed: appState.lowStimulation ? 0.8 : 1.2
             )
             bubbles.append(newBubble)
         }

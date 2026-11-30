@@ -48,6 +48,15 @@ val TIMER_CHOICES = listOf(0, 3, 5, 10)
 /** Parent Shield hold times (seconds). */
 val HOLD_CHOICES = listOf(3.0, 5.0)
 
+/** Watch sound volume levels (Quiet, Normal, Loud). */
+val VOLUME_CHOICES = listOf(0.3, 0.8, 1.0)
+
+fun volumeLabel(level: Double): String = when {
+    level <= 0.45 -> "Quiet"
+    level >= 0.95 -> "Loud"
+    else -> "Normal"
+}
+
 /**
  * `tinytouch://play`, `tinytouch://lullaby`, `tinytouch://play?mode=bubbles`: the launch links of
  * the watch app (`ToddlerPlayApp.handleIncomingURL`). Null means "just play" (keep the mode).

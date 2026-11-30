@@ -14,9 +14,11 @@ import com.hejitech.tinytouch.core.formatRemaining
 import com.hejitech.tinytouch.kit.DataLayer
 import com.hejitech.tinytouch.kit.Haptics
 import com.hejitech.tinytouch.kit.SoundEngine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
 
 data class PhoneUiState(
     val isWatchConnected: Boolean = false,
@@ -29,6 +31,7 @@ data class PhoneUiState(
     val hapticsEnabled: Boolean = true,
     val lowStimulation: Boolean = false,
     val lockHoldDuration: Double = 3.0,
+    val volumeLevel: Double = 0.8,
     // Live Watch Telemetry
     val watchCurrentMode: String = "bubbles",
     val watchTouchCount: Int = 0,
@@ -43,6 +46,7 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
     val uiState = _uiState.asStateFlow()
 
     private var settingsChangedAt: Double = 0.0
+    private var watchTimerEndsAt: Double = 0.0
 
     init {
         SoundEngine.init(app)
@@ -51,12 +55,21 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
         // Listen for watch status updates
         DataLayer.listen(app, DataLayer.STATUS_PATH) { map ->
             val status = StatusPayload.fromMap(map)
+            val nextActive = status.isTimerActive ?: _uiState.value.watchIsTimerActive
+            val nextRemaining = status.remainingSeconds ?: _uiState.value.watchRemainingSeconds
+            val remoteEndsAt = status.timerEndsAt
+            watchTimerEndsAt = when {
+                !nextActive -> 0.0
+                remoteEndsAt != null && remoteEndsAt > 0.0 -> remoteEndsAt
+                nextRemaining > 0 -> SettingsSync.now() + nextRemaining
+                else -> 0.0
+            }
             _uiState.value = _uiState.value.copy(
                 isWatchConnected = true,
                 watchCurrentMode = status.currentMode ?: _uiState.value.watchCurrentMode,
                 watchTouchCount = status.touchesCount ?: _uiState.value.watchTouchCount,
-                watchRemainingSeconds = status.remainingSeconds ?: _uiState.value.watchRemainingSeconds,
-                watchIsTimerActive = status.isTimerActive ?: _uiState.value.watchIsTimerActive,
+                watchRemainingSeconds = nextRemaining,
+                watchIsTimerActive = nextActive,
             )
             // Adopt watch settings if newer
             status.settingsChangedAt?.let { stamp ->
@@ -70,6 +83,28 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
                     status.hapticsEnabled?.let { _uiState.value = _uiState.value.copy(hapticsEnabled = it) }
                     status.lowStimulation?.let { _uiState.value = _uiState.value.copy(lowStimulation = it) }
                     status.lockHoldDuration?.let { _uiState.value = _uiState.value.copy(lockHoldDuration = it) }
+                    status.volumeLevel?.takeIf { it > 0.0 }?.let {
+                        _uiState.value = _uiState.value.copy(volumeLevel = it)
+                        SoundEngine.volume = it.toFloat()
+                    }
+                }
+            }
+        }
+
+        // Smooth live countdown on phone while watch timer is active
+        viewModelScope.launch {
+            while (true) {
+                delay(1000)
+                val endsAt = watchTimerEndsAt
+                if (_uiState.value.watchIsTimerActive && endsAt > 0.0) {
+                    val left = ceil(endsAt - SettingsSync.now()).toInt().coerceAtLeast(0)
+                    _uiState.value = _uiState.value.copy(
+                        watchRemainingSeconds = left,
+                        watchIsTimerActive = left > 0
+                    )
+                    if (left == 0) {
+                        watchTimerEndsAt = 0.0
+                    }
                 }
             }
         }
@@ -95,6 +130,7 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
             hapticsEnabled = s.hapticsEnabled,
             lowStimulation = s.lowStimulation,
             lockHoldDuration = s.lockHoldDuration,
+            volumeLevel = s.volumeLevel,
             settingsChangedAt = settingsChangedAt,
             action = action,
             timestamp = settingsChangedAt
@@ -146,6 +182,13 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLockHoldDuration(duration: Double) {
         _uiState.value = _uiState.value.copy(lockHoldDuration = duration)
+        broadcastSettings()
+    }
+
+    fun setVolumeLevel(level: Double) {
+        _uiState.value = _uiState.value.copy(volumeLevel = level)
+        SoundEngine.volume = level.toFloat()
+        Haptics.tap()
         broadcastSettings()
     }
 

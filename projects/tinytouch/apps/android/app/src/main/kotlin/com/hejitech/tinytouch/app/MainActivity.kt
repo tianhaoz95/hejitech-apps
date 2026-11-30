@@ -39,6 +39,7 @@ fun TinyTouchApp(viewModel: PhoneViewModel) {
                 onSelectMode = viewModel::selectMode,
                 onSetTimer = viewModel::setTimer,
                 onToggleSound = viewModel::setSound,
+                onSetVolume = viewModel::setVolumeLevel,
                 onToggleVoice = viewModel::setVoice,
                 onToggleHaptics = viewModel::setHaptics,
                 onToggleLowStim = viewModel::setLowStimulation,

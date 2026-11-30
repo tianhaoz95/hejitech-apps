@@ -289,6 +289,42 @@ struct ParentDashboardView: View {
                 )
                 Divider().padding(.leading, 44)
                 
+                // Watch volume level picker (under its title at accessibility text sizes)
+                let volumeLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(spacing: 14))
+                volumeLayout {
+                    HStack(spacing: 14) {
+                        Image(systemName: "speaker.wave.1.fill")
+                            .foregroundColor(.cyan)
+                            .frame(width: 24)
+                            .accessibilityHidden(true)
+                        
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Watch Volume")
+                                .font(.subheadline.weight(.medium))
+                            Text("Adjust loudness without using the Digital Crown")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer() }
+                    
+                    Picker("Watch Volume", selection: $syncManager.volumeLevel) {
+                        Text("Quiet").tag(0.3)
+                        Text("Normal").tag(0.8)
+                        Text("Loud").tag(1.0)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 170)
+                    .disabled(!syncManager.soundEnabled)
+                    .opacity(syncManager.soundEnabled ? 1.0 : 0.45)
+                }
+                .padding(.vertical, 12)
+                .padding(.horizontal, 16)
+                Divider().padding(.leading, 44)
+                
                 ToggleRow(
                     icon: "waveform.circle.fill",
                     color: .orange,

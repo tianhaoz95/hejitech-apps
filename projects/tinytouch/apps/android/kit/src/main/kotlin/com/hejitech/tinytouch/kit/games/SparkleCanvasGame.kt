@@ -31,17 +31,25 @@ private val RAINBOW = listOf(
     Color.Cyan, Color.Blue, Color(0xFFBF00FF), Color(0xFFFF007F)
 )
 
+private val CALM_SPARKLES = listOf(
+    Color(0xFFD19EAD), Color(0xFFD9C78C), Color(0xFF94C7AD),
+    Color(0xFF8FB8D6), Color(0xFFB89ED6)
+)
+
 @Composable
 fun SparkleCanvasGame(env: PlayEnv, modifier: Modifier = Modifier) {
     val ids = remember { Ids() }
     val particles = remember { mutableStateListOf<Sparkle>() }
+    val palette = if (env.lowStimulation) CALM_SPARKLES else RAINBOW
 
     fun addSparkles(at: Offset) {
         env.onTouch()
-        repeat(3) {
-            val color = RAINBOW.random()
-            val vx = rnd(-2.5f, 2.5f)
-            val vy = rnd(-2.5f, 2.5f)
+        val count = if (env.lowStimulation) 1 else 3
+        val drift = if (env.lowStimulation) 1.0f else 2.5f
+        repeat(count) {
+            val color = palette.random()
+            val vx = rnd(-drift, drift)
+            val vy = rnd(-drift, drift)
             particles.add(
                 Sparkle(
                     id = ids.next(),
@@ -67,14 +75,15 @@ fun SparkleCanvasGame(env: PlayEnv, modifier: Modifier = Modifier) {
         val rad = Math.toRadians(angle.toDouble()).toFloat()
         // Center around (200, 200) fallback
         val center = Offset(200f, 200f)
+        val velocityScale = if (env.lowStimulation) 0.7f else 1.5f
         particles.add(
             Sparkle(
                 id = ids.next(),
                 x = center.x + cos(rad) * r,
                 y = center.y + sin(rad) * r,
-                vx = -sin(rad) * 1.5f,
-                vy = cos(rad) * 1.5f,
-                color = RAINBOW.random(),
+                vx = -sin(rad) * velocityScale,
+                vy = cos(rad) * velocityScale,
+                color = palette.random(),
                 size = rnd(12f, 24f),
                 rotation = angle
             )
@@ -82,20 +91,23 @@ fun SparkleCanvasGame(env: PlayEnv, modifier: Modifier = Modifier) {
     }
 
     Ticker(ms = 40) {
+        val fadeStep = if (env.lowStimulation) 0.025f else 0.04f
+        val rotStep = if (env.lowStimulation) 1.5f else 4f
+        val maxParticles = if (env.lowStimulation) 25 else 50
         val it = particles.iterator()
         while (it.hasNext()) {
             val p = it.next()
             p.x += p.vx
             p.y += p.vy
-            p.opacity -= 0.04f
-            p.rotation += 4f
-            p.size -= 0.2f
+            p.opacity -= fadeStep
+            p.rotation += rotStep
+            p.size -= 0.15f
             if (p.opacity <= 0f || p.size <= 0f) {
                 it.remove()
             }
         }
-        if (particles.size > 50) {
-            repeat(particles.size - 50) {
+        if (particles.size > maxParticles) {
+            repeat(particles.size - maxParticles) {
                 if (particles.isNotEmpty()) particles.removeAt(0)
             }
         }

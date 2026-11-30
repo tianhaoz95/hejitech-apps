@@ -83,6 +83,7 @@ fun WearApp(viewModel: WearViewModel) {
                 onSelectMode = viewModel::setMode,
                 onSetTimer = viewModel::setPlayTimer,
                 onToggleSound = viewModel::toggleSound,
+                onSetVolume = viewModel::setVolumeLevel,
                 onToggleVoice = viewModel::toggleVoice,
                 onToggleHaptics = viewModel::toggleHaptics,
                 onToggleLowStim = viewModel::toggleLowStimulation,

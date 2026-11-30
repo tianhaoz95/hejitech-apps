@@ -30,6 +30,15 @@ private val BUBBLE_COLORS = listOf(
     Color(0xFFFF9940), // Orange
 )
 
+private val CALM_BUBBLE_COLORS = listOf(
+    Color(0xFF7AB8C7), // Soft Mist Blue
+    Color(0xFFD194AD), // Dusty Rose
+    Color(0xFFD6C785), // Warm Cream
+    Color(0xFF8CC29E), // Sage Green
+    Color(0xFFAD94D1), // Muted Lavender
+    Color(0xFFD1A37A), // Soft Peach
+)
+
 private val SHAPES = listOf("star", "heart", "circle", "face")
 
 private data class Bubble(
@@ -60,12 +69,13 @@ fun BubblePopGame(env: PlayEnv, modifier: Modifier = Modifier) {
     var crownBubbleSize by remember { mutableFloatStateOf(0f) }
 
     val targetCount = if (env.lowStimulation) 4 else 7
+    val palette = if (env.lowStimulation) CALM_BUBBLE_COLORS else BUBBLE_COLORS
 
     fun spawnBubble(w: Float, h: Float, randomY: Boolean = false) {
         val size = rnd(44f, 68f)
         val x = rnd(size / 2, w - size / 2)
         val y = if (randomY) rnd(40f, h - 40f) else h + size
-        val color = BUBBLE_COLORS.random()
+        val color = palette.random()
         val shape = SHAPES.random()
         val speed = if (env.lowStimulation) rnd(0.6f, 1.2f) else rnd(1.0f, 2.2f)
         bubbles.add(Bubble(ids.next(), x, y, size, color, shape, speed))
@@ -138,9 +148,9 @@ fun BubblePopGame(env: PlayEnv, modifier: Modifier = Modifier) {
                             pos.x,
                             pos.y,
                             rnd(46f, 64f),
-                            BUBBLE_COLORS.random(),
+                            palette.random(),
                             SHAPES.random(),
-                            1.2f
+                            if (env.lowStimulation) 0.8f else 1.2f
                         )
                         bubbles.add(newBubble)
                     }

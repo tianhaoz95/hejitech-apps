@@ -14,7 +14,16 @@ final class SoundManager: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     }
     
     @Published var isVoiceEnabled: Bool = true
-    @Published var volume: Float = 0.8
+    @Published var volume: Float = 0.8 {
+        didSet {
+            let clamped = max(0.05, min(1.0, volume))
+            if clamped != volume {
+                volume = clamped
+                return
+            }
+            lullabyPlayer?.volume = clamped * 0.7
+        }
+    }
     
     private var players: [String: [AVAudioPlayer]] = [:]
     private var lullabyPlayer: AVAudioPlayer?

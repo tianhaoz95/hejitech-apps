@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.sp
 import com.hejitech.tinytouch.core.GameMode
 import com.hejitech.tinytouch.core.HOLD_CHOICES
 import com.hejitech.tinytouch.core.TIMER_CHOICES
+import com.hejitech.tinytouch.core.VOLUME_CHOICES
+import com.hejitech.tinytouch.core.volumeLabel
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +61,7 @@ fun DashboardScreen(
     onSelectMode: (GameMode) -> Unit,
     onSetTimer: (Int) -> Unit,
     onToggleSound: (Boolean) -> Unit,
+    onSetVolume: (Double) -> Unit,
     onToggleVoice: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleLowStim: (Boolean) -> Unit,
@@ -113,11 +117,13 @@ fun DashboardScreen(
             // 4. Watch Preferences
             WatchPreferencesSection(
                 sound = state.soundEnabled,
+                volume = state.volumeLevel,
                 voice = state.voiceEnabled,
                 haptics = state.hapticsEnabled,
                 lowStim = state.lowStimulation,
                 holdDuration = state.lockHoldDuration,
                 onToggleSound = onToggleSound,
+                onSetVolume = onSetVolume,
                 onToggleVoice = onToggleVoice,
                 onToggleHaptics = onToggleHaptics,
                 onToggleLowStim = onToggleLowStim,
@@ -321,11 +327,13 @@ private fun TimerSection(
 @Composable
 private fun WatchPreferencesSection(
     sound: Boolean,
+    volume: Double,
     voice: Boolean,
     haptics: Boolean,
     lowStim: Boolean,
     holdDuration: Double,
     onToggleSound: (Boolean) -> Unit,
+    onSetVolume: (Double) -> Unit,
     onToggleVoice: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleLowStim: (Boolean) -> Unit,
@@ -341,6 +349,37 @@ private fun WatchPreferencesSection(
                 .background(Color(0xFF1E1E1E))
         ) {
             PrefToggleRow("Sound Effects", "Play gentle pops, chimes, and notes", sound, onToggleSound)
+            Divider(color = Color.White.copy(alpha = 0.08f), modifier = Modifier.padding(horizontal = 16.dp))
+
+            // Watch volume level segmented row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text("Watch Volume", color = if (sound) Color.White else Color.Gray, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text("Adjust loudness without the rotary dial", color = Color.Gray, fontSize = 11.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    VOLUME_CHOICES.forEach { level ->
+                        val isSelected = abs(volume - level) < 0.05
+                        Button(
+                            onClick = { onSetVolume(level) },
+                            enabled = sound,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isSelected) Color(0xFF00BCD4) else Color(0xFF2C2C2C)
+                            )
+                        ) {
+                            Text(volumeLabel(level), color = if (isSelected && sound) Color.Black else Color.White, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
             Divider(color = Color.White.copy(alpha = 0.08f), modifier = Modifier.padding(horizontal = 16.dp))
             PrefToggleRow("Animal Speech Words", "Spoken animal names ('Duck! Quack quack!')", voice, onToggleVoice)
             Divider(color = Color.White.copy(alpha = 0.08f), modifier = Modifier.padding(horizontal = 16.dp))

@@ -5,6 +5,8 @@ struct TwinkleStar: Identifiable {
     let x: CGFloat
     let y: CGFloat
     let size: CGFloat
+    let phase: Double
+    let speed: Double
     var opacity: Double
 }
 
@@ -15,6 +17,7 @@ struct SleepyMoonView: View {
     @State private var moonGlow: Double = 0.5
     @State private var stars: [TwinkleStar] = []
     @State private var zOffset: CGFloat = 0.0
+    @State private var elapsed: Double = 0.0
     @State private var timer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     
     var body: some View {
@@ -101,9 +104,6 @@ struct SleepyMoonView: View {
                             .opacity(Double(1.0 - (zOffset / 40.0)))
                     }
                     .contentShape(Circle())
-                    .onTapGesture {
-                        sootheMoon(in: geo.size)
-                    }
                     
                     // Soothing caption
                     Text("Time to rest ✨")
@@ -118,13 +118,20 @@ struct SleepyMoonView: View {
                 }
             }
             .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onEnded { _ in
+                        sootheMoon(in: geo.size)
+                    }
+            )
             .onAppear {
                 seedStars(in: geo.size)
                 SoundManager.shared.startLullaby()
             }
             .onReceive(timer) { _ in
+                elapsed += 0.1
                 twinkleStars()
-                zOffset += 0.8
+                zOffset += appState.lowStimulation ? 0.45 : 0.7
                 if zOffset > 40 {
                     zOffset = 0
                 }
@@ -138,30 +145,39 @@ struct SleepyMoonView: View {
                 x: CGFloat.random(in: 10...(size.width - 10)),
                 y: CGFloat.random(in: 10...(size.height - 10)),
                 size: CGFloat.random(in: 4...9),
-                opacity: Double.random(in: 0.3...0.9)
+                phase: Double.random(in: 0...(2 * .pi)),
+                speed: Double.random(in: 0.5...1.2),
+                opacity: 0.5
             )
         }
+        twinkleStars()
     }
     
     private func twinkleStars() {
+        // Smooth, slow sinusoidal breathing instead of random flickering
+        let speedScale = appState.lowStimulation ? 0.5 : 1.0
+        let minAlpha = appState.lowStimulation ? 0.18 : 0.25
+        let maxAlpha = appState.lowStimulation ? 0.55 : 0.85
+        let mid = (minAlpha + maxAlpha) / 2.0
+        let amp = (maxAlpha - minAlpha) / 2.0
         for i in stars.indices {
-            stars[i].opacity = Double.random(in: 0.2...0.95)
+            stars[i].opacity = mid + amp * sin(elapsed * stars[i].speed * speedScale + stars[i].phase)
         }
     }
     
     private func sootheMoon(in size: CGSize) {
         appState.registerTouch()
         HapticsManager.shared.playGentlePulse()
-        SoundManager.shared.playBoing()
+        SoundManager.shared.playPentatonicChime(index: 0)
         
-        moonScale = 1.18
-        moonGlow = 0.9
+        moonScale = appState.lowStimulation ? 1.08 : 1.14
+        moonGlow = appState.lowStimulation ? 0.65 : 0.85
         
         if appState.voiceEnabled {
             SoundManager.shared.speak("Goodnight, sweet dreams.")
         }
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             moonScale = 1.0
             moonGlow = 0.5
         }

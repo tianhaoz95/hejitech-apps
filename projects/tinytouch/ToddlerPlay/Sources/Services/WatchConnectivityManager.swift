@@ -135,6 +135,9 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
         if let holdDuration = dict["lockHoldDuration"] as? Double {
             defaults.set(holdDuration, forKey: "tinyTouch_holdDuration")
         }
+        if let volume = dict["volumeLevel"] as? Double, volume > 0 {
+            defaults.set(volume, forKey: "tinyTouch_volume")
+        }
         if let timerMinutes = dict["timerMinutes"] as? Int {
             defaults.set(timerMinutes, forKey: "tinyTouch_timerMinutes")
         }
@@ -199,6 +202,11 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
             if let holdDuration = dict["lockHoldDuration"] as? Double {
                 appState.lockHoldDuration = holdDuration
             }
+            
+            // 6. Sound volume level
+            if let volume = dict["volumeLevel"] as? Double, volume > 0 {
+                appState.volumeLevel = volume
+            }
         }
     }
     
@@ -215,11 +223,13 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
             "touchesCount": appState.sessionTouchesCount,
             "isTimerActive": appState.isTimerActive,
             "remainingSeconds": appState.remainingSeconds,
+            "timerEndsAt": appState.timerEndsAt,
             "soundEnabled": appState.soundEnabled,
             "voiceEnabled": appState.voiceEnabled,
             "hapticsEnabled": appState.hapticsEnabled,
             "lowStimulation": appState.lowStimulation,
             "lockHoldDuration": appState.lockHoldDuration,
+            "volumeLevel": appState.volumeLevel,
             // When a parent last changed these settings, so the iPhone adopts newer ones (SettingsSync).
             SettingsSync.settingsChangedAtKey: UserDefaults.standard.double(forKey: SettingsSync.watchDefaultsKey),
             "timestamp": Date().timeIntervalSince1970

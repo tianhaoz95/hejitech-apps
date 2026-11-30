@@ -31,6 +31,12 @@ struct SoundGardenView: View {
                 HStack(spacing: 5) {
                     ForEach(bars) { bar in
                         let isActive = activeBarIndex == bar.id
+                        let topOpacity: Double = appState.lowStimulation
+                            ? (isActive ? 0.72 : 0.42)
+                            : (isActive ? 1.0 : 0.65)
+                        let bottomOpacity: Double = appState.lowStimulation
+                            ? (isActive ? 0.50 : 0.22)
+                            : (isActive ? 0.85 : 0.35)
                         
                         ZStack(alignment: .bottom) {
                             // Base Bar
@@ -38,8 +44,8 @@ struct SoundGardenView: View {
                                 .fill(
                                     LinearGradient(
                                         colors: [
-                                            bar.color.opacity(isActive ? 1.0 : 0.65),
-                                            bar.color.opacity(isActive ? 0.85 : 0.35)
+                                            bar.color.opacity(topOpacity),
+                                            bar.color.opacity(bottomOpacity)
                                         ],
                                         startPoint: .top,
                                         endPoint: .bottom
@@ -49,11 +55,11 @@ struct SoundGardenView: View {
                                 .frame(height: barHeight(for: bar.id, totalHeight: geo.size.height))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.white.opacity(isActive ? 0.9 : 0.25), lineWidth: isActive ? 3 : 1)
+                                        .stroke(Color.white.opacity(isActive ? (appState.lowStimulation ? 0.6 : 0.9) : 0.2), lineWidth: isActive ? 2.5 : 1)
                                 )
-                                .shadow(color: bar.color.opacity(isActive ? 0.9 : 0.2), radius: isActive ? 12 : 2)
-                                .scaleEffect(isActive ? 1.06 : 1.0)
-                                .animation(.spring(response: 0.2, dampingFraction: 0.5), value: isActive)
+                                .shadow(color: bar.color.opacity(isActive ? (appState.lowStimulation ? 0.45 : 0.9) : 0.15), radius: isActive ? (appState.lowStimulation ? 6 : 12) : 2)
+                                .scaleEffect(isActive ? (appState.lowStimulation ? 1.02 : 1.06) : 1.0)
+                                .animation(.spring(response: appState.lowStimulation ? 0.35 : 0.2, dampingFraction: appState.lowStimulation ? 0.75 : 0.5), value: isActive)
                             
                             // Note indicator
                             VStack {

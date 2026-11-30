@@ -82,11 +82,15 @@ fun ParentShieldButton(
                         onUnlocked()
                     }
 
-                    // Wait for release
+                    // Wait for release or finger drifting off the shield target
+                    val slopPx = 16.dp.toPx()
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
+                        val pos = change.position
+                        val inside = pos.x in -slopPx..(size.width + slopPx) &&
+                            pos.y in -slopPx..(size.height + slopPx)
+                        if (!change.pressed || !inside) {
                             change.consume()
                             timerJob?.cancel()
                             if (isPressing && progress > 0.1f) {

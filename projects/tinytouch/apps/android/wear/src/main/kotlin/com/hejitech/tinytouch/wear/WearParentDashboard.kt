@@ -33,6 +33,9 @@ import androidx.wear.compose.material.ToggleChipDefaults
 import com.hejitech.tinytouch.core.GameMode
 import com.hejitech.tinytouch.core.HOLD_CHOICES
 import com.hejitech.tinytouch.core.TIMER_CHOICES
+import com.hejitech.tinytouch.core.VOLUME_CHOICES
+import com.hejitech.tinytouch.core.volumeLabel
+import kotlin.math.abs
 
 @Composable
 fun WearParentDashboard(
@@ -40,6 +43,7 @@ fun WearParentDashboard(
     onSelectMode: (GameMode) -> Unit,
     onSetTimer: (Int) -> Unit,
     onToggleSound: (Boolean) -> Unit,
+    onSetVolume: (Double) -> Unit,
     onToggleVoice: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleLowStim: (Boolean) -> Unit,
@@ -172,6 +176,30 @@ fun WearParentDashboard(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ToggleChipDefaults.toggleChipColors(checkedStartBackgroundColor = Color(0xFF1E1E1E))
             )
+        }
+
+        if (state.soundEnabled) {
+            item {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text("Volume", fontSize = 10.sp, color = Color.Gray, modifier = Modifier.padding(bottom = 4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        VOLUME_CHOICES.forEach { level ->
+                            val isSelected = abs(state.volumeLevel - level) < 0.05
+                            Button(
+                                onClick = { onSetVolume(level) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(30.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    backgroundColor = if (isSelected) Color(0xFF00BCD4) else Color(0xFF2C2C2C)
+                                )
+                            ) {
+                                Text(volumeLabel(level), fontSize = 9.sp, color = if (isSelected) Color.Black else Color.White)
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         item {

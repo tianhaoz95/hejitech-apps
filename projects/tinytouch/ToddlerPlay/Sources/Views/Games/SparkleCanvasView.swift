@@ -24,6 +24,18 @@ struct SparkleCanvasView: View {
         .red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink
     ]
     
+    private let calmSparkleColors: [Color] = [
+        Color(red: 0.82, green: 0.62, blue: 0.68),
+        Color(red: 0.85, green: 0.78, blue: 0.55),
+        Color(red: 0.58, green: 0.78, blue: 0.68),
+        Color(red: 0.56, green: 0.72, blue: 0.84),
+        Color(red: 0.72, green: 0.62, blue: 0.84)
+    ]
+    
+    private var activeColors: [Color] {
+        appState.lowStimulation ? calmSparkleColors : rainbowColors
+    }
+    
     var body: some View {
         GeometryReader { geo in
             ZStack {
@@ -82,11 +94,13 @@ struct SparkleCanvasView: View {
     private func handleDrag(at point: CGPoint, in size: CGSize) {
         appState.registerTouch()
         
-        // Spawn cluster of sparkles
-        for _ in 0..<3 {
-            let color = rainbowColors.randomElement() ?? .yellow
-            let vx = CGFloat.random(in: -2.5...2.5)
-            let vy = CGFloat.random(in: -2.5...2.5)
+        // Spawn cluster of sparkles (calmer, fewer, and slower in low-stimulation mode)
+        let count = appState.lowStimulation ? 1 : 3
+        let drift: ClosedRange<CGFloat> = appState.lowStimulation ? -1.0...1.0 : -2.5...2.5
+        for _ in 0..<count {
+            let color = activeColors.randomElement() ?? .yellow
+            let vx = CGFloat.random(in: drift)
+            let vy = CGFloat.random(in: drift)
             let particle = SparkleParticle(
                 x: point.x + CGFloat.random(in: -8...8),
                 y: point.y + CGFloat.random(in: -8...8),
@@ -101,7 +115,7 @@ struct SparkleCanvasView: View {
         
         // Throttle sound and haptics so it sounds musical, not overwhelming
         let now = Date()
-        if now.timeIntervalSince(lastSparkleSoundTime) > 0.18 {
+        if now.timeIntervalSince(lastSparkleSoundTime) > (appState.lowStimulation ? 0.28 : 0.18) {
             lastSparkleSoundTime = now
             HapticsManager.shared.playTap()
             SoundManager.shared.playSparkle()
@@ -112,12 +126,13 @@ struct SparkleCanvasView: View {
         HapticsManager.shared.playCrownTick()
         let rad = angle * .pi / 180.0
         let r: CGFloat = CGFloat.random(in: 20...60)
-        let color = rainbowColors.randomElement() ?? .cyan
+        let color = activeColors.randomElement() ?? .cyan
+        let velocityScale: CGFloat = appState.lowStimulation ? 0.7 : 1.5
         let p = SparkleParticle(
             x: center.x + cos(rad) * r,
             y: center.y + sin(rad) * r,
-            vx: -sin(rad) * 1.5,
-            vy: cos(rad) * 1.5,
+            vx: -sin(rad) * velocityScale,
+            vy: cos(rad) * velocityScale,
             color: color,
             size: CGFloat.random(in: 12...24),
             rotation: angle
@@ -126,18 +141,21 @@ struct SparkleCanvasView: View {
     }
     
     private func updateParticles() {
+        let fadeStep = appState.lowStimulation ? 0.025 : 0.04
+        let rotStep = appState.lowStimulation ? 1.5 : 4.0
+        let maxCount = appState.lowStimulation ? 25 : 50
         for i in particles.indices {
             particles[i].x += particles[i].vx
             particles[i].y += particles[i].vy
-            particles[i].opacity -= 0.04
-            particles[i].rotation += 4.0
-            particles[i].size = max(0, particles[i].size - 0.2)
+            particles[i].opacity -= fadeStep
+            particles[i].rotation += rotStep
+            particles[i].size = max(0, particles[i].size - 0.15)
         }
         particles.removeAll { $0.opacity <= 0 || $0.size <= 0 }
         
         // Cap max particles to ensure 60fps performance on watch
-        if particles.count > 50 {
-            particles.removeFirst(particles.count - 50)
+        if particles.count > maxCount {
+            particles.removeFirst(particles.count - maxCount)
         }
     }
 }

@@ -408,6 +408,36 @@ testGroup("App Intents & Shortcuts (Siri & watchOS Launcher)") {
     assertTrue(appContent.contains("TinyTouchLaunchRequest.shared.requestLaunch"), "URL launcher forwards to launch coordinator")
 }
 
+testGroup("Low-Stimulation Mode, Lockdown & Synced Volume/Timer") {
+    let gameFiles = [
+        "ToddlerPlay/Sources/Views/Games/BubblePopView.swift",
+        "ToddlerPlay/Sources/Views/Games/AnimalFriendsView.swift",
+        "ToddlerPlay/Sources/Views/Games/SoundGardenView.swift",
+        "ToddlerPlay/Sources/Views/Games/SparkleCanvasView.swift",
+        "ToddlerPlay/Sources/Views/Games/SleepyMoonView.swift"
+    ]
+    for file in gameFiles {
+        let content = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
+        assertTrue(content.contains("appState.lowStimulation"), "\(file) honors lowStimulation")
+        assertTrue(content.contains("DragGesture(minimumDistance: 0)"), "\(file) captures full-screen DragGesture")
+    }
+
+    let sleepy = (try? String(contentsOfFile: "ToddlerPlay/Sources/Views/Games/SleepyMoonView.swift", encoding: .utf8)) ?? ""
+    assertTrue(!sleepy.contains("playBoing()"), "SleepyMoonView uses a calm chime instead of boing")
+    assertTrue(sleepy.contains("sin(elapsed"), "SleepyMoonView uses smooth sinusoidal star breathing")
+
+    let shield = (try? String(contentsOfFile: "ToddlerPlay/Sources/Views/ParentLock/ParentShieldButton.swift", encoding: .utf8)) ?? ""
+    assertTrue(shield.contains("withinTarget"), "ParentShieldButton cancels hold when finger drifts off target")
+
+    let watchSync = (try? String(contentsOfFile: "ToddlerPlay/Sources/Services/WatchConnectivityManager.swift", encoding: .utf8)) ?? ""
+    assertTrue(watchSync.contains("\"volumeLevel\""), "WatchConnectivityManager syncs volumeLevel")
+    assertTrue(watchSync.contains("\"timerEndsAt\""), "WatchConnectivityManager broadcasts timerEndsAt")
+
+    let phoneSync = (try? String(contentsOfFile: "TinyTouchiOS/Sources/Services/IOSSettingsSyncManager.swift", encoding: .utf8)) ?? ""
+    assertTrue(phoneSync.contains("\"volumeLevel\": volumeLevel"), "iPhone sends volumeLevel to watch")
+    assertTrue(phoneSync.contains("startLiveCountdown()"), "iPhone ticks active watch timer live")
+}
+
 print("\n==========================================")
 print("TEST RESULTS: \(passedTests)/\(totalTests) passed")
 if passedTests == totalTests {

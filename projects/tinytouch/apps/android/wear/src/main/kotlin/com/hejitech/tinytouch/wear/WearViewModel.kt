@@ -1,6 +1,7 @@
 package com.hejitech.tinytouch.wear
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hejitech.tinytouch.core.GameMode
@@ -27,6 +28,7 @@ data class WearUiState(
     val hapticsEnabled: Boolean = true,
     val lowStimulation: Boolean = false,
     val lockHoldDuration: Double = 3.0,
+    val volumeLevel: Double = 0.8,
     val timerMinutes: Int = 0,
     val remainingSeconds: Int = 0,
     val isTimerActive: Boolean = false,
@@ -34,18 +36,54 @@ data class WearUiState(
 )
 
 class WearViewModel(app: Application) : AndroidViewModel(app) {
-    private val _uiState = MutableStateFlow(WearUiState())
+    private val prefs = app.getSharedPreferences("tinytouch_wear_prefs", Context.MODE_PRIVATE)
+    private val _uiState = MutableStateFlow(loadSavedState())
     val uiState = _uiState.asStateFlow()
 
     private val _crownEvents = MutableSharedFlow<Float>(extraBufferCapacity = 16)
     val crownEvents = _crownEvents.asSharedFlow()
 
     private val timer = SessionTimer()
-    private var settingsChangedAt: Double = 0.0
+    private var timerEndsAt: Double = 0.0
+    private var settingsChangedAt: Double = Double.fromBits(prefs.getLong("settingsChangedAt", 0L))
+
+    private fun loadSavedState(): WearUiState {
+        val savedMode = GameMode.parse(prefs.getString("currentMode", null)) ?: GameMode.BUBBLES
+        val hold = Double.fromBits(prefs.getLong("lockHoldDuration", 3.0.toBits())).takeIf { it > 0.0 } ?: 3.0
+        val vol = Double.fromBits(prefs.getLong("volumeLevel", 0.8.toBits())).takeIf { it > 0.0 } ?: 0.8
+        return WearUiState(
+            currentMode = savedMode,
+            soundEnabled = prefs.getBoolean("soundEnabled", true),
+            voiceEnabled = prefs.getBoolean("voiceEnabled", true),
+            hapticsEnabled = prefs.getBoolean("hapticsEnabled", true),
+            lowStimulation = prefs.getBoolean("lowStimulation", false),
+            lockHoldDuration = hold,
+            volumeLevel = vol,
+        )
+    }
+
+    private fun persistSettings(saveMode: Boolean = true) {
+        val s = _uiState.value
+        prefs.edit().apply {
+            if (saveMode) putString("currentMode", s.currentMode.raw)
+            putBoolean("soundEnabled", s.soundEnabled)
+            putBoolean("voiceEnabled", s.voiceEnabled)
+            putBoolean("hapticsEnabled", s.hapticsEnabled)
+            putBoolean("lowStimulation", s.lowStimulation)
+            putLong("lockHoldDuration", s.lockHoldDuration.toBits())
+            putLong("volumeLevel", s.volumeLevel.toBits())
+            putLong("settingsChangedAt", settingsChangedAt.toBits())
+        }.apply()
+    }
 
     init {
         SoundEngine.init(app)
         Haptics.init(app)
+        val initial = _uiState.value
+        SoundEngine.soundEnabled = initial.soundEnabled
+        SoundEngine.voiceEnabled = initial.voiceEnabled
+        SoundEngine.volume = initial.volumeLevel.toFloat()
+        Haptics.enabled = initial.hapticsEnabled
 
         // Listen for phone settings updates
         DataLayer.listen(app, DataLayer.SETTINGS_PATH) { map ->
@@ -82,9 +120,14 @@ class WearViewModel(app: Application) : AndroidViewModel(app) {
                 payload.lockHoldDuration?.let {
                     _uiState.value = _uiState.value.copy(lockHoldDuration = it)
                 }
+                payload.volumeLevel?.takeIf { it > 0.0 }?.let {
+                    _uiState.value = _uiState.value.copy(volumeLevel = it)
+                    SoundEngine.volume = it.toFloat()
+                }
                 payload.timerMinutes?.let {
                     setPlayTimer(it, fromPhone = true)
                 }
+                persistSettings()
             }
         }
 
@@ -94,6 +137,7 @@ class WearViewModel(app: Application) : AndroidViewModel(app) {
                 delay(1000)
                 if (timer.tick()) {
                     // Timer expired! Smoothly transition into calming Lullaby
+                    timerEndsAt = 0.0
                     _uiState.value = _uiState.value.copy(
                         currentMode = GameMode.LULLABY,
                         isTimerActive = false,
@@ -131,6 +175,7 @@ class WearViewModel(app: Application) : AndroidViewModel(app) {
             Haptics.gentlePulse()
             if (!fromPhone) {
                 settingsChangedAt = SettingsSync.now()
+                persistSettings()
             }
             sendStatusUpdate()
         }
@@ -138,6 +183,7 @@ class WearViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPlayTimer(minutes: Int, fromPhone: Boolean = false) {
         timer.set(minutes)
+        timerEndsAt = if (timer.isActive) SettingsSync.now() + timer.remainingSeconds else 0.0
         _uiState.value = _uiState.value.copy(
             timerMinutes = minutes,
             remainingSeconds = timer.remainingSeconds,
@@ -145,6 +191,7 @@ class WearViewModel(app: Application) : AndroidViewModel(app) {
         )
         if (!fromPhone) {
             settingsChangedAt = SettingsSync.now()
+            persistSettings(saveMode = false)
         }
         sendStatusUpdate()
     }
@@ -153,6 +200,7 @@ class WearViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = _uiState.value.copy(soundEnabled = enabled)
         SoundEngine.soundEnabled = enabled
         settingsChangedAt = SettingsSync.now()
+        persistSettings()
         sendStatusUpdate()
     }
 
@@ -160,6 +208,7 @@ class WearViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = _uiState.value.copy(voiceEnabled = enabled)
         SoundEngine.voiceEnabled = enabled
         settingsChangedAt = SettingsSync.now()
+        persistSettings()
         sendStatusUpdate()
     }
 
@@ -167,18 +216,30 @@ class WearViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = _uiState.value.copy(hapticsEnabled = enabled)
         Haptics.enabled = enabled
         settingsChangedAt = SettingsSync.now()
+        persistSettings()
         sendStatusUpdate()
     }
 
     fun toggleLowStimulation(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(lowStimulation = enabled)
         settingsChangedAt = SettingsSync.now()
+        persistSettings()
         sendStatusUpdate()
     }
 
     fun setLockHoldDuration(duration: Double) {
         _uiState.value = _uiState.value.copy(lockHoldDuration = duration)
         settingsChangedAt = SettingsSync.now()
+        persistSettings()
+        sendStatusUpdate()
+    }
+
+    fun setVolumeLevel(level: Double) {
+        _uiState.value = _uiState.value.copy(volumeLevel = level)
+        SoundEngine.volume = level.toFloat()
+        SoundEngine.chime(2)
+        settingsChangedAt = SettingsSync.now()
+        persistSettings()
         sendStatusUpdate()
     }
 
@@ -208,11 +269,13 @@ class WearViewModel(app: Application) : AndroidViewModel(app) {
             touchesCount = s.sessionTouchesCount,
             isTimerActive = s.isTimerActive,
             remainingSeconds = s.remainingSeconds,
+            timerEndsAt = timerEndsAt,
             soundEnabled = s.soundEnabled,
             voiceEnabled = s.voiceEnabled,
             hapticsEnabled = s.hapticsEnabled,
             lowStimulation = s.lowStimulation,
             lockHoldDuration = s.lockHoldDuration,
+            volumeLevel = s.volumeLevel,
             settingsChangedAt = settingsChangedAt,
             timestamp = SettingsSync.now()
         )
