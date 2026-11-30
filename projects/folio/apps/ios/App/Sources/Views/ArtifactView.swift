@@ -57,6 +57,10 @@ struct ArtifactView: View {
     @State private var highlight: QuoteRequest?
     @State private var tabBarHeight: CGFloat = 0
     @State private var keyboardShown = false
+    @State private var pageZoom: Double
+    @State private var fitToWidth: Bool
+    @State private var isOverflowing = false
+    @State private var chromeHidden = false
     /// The brief, the version line and "Copy for your agent" stay out of the way of the page
     /// until the info button in the toolbar shows them.
     @State private var showDetails = false
@@ -78,6 +82,8 @@ struct ArtifactView: View {
     init(slug: String) {
         self.slug = slug
         _store = State(initialValue: ArtifactStore(slug: slug))
+        _pageZoom = State(initialValue: PreviewPrefs.zoom(for: slug))
+        _fitToWidth = State(initialValue: PreviewPrefs.fitToWidth(for: slug))
     }
 
     var body: some View {
@@ -91,7 +97,7 @@ struct ArtifactView: View {
                 content
                     // The tabs float over the bottom of the content, which scrolls underneath them.
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        if !keyboardShown {
+                        if !keyboardShown && !(tab == .preview && chromeHidden) {
                             tabBar
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tabBarHeight = $0 }
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -125,7 +131,14 @@ struct ArtifactView: View {
             highlight = QuoteRequest(text: c.anchor?.text, selector: c.anchor?.selector, path: c.path)
         }
         .fullScreenCover(isPresented: $fullScreen) {
-            if let u = store.previewURL { FullScreenPreview(url: u, title: store.detail?.artifact.title ?? "") }
+            if let u = store.previewURL {
+                FullScreenPreview(url: u, title: store.detail?.artifact.title ?? "", zoom: $pageZoom, fitToWidth: $fitToWidth)
+            }
+        }
+        .onChange(of: pageZoom) { _, z in PreviewPrefs.setZoom(z, for: slug) }
+        .onChange(of: fitToWidth) { _, fit in PreviewPrefs.setFitToWidth(fit, for: slug) }
+        .onChange(of: tab) { _, newTab in
+            if newTab != .preview { chromeHidden = false }
         }
         .alert("Delete this artifact?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
@@ -257,20 +270,29 @@ struct ArtifactView: View {
                 if let u = store.previewURL {
                     WebPreview(
                         url: u,
+                        pageZoom: pageZoom,
+                        fitToWidth: fitToWidth,
                         onComment: { anchor, path in draft = AnchorDraft(anchor: anchor, path: path) },
                         highlight: highlight,
                         highlightMissed: { model.flash("That part isn't in this version anymore.") },
-                        bottomInset: tabBarHeight
+                        onOverflowChange: { isOverflowing = $0 },
+                        onChromeHiddenChange: { hidden in
+                            withAnimation(.snappy) { chromeHidden = hidden }
+                        },
+                        bottomInset: chromeHidden ? 0 : tabBarHeight
                     )
                     .ignoresSafeArea(edges: .bottom)
-                    Button { fullScreen = true } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.body.weight(.semibold))
-                            .padding(12)
-                            .background(.regularMaterial, in: Circle())
+                    if !chromeHidden {
+                        Button { fullScreen = true } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.body.weight(.semibold))
+                                .padding(12)
+                                .background(.regularMaterial, in: Circle())
+                        }
+                        .accessibilityLabel("Full screen")
+                        .padding()
+                        .transition(.scale.combined(with: .opacity))
                     }
-                    .accessibilityLabel("Full screen")
-                    .padding()
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -286,6 +308,16 @@ struct ArtifactView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
+            if store.detail != nil && tab == .preview {
+                PreviewDisplayMenu(zoom: $pageZoom, fitToWidth: $fitToWidth, isOverflowing: isOverflowing) {
+                    Image(systemName: "textformat.size")
+                        .overlay(alignment: .topTrailing) {
+                            if isOverflowing && !fitToWidth {
+                                Circle().fill(Color.coral).frame(width: 7, height: 7).offset(x: 3, y: -2)
+                            }
+                        }
+                }
+            }
             if store.detail != nil {
                 Button {
                     withAnimation(.snappy) { showDetails.toggle() }

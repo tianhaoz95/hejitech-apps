@@ -10,6 +10,8 @@ struct SettingsView: View {
     @State private var inviteLink = ""
     @AppStorage(AppTheme.storageKey) private var appTheme: AppTheme = .device
     @AppStorage(HomeSpacing.storageKey) private var homeSpacing: HomeSpacing = .compact
+    @AppStorage(PreviewPrefs.defaultZoomKey) private var defaultZoom: Double = 1.0
+    @AppStorage(PreviewPrefs.defaultFitKey) private var defaultFit: Bool = false
 
     var body: some View {
         @Bindable var model = model
@@ -66,6 +68,19 @@ struct SettingsView: View {
                     Text("Home screen")
                 } footer: {
                     Text("Compact fits the most on screen. Comfortable and Spacious give each artifact more room.")
+                }
+
+                Section {
+                    Picker("Default zoom", selection: $defaultZoom) {
+                        ForEach(PreviewPrefs.zoomSteps, id: \.self) { step in
+                            Text(PreviewPrefs.label(for: step)).tag(step)
+                        }
+                    }
+                    Toggle("Fit desktop pages to screen", isOn: $defaultFit)
+                } header: {
+                    Text("Artifact preview")
+                } footer: {
+                    Text("You can also adjust zoom and Fit to screen for any individual artifact from the aA button while viewing it.")
                 }
 
                 Section("Agents") {

@@ -313,6 +313,16 @@ struct VersionView: View {
     @State private var mode = 0
     @State private var confirmRestore = false
     @State private var error: String?
+    @State private var fullScreen = false
+    @State private var pageZoom: Double
+    @State private var fitToWidth: Bool
+
+    init(slug: String, number: Int) {
+        self.slug = slug
+        self.number = number
+        _pageZoom = State(initialValue: PreviewPrefs.zoom(for: slug))
+        _fitToWidth = State(initialValue: PreviewPrefs.fitToWidth(for: slug))
+    }
 
     var body: some View {
         ScrollView {
@@ -335,9 +345,19 @@ struct VersionView: View {
                 if mode == 0 {
                     if let diff { DiffList(files: diff.files) } else if let error { Text(error).foregroundStyle(.secondary) } else { ProgressView().frame(maxWidth: .infinity) }
                 } else if let preview {
-                    WebPreview(url: preview)
-                        .frame(height: 560)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    ZStack(alignment: .bottomTrailing) {
+                        WebPreview(url: preview, pageZoom: pageZoom, fitToWidth: fitToWidth)
+                            .frame(height: 560)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        Button { fullScreen = true } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.body.weight(.semibold))
+                                .padding(10)
+                                .background(.regularMaterial, in: Circle())
+                        }
+                        .accessibilityLabel("Full screen")
+                        .padding(10)
+                    }
                 }
             }
             .padding()
@@ -367,6 +387,13 @@ struct VersionView: View {
         } message: {
             Text("Nothing is lost: the current version stays in the history.")
         }
+        .fullScreenCover(isPresented: $fullScreen) {
+            if let preview {
+                FullScreenPreview(url: preview, title: "v\(number)", zoom: $pageZoom, fitToWidth: $fitToWidth)
+            }
+        }
+        .onChange(of: pageZoom) { _, z in PreviewPrefs.setZoom(z, for: slug) }
+        .onChange(of: fitToWidth) { _, fit in PreviewPrefs.setFitToWidth(fit, for: slug) }
         .task { await load() }
     }
 

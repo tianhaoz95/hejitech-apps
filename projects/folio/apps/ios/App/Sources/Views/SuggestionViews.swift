@@ -84,6 +84,16 @@ struct SuggestionView: View {
     @State private var busy = false
     @State private var note = ""
     @State private var askReject = false
+    @State private var fullScreen = false
+    @State private var pageZoom: Double
+    @State private var fitToWidth: Bool
+
+    init(slug: String, number: Int) {
+        self.slug = slug
+        self.number = number
+        _pageZoom = State(initialValue: PreviewPrefs.zoom(for: slug))
+        _fitToWidth = State(initialValue: PreviewPrefs.fitToWidth(for: slug))
+    }
 
     var body: some View {
         Group {
@@ -106,10 +116,21 @@ struct SuggestionView: View {
                                 }
                                 .pickerStyle(.segmented)
                             }
-                            WebPreview(url: (compareBefore ? beforePreview : preview) ?? preview)
-                                .frame(height: 520)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.quaternary))
+                            let activeURL = (compareBefore ? beforePreview : preview) ?? preview
+                            ZStack(alignment: .bottomTrailing) {
+                                WebPreview(url: activeURL, pageZoom: pageZoom, fitToWidth: fitToWidth)
+                                    .frame(height: 520)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.quaternary))
+                                Button { fullScreen = true } label: {
+                                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                        .font(.body.weight(.semibold))
+                                        .padding(10)
+                                        .background(.regularMaterial, in: Circle())
+                                }
+                                .accessibilityLabel("Full screen")
+                                .padding(10)
+                            }
                         } else {
                             ProgressView().frame(maxWidth: .infinity, minHeight: 200)
                         }
@@ -139,6 +160,13 @@ struct SuggestionView: View {
         } message: {
             Text("The agent sees your note.")
         }
+        .fullScreenCover(isPresented: $fullScreen) {
+            if let u = (compareBefore ? beforePreview : preview) ?? preview {
+                FullScreenPreview(url: u, title: "Suggestion #\(number)", zoom: $pageZoom, fitToWidth: $fitToWidth)
+            }
+        }
+        .onChange(of: pageZoom) { _, z in PreviewPrefs.setZoom(z, for: slug) }
+        .onChange(of: fitToWidth) { _, fit in PreviewPrefs.setFitToWidth(fit, for: slug) }
     }
 
     private func summary(_ d: SuggestionDetail) -> some View {
