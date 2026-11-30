@@ -201,7 +201,7 @@ struct CalendarImportView: View {
 /// What changed in each version. `scripts/cut_release.sh flightplan` refuses a release until
 /// `currentVersion` and the top entry describe it.
 struct WhatsNewView: View {
-  static let currentVersion = "0.1.0"
+  static let currentVersion = "1.0.0"
   static let seenKey = "whatsNewSeen"
   @Environment(\.dismiss) private var dismiss
 
@@ -212,6 +212,11 @@ struct WhatsNewView: View {
   }
 
   static let releases: [Release] = [
+    Release(version: "1.0.0", items: [
+      ("sparkles", "Try the demo", "No server yet? The demo space runs inside the app with a sample day: agents at work, landings to review and plans to accept."),
+      ("calendar", "Your calendar, planned with agents", "You enter what's yours; agents book focus, review and launch time into what's left, within your daily cap."),
+      ("server.rack", "Self-hosted spaces", "Add your own Flightplan server and your company's; see them side by side or keep them apart."),
+    ]),
     Release(version: "0.1.0", items: [
       ("calendar", "Your calendar, planned with agents", "You enter what's yours; agents book focus, review and launch time into what's left, within your daily cap."),
       ("tray.full", "Landings", "Finished agent work arrives with a decision, a recommendation and a calibrated review estimate."),

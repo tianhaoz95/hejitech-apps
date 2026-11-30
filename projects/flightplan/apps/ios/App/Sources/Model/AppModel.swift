@@ -62,6 +62,19 @@ final class AppModel {
     await refresh()
   }
 
+  /// Adds the built-in demo space (DemoServer): every screen works with sample data, no server needed.
+  func addDemo() async {
+    if let s = spaces.first(where: Demo.isDemo) { selection = .space(s.id); return }
+    var s = Space(url: Demo.url, name: "Demo", userName: "You")
+    s.colorIndex = (spaces.map(\.colorIndex).max() ?? -1) + 1
+    Keychain.set(Demo.token, for: s.id)
+    spaces.append(s)
+    save()
+    await refresh()
+  }
+
+  var hasDemo: Bool { spaces.contains(where: Demo.isDemo) }
+
   func remove(_ id: String) async {
     if let api = api(id) { _ = try? await api.send("POST", "/api/devices/self/revoke") }
     Keychain.delete(id)

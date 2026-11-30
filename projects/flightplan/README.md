@@ -9,6 +9,7 @@ time.
 - **iPhone app** (`apps/ios`, SwiftUI). Its tabs are Today, Calendar (Day / Week / Month), Review
   and Plan. Your entries are solid, agent-placed blocks are dashed, and agent runs are a thin rail
   beside the day.
+- **Try the demo** on the app's first screen: a sample day that runs inside the app, no server needed.
 - **Self-hosted server** (`services/server`, TypeScript, no dependencies). It serves the phone's API
   and the MCP server agents use, and stores everything in one SQLite file.
 

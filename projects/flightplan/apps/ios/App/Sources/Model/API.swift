@@ -16,6 +16,7 @@ struct API {
     let c = URLSessionConfiguration.default
     c.timeoutIntervalForRequest = 15
     c.waitsForConnectivity = false
+    c.protocolClasses = [DemoURLProtocol.self] + (c.protocolClasses ?? [])
     return URLSession(configuration: c)
   }()
 

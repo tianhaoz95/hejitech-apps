@@ -18,7 +18,8 @@ services/server/          @flightplan/server: self-hosted backend, TypeScript, z
   test/                   node --test: full flows on both stores, the HTTP server
   Dockerfile compose.yaml
 apps/ios/                 XcodeGen project (Flightplan.xcodeproj is generated, git-ignored)
-  App/Sources/Model       API client, AppModel (spaces, merge, actions), Keychain, CalendarSync (EventKit), Notifier
+  App/Sources/Model       API client, AppModel (spaces, merge, actions), Keychain, CalendarSync (EventKit), Notifier,
+                          DemoServer ("Try the demo": the server's API in-process via a URLProtocol on demo.flightplan.invalid)
   App/Sources/Views       Today, Calendar (Day/Week/Month grids), Review, Plan, Routine, Spaces, Settings
 scripts/                  release_testflight.sh, asc_build_status.swift, make_icon.swift
 docs/                     GitHub Pages docs (/flightplan/)
@@ -43,7 +44,8 @@ xcodebuild -project Flightplan.xcodeproj -scheme Flightplan -destination "id=<ud
 xcrun devicectl device process launch --device <udid> com.hejitech.flightplan -- -fpServer http://<mac-lan-ip>:8790 -fpCode <code>
 ```
 
-Debug launch arguments: `-fpServer URL -fpCode CODE` (pair on launch, or prefill Add space),
+Debug launch arguments: `-fpDemo YES` (add the demo space), `-fpNoPrompts YES` (no notification prompt, for
+screenshots), `-fpServer URL -fpCode CODE` (pair on launch, or prefill Add space),
 `-fpTab today|calendar|review|plan`, `-fpCalMode day|week|month`, `-fpOpen spaces|settings`.
 Deep link: `flightplan://pair?server=…&code=…` (the CLI prints it).
 
@@ -78,6 +80,14 @@ Deep link: `flightplan://pair?server=…&code=…` (the CLI prints it).
 - **Portability.** Everything in `src/core` uses only Web APIs (fetch Request/Response, Web Crypto,
   Intl). Hosting on Workers or Supabase means writing a `Store` (D1 or Postgres) and exporting
   `handle(fp, request)`. The `transaction()` contract needs a batch or serializable equivalent there.
+
+## Demo space
+
+`DemoServer.swift` answers the app's own API in memory (a sample day like `services/server/src/core/demo.ts`,
+reset on every launch). It's how App Review and curious users try the app without a server, so keep it in step
+with the server: a new app endpoint needs a demo case too, or the demo answers "isn't available in the demo".
+Store screenshots: `-fpNoPrompts YES` plus the demo server (`node src/main.ts demo`) on a 6.9" simulator, saved in
+`apps/ios/AppStore/screenshots/iphone-6.9/` (uploaded with `asc.mjs upload-screenshots … APP_IPHONE_67`).
 
 ## Pitfalls
 

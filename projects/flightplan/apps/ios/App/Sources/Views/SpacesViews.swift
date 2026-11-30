@@ -32,7 +32,7 @@ struct SpacesSheet: View {
                     Text(s.name).font(.body.weight(.medium))
                     if s.locked { Image(systemName: "faceid").font(.caption).foregroundStyle(.secondary) }
                   }
-                  Text("\(URL(string: s.url)?.host ?? s.url) · \(policyName(s.policy))").font(.caption).foregroundStyle(.secondary)
+                  Text(Demo.isDemo(s) ? "Sample data inside the app" : "\(URL(string: s.url)?.host ?? s.url) · \(policyName(s.policy))").font(.caption).foregroundStyle(.secondary)
                   if let e = model.errors[s.id] { Text(e).font(.caption).foregroundStyle(.orange).lineLimit(1) }
                 }
                 Spacer()
@@ -42,6 +42,9 @@ struct SpacesSheet: View {
             .tint(.primary)
           }
           Button { adding = true } label: { Label("Add space", systemImage: "plus") }
+          if !model.hasDemo {
+            Button { Task { await model.addDemo(); dismiss() } } label: { Label("Add the demo space", systemImage: "sparkles") }
+          }
         }
       }
       .navigationTitle("Spaces")
@@ -94,6 +97,7 @@ struct AddSpaceView: View {
 }
 
 struct WelcomeView: View {
+  @Environment(AppModel.self) private var model
   var prefill: (server: String, code: String)?
   var body: some View {
     NavigationStack {
@@ -113,6 +117,12 @@ struct WelcomeView: View {
             Text("Add your first space").bold().frame(maxWidth: .infinity).padding(.vertical, 6)
           }
           .buttonStyle(.borderedProminent).padding(.top, 8)
+          Button { Task { await model.addDemo() } } label: {
+            Text("Try the demo").bold().frame(maxWidth: .infinity).padding(.vertical, 6)
+          }
+          .buttonStyle(.bordered)
+          Text("The demo runs inside the app with a sample day: agents, landings to review and proposed plans. Nothing leaves your phone.")
+            .font(.footnote).foregroundStyle(.secondary)
           Text("Run the server with `docker compose up -d` or `node src/main.ts serve`; it prints a pairing code on first start.")
             .font(.footnote).foregroundStyle(.secondary)
         }

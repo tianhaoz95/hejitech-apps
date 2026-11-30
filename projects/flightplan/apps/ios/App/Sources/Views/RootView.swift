@@ -48,6 +48,7 @@ struct RootView: View {
         try? await model.pair(server: s, code: c)
       }
       #endif
+      if model.spaces.isEmpty && UserDefaults.standard.bool(forKey: "fpDemo") { await model.addDemo() }
       if LaunchArgs.open == "spaces" { showSpaces = true }
       if LaunchArgs.open == "settings" { showSettings = true }
     }
