@@ -3,7 +3,7 @@ import SwiftUI
 /// What's New: `scripts/cut_release.sh folio` refuses an iPhone release until `currentVersion` and
 /// the first `releases` entry describe it.
 enum WhatsNew {
-    static let currentVersion = "0.3.4"
+    static let currentVersion = "0.3.5"
 
     struct Release: Identifiable {
         let version: String
@@ -12,6 +12,11 @@ enum WhatsNew {
     }
 
     static let releases: [Release] = [
+        Release(version: "0.3.5", items: [
+            ("tag", "Tags on artifacts", "Organize artifacts with tags, filter your list or search by tag, and let your agents tag and find artifacts the same way."),
+            ("doc.richtext", "Cleaner Markdown & tables", "Standalone Markdown, CSV, and TSV artifacts now render as clean, readable pages, with drag-and-drop file and ZIP upload on the web."),
+            ("eye", "Visual checks for agents", "Agents can inspect rendered artifacts across viewports and use an upgraded inline viewer."),
+        ]),
         Release(version: "0.3.4", items: [
             ("exclamationmark.bubble", "Clearer confirmations", "Deleting or leaving an artifact, restoring an older version and signing out now ask in one alert in the middle of the screen, with a Cancel button."),
         ]),

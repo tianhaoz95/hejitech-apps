@@ -112,7 +112,7 @@ struct ArtifactView: View {
             SharingView(slug: slug, role: store.role) { Task { await store.load(model.api) } }
         }
         .sheet(isPresented: $showRename) {
-            if let d = store.detail { RenameSheet(slug: slug, title: d.artifact.title, description: d.artifact.description) { Task { await store.load(model.api); await model.refresh() } } }
+            if let d = store.detail { RenameSheet(slug: slug, title: d.artifact.title, description: d.artifact.description, tagsText: d.artifact.tagList.joined(separator: ", ")) { Task { await store.load(model.api); await model.refresh() } } }
         }
         .sheet(item: $exportURL) { url in ShareSheet(items: [url]) }
         .sheet(item: $draft) { d in
@@ -376,6 +376,7 @@ struct RenameSheet: View {
     let slug: String
     @State var title: String
     @State var description: String
+    @State var tagsText: String
     let done: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -386,18 +387,27 @@ struct RenameSheet: View {
             Form {
                 Section("Title") { TextField("Title", text: $title) }
                 Section("Description") { TextField("What it is", text: $description, axis: .vertical).lineLimit(2...5) }
+                Section("Tags") {
+                    TextField("dashboard, q4, design", text: $tagsText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
             }
             .paperBackground()
-            .navigationTitle("Rename")
+            .navigationTitle("Edit details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         busy = true
+                        let tags = tagsText
+                            .split(separator: ",")
+                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty }
                         Task {
                             do {
-                                try await model.api.update(slug, title: title, description: description)
+                                try await model.api.update(slug, title: title, description: description, tags: tags)
                                 done()
                                 dismiss()
                             } catch { model.flash(error.localizedDescription) }

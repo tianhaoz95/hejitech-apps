@@ -2,7 +2,8 @@
 // Gemini, ChatGPT, Codex, Cursor, …) works on the same artifacts with the same tools, and every
 // change is attributed to the agent that made it. `show_artifact` carries an MCP Apps UI
 // (ui://folio/viewer.html) so hosts that support the extension draw the artifact inline.
-import { LIMITS, unifiedDiff } from "@folio/core";
+import { bytesToBase64, LIMITS, unifiedDiff } from "@folio/core";
+import { inspectPage } from "./og.ts";
 import { renderBase } from "./render.ts";
 import {
   access,
@@ -118,8 +119,14 @@ export const TOOLS = [
   {
     name: "list_artifacts",
     title: "List artifacts",
-    description: "Lists the artifacts the person owns or that are shared with them, newest change first, with their role and open suggestion count.",
-    inputSchema: { type: "object", properties: { query: { type: "string", description: "Optional text to filter titles and descriptions." } } },
+    description: "Lists the artifacts the person owns or that are shared with them, newest change first, with their role, tags and open suggestion count.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Optional text to filter titles, descriptions and tags." },
+        tag: { type: "string", description: "Optional tag to filter by (e.g. \"dashboard\" or \"q4-launch\")." },
+      },
+    },
     annotations: { title: "List artifacts", ...RO },
   },
   {
@@ -132,6 +139,7 @@ export const TOOLS = [
       required: ["query"],
       properties: {
         query: { type: "string", description: "Words to look for, e.g. pricing table or \"launch checklist\"." },
+        tag: { type: "string", description: "Optional tag to narrow the search." },
         limit: { type: "integer", minimum: 1, maximum: 50, description: "Most hits to return (default 10)." },
       },
     },
@@ -149,6 +157,7 @@ export const TOOLS = [
         title: { type: "string", maxLength: LIMITS.title },
         description: { type: "string", description: "One or two sentences on what it is and what it's for." },
         files: fileList,
+        tags: { type: "array", items: { type: "string" }, maxItems: 12, description: "Optional lowercase tags to group this artifact (e.g. [\"dashboard\", \"q4\"])." },
         message: { type: "string", description: "Optional note for version 1." },
         visibility: { type: "string", enum: ["private", "link"], description: "private (default): only the person and people they share with. link: anyone with the link can view." },
         ...agentProps,
@@ -223,6 +232,25 @@ export const TOOLS = [
     },
     annotations: { title: "Show artifact", ...RO },
     _meta: { ui: { resourceUri: UI_URI, visibility: ["model", "app"] } },
+  },
+  {
+    name: "inspect_artifact",
+    title: "Inspect rendered artifact",
+    description:
+      "Renders an artifact version or suggestion in headless Chrome and returns a PNG screenshot plus any uncaught JS errors, console.error messages, and failed subresource requests. Use after creating or editing an artifact to verify layout and scripts before showing it to the person.",
+    inputSchema: {
+      type: "object",
+      required: ["artifact"],
+      properties: {
+        artifact: ref,
+        version: { type: "integer", minimum: 1, description: "Version to render (default: current head)." },
+        suggestion: { type: "integer", minimum: 1, description: "Render suggestion #n instead of a version." },
+        path: { type: "string", description: "Optional relative file path inside the artifact (default: entry file)." },
+        viewport: { type: "string", enum: ["desktop", "mobile"], description: "desktop (1280×800, default) or mobile (390×844)." },
+        full_page: { type: "boolean", description: "Capture the full scrollable page instead of the initial viewport." },
+      },
+    },
+    annotations: { title: "Inspect artifact", ...RO },
   },
   {
     name: "list_versions",
@@ -396,12 +424,19 @@ export const TOOLS = [
   },
   {
     name: "update_artifact",
-    title: "Rename or change visibility",
-    description: "Changes an artifact's title, description or visibility (private, or link = anyone with the link can view). Owner only. Make it public only when the person asked.",
+    title: "Rename, tag, or change visibility",
+    description: "Changes an artifact's title, description, tags or visibility (private, or link = anyone with the link can view). Owner only. Make it public only when the person asked.",
     inputSchema: {
       type: "object",
       required: ["artifact"],
-      properties: { artifact: ref, title: { type: "string" }, description: { type: "string" }, visibility: { type: "string", enum: ["private", "link"] }, ...agentProps },
+      properties: {
+        artifact: ref,
+        title: { type: "string" },
+        description: { type: "string" },
+        tags: { type: "array", items: { type: "string" }, maxItems: 12, description: "Replace the artifact's tags (lowercase, up to 12)." },
+        visibility: { type: "string", enum: ["private", "link"] },
+        ...agentProps,
+      },
     },
     annotations: { title: "Update artifact", ...RW, idempotentHint: true },
   },
@@ -447,15 +482,15 @@ function links(env: Env, a: ArtifactRow, version?: number) {
 }
 
 function summary(env: Env, a: ArtifactRow) {
-  return { id: a.id, slug: a.slug, title: a.title, description: a.description, visibility: a.visibility, head_version: a.head_version, ...links(env, a), updated_at: a.updated_at };
+  return { id: a.id, slug: a.slug, title: a.title, description: a.description, visibility: a.visibility, tags: a.tags ?? [], head_version: a.head_version, ...links(env, a), updated_at: a.updated_at };
 }
 
-type Result = { structured: Record<string, unknown>; text?: string };
+type Result = { structured: Record<string, unknown>; text?: string; image?: { data: string; mimeType: string } };
 
 async function callTool(name: string, args: Record<string, unknown>, actor: Actor, db: Db, env: Env): Promise<Result> {
   switch (name) {
     case "list_artifacts": {
-      const rows = await listArtifacts(db, actor.userId!, args.query);
+      const rows = await listArtifacts(db, actor.userId!, args.query, 100, args.tag);
       return {
         structured: {
           artifacts: rows.map((r) => ({ ...r, url: `${env.PUBLIC_URL}/a/${r.slug}` })),
@@ -464,7 +499,7 @@ async function callTool(name: string, args: Record<string, unknown>, actor: Acto
       };
     }
     case "search_artifacts": {
-      const hits = await searchArtifacts(db, actor.userId!, args.query, Number(args.limit) || 10);
+      const hits = await searchArtifacts(db, actor.userId!, args.query, Number(args.limit) || 10, args.tag);
       return {
         structured: {
           query: args.query,
@@ -472,6 +507,7 @@ async function callTool(name: string, args: Record<string, unknown>, actor: Acto
             slug: h.artifact.slug,
             title: h.artifact.title,
             description: h.artifact.description,
+            tags: h.artifact.tags ?? [],
             role: h.artifact.role,
             head_version: h.artifact.head_version,
             updated_at: h.artifact.updated_at,
@@ -550,7 +586,11 @@ async function callTool(name: string, args: Record<string, unknown>, actor: Acto
     case "show_artifact": {
       const { a, role } = await access(db, actor, args.artifact, "read");
       const sug = args.suggestion ? Number(args.suggestion) : null;
-      const v = sug ? null : await loadVersion(db, a, (args.version as number | undefined) ?? null);
+      const [v, sugg, comments] = await Promise.all([
+        sug ? Promise.resolve(null) : loadVersion(db, a, (args.version as number | undefined) ?? null),
+        listSuggestions(db, actor, a.id, "open"),
+        listComments(db, actor, a.id),
+      ]);
       const target = sug ? (`s${sug}` as const) : v!.number;
       const render = await renderBase(env, a, target);
       const view = sug ? `${env.PUBLIC_URL}/a/${a.slug}/s/${sug}` : `${env.PUBLIC_URL}/a/${a.slug}${v!.number === a.head_version ? "" : `/v/${v!.number}`}`;
@@ -559,10 +599,41 @@ async function callTool(name: string, args: Record<string, unknown>, actor: Acto
           artifact: summary(env, a),
           your_role: role,
           showing: sug ? { suggestion: sug } : { version: v!.number, agent: v!.agent, message: v!.message },
+          open_suggestions: sugg.suggestions.map((s) => ({ number: s.number, title: s.title, agent: s.agent })),
+          unresolved_comments: comments.comments.length,
           render_url: render,
           view_url: view,
         },
         text: `"${a.title}" ${sug ? `with suggestion #${sug}` : `version ${v!.number}`}: ${view}`,
+      };
+    }
+    case "inspect_artifact": {
+      const { a } = await access(db, actor, args.artifact, "read");
+      const sug = args.suggestion ? Number(args.suggestion) : null;
+      const v = sug ? null : await loadVersion(db, a, (args.version as number | undefined) ?? null);
+      const target = sug ? (`s${sug}` as const) : v!.number;
+      const base = await renderBase(env, a, target);
+      const rel = typeof args.path === "string" ? args.path.replace(/^\/+/, "") : "";
+      const renderUrl = rel ? `${base}${rel.split("/").map(encodeURIComponent).join("/")}` : base;
+      const viewport = args.viewport === "mobile" ? "mobile" : "desktop";
+      const r = await inspectPage(env, renderUrl, { viewport, fullPage: args.full_page === true });
+      const issues = r.page_errors.length + r.console_errors.length + r.failed_requests.length;
+      return {
+        structured: {
+          artifact: a.slug,
+          showing: sug ? { suggestion: sug } : { version: v!.number },
+          viewport: { name: viewport, width: r.width, height: r.height },
+          available: r.available,
+          page_errors: r.page_errors,
+          console_errors: r.console_errors,
+          failed_requests: r.failed_requests,
+          render_url: renderUrl,
+          note: UNTRUSTED,
+        },
+        text: r.available
+          ? `Rendered "${a.title}" (${sug ? `suggestion #${sug}` : `v${v!.number}`}, ${viewport} ${r.width}×${r.height}): ${issues ? `${issues} issue(s) found` : "no runtime errors"}.`
+          : `Browser rendering isn't configured on this server; open ${renderUrl} to inspect.`,
+        ...(r.image ? { image: { data: bytesToBase64(r.image), mimeType: "image/png" } } : {}),
       };
     }
     case "list_versions": {
@@ -776,7 +847,9 @@ export async function handleMcp(req: Request, caller: Caller, db: Db, env: Env):
         const actor = agentActor(caller.userId, { declared: args.agent, client: session.client, connection: caller.connection, model: args.model });
         try {
           const r = await callTool(name, args, actor, db, env);
-          return reply({ content: [{ type: "text", text: r.text ?? JSON.stringify(r.structured, null, 2) }], structuredContent: r.structured });
+          const content: Record<string, unknown>[] = [{ type: "text", text: r.text ?? JSON.stringify(r.structured, null, 2) }];
+          if (r.image) content.push({ type: "image", data: r.image.data, mimeType: r.image.mimeType });
+          return reply({ content, structuredContent: r.structured });
         } catch (e) {
           if (e instanceof FolioError) {
             const structured = { error: e.code, message: e.message, ...e.extra };

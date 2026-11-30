@@ -112,17 +112,17 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   }
   if (path === "/api/artifacts" && method === "GET") {
     need();
-    return reply(await listArtifacts(db, actor.userId!, url.searchParams.get("q") ?? undefined, 500));
+    return reply(await listArtifacts(db, actor.userId!, url.searchParams.get("q") ?? undefined, 500, url.searchParams.get("tag") ?? undefined));
   }
   if (path === "/api/artifacts" && method === "POST") {
     need();
     const b = await body(req);
-    const { a, version } = await createArtifact(db, actor, { title: b.title, description: b.description, files: b.files, message: b.message, visibility: b.visibility });
+    const { a, version } = await createArtifact(db, actor, { title: b.title, description: b.description, files: b.files, message: b.message, visibility: b.visibility, tags: b.tags });
     return reply({ slug: a.slug, id: a.id, version }, 201);
   }
   if (path === "/api/search" && method === "GET") {
     need();
-    return reply(await searchArtifacts(db, actor.userId!, url.searchParams.get("q") ?? "", Number(url.searchParams.get("limit")) || 30));
+    return reply(await searchArtifacts(db, actor.userId!, url.searchParams.get("q") ?? "", Number(url.searchParams.get("limit")) || 30, url.searchParams.get("tag") ?? undefined));
   }
 
   // ---------------------------------------------------------------- Pro (billing.ts, appstore.ts, plan.ts)

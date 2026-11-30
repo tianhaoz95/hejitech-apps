@@ -30,10 +30,13 @@ public struct ArtifactSummary: Codable, Hashable, Identifiable, Sendable {
     public var unresolved_comments: Int?
     /// Starred by the signed-in person (absent from servers older than 0.2.4).
     public var favorite: Bool?
+    /// Lightweight labels (absent from servers older than 0.3.5).
+    public var tags: [String]?
     public var updated_at: Date
     public var created_at: Date
 
     public var isFavorite: Bool { favorite ?? false }
+    public var tagList: [String] { tags ?? [] }
     /// Open suggestions the signed-in person can accept or reject (viewers can't review).
     public var needsReview: Bool { open_suggestions > 0 && role.canReview }
 }
@@ -87,8 +90,11 @@ public struct Artifact: Codable, Hashable, Sendable {
     public var title: String
     public var description: String
     public var visibility: Visibility
+    public var tags: [String]?
     public var head_version: Int
     public var updated_at: Date?
+
+    public var tagList: [String] { tags ?? [] }
 }
 
 public struct VersionHead: Codable, Hashable, Sendable {

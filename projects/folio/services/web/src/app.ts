@@ -1,5 +1,6 @@
 // The dashboard: your artifacts and the ones shared with you, recent activity, and a blank new one.
 import { agentBadge, api, el, requireSession, spinner, timeAgo, toast } from "./common.ts";
+import { filesToEntries } from "./upload.ts";
 
 const root = document.getElementById("app")!;
 
@@ -12,6 +13,7 @@ interface Summary {
   head_version: number;
   open_suggestions: number;
   favorite?: boolean;
+  tags?: string[];
   updated_at: string;
 }
 interface Ev {
@@ -44,6 +46,7 @@ main { max-width: 680px; margin: 64px auto; padding: 0 20px; }
 `;
 
 let query = "";
+let activeTag: string | null = null;
 let openMenuEl: { menu: HTMLElement; anchor: HTMLElement } | null = null;
 
 function closeMenu() {
@@ -70,6 +73,7 @@ async function render() {
   const [items, events] = await Promise.all([api<Summary[]>("/api/artifacts"), api<Ev[]>("/api/activity")]);
 
   let items_ = items;
+  const tagBar = el("div", { class: "tag-bar", hidden: true });
   const favGrid = el("div", { class: "artifact-grid" });
   const favSection = el("section", { class: "section", style: "margin-bottom: 28px" }, el("h2", { class: "grid-head" }, "Favorites"), favGrid);
   const allHead = el("h2", { class: "grid-head" }, "Artifacts");
@@ -81,16 +85,17 @@ async function render() {
       { class: "card", href: `/a/${a.slug}` },
       el("div", { class: "title" }, a.favorite ? el("span", { class: "fav-star", "aria-label": "Favorite" }, "★") : null, a.title),
       moreButton(a),
-              a.description ? el("div", { class: "desc" }, a.description) : el("div", { class: "desc faint" }, "No description"),
-              el(
-                "div",
-                { class: "foot" },
-                el("span", {}, `v${a.head_version}`),
-                el("span", {}, "·"),
-                el("span", {}, timeAgo(a.updated_at)),
-                a.role !== "owner" && el("span", { class: "pill" }, a.role === "editor" ? "Shared · editor" : "Shared · viewer"),
-                a.visibility === "link" && el("span", { class: "pill" }, "Link"),
-                a.open_suggestions > 0 && el("span", { class: "pill accent" }, `${a.open_suggestions} suggestion${a.open_suggestions === 1 ? "" : "s"}`)
+      a.description ? el("div", { class: "desc" }, a.description) : el("div", { class: "desc faint" }, "No description"),
+      el(
+        "div",
+        { class: "foot" },
+        el("span", {}, `v${a.head_version}`),
+        el("span", {}, "·"),
+        el("span", {}, timeAgo(a.updated_at)),
+        a.role !== "owner" && el("span", { class: "pill" }, a.role === "editor" ? "Shared · editor" : "Shared · viewer"),
+        a.visibility === "link" && el("span", { class: "pill" }, "Link"),
+        a.open_suggestions > 0 && el("span", { class: "pill accent" }, `${a.open_suggestions} suggestion${a.open_suggestions === 1 ? "" : "s"}`),
+        ...(a.tags ?? []).slice(0, 3).map((t) => el("span", { class: "pill" }, `#${t}`))
       )
     );
 
@@ -161,9 +166,37 @@ async function render() {
     }
   };
 
+  const drawTags = () => {
+    const counts = new Map<string, number>();
+    for (const a of items_) for (const t of a.tags ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+    const sorted = [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+    if (!sorted.length) {
+      activeTag = null;
+      tagBar.hidden = true;
+      return;
+    }
+    if (activeTag && !counts.has(activeTag)) activeTag = null;
+    tagBar.hidden = false;
+    const chip = (label: string, tag: string | null) => {
+      const b = el("button", { class: "tag-chip", type: "button", "aria-pressed": String(activeTag === tag) }, label);
+      b.addEventListener("click", () => {
+        activeTag = activeTag === tag ? null : tag;
+        draw();
+        searchFiles();
+      });
+      return b;
+    };
+    tagBar.replaceChildren(chip("All", null), ...sorted.map(([t, n]) => chip(`#${t} (${n})`, t)));
+  };
+
   const draw = () => {
+    drawTags();
     const q = query.trim().toLowerCase();
-    const shown = items_.filter((a) => !q || a.title.toLowerCase().includes(q) || a.description.toLowerCase().includes(q));
+    const shown = items_.filter((a) => {
+      if (activeTag && !(a.tags ?? []).includes(activeTag)) return false;
+      if (!q) return true;
+      return a.title.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || (a.tags ?? []).some((t) => t.includes(q.replace(/^#/, "")));
+    });
     const favs = shown.filter((a) => a.favorite);
     const rest = shown.filter((a) => !a.favorite);
     favSection.hidden = !favs.length;
@@ -174,7 +207,7 @@ async function render() {
         ? rest.map(card)
         : favs.length
           ? []
-          : [el("div", { class: "empty", style: "grid-column: 1 / -1" }, items_.length ? "No titles or descriptions match." : "No artifacts yet. Ask a connected agent to make one, or start a blank one.")])
+          : [el("div", { class: "empty", style: "grid-column: 1 / -1" }, items_.length ? "No artifacts match this filter." : "No artifacts yet. Ask a connected agent to make one, or start a blank one.")])
     );
   };
   draw();
@@ -207,7 +240,8 @@ async function render() {
     searchTimer = window.setTimeout(async () => {
       const seq = ++searchSeq;
       try {
-        const hits = await api<{ artifact: Summary; matched_in: string[]; files: { path: string; excerpt: string }[] }[]>(`/api/search?q=${encodeURIComponent(q)}`);
+        const tagParam = activeTag ? `&tag=${encodeURIComponent(activeTag)}` : "";
+        const hits = await api<{ artifact: Summary; matched_in: string[]; files: { path: string; excerpt: string }[] }[]>(`/api/search?q=${encodeURIComponent(q)}${tagParam}`);
         if (seq !== searchSeq) return;
         const inFiles = hits.filter((h) => h.files.length);
         const words = q.toLowerCase().split(/\s+/).map((w) => w.replace(/"/g, "")).filter(Boolean);
@@ -238,6 +272,28 @@ async function render() {
     query = search.value;
     draw();
     searchFiles();
+  });
+
+  const importInput = el("input", { type: "file", multiple: true, hidden: true }) as HTMLInputElement;
+  const importBtn = el("button", { class: "btn secondary", type: "button", title: "Import a .zip archive or files into a new artifact" }, "Import");
+  importBtn.addEventListener("click", () => {
+    importInput.value = "";
+    importInput.click();
+  });
+  importInput.addEventListener("change", async () => {
+    if (!importInput.files?.length) return;
+    importBtn.disabled = true;
+    try {
+      const { files, titleHint } = await filesToEntries(importInput.files);
+      const r = await api<{ slug: string }>("/api/artifacts", {
+        method: "POST",
+        json: { title: titleHint, files, message: `Imported ${files.length} file${files.length === 1 ? "" : "s"}` },
+      });
+      location.href = `/a/${r.slug}`;
+    } catch (e) {
+      toast((e as Error).message, "error");
+      importBtn.disabled = false;
+    }
   });
 
   const create = el("button", { class: "btn primary", type: "button" }, "New artifact");
@@ -274,7 +330,8 @@ async function render() {
     el(
       "div",
       { class: "page" },
-      el("div", { class: "page-head" }, el("h1", {}, "Artifacts"), el("span", { class: "spacer" }), search, create),
+      el("div", { class: "page-head" }, el("h1", {}, "Artifacts"), el("span", { class: "spacer" }), search, importBtn, importInput, create),
+      tagBar,
       favSection,
       allHead,
       grid,

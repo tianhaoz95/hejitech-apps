@@ -85,6 +85,63 @@ export async function screenshot(env: Env, url: string): Promise<Uint8Array | nu
   }
 }
 
+export interface InspectResult {
+  available: boolean;
+  width: number;
+  height: number;
+  image: Uint8Array | null;
+  page_errors: string[];
+  console_errors: string[];
+  failed_requests: { url: string; status: number | string }[];
+}
+
+/**
+ * Renders an artifact URL in headless Chrome (Cloudflare Browser Rendering) and returns a PNG
+ * screenshot plus any uncaught JS errors, console.error messages, and failed subresource requests.
+ */
+export async function inspectPage(
+  env: Env,
+  url: string,
+  opts: { viewport?: "desktop" | "mobile"; fullPage?: boolean } = {}
+): Promise<InspectResult> {
+  const mobile = opts.viewport === "mobile";
+  const width = mobile ? 390 : 1280;
+  const height = mobile ? 844 : 800;
+  if (!env.BROWSER) {
+    return { available: false, width, height, image: null, page_errors: [], console_errors: [], failed_requests: [] };
+  }
+  const page_errors: string[] = [];
+  const console_errors: string[] = [];
+  const failed_requests: { url: string; status: number | string }[] = [];
+  const browser = await puppeteer.launch(env.BROWSER as never);
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width, height, deviceScaleFactor: 1, isMobile: mobile });
+    page.on("pageerror", (err: unknown) => {
+      if (page_errors.length < 20) page_errors.push(err instanceof Error ? err.message : String(err));
+    });
+    page.on("console", (msg: { type(): string; text(): string }) => {
+      if (msg.type() === "error" && console_errors.length < 20) console_errors.push(msg.text().slice(0, 500));
+    });
+    page.on("requestfailed", (req: { url(): string; failure(): { errorText?: string } | null }) => {
+      if (failed_requests.length < 20) {
+        failed_requests.push({ url: req.url().slice(0, 300), status: req.failure()?.errorText || "failed" });
+      }
+    });
+    page.on("response", (res: { url(): string; status(): number }) => {
+      if (res.status() >= 400 && failed_requests.length < 20) {
+        failed_requests.push({ url: res.url().slice(0, 300), status: res.status() });
+      }
+    });
+    await page.goto(url, { waitUntil: "networkidle0", timeout: 8000 }).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 400));
+    const shot = (await page.screenshot({ type: "png", fullPage: !!opts.fullPage })) as Uint8Array;
+    return { available: true, width, height, image: new Uint8Array(shot), page_errors, console_errors, failed_requests };
+  } finally {
+    await browser.close().catch(() => undefined);
+  }
+}
+
 /** GET /og/<slug>/<version>.png */
 export async function handleOg(req: Request, env: Env, db: Db, url: URL): Promise<Response> {
   const m = url.pathname.match(/^\/og\/([^/]+)\/(\d+)\.png$/);

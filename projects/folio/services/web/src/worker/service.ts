@@ -13,6 +13,8 @@ import {
   LIMITS,
   newSlug,
   normalizePath,
+  normalizeTag,
+  normalizeTags,
   OpError,
   parseArtifactRef,
   parseOps,
@@ -70,6 +72,7 @@ export interface ArtifactRow {
   head_version: number;
   forked_from: string | null;
   forked_from_version: number | null;
+  tags: string[];
   created_at: string;
   updated_at: string;
 }
@@ -112,7 +115,7 @@ export interface SuggestionRow {
   resolved_at: string | null;
 }
 
-const ARTIFACT_COLS = "id, slug, owner_id, title, description, visibility, head_version, forked_from, forked_from_version, created_at, updated_at";
+const ARTIFACT_COLS = "id, slug, owner_id, title, description, visibility, head_version, forked_from, forked_from_version, tags, created_at, updated_at";
 
 function fail(error: { message: string } | null, what: string): void {
   if (error) throw new FolioError(500, "database", `couldn't ${what}: ${error.message}`);
@@ -418,7 +421,7 @@ function titleFromHtml(files: Record<string, WorkingFile>): string {
 export async function createArtifact(
   db: Db,
   actor: Actor,
-  input: { title?: unknown; description?: unknown; files: unknown; message?: unknown; visibility?: unknown; forkedFrom?: { id: string; version: number } }
+  input: { title?: unknown; description?: unknown; files: unknown; message?: unknown; visibility?: unknown; tags?: unknown; forkedFrom?: { id: string; version: number } }
 ): Promise<{ a: ArtifactRow; version: number }> {
   if (!actor.userId) throw new FolioError(401, "sign_in", "Sign in to create artifacts.");
   if (!Array.isArray(input.files) || !input.files.length) {
@@ -441,6 +444,7 @@ export async function createArtifact(
   }
   const title = clampText(input.title, LIMITS.title) || titleFromHtml(built.files) || "Untitled";
   const visibility: Visibility = input.visibility === "link" ? "link" : "private";
+  const tags = normalizeTags(input.tags);
   let slug = newSlug();
   let row: ArtifactRow | null = null;
   for (let i = 0; i < 4 && !row; i++) {
@@ -452,6 +456,7 @@ export async function createArtifact(
         title,
         description: clampText(input.description, LIMITS.description),
         visibility,
+        tags,
         ...(input.forkedFrom ? { forked_from: input.forkedFrom.id, forked_from_version: input.forkedFrom.version } : {}),
       })
       .select(ARTIFACT_COLS)
@@ -512,7 +517,7 @@ export async function updateArtifact(
   db: Db,
   actor: Actor,
   ref: unknown,
-  input: { title?: unknown; description?: unknown; visibility?: unknown }
+  input: { title?: unknown; description?: unknown; visibility?: unknown; tags?: unknown }
 ): Promise<ArtifactRow> {
   const { a } = await access(db, actor, ref, "manage");
   const patch: Record<string, unknown> = {};
@@ -531,6 +536,11 @@ export async function updateArtifact(
     if (input.visibility !== "private" && input.visibility !== "link") throw new FolioError(400, "visibility", "visibility is private or link");
     patch.visibility = input.visibility;
     changes.push(input.visibility === "link" ? "anyone with the link can view" : "only members can view");
+  }
+  if (input.tags !== undefined) {
+    const tags = normalizeTags(input.tags);
+    patch.tags = tags;
+    changes.push(tags.length ? `tagged ${tags.map((t) => `#${t}`).join(" ")}` : "cleared tags");
   }
   if (!changes.length) return a;
   const { data, error } = await db.from("artifacts").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", a.id).select(ARTIFACT_COLS).single();
@@ -640,6 +650,7 @@ export async function forkArtifact(db: Db, actor: Actor, ref: unknown, input: { 
     title: clampText(input.title, LIMITS.title) || `${a.title} (fork)`,
     description: a.description,
     files,
+    tags: a.tags,
     message: `Forked from ${a.slug} v${v.number}`,
     forkedFrom: { id: a.id, version: v.number },
   });
@@ -665,11 +676,12 @@ export interface ArtifactSummary {
   unresolved_comments: number;
   /** Starred by the person listing (per person, not per artifact). */
   favorite: boolean;
+  tags: string[];
   updated_at: string;
   created_at: string;
 }
 
-export async function listArtifacts(db: Db, userId: string, query?: unknown, limit = 100): Promise<ArtifactSummary[]> {
+export async function listArtifacts(db: Db, userId: string, query?: unknown, limit = 100, tag?: unknown): Promise<ArtifactSummary[]> {
   const [{ data: owned, error: e1 }, { data: memberRows, error: e2 }, { data: favRows, error: e3 }] = await Promise.all([
     db.from("artifacts").select(ARTIFACT_COLS).eq("owner_id", userId).order("updated_at", { ascending: false }).limit(1000),
     db.from("members").select("artifact_id, role").eq("user_id", userId),
@@ -685,8 +697,10 @@ export async function listArtifacts(db: Db, userId: string, query?: unknown, lim
     shared = (data ?? []) as ArtifactRow[];
   }
   let rows = [...((owned ?? []) as ArtifactRow[]).map((a) => ({ a, role: "owner" as Role })), ...shared.map((a) => ({ a, role: roles.get(a.id)! }))];
+  const wantTag = normalizeTag(tag);
+  if (wantTag) rows = rows.filter(({ a }) => (a.tags ?? []).includes(wantTag));
   const q = typeof query === "string" ? query.trim().toLowerCase() : "";
-  if (q) rows = rows.filter(({ a }) => a.title.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || a.slug === q);
+  if (q) rows = rows.filter(({ a }) => a.title.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || a.slug === q || (a.tags ?? []).some((t) => t.includes(q.replace(/^#/, ""))));
   rows.sort((x, y) => y.a.updated_at.localeCompare(x.a.updated_at));
   rows = rows.slice(0, limit);
   const counts = new Map<string, number>();
@@ -717,6 +731,7 @@ export async function listArtifacts(db: Db, userId: string, query?: unknown, lim
     review_agent: reviewAgents.get(a.id) ?? null,
     unresolved_comments: comments.get(a.id) ?? 0,
     favorite: favs.has(a.id),
+    tags: a.tags ?? [],
     updated_at: a.updated_at,
     created_at: a.created_at,
   }));
@@ -1290,10 +1305,10 @@ export function excerpt(raw: string, term: string, width = 160, markup = true): 
  * word of the query (case-insensitive; "quoted phrases" stay together). Best first: title hits,
  * then description, then files, newer first among equals.
  */
-export async function searchArtifacts(db: Db, userId: string, query: unknown, limit = 20): Promise<SearchHit[]> {
+export async function searchArtifacts(db: Db, userId: string, query: unknown, limit = 20, tag?: unknown): Promise<SearchHit[]> {
   const terms = searchTerms(query);
   if (!terms.length) throw new FolioError(400, "query", "query is required: the words to look for.");
-  const all = await listArtifacts(db, userId, undefined, 1000);
+  const all = await listArtifacts(db, userId, undefined, 1000, tag);
   if (!all.length) return [];
   const has = (s: string) => terms.every((t) => s.toLowerCase().includes(t));
   const { data, error } = await db.rpc("search_files", { p_artifacts: all.map((a) => a.id), p_terms: terms, p_limit: 100 });

@@ -13,12 +13,15 @@ import {
   isTextType,
   newSlug,
   normalizePath,
+  normalizeTag,
+  normalizeTags,
   OpError,
   parseArtifactRef,
   parseOps,
   pathsToLoad,
   SLUG_RE,
   unifiedDiff,
+  unzip,
   zip,
   type Manifest,
 } from "../src/index.ts";
@@ -177,6 +180,21 @@ describe("zip", () => {
     expect(v.getUint32(z.length - 22, true)).toBe(0x06054b50);
     expect(v.getUint16(z.length - 22 + 10, true)).toBe(1);
   });
+  it("unzips stored entries, strips shared wrapper folder and skips macOS junk", async () => {
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const z = zip([
+      { path: "site/index.html", data: enc.encode("<h1>hi</h1>") },
+      { path: "site/css/app.css", data: enc.encode("body{}") },
+      { path: "__MACOSX/._index.html", data: enc.encode("junk") },
+      { path: "site/.DS_Store", data: enc.encode("junk") },
+    ]);
+    const out = await unzip(z);
+    expect(out.map((e) => [e.path, dec.decode(e.data)])).toEqual([
+      ["index.html", "<h1>hi</h1>"],
+      ["css/app.css", "body{}"],
+    ]);
+  });
 });
 
 describe("model", () => {
@@ -201,5 +219,11 @@ describe("model", () => {
     expect(agentLabel({ client: "claude-code" })).toBe("claude-code");
     expect(agentLabel({ connection: "My token" })).toBe("My token");
     expect(agentLabel({})).toBe("Agent");
+  });
+  it("normalizes tags", () => {
+    expect(normalizeTag(" #Q4_Launch! ")).toBe("q4-launch");
+    expect(normalizeTag("   ")).toBeNull();
+    expect(normalizeTags("#Dashboard, Q4 Launch, dashboard, , design_v2")).toEqual(["dashboard", "q4-launch", "design-v2"]);
+    expect(normalizeTags(["A", "b", "a"])).toEqual(["a", "b"]);
   });
 });

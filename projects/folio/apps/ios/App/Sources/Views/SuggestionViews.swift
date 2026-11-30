@@ -77,6 +77,8 @@ struct SuggestionView: View {
     @State private var role: Role = .viewer
     @State private var comments: [Comment] = []
     @State private var preview: URL?
+    @State private var beforePreview: URL?
+    @State private var compareBefore = false
     @State private var mode = 0
     @State private var error: String?
     @State private var busy = false
@@ -97,7 +99,14 @@ struct SuggestionView: View {
                         if mode == 0 {
                             DiffList(files: d.files)
                         } else if let preview {
-                            WebPreview(url: preview)
+                            if beforePreview != nil {
+                                Picker("Compare", selection: $compareBefore) {
+                                    Text("Suggestion #\(number)").tag(false)
+                                    Text("Before (v\(d.suggestion.base_version))").tag(true)
+                                }
+                                .pickerStyle(.segmented)
+                            }
+                            WebPreview(url: (compareBefore ? beforePreview : preview) ?? preview)
                                 .frame(height: 520)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.quaternary))
@@ -195,6 +204,7 @@ struct SuggestionView: View {
                 role = aa.role ?? .viewer
                 if preview == nil, dd.suggestion.status == .open { preview = try? await model.api.renderURL(slug, suggestion: number) }
                 if preview == nil, let v = dd.suggestion.result_version { preview = try? await model.api.renderURL(slug, version: v) }
+                if beforePreview == nil { beforePreview = try? await model.api.renderURL(slug, version: dd.suggestion.base_version) }
             } catch {
                 self.error = error.localizedDescription
             }

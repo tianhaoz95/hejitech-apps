@@ -15,14 +15,28 @@ struct HomeView: View {
     @State private var showActivity = false
     @State private var showConnect = false
     @State private var pendingRemoval: ArtifactSummary?
+    @State private var selectedTag: String?
     /// Artifacts whose files contain the words (GET /api/search), minus the title matches above.
     @State private var fileHits: [SearchHit] = []
     @AppStorage(HomeSpacing.storageKey) private var spacing: HomeSpacing = .compact
 
+    private var allTags: [String] {
+        var counts: [String: Int] = [:]
+        for a in model.artifacts { for t in a.tagList { counts[t, default: 0] += 1 } }
+        return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
+    }
+
+    private var filteredArtifacts: [ArtifactSummary] {
+        guard let tag = selectedTag else { return model.artifacts }
+        return model.artifacts.filter { $0.tagList.contains(tag) }
+    }
+
     private var matches: [ArtifactSummary] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return model.artifacts }
-        return model.artifacts.filter { $0.title.lowercased().contains(q) || $0.description.lowercased().contains(q) }
+        let base = filteredArtifacts
+        guard !q.isEmpty else { return base }
+        let qTag = q.hasPrefix("#") ? String(q.dropFirst()) : q
+        return base.filter { $0.title.lowercased().contains(q) || $0.description.lowercased().contains(q) || $0.tagList.contains(where: { $0.contains(qTag) }) }
     }
 
     var body: some View {
@@ -40,7 +54,10 @@ struct HomeView: View {
                         ForEach(insideHits) { h in row(h.artifact) { FileHitRow(hit: h, words: searchWords) } }
                     }
                 } else if !model.artifacts.isEmpty {
-                    strip(HomeSections(model.artifacts))
+                    if !allTags.isEmpty {
+                        tagStrip.homeRow()
+                    }
+                    strip(HomeSections(filteredArtifacts))
                 }
             }
             .listStyle(.plain)
@@ -131,6 +148,32 @@ struct HomeView: View {
         .fixedSize()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private var tagStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                tagPill("All", tag: nil)
+                ForEach(allTags, id: \.self) { t in tagPill("#\(t)", tag: t) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        }
+    }
+
+    private func tagPill(_ label: String, tag: String?) -> some View {
+        let active = selectedTag == tag
+        return Button {
+            withAnimation(.snappy) { selectedTag = active ? nil : tag }
+        } label: {
+            Text(label)
+                .font(.caption.weight(active ? .semibold : .medium))
+                .foregroundStyle(active ? Color.accentColor : Color.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(active ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var searchWords: [String] {

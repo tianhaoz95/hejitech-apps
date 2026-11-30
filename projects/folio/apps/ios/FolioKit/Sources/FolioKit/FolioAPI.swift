@@ -25,13 +25,18 @@ public struct FolioAPI: Sendable {
 
     // MARK: artifacts
 
-    public func artifacts(query: String? = nil) async throws -> [ArtifactSummary] {
-        try await get("api/artifacts", query.map { ["q": $0] } ?? [:])
+    public func artifacts(query: String? = nil, tag: String? = nil) async throws -> [ArtifactSummary] {
+        var q: [String: String] = [:]
+        if let query { q["q"] = query }
+        if let tag { q["tag"] = tag }
+        return try await get("api/artifacts", q)
     }
 
     /// Artifacts whose title, description or current files contain every word (server 0.3.0+).
-    public func search(_ query: String) async throws -> [SearchHit] {
-        try await get("api/search", ["q": query])
+    public func search(_ query: String, tag: String? = nil) async throws -> [SearchHit] {
+        var q: [String: String] = ["q": query]
+        if let tag { q["tag"] = tag }
+        return try await get("api/search", q)
     }
 
     // MARK: Pro
@@ -54,11 +59,12 @@ public struct FolioAPI: Sendable {
         return try await send("POST", "api/artifacts", body)
     }
 
-    public func update(_ slug: String, title: String? = nil, description: String? = nil, visibility: Visibility? = nil) async throws {
+    public func update(_ slug: String, title: String? = nil, description: String? = nil, visibility: Visibility? = nil, tags: [String]? = nil) async throws {
         var body: [String: Any] = [:]
         if let title { body["title"] = title }
         if let description { body["description"] = description }
         if let visibility { body["visibility"] = visibility.rawValue }
+        if let tags { body["tags"] = tags }
         let _: Ignored = try await send("PATCH", "api/artifacts/\(enc(slug))", body)
     }
 

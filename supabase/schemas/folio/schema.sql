@@ -23,10 +23,13 @@ create table folio.artifacts (
   forked_from_version integer,
   -- Counters for per-artifact numbers (suggestion #1, #2, …).
   next_suggestion integer not null default 1,
+  -- Lightweight labels for grouping artifacts (lowercase, normalized in @folio/core).
+  tags text[] not null default '{}',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 create index artifacts_owner on folio.artifacts(owner_id, updated_at desc);
+create index artifacts_tags on folio.artifacts using gin (tags);
 
 -- People besides the owner who can open an artifact.
 create table folio.members (

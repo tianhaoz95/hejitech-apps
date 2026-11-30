@@ -10,6 +10,7 @@
 // expiring token (`<exp>.<mac>`) handed out to people and agents who may read it.
 import { contentTypeFor, entryFile, isTextType, SLUG_RE } from "@folio/core";
 import { DATA_PATH } from "@folio/core";
+import { renderDelimitedDocument, renderMarkdownDocument } from "./doc-render.ts";
 import { dataRow, findArtifact, FolioError, loadTexts, loadVersion, readBytes, suggestionFiles, type ArtifactRow, type SuggestionRow } from "./service.ts";
 import { withSelectHelper } from "./select-helper.ts";
 import { b64url, sha256, type Db, type Env } from "./store.ts";
@@ -127,8 +128,26 @@ export async function handleRender(req: Request, env: Env, db: Db, url: URL): Pr
         body = new TextEncoder().encode(t[f.hash] ?? "");
       } else body = await readBytes(db, a.id, f.hash, f.type);
     }
+    // Standalone Markdown / CSV / TSV preview: wrap in clean HTML when viewed in the workspace
+    // (?folio=select) or opened directly as an entry document by a browser, never on raw fetches.
+    const wantRaw = url.searchParams.get("raw") === "1";
+    const isSelectFrame = url.searchParams.get("folio") === "select";
+    const wantsHtmlNav = !rest && (req.headers.get("Accept") ?? "").includes("text/html");
+    const effectiveType = type || contentTypeFor(path);
+    if (!wantRaw && (isSelectFrame || wantsHtmlNav)) {
+      if (effectiveType.startsWith("text/markdown") || /\.md$/i.test(path)) {
+        body = new TextEncoder().encode(renderMarkdownDocument(path, new TextDecoder().decode(body)));
+        type = "text/html; charset=utf-8";
+      } else if (effectiveType.startsWith("text/csv") || /\.csv$/i.test(path)) {
+        body = new TextEncoder().encode(renderDelimitedDocument(path, new TextDecoder().decode(body), ","));
+        type = "text/html; charset=utf-8";
+      } else if (effectiveType.startsWith("text/tab-separated-values") || /\.tsv$/i.test(path)) {
+        body = new TextEncoder().encode(renderDelimitedDocument(path, new TextDecoder().decode(body), "\t"));
+        type = "text/html; charset=utf-8";
+      }
+    }
     // Framed by the workspace for commenting on a selection: add the helper (select-helper.ts).
-    if (url.searchParams.get("folio") === "select" && (type || contentTypeFor(path)).startsWith("text/html")) {
+    if (isSelectFrame && (type || contentTypeFor(path)).startsWith("text/html")) {
       body = new TextEncoder().encode(withSelectHelper(new TextDecoder().decode(body), new URL(env.PUBLIC_URL).origin));
     }
     const headers = new Headers({

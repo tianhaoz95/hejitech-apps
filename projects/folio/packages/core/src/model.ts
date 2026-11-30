@@ -69,3 +69,36 @@ export function agentLabel(parts: { declared?: unknown; client?: string | null; 
 export function clampText(v: unknown, max: number): string {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
 }
+
+export const MAX_TAGS = 12;
+export const MAX_TAG_LENGTH = 32;
+
+/** Normalizes one tag: lowercase, leading # stripped, spaces/underscores -> hyphen, [a-z0-9-]. */
+export function normalizeTag(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const cleaned = input
+    .trim()
+    .toLowerCase()
+    .replace(/^#+/, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, MAX_TAG_LENGTH);
+  return cleaned || null;
+}
+
+/** Normalizes a list (or comma-separated string) of tags: unique, lowercase, at most MAX_TAGS. */
+export function normalizeTags(input: unknown): string[] {
+  const raw = Array.isArray(input) ? input : typeof input === "string" ? input.split(",") : [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const t = normalizeTag(item);
+    if (!t || seen.has(t)) continue;
+    seen.add(t);
+    out.push(t);
+    if (out.length >= MAX_TAGS) break;
+  }
+  return out;
+}

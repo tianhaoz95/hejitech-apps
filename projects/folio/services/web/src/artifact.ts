@@ -3,6 +3,7 @@
 // activity feed so changes other agents make show up while you watch.
 import { agentBadge, agentHue, api, ApiError, copyText, currentSession, download, el, signInView, spinner, timeAgo, toast } from "./common.ts";
 import { diffView, type FileDiff } from "./diffview.ts";
+import { filesToEntries } from "./upload.ts";
 
 const root = document.getElementById("app")!;
 const m = location.pathname.match(/^\/a\/([^/]+)(?:\/(v|s)\/(\d+))?/);
@@ -16,7 +17,7 @@ interface FileInfo {
   text: boolean;
 }
 interface Data {
-  artifact: { id: string; slug: string; title: string; description: string; visibility: "private" | "link"; head_version: number; forked_from: string | null; created_at: string; updated_at: string };
+  artifact: { id: string; slug: string; title: string; description: string; visibility: "private" | "link"; tags?: string[]; head_version: number; forked_from: string | null; created_at: string; updated_at: string };
   role: Role;
   signed_in: boolean;
   head: { number: number; message: string; agent: string; model: string | null; kind: string; created_at: string };
@@ -91,6 +92,8 @@ const state = {
   editing: false,
   size: "desktop" as "desktop" | "tablet" | "phone",
   showResolved: false,
+  /** Side-by-side comparison target (null = single view). */
+  compare: null as Showing | null,
   /** A part of the preview picked to comment on, waiting in the Comments tab's composer. */
   pendingAnchor: null as Anchor | null,
 };
@@ -117,10 +120,20 @@ const frame = el("iframe", {
   sandbox: "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads",
   referrerpolicy: "no-referrer",
 });
+const compareFrame = el("iframe", {
+  class: "ws-frame",
+  title: "Comparison",
+  sandbox: "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads",
+  referrerpolicy: "no-referrer",
+});
+const compareHead = el("div", { class: "ws-pane-head" });
+const mainHead = el("div", { class: "ws-pane-head", hidden: true });
+const comparePane = el("div", { class: "ws-pane", hidden: true }, compareHead, compareFrame);
+const mainPane = el("div", { class: "ws-pane", style: "flex: 1; min-width: 0; min-height: 0; align-items: center;" }, mainHead, frame);
 // Commenting on a selection: the framed page runs worker/select-helper.ts, which posts what's
 // selected; a bar over the preview offers to comment on it.
 const selBar = el("div", { class: "ws-selbar", hidden: true });
-const frameWrap = el("div", { class: "ws-frame-wrap", "data-size": "desktop" }, frame, selBar);
+const frameWrap = el("div", { class: "ws-frame-wrap", "data-size": "desktop" }, comparePane, mainPane, selBar);
 let frameSel: Anchor | null = null;
 let framePath = "";
 let pendingFind: { text: string; selector: string } | null = null;
@@ -187,11 +200,15 @@ function setUrl() {
 // ---------------------------------------------------------------- stage
 
 let frameFor = "";
+let compareFor = "";
 async function loadFrame(force = false) {
   const d = state.data!;
   const s = state.showing ?? { kind: "version", n: d.artifact.head_version };
   const key = `${s.kind}:${s.n}`;
-  if (!force && key === frameFor) return;
+  if (!force && key === frameFor) {
+    await loadCompare(force);
+    return;
+  }
   frameFor = key;
   const q = s.kind === "version" ? `version=${s.n}` : `suggestion=${s.n}`;
   const { url } = await api<{ url: string }>(`${base()}/render?${q}`);
@@ -200,7 +217,73 @@ async function loadFrame(force = false) {
   frameSel = null;
   drawSelBar();
   frame.dataset.url = url;
+  await loadCompare(force);
 }
+
+async function loadCompare(force = false) {
+  const d = state.data!;
+  const c = state.compare;
+  const active = !!c;
+  frameWrap.dataset.compare = active ? "1" : "0";
+  comparePane.hidden = !active;
+  mainHead.hidden = !active;
+  mainPane.style.alignItems = active ? "stretch" : "center";
+  if (!active || !c) {
+    compareFor = "";
+    return;
+  }
+  const s = state.showing ?? { kind: "version", n: d.artifact.head_version };
+  mainHead.replaceChildren(
+    el("span", { class: "pill accent" }, s.kind === "suggestion" ? `Suggestion #${s.n}` : `v${s.n}${s.n === d.artifact.head_version ? " · latest" : ""}`),
+    el("span", { class: "muted" }, "Right")
+  );
+
+  // Populate the left-pane comparison picker with all versions and open suggestions.
+  const [versions, suggestions] = await Promise.all([
+    api<Version[]>(`${base()}/versions`).catch(() => [] as Version[]),
+    api<Suggestion[]>(`${base()}/suggestions?status=open`).catch(() => [] as Suggestion[]),
+  ]);
+  const picker = el("select", { "aria-label": "Compare against" }) as HTMLSelectElement;
+  for (const v of versions) {
+    picker.append(el("option", { value: `v:${v.number}`, selected: c.kind === "version" && c.n === v.number }, `v${v.number}${v.number === d.artifact.head_version ? " (latest)" : ""}${v.agent ? ` · ${v.agent}` : ""}`));
+  }
+  for (const sg of suggestions) {
+    picker.append(el("option", { value: `s:${sg.number}`, selected: c.kind === "suggestion" && c.n === sg.number }, `Suggestion #${sg.number} · ${sg.agent}`));
+  }
+  picker.addEventListener("change", () => {
+    const [k, n] = picker.value.split(":");
+    state.compare = k === "s" ? { kind: "suggestion", n: Number(n) } : { kind: "version", n: Number(n) };
+    void loadCompare(true);
+  });
+  const closeCmp = el("button", { class: "btn ghost small", type: "button", style: "margin-left: auto", onclick: () => { state.compare = null; drawCompareBtn(); void loadCompare(); } }, "Close");
+  compareHead.replaceChildren(el("span", { class: "muted" }, "Compare:"), picker, closeCmp);
+
+  const key = `${c.kind}:${c.n}`;
+  if (!force && key === compareFor) return;
+  compareFor = key;
+  const q = c.kind === "version" ? `version=${c.n}` : `suggestion=${c.n}`;
+  const { url } = await api<{ url: string }>(`${base()}/render?${q}`);
+  compareFrame.src = url + (force ? `#r${Date.now()}` : "");
+}
+
+const compareBtn = el("button", { class: "btn ghost small", type: "button", title: "Compare two versions or suggestions side by side" }, "Compare");
+function drawCompareBtn() {
+  compareBtn.setAttribute("aria-pressed", String(!!state.compare));
+}
+compareBtn.addEventListener("click", () => {
+  const d = state.data;
+  if (!d) return;
+  if (state.compare) {
+    state.compare = null;
+  } else {
+    const s = state.showing ?? { kind: "version", n: d.artifact.head_version };
+    if (s.kind === "suggestion") state.compare = { kind: "version", n: d.artifact.head_version };
+    else if (s.n !== d.artifact.head_version) state.compare = { kind: "version", n: d.artifact.head_version };
+    else state.compare = { kind: "version", n: Math.max(1, d.artifact.head_version - 1) };
+  }
+  drawCompareBtn();
+  void loadCompare(true);
+});
 
 function drawStageInfo() {
   const d = state.data!;
@@ -265,7 +348,8 @@ function drawBar() {
   }
   badges.replaceChildren(
     el("span", { class: "pill" }, d.role === "owner" ? "Owner" : d.role === "editor" ? "Editor" : "Viewer"),
-    el("span", { class: `pill ${d.artifact.visibility === "link" ? "accent" : ""}` }, d.artifact.visibility === "link" ? "Anyone with the link" : "Private")
+    el("span", { class: `pill ${d.artifact.visibility === "link" ? "accent" : ""}` }, d.artifact.visibility === "link" ? "Anyone with the link" : "Private"),
+    ...(d.artifact.tags ?? []).map((t) => el("span", { class: "pill" }, `#${t}`))
   );
   const share = el("button", { class: "btn secondary small", type: "button", onclick: () => openShare() }, isOwner() ? "Share" : "Link");
   const fork = el("button", { class: "btn ghost small", type: "button", title: "Copy into a new artifact you own" }, "Fork");
@@ -611,7 +695,64 @@ async function filesTab(): Promise<Node[]> {
       return row;
     })
   );
-  const out: Node[] = [el("div", { class: "row", style: "margin-bottom: 8px" }, el("span", { class: "muted small" }, `${files.length} file${files.length === 1 ? "" : "s"} in v${n}`), el("span", { class: "spacer" }), head && canEdit() && el("button", { class: "btn ghost small", type: "button", onclick: () => newFile() }, "New file")), list];
+  const uploadInput = el("input", { type: "file", multiple: true, hidden: true }) as HTMLInputElement;
+  const doUpload = async (fileList: FileList | File[]) => {
+    try {
+      const { files: entries } = await filesToEntries(fileList);
+      const ops = entries.map((f) => ({ op: "write", ...f }));
+      const r = await api<{ version: number; rebased_from: number | null }>(`${base()}/edits`, {
+        method: "POST",
+        json: {
+          base_version: d.artifact.head_version,
+          ops,
+          message: `Uploaded ${entries.length} file${entries.length === 1 ? "" : "s"}`,
+        },
+      });
+      toast(`Uploaded ${entries.length} file${entries.length === 1 ? "" : "s"} as v${r.version}`);
+      await refresh(true);
+      show({ kind: "version", n: r.version });
+      void drawSide();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+  uploadInput.addEventListener("change", () => {
+    if (uploadInput.files?.length) void doUpload(uploadInput.files);
+  });
+  const dropzone =
+    head && canEdit()
+      ? (() => {
+          const dz = el("div", { class: "dropzone" }, "Drop files or a .zip here, or click to upload");
+          dz.addEventListener("click", () => {
+            uploadInput.value = "";
+            uploadInput.click();
+          });
+          dz.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            dz.classList.add("over");
+          });
+          dz.addEventListener("dragleave", () => dz.classList.remove("over"));
+          dz.addEventListener("drop", (e) => {
+            e.preventDefault();
+            dz.classList.remove("over");
+            if (e.dataTransfer?.files?.length) void doUpload(e.dataTransfer.files);
+          });
+          return dz;
+        })()
+      : null;
+
+  const out: Node[] = [
+    el(
+      "div",
+      { class: "row", style: "margin-bottom: 8px" },
+      el("span", { class: "muted small" }, `${files.length} file${files.length === 1 ? "" : "s"} in v${n}`),
+      el("span", { class: "spacer" }),
+      head && canEdit() && el("button", { class: "btn ghost small", type: "button", onclick: () => { uploadInput.value = ""; uploadInput.click(); } }, "Upload"),
+      head && canEdit() && el("button", { class: "btn ghost small", type: "button", onclick: () => newFile() }, "New file")
+    ),
+    ...(dropzone ? [dropzone, uploadInput] : []),
+    list,
+  ];
   // Live data (set_data): not part of any version, so it's listed apart from the files.
   const live = await api<{ data: unknown; set: { bytes: number; agent: string; updated_at: string } | null }>(`${base()}/data`).catch(() => null);
   if (live?.set) {
@@ -836,6 +977,22 @@ async function openShare() {
           })
         )
       : "";
+    const tagsInput = el("input", { value: (d.artifact.tags ?? []).join(", "), placeholder: "e.g. dashboard, q4, design" }) as HTMLInputElement;
+    const saveTags = el("button", { class: "btn secondary", type: "button" }, "Save");
+    saveTags.addEventListener("click", async () => {
+      saveTags.disabled = true;
+      try {
+        const updated = await api<{ tags?: string[] }>(base(), { method: "PATCH", json: { tags: tagsInput.value } });
+        d.artifact.tags = updated.tags ?? [];
+        tagsInput.value = d.artifact.tags.join(", ");
+        drawBar();
+        toast(d.artifact.tags.length ? `Tagged ${d.artifact.tags.map((t) => `#${t}`).join(" ")}` : "Cleared tags");
+      } catch (e) {
+        toast((e as Error).message, "error");
+      } finally {
+        saveTags.disabled = false;
+      }
+    });
     const del = el("button", { class: "btn danger small", type: "button" }, "Delete artifact");
     del.addEventListener("click", async () => {
       if (prompt(`Delete "${d.artifact.title}" with every version, suggestion and comment? This can't be undone.\n\nType DELETE to confirm.`) !== "DELETE") return;
@@ -846,6 +1003,10 @@ async function openShare() {
       el("h2", {}, "Share"),
       el("label", { class: "field" }, "Who can view", vis),
       el("div", { style: "margin-top: 10px" }, linkRow),
+      el("hr", {}),
+      el("h3", {}, "Tags"),
+      el("div", { class: "row", style: "flex-wrap: nowrap" }, tagsInput, saveTags),
+      el("p", { class: "muted tiny", style: "margin: 6px 0 0" }, "Comma-separated labels for filtering on the home screen and in agents."),
       el("hr", {}),
       el("h3", {}, "Invite people"),
       el("div", { class: "row", style: "flex-wrap: nowrap" }, role, mk),
@@ -905,7 +1066,7 @@ async function start() {
     root.replaceChildren(el("div", { class: "wrap narrow" }, el("div", { class: "panel signin" }, el("h1", {}, "Can't open this artifact"), el("p", { class: "muted" }, err.message), el("a", { class: "btn secondary", href: "/app/" }, "Your artifacts"))));
     return;
   }
-  const stagebar = el("div", { class: "ws-stagebar" }, stageInfo, sizeButtons(), el("button", { class: "btn ghost small", type: "button", title: "Reload the page", onclick: () => loadFrame(true) }, "Reload"));
+  const stagebar = el("div", { class: "ws-stagebar" }, stageInfo, compareBtn, sizeButtons(), el("button", { class: "btn ghost small", type: "button", title: "Reload the page", onclick: () => loadFrame(true) }, "Reload"));
   root.replaceChildren(
     el("div", { class: "ws-bar" }, el("a", { href: "/app/", class: "btn ghost small", title: "All artifacts" }, "←"), titleEl, badges, el("span", { class: "spacer" }), actions),
     el("div", { class: "ws-body" }, el("section", { class: "ws-stage" }, stagebar, frameWrap), side)
