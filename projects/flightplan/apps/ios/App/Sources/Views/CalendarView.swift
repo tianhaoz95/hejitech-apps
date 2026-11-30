@@ -95,7 +95,7 @@ struct DayPage: View {
   }
 
   func scroll(_ proxy: ScrollViewProxy) {
-    let h = date.isSameDay(Date()) ? max(0, Calendar.current.component(.hour, from: Date()) - 1) : 8
+    let h = date.isSameDay(Date()) ? max(0, Calendar.current.component(.hour, from: Date()) - 4) : 8 // now sits in the upper half, the morning still in view
     proxy.scrollTo("h\(h)", anchor: .top)
   }
 }

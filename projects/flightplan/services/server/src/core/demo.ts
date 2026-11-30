@@ -13,9 +13,9 @@ export async function seedDemo(fp: Flightplan, user: string, tz: string) {
   await s.put(user, "settings", { id: "settings", timezone: tz, auto_accept_first_plan: false });
 
   const agents: Agent[] = [
-    { id: "ag_demo_claude", name: "Claude Code · api", created_at: stamp, calibration: { factor: 1.4, samples: 9 } },
-    { id: "ag_demo_codex", name: "Codex · web", created_at: stamp, calibration: { factor: 1.1, samples: 4 } },
-    { id: "ag_demo_research", name: "Claude · research", created_at: stamp, calibration: { factor: 0.9, samples: 3 } },
+    { id: "ag_demo_claude", name: "Coding agent · api", created_at: stamp, calibration: { factor: 1.4, samples: 9 } },
+    { id: "ag_demo_codex", name: "Coding agent · web", created_at: stamp, calibration: { factor: 1.1, samples: 4 } },
+    { id: "ag_demo_research", name: "Research agent", created_at: stamp, calibration: { factor: 0.9, samples: 3 } },
   ];
   for (const a of agents) await s.put(user, "agent", a);
   const [A, B, C] = agents as [Agent, Agent, Agent];
@@ -53,7 +53,7 @@ export async function seedDemo(fp: Flightplan, user: string, tz: string) {
     await s.put(user, "run", full, { status: full.status, t0: Date.parse(full.started_at), t1: Date.parse(full.ended_at ?? full.expected_end) });
   };
   await run({ id: "rn_demo_a", title: "Refactor auth middleware", agent: A.id, agent_name: A.name, progress: 0.62, lane: "local" }, 70, 40);
-  await run({ id: "rn_demo_b", title: "Upgrade the web app to React 20", agent: B.id, agent_name: B.name, progress: 0.35, lane: "cloud", health: "waiting", note: "Waiting for you · answer in Codex" }, 50, 95);
+  await run({ id: "rn_demo_b", title: "Upgrade the web app to React 20", agent: B.id, agent_name: B.name, progress: 0.35, lane: "cloud", health: "waiting", note: "Waiting for you · answer in its app" }, 50, 95);
   await run({ id: "rn_demo_c", title: "Benchmark GPU inference v3", agent: C.id, agent_name: C.name, progress: 0.8, lane: "cluster" }, 300, 25);
   await run({ id: "rn_demo_d", title: "Cache layer prototypes A and B", agent: A.id, agent_name: A.name, progress: 1, status: "landed", ended_at: iso(now - 7 * 60 * MIN), lane: "cluster" }, 14 * 60, -7 * 60);
 
@@ -87,7 +87,7 @@ export async function seedDemo(fp: Flightplan, user: string, tz: string) {
 
   const plan = async (day: string, status: Plan["status"], blocks: Array<Omit<Block, "id" | "placed_by" | "placed_by_name" | "created_at" | "updated_at" | "plan_id">>) => {
     const p: Plan = {
-      id: `pl_demo_${day}`, day, status, based_on: 1, warnings: [], placed_by: A.id, placed_by_name: "Planner (Claude Code)",
+      id: `pl_demo_${day}`, day, status, based_on: 1, warnings: [], placed_by: A.id, placed_by_name: "Planner",
       created_at: iso(now - 90 * MIN), decided_at: status === "accepted" ? iso(now - 80 * MIN) : undefined,
       blocks: blocks.map((b, i) => ({ id: `bk_demo_${day}_${i}`, ...b })),
       note: status === "draft" ? "Reviews early, before the GPU decision expires; Thursday stays light." : "Focus first while you're fresh; reviews after lunch.",

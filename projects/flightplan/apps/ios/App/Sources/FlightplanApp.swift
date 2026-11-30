@@ -22,7 +22,7 @@ struct FlightplanApp: App {
     WindowGroup {
       RootView()
         .environment(model)
-        .task { await Notifier.shared.requestAuthorization() }
+        .task { if !LaunchArgs.noPrompts { await Notifier.shared.requestAuthorization() } }
     }
     .onChange(of: phase) { _, p in
       switch p {
@@ -45,6 +45,8 @@ enum LaunchArgs {
   static var tab: String? { UserDefaults.standard.string(forKey: "fpTab") }
   static var calMode: String? { UserDefaults.standard.string(forKey: "fpCalMode") }
   static var open: String? { UserDefaults.standard.string(forKey: "fpOpen") }
+  /// Screenshots: skip the notification permission prompt.
+  static var noPrompts: Bool { UserDefaults.standard.bool(forKey: "fpNoPrompts") }
   /// Prefills "Add space" (e.g. when auto-pairing couldn't reach the server yet).
   static var pairPrefill: (server: String, code: String)? {
     #if DEBUG
