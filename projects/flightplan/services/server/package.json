@@ -1,0 +1,16 @@
+{
+  "name": "@flightplan/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Flightplan's self-hostable backend: the phone app's API and the MCP server agents use. No dependencies; Node 22.18+ runs the TypeScript directly.",
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node src/main.ts serve",
+    "dev": "FLIGHTPLAN_DB=./data/dev.db node --watch src/main.ts serve",
+    "demo": "FLIGHTPLAN_DB=./data/dev.db node src/main.ts demo",
+    "test": "node --test --test-reporter=spec test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

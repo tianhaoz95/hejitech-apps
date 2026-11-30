@@ -1,0 +1,67 @@
+name: Flightplan CI
+
+# The self-hosted server's tests and typecheck, its Docker image, and a build of the iPhone app.
+# scripts/cut_release.sh flightplan requires it green. Keep `paths` in sync with CI_PATHS in
+# projects/flightplan/release.env.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "projects/flightplan/**"
+      - ".github/workflows/flightplan-ci.yml"
+  pull_request:
+    paths:
+      - "projects/flightplan/**"
+      - ".github/workflows/flightplan-ci.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: flightplan-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server tests + typecheck + Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tests (node --test, both stores, HTTP)
+        working-directory: projects/flightplan/services/server
+        run: npm test
+      - name: Typecheck
+        working-directory: projects/flightplan/services/server
+        run: npx -y -p typescript@5.9 -p @types/node@24 tsc -p tsconfig.json
+      - name: Docker image builds and serves
+        working-directory: projects/flightplan/services/server
+        run: |
+          docker build -t flightplan-server .
+          docker run -d --name fp -p 8790:8790 flightplan-server
+          for i in $(seq 1 20); do curl -fs localhost:8790/health && break; sleep 1; done
+          curl -fs localhost:8790/health | grep -q '"name":"Flightplan"'
+          docker logs fp | grep -q "Code"
+          docker rm -f fp
+
+  ios:
+    name: iPhone app build
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27.2"
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build
+        working-directory: projects/flightplan/apps/ios
+        run: |
+          xcodegen generate
+          xcodebuild -project Flightplan.xcodeproj -scheme Flightplan -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build

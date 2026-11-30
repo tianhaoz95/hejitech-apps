@@ -1,0 +1,16 @@
+# docker compose up -d   then   docker compose exec flightplan node src/main.ts pair
+# Put it behind HTTPS (Caddy, Tailscale Serve, Cloudflare Tunnel) before using it off your LAN.
+services:
+  flightplan:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8790:8790"
+    environment:
+      FLIGHTPLAN_SPACE_NAME: "Personal"            # what the app calls this space
+      FLIGHTPLAN_DISPLAY_POLICY: "side_by_side"    # side_by_side | busy | separate (for company spaces)
+      # FLIGHTPLAN_PUBLIC_URL: "https://flightplan.example.com"
+    volumes:
+      - flightplan-data:/data
+volumes:
+  flightplan-data:

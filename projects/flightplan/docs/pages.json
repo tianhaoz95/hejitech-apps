@@ -1,0 +1,16 @@
+{
+  "name": "flightplan",
+  "sidebar": [
+    {
+      "text": "Flightplan",
+      "items": [
+        { "text": "Overview", "link": "" },
+        { "text": "Self-hosting", "link": "self-hosting" },
+        { "text": "Agents (MCP)", "link": "agents" },
+        { "text": "Privacy policy", "link": "privacy" },
+        { "text": "Support", "link": "support" },
+        { "text": "Decisions", "link": "decisions" }
+      ]
+    }
+  ]
+}

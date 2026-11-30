@@ -45,6 +45,8 @@
     "build:folio": "npm run build -w @folio/web",
     "test:folio": "npm test -w projects/folio/packages -w projects/folio/services --if-present",
     "typecheck:folio": "npm run typecheck -w projects/folio/packages -w projects/folio/services --if-present",
+    "test:flightplan": "npm test -w @flightplan/server",
+    "typecheck:flightplan": "npm run typecheck -w @flightplan/server",
     "hq": "node projects/hq/apps/cli/bin/hq.mjs",
     "pages:dev": "node scripts/pages_sync.mjs && vitepress dev pages",
     "pages:build": "node scripts/pages_sync.mjs && vitepress build pages"

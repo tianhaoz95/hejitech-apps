@@ -1,7 +1,7 @@
 # HEJI projects monorepo
 
-Several products live in `projects/<name>/` (`waypack`, `weehours`, `feedbackkit`, `voxbrief`, `meowtrix`, `contempo`, `toddlercam`, `tinytouch`, `g2digest`, `headway`, `fitloop`, `tether`, `tradeboard`, `icecap`, `hq`, `roarly`, `folio`, `nolid`), sharing one
-Supabase project (FeedbackKit keeps its own: `BACKEND=own`; Voxbrief, Meowtrix, ToddlerCam, TinyTouch, Roarly and nolid have none: `BACKEND=none`) (`supabase/`, read `supabase/README.md` before any schema change), npm workspaces and CI
+Several products live in `projects/<name>/` (`waypack`, `weehours`, `feedbackkit`, `voxbrief`, `meowtrix`, `contempo`, `toddlercam`, `tinytouch`, `g2digest`, `headway`, `fitloop`, `tether`, `tradeboard`, `icecap`, `hq`, `roarly`, `folio`, `nolid`, `flightplan`), sharing one
+Supabase project (FeedbackKit keeps its own: `BACKEND=own`; Voxbrief, Meowtrix, ToddlerCam, TinyTouch, Roarly, nolid and Flightplan have none: `BACKEND=none`) (`supabase/`, read `supabase/README.md` before any schema change), npm workspaces and CI
 plumbing. Layout and how to add a project: `README.md`. Keep each project self-contained; put
 something at the root only when it is genuinely shared. Each project has its own `CLAUDE.md`
 (`projects/<name>/CLAUDE.md`, loaded when you work there) for its commands, architecture and
@@ -178,6 +178,11 @@ iPhone app and the CLI binary; refusing until the in-app What's New describes th
 and notarized, attached as `nolid-<version>-macos.zip` + `.sha256` + `install.sh`; the curl installer at
 `/hejitech-apps/nolid/install.sh` and `nolid update` take the newest `nolid-v` release) and
 `nolid-testflight.yml`. No backend. See `projects/nolid/CLAUDE.md`.
+
+For Flightplan it bumps `MARKETING_VERSION` in `projects/flightplan/apps/ios/project.yml` (refusing until the
+in-app What's New describes the version) and publishes `flightplan-v<version>`, which runs
+`flightplan-testflight.yml` (App Store Connect app "Flightplan: Agent Planner"). Its backend is self-hosted
+(`services/server`, Node + SQLite or Docker), shipped from source. See `projects/flightplan/CLAUDE.md`.
 
 For HQ it bumps `MARKETING_VERSION` in `projects/hq/apps/ios/project.yml` (refusing until the in-app
 What's New describes the version) and publishes `hq-v<version>`, which runs `hq-testflight.yml`
