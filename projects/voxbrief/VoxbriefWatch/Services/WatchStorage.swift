@@ -63,9 +63,9 @@ public final class WatchStorage: ObservableObject {
             try? FileManager.default.createDirectory(at: recordingsDirectoryURL, withIntermediateDirectories: true)
         }
         self.storageURL = docs.appendingPathComponent("watch_notes.json")
-        load()
+        let hadStoreFile = load()
         recoverOrphanedRecordings()
-        if notes.isEmpty {
+        if !hadStoreFile && notes.isEmpty {
             seedSampleNotesIfEmpty()
         }
     }
@@ -192,15 +192,20 @@ public final class WatchStorage: ObservableObject {
         }
     }
     
-    private func load() {
-        guard FileManager.default.fileExists(atPath: storageURL.path) else { return }
+    @discardableResult
+    private func load() -> Bool {
+        guard FileManager.default.fileExists(atPath: storageURL.path) else { return false }
         do {
             let data = try Data(contentsOf: storageURL)
             let loaded = try JSONDecoder().decode([WatchLocalNote].self, from: data)
             self.notes = loaded.sorted(by: { $0.createdAt > $1.createdAt })
         } catch {
             print("[WatchStorage] Failed to load: \(error)")
+            let backupURL = storageURL.deletingLastPathComponent()
+                .appendingPathComponent("watch_notes.corrupt-\(Int(Date().timeIntervalSince1970)).json")
+            try? FileManager.default.copyItem(at: storageURL, to: backupURL)
         }
+        return true
     }
     
     private func persist() {

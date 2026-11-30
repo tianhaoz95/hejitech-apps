@@ -80,8 +80,40 @@ public enum CloudSyncCodec {
         try decoder.decode(type, from: data)
     }
 
-    public static func makeRecord(for note: VoiceNote, audioURL: URL? = nil) throws -> CKRecord {
-        let record = CKRecord(recordType: RecordKind.note.rawValue, recordID: recordID(kind: .note, id: note.id))
+    /// Archives a `CKRecord`'s system fields (`recordChangeTag`, creation/modification metadata)
+    /// so subsequent updates can reconstruct the record and pass CloudKit's `.ifServerRecordUnchanged`
+    /// conflict check instead of failing with `.serverRecordChanged`.
+    public static func encodeSystemFields(of record: CKRecord) -> Data {
+        let archiver = NSKeyedArchiver(requiringSecureCoding: true)
+        record.encodeSystemFields(with: archiver)
+        archiver.finishEncoding()
+        return archiver.encodedData
+    }
+
+    private static func makeOrRestoreRecord(
+        recordType: CKRecord.RecordType,
+        recordID: CKRecord.ID,
+        systemFields: Data?
+    ) -> CKRecord {
+        if let systemFields,
+           let unarchiver = try? NSKeyedUnarchiver(forReadingFrom: systemFields) {
+            unarchiver.requiresSecureCoding = true
+            defer { unarchiver.finishDecoding() }
+            if let restored = CKRecord(coder: unarchiver),
+               restored.recordID == recordID,
+               restored.recordType == recordType {
+                return restored
+            }
+        }
+        return CKRecord(recordType: recordType, recordID: recordID)
+    }
+
+    public static func makeRecord(for note: VoiceNote, audioURL: URL? = nil, systemFields: Data? = nil) throws -> CKRecord {
+        let record = makeOrRestoreRecord(
+            recordType: RecordKind.note.rawValue,
+            recordID: recordID(kind: .note, id: note.id),
+            systemFields: systemFields
+        )
         record["payload"] = try encodePayload(note) as NSData
         record["modifiedAt"] = note.modifiedAt as NSDate
         if let audioURL, FileManager.default.fileExists(atPath: audioURL.path) {
@@ -99,8 +131,12 @@ public enum CloudSyncCodec {
         return (note, assetURL)
     }
 
-    public static func makeRecord(for entry: DictionaryEntry) throws -> CKRecord {
-        let record = CKRecord(recordType: RecordKind.dictionary.rawValue, recordID: recordID(kind: .dictionary, id: entry.id))
+    public static func makeRecord(for entry: DictionaryEntry, systemFields: Data? = nil) throws -> CKRecord {
+        let record = makeOrRestoreRecord(
+            recordType: RecordKind.dictionary.rawValue,
+            recordID: recordID(kind: .dictionary, id: entry.id),
+            systemFields: systemFields
+        )
         record["payload"] = try encodePayload(entry) as NSData
         record["modifiedAt"] = Date() as NSDate
         return record
@@ -113,8 +149,12 @@ public enum CloudSyncCodec {
         return try decodePayload(DictionaryEntry.self, from: data)
     }
 
-    public static func makeRecord(for template: NoteTemplate) throws -> CKRecord {
-        let record = CKRecord(recordType: RecordKind.template.rawValue, recordID: recordID(kind: .template, id: template.id))
+    public static func makeRecord(for template: NoteTemplate, systemFields: Data? = nil) throws -> CKRecord {
+        let record = makeOrRestoreRecord(
+            recordType: RecordKind.template.rawValue,
+            recordID: recordID(kind: .template, id: template.id),
+            systemFields: systemFields
+        )
         record["payload"] = try encodePayload(template) as NSData
         record["modifiedAt"] = Date() as NSDate
         return record
@@ -141,6 +181,9 @@ public enum CloudSyncCodec {
         let loser = remote.modifiedAt >= local.modifiedAt ? local : remote
         let mergedCompleted = Array(Set(winner.completedActionItems).union(loser.completedActionItems))
         winner.completedActionItems = mergedCompleted
+        for item in mergedCompleted {
+            winner.cleanedNote = NoteRepository.replaceChecklistLine(in: winner.cleanedNote, item: item, checked: true)
+        }
         return winner
     }
 }
@@ -179,8 +222,12 @@ public final class CloudSyncService: ObservableObject {
 
     private let defaults: UserDefaults
     private let stateFileURL: URL
+    private let systemFieldsFileURL: URL
+    private var systemFieldsByRecordName: [String: Data] = [:]
     private var syncEngine: CKSyncEngine?
     private var delegateProxy: SyncEngineDelegateProxy?
+    private var isStartingEngine = false
+    private var lastSendHadFailures = false
 
     private weak var repository: NoteRepository?
     private var audioFileManager: AudioFileManager?
@@ -196,6 +243,9 @@ public final class CloudSyncService: ObservableObject {
             try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
             self.stateFileURL = appSupport.appendingPathComponent("cloud_sync_state.data")
         }
+        self.systemFieldsFileURL = self.stateFileURL.deletingLastPathComponent()
+            .appendingPathComponent("cloud_sync_system_fields.plist")
+        self.systemFieldsByRecordName = Self.loadSystemFields(from: self.systemFieldsFileURL)
         self.isEnabled = defaults.bool(forKey: Self.enabledKey)
         self.syncAudioFiles = defaults.bool(forKey: Self.syncAudioKey)
         if let ts = defaults.object(forKey: Self.lastSyncedKey) as? Double {
@@ -263,20 +313,25 @@ public final class CloudSyncService: ObservableObject {
     // MARK: - Engine Lifecycle
 
     private func startEngine() async {
-        guard isEnabled else { return }
+        guard isEnabled, syncEngine == nil, !isStartingEngine else { return }
+        isStartingEngine = true
+        defer { isStartingEngine = false }
         status = .syncing
 
         let container = CKContainer(identifier: Self.containerIdentifier)
         do {
             let accountStatus = try await container.accountStatus()
+            guard isEnabled else { return }
             guard accountStatus == .available else {
                 status = .accountUnavailable(Self.accountStatusMessage(accountStatus))
                 return
             }
         } catch {
+            guard isEnabled else { return }
             status = .accountUnavailable("iCloud unavailable: \(error.localizedDescription)")
             return
         }
+        guard isEnabled, syncEngine == nil else { return }
 
         let proxy = SyncEngineDelegateProxy(service: self)
         self.delegateProxy = proxy
@@ -361,6 +416,8 @@ public final class CloudSyncService: ObservableObject {
             switch change.changeType {
             case .signOut, .switchAccounts:
                 try? FileManager.default.removeItem(at: stateFileURL)
+                try? FileManager.default.removeItem(at: systemFieldsFileURL)
+                systemFieldsByRecordName.removeAll()
                 status = .accountUnavailable("Signed out of iCloud")
             case .signIn:
                 enqueueAllLocalRecords()
@@ -371,29 +428,56 @@ public final class CloudSyncService: ObservableObject {
 
         case .fetchedRecordZoneChanges(let fetched):
             for modification in fetched.modifications {
+                storeSystemFields(for: modification.record)
                 applyFetchedRecord(modification.record)
             }
             for deletion in fetched.deletions {
+                removeSystemFields(for: deletion.recordID)
                 applyFetchedDeletion(deletion.recordID)
             }
             markSynced()
 
         case .sentRecordZoneChanges(let sent):
+            for saved in sent.savedRecords {
+                storeSystemFields(for: saved)
+            }
+            for deletedID in sent.deletedRecordIDs {
+                removeSystemFields(for: deletedID)
+            }
+            var nonConflictError: String?
             for failedSave in sent.failedRecordSaves {
                 if failedSave.error.code == .serverRecordChanged,
                    let serverRecord = failedSave.error.serverRecord {
+                    storeSystemFields(for: serverRecord)
                     applyFetchedRecord(serverRecord)
+                    // Re-enqueue so the merged local state uploads with the server's new change tag.
+                    syncEngine?.state.add(pendingRecordZoneChanges: [.saveRecord(serverRecord.recordID)])
+                } else {
+                    nonConflictError = failedSave.error.localizedDescription
                 }
             }
-            if sent.failedRecordSaves.isEmpty {
+            if let nonConflictError {
+                lastSendHadFailures = true
+                status = .error(nonConflictError)
+            } else if sent.failedRecordSaves.isEmpty {
+                lastSendHadFailures = false
                 markSynced()
             }
 
-        case .willFetchChanges, .willSendChanges:
+        case .willFetchChanges:
             status = .syncing
 
-        case .didFetchChanges, .didSendChanges:
+        case .willSendChanges:
+            lastSendHadFailures = false
+            status = .syncing
+
+        case .didFetchChanges:
             if case .syncing = status {
+                markSynced()
+            }
+
+        case .didSendChanges:
+            if !lastSendHadFailures, case .syncing = status {
                 markSynced()
             }
 
@@ -417,6 +501,7 @@ public final class CloudSyncService: ObservableObject {
 
     private func buildRecord(for recordID: CKRecord.ID) -> CKRecord? {
         guard let parsed = CloudSyncCodec.parseRecordID(recordID) else { return nil }
+        let fields = systemFieldsByRecordName[recordID.recordName]
         switch parsed.kind {
         case .note:
             guard let note = repository?.note(withId: parsed.id), note.status == .ready else { return nil }
@@ -424,13 +509,13 @@ public final class CloudSyncService: ObservableObject {
                 guard syncAudioFiles, let fileName = note.audioFileName, let fm = audioFileManager else { return nil }
                 return fm.url(for: fileName)
             }()
-            return try? CloudSyncCodec.makeRecord(for: note, audioURL: audioURL)
+            return try? CloudSyncCodec.makeRecord(for: note, audioURL: audioURL, systemFields: fields)
         case .dictionary:
             guard let entry = dictionaryStore?.entries.first(where: { $0.id == parsed.id }) else { return nil }
-            return try? CloudSyncCodec.makeRecord(for: entry)
+            return try? CloudSyncCodec.makeRecord(for: entry, systemFields: fields)
         case .template:
             guard let template = templateStore?.customTemplates.first(where: { $0.id == parsed.id }) else { return nil }
-            return try? CloudSyncCodec.makeRecord(for: template)
+            return try? CloudSyncCodec.makeRecord(for: template, systemFields: fields)
         }
     }
 
@@ -475,6 +560,28 @@ public final class CloudSyncService: ObservableObject {
     }
 
     // MARK: - State Persistence
+
+    private func storeSystemFields(for record: CKRecord) {
+        systemFieldsByRecordName[record.recordID.recordName] = CloudSyncCodec.encodeSystemFields(of: record)
+        saveSystemFields()
+    }
+
+    private func removeSystemFields(for recordID: CKRecord.ID) {
+        if systemFieldsByRecordName.removeValue(forKey: recordID.recordName) != nil {
+            saveSystemFields()
+        }
+    }
+
+    private static func loadSystemFields(from url: URL) -> [String: Data] {
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? PropertyListDecoder().decode([String: Data].self, from: data)) ?? [:]
+    }
+
+    private func saveSystemFields() {
+        if let data = try? PropertyListEncoder().encode(systemFieldsByRecordName) {
+            try? data.write(to: systemFieldsFileURL, options: .atomic)
+        }
+    }
 
     private func loadStateSerialization() -> CKSyncEngine.State.Serialization? {
         guard let data = try? Data(contentsOf: stateFileURL) else { return nil }

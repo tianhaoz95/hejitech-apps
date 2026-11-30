@@ -18,6 +18,7 @@ public final class NoteRepository: ObservableObject {
     private let storageURL: URL
     private let audioFileManager: AudioFileManager
     private let persistenceWriter = NotePersistenceWriter()
+    private var persistenceGeneration: UInt64 = 0
     
     public init(audioFileManager: AudioFileManager = .shared, customStorageURL: URL? = nil) {
         self.audioFileManager = audioFileManager
@@ -31,9 +32,9 @@ public final class NoteRepository: ObservableObject {
             self.storageURL = appSupport.appendingPathComponent("notes_store.json")
         }
         
-        loadNotes()
+        let hadStoreFile = loadNotes()
         
-        if notes.isEmpty {
+        if !hadStoreFile && notes.isEmpty {
             seedSampleNotesIfEmpty()
         }
     }
@@ -65,18 +66,33 @@ public final class NoteRepository: ObservableObject {
         autoExportService?.syncNote(note)
     }
 
+    /// Deletes audio files belonging to `removed` that are not still referenced by any other
+    /// remaining note (for example, after `duplicate(id:)`).
+    private func deleteUnreferencedAudioFiles(for removed: VoiceNote) {
+        var stillReferenced = Set<String>()
+        for other in notes where other.id != removed.id {
+            if let file = other.audioFileName, !file.isEmpty {
+                stillReferenced.insert(file)
+            }
+            for segment in other.segments where !segment.audioFileName.isEmpty {
+                stillReferenced.insert(segment.audioFileName)
+            }
+        }
+        var candidates = Set(removed.segments.map(\.audioFileName))
+        if let audioFileName = removed.audioFileName {
+            candidates.insert(audioFileName)
+        }
+        for fileName in candidates where !fileName.isEmpty && !stillReferenced.contains(fileName) {
+            audioFileManager.deleteAudioFile(fileName: fileName)
+        }
+    }
+
     /// Applies a remote iCloud deletion without echoing back to `onNoteDeleted`.
     public func removeRemoteNote(id: UUID) {
         guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
         let note = notes[index]
-        var fileNames = Set(note.segments.map(\.audioFileName))
-        if let audioFileName = note.audioFileName {
-            fileNames.insert(audioFileName)
-        }
-        for fileName in fileNames where !fileName.isEmpty {
-            audioFileManager.deleteAudioFile(fileName: fileName)
-        }
         notes.remove(at: index)
+        deleteUnreferencedAudioFiles(for: note)
         persistNotes()
         autoExportService?.removeExportedFile(forNoteId: id)
     }
@@ -107,14 +123,8 @@ public final class NoteRepository: ObservableObject {
     public func delete(id: UUID) {
         if let index = notes.firstIndex(where: { $0.id == id }) {
             let note = notes[index]
-            var fileNames = Set(note.segments.map(\.audioFileName))
-            if let audioFileName = note.audioFileName {
-                fileNames.insert(audioFileName)
-            }
-            for fileName in fileNames where !fileName.isEmpty {
-                audioFileManager.deleteAudioFile(fileName: fileName)
-            }
             notes.remove(at: index)
+            deleteUnreferencedAudioFiles(for: note)
             persistNotes()
             onNoteDeleted?(id)
             autoExportService?.removeExportedFile(forNoteId: id)
@@ -186,10 +196,8 @@ public final class NoteRepository: ObservableObject {
     @discardableResult
     public func duplicate(id: UUID) -> VoiceNote? {
         guard let original = note(withId: id) else { return nil }
-        var copy = original
-        let newId = UUID()
-        copy = VoiceNote(
-            id: newId,
+        var copy = VoiceNote(
+            id: UUID(),
             createdAt: Date(),
             duration: original.duration,
             audioFileName: original.audioFileName,
@@ -219,6 +227,14 @@ public final class NoteRepository: ObservableObject {
             templateName: original.templateName,
             transcriptSegments: original.transcriptSegments
         )
+        copy.actionItemPriorities = original.actionItemPriorities
+        copy.templateChoice = original.templateChoice
+        copy.longMemoParts = original.longMemoParts
+        copy.processingTimings = original.processingTimings
+        copy.speakerCount = original.speakerCount
+        copy.speakerTurns = original.speakerTurns
+        copy.speakerNames = original.speakerNames
+        copy.topics = original.topics
         save(copy)
         return copy
     }
@@ -230,41 +246,50 @@ public final class NoteRepository: ObservableObject {
     }
 
     public func bulkArchive(ids: Set<UUID>, archive: Bool = true) {
-        var modified = false
+        var modifiedNotes: [VoiceNote] = []
+        let now = Date()
         for id in ids {
             if let index = notes.firstIndex(where: { $0.id == id }) {
                 notes[index].isArchived = archive
-                modified = true
+                notes[index].modifiedAt = now
+                modifiedNotes.append(notes[index])
             }
         }
-        if modified {
+        if !modifiedNotes.isEmpty {
             persistNotes()
+            for note in modifiedNotes { notifyLocalSave(note) }
         }
     }
 
     public func bulkSetFavorite(ids: Set<UUID>, isFavorite: Bool) {
-        var modified = false
+        var modifiedNotes: [VoiceNote] = []
+        let now = Date()
         for id in ids {
             if let index = notes.firstIndex(where: { $0.id == id }) {
                 notes[index].isFavorite = isFavorite
-                modified = true
+                notes[index].modifiedAt = now
+                modifiedNotes.append(notes[index])
             }
         }
-        if modified {
+        if !modifiedNotes.isEmpty {
             persistNotes()
+            for note in modifiedNotes { notifyLocalSave(note) }
         }
     }
 
     public func bulkSetPinned(ids: Set<UUID>, isPinned: Bool) {
-        var modified = false
+        var modifiedNotes: [VoiceNote] = []
+        let now = Date()
         for id in ids {
             if let index = notes.firstIndex(where: { $0.id == id }) {
                 notes[index].isPinned = isPinned
-                modified = true
+                notes[index].modifiedAt = now
+                modifiedNotes.append(notes[index])
             }
         }
-        if modified {
+        if !modifiedNotes.isEmpty {
             persistNotes()
+            for note in modifiedNotes { notifyLocalSave(note) }
         }
     }
 
@@ -272,18 +297,38 @@ public final class NoteRepository: ObservableObject {
         let cleanTag = tag.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTag.isEmpty else { return }
         let formattedTag = cleanTag.hasPrefix("#") ? cleanTag : "#\(cleanTag)"
-        var modified = false
+        var modifiedNotes: [VoiceNote] = []
+        let now = Date()
         for id in ids {
             if let index = notes.firstIndex(where: { $0.id == id }) {
                 if !notes[index].tags.contains(formattedTag) {
                     notes[index].tags.append(formattedTag)
-                    modified = true
+                    notes[index].modifiedAt = now
+                    modifiedNotes.append(notes[index])
                 }
             }
         }
-        if modified {
+        if !modifiedNotes.isEmpty {
             persistNotes()
+            for note in modifiedNotes { notifyLocalSave(note) }
         }
+    }
+
+    /// Replaces a Markdown checklist line matching `item` exactly (by full line, not substring
+    /// prefix) so toggling `"Ship"` does not corrupt `"- [ ] Ship v2"`.
+    public nonisolated static func replaceChecklistLine(in markdown: String, item: String, checked: Bool) -> String {
+        let fromPrefix = checked ? "- [ ] " : "- [x] "
+        let toPrefix = checked ? "- [x] " : "- [ ] "
+        let lines = markdown.components(separatedBy: "\n")
+        let updated = lines.map { line -> String in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed == "\(fromPrefix)\(item)" {
+                let leading = String(line.prefix(while: { $0 == " " || $0 == "\t" }))
+                return "\(leading)\(toPrefix)\(item)"
+            }
+            return line
+        }
+        return updated.joined(separator: "\n")
     }
 
     /// Ticks an action item off (or back on), keeping the note's Markdown checklist in step --
@@ -293,22 +338,23 @@ public final class NoteRepository: ObservableObject {
         guard var note = note(withId: id) else { return }
         if let index = note.completedActionItems.firstIndex(of: item) {
             note.completedActionItems.remove(at: index)
-            note.cleanedNote = note.cleanedNote.replacingOccurrences(of: "- [x] \(item)", with: "- [ ] \(item)")
+            note.cleanedNote = Self.replaceChecklistLine(in: note.cleanedNote, item: item, checked: false)
         } else {
             note.completedActionItems.append(item)
-            note.cleanedNote = note.cleanedNote.replacingOccurrences(of: "- [ ] \(item)", with: "- [x] \(item)")
+            note.cleanedNote = Self.replaceChecklistLine(in: note.cleanedNote, item: item, checked: true)
         }
         save(note)
     }
 
     public func setActionItemPriority(id: UUID, actionItem: String, priority: String?) {
         guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
-        if let priority = priority {
-            notes[index].actionItemPriorities[actionItem] = priority
-        } else {
-            notes[index].actionItemPriorities.removeValue(forKey: actionItem)
+        mutateNote(at: index) { note in
+            if let priority = priority {
+                note.actionItemPriorities[actionItem] = priority
+            } else {
+                note.actionItemPriorities.removeValue(forKey: actionItem)
+            }
         }
-        persistNotes()
     }
 
     public func appendContent(id: UUID, text: String, title: String? = nil) {
@@ -320,8 +366,7 @@ public final class NoteRepository: ObservableObject {
         let header = title.flatMap { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? $0 : nil } ?? "Addendum (\(dateStr))"
         let addition = "\n\n### 📝 \(header)\n\(trimmed)"
 
-        notes[index].cleanedNote += addition
-        persistNotes()
+        mutateNote(at: index) { $0.cleanedNote += addition }
     }
 
     /// Cleans up orphaned audio files on disk not referenced by any note or segment.
@@ -341,15 +386,20 @@ public final class NoteRepository: ObservableObject {
 
     public func restoreAllNotes(importedNotes: [VoiceNote]) {
         // Merge without losing notes, deduping by id
+        var restored: [VoiceNote] = []
         for imported in importedNotes {
             if let index = notes.firstIndex(where: { $0.id == imported.id }) {
                 notes[index] = imported
             } else {
                 notes.append(imported)
             }
+            restored.append(imported)
         }
         notes.sort(by: { $0.createdAt > $1.createdAt })
         persistNotes()
+        for note in restored {
+            notifyLocalSave(note)
+        }
     }
 
     // MARK: - Library Analytics & Metrics
@@ -378,8 +428,9 @@ public final class NoteRepository: ObservableObject {
 
     // MARK: - Persistence
 
-    private func loadNotes() {
-        guard FileManager.default.fileExists(atPath: storageURL.path) else { return }
+    @discardableResult
+    private func loadNotes() -> Bool {
+        guard FileManager.default.fileExists(atPath: storageURL.path) else { return false }
         let start = ContinuousClock.now
         defer { print("[NoteRepository] Loaded \(notes.count) notes in \(ContinuousClock.now - start)") }
         do {
@@ -390,27 +441,39 @@ public final class NoteRepository: ObservableObject {
             self.notes = loaded.sorted(by: { $0.createdAt > $1.createdAt })
         } catch {
             print("[NoteRepository] Failed to load notes: \(error)")
+            // Quarantine the unreadable file so it is never silently overwritten.
+            let backupURL = storageURL.deletingLastPathComponent()
+                .appendingPathComponent("notes_store.corrupt-\(Int(Date().timeIntervalSince1970)).json")
+            try? FileManager.default.copyItem(at: storageURL, to: backupURL)
+            // Attempt per-element recovery so one bad entry does not drop the rest of the library.
+            if let data = try? Data(contentsOf: storageURL) {
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                if let wrappers = try? decoder.decode([LossyVoiceNote].self, from: data) {
+                    let recovered = wrappers.compactMap(\.value)
+                    if !recovered.isEmpty {
+                        self.notes = recovered.sorted(by: { $0.createdAt > $1.createdAt })
+                        print("[NoteRepository] Recovered \(recovered.count) notes after partial decode failure")
+                    }
+                }
+            }
         }
+        return true
     }
 
-    /// `@Published notes` is always updated synchronously above, on the main actor, so the UI
-    /// reacts immediately -- only the disk write is deferred. Hands a value-type snapshot to
-    /// `NotePersistenceWriter` (a separate actor) so the JSON encode and the atomic file write --
-    /// both genuinely blocking work, and the encode re-serializes *every* note, not just the one
-    /// that changed -- never run on the main thread. `save`/`updateStatus`/etc. can fire several
-    /// of these in quick succession for a single note's pipeline (status transitions, then the
-    /// final save); the writer coalesces bursts like that into whichever snapshot is current by
-    /// the time it's actually able to write, rather than doing one full-array write per call.
     private func persistNotes() {
+        persistenceGeneration &+= 1
+        let generation = persistenceGeneration
         let snapshot = notes
-        Task { await persistenceWriter.schedule(snapshot, to: storageURL) }
+        Task { await persistenceWriter.schedule(snapshot, generation: generation, to: storageURL) }
     }
 
     /// Waits for any in-flight/coalesced background write to finish. Not needed by normal app
     /// code (the in-memory `notes`/`@Published` state is always current synchronously) -- exposed
     /// for tests that need on-disk content to be deterministic rather than polled/slept for.
     public func waitForPendingPersistence() async {
-        await persistenceWriter.waitUntilIdle()
+        let target = persistenceGeneration
+        await persistenceWriter.waitUntil(generation: target)
     }
     
     // MARK: - Sample Data
@@ -615,31 +678,65 @@ public final class NoteRepository: ObservableObject {
     }
 }
 
+private struct LossyVoiceNote: Decodable {
+    let value: VoiceNote?
+    init(from decoder: Decoder) throws {
+        self.value = try? VoiceNote(from: decoder)
+    }
+}
+
 /// Serializes `NoteRepository`'s disk writes onto their own actor (so the JSON encode + atomic
 /// write never run on the main thread) and coalesces bursts of rapid saves into a single write of
-/// whichever snapshot is current once a write actually starts -- an intermediate snapshot that
-/// gets superseded before its turn is simply skipped rather than separately encoded and written.
+/// whichever snapshot has the highest monotonic generation -- out-of-order tasks from `@MainActor`
+/// can never overwrite a newer snapshot with an older one.
 private actor NotePersistenceWriter {
     private var pendingSnapshot: [VoiceNote]?
+    private var latestScheduledGeneration: UInt64 = 0
+    private var lastWrittenGeneration: UInt64 = 0
     private var drainTask: Task<Void, Never>?
+    private var waiters: [(UInt64, CheckedContinuation<Void, Never>)] = []
 
-    func schedule(_ snapshot: [VoiceNote], to url: URL) {
+    func schedule(_ snapshot: [VoiceNote], generation: UInt64, to url: URL) {
+        guard generation >= latestScheduledGeneration else { return }
+        latestScheduledGeneration = generation
         pendingSnapshot = snapshot
         guard drainTask == nil else { return }
         drainTask = Task { await self.drain(to: url) }
     }
 
     /// Exposed only for `NoteRepository.waitForPendingPersistence()` (tests, mainly).
-    func waitUntilIdle() async {
-        await drainTask?.value
+    func waitUntil(generation: UInt64) async {
+        if lastWrittenGeneration >= generation { return }
+        await withCheckedContinuation { continuation in
+            if lastWrittenGeneration >= generation {
+                continuation.resume()
+            } else {
+                waiters.append((generation, continuation))
+            }
+        }
     }
 
     private func drain(to url: URL) async {
         while let snapshot = pendingSnapshot {
+            let gen = latestScheduledGeneration
             pendingSnapshot = nil
             Self.write(snapshot, to: url)
+            lastWrittenGeneration = max(lastWrittenGeneration, gen)
+            resumeSatisfiedWaiters()
         }
         drainTask = nil
+    }
+
+    private func resumeSatisfiedWaiters() {
+        var remaining: [(UInt64, CheckedContinuation<Void, Never>)] = []
+        for waiter in waiters {
+            if lastWrittenGeneration >= waiter.0 {
+                waiter.1.resume()
+            } else {
+                remaining.append(waiter)
+            }
+        }
+        waiters = remaining
     }
 
     private static func write(_ notes: [VoiceNote], to url: URL) {

@@ -97,7 +97,7 @@ public struct ReleaseHistoryItem: Identifiable, Sendable {
 public struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    public static let currentVersion = "1.39.0"
+    public static let currentVersion = "1.39.1"
     public static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     public static var shouldShowAutomatically: Bool {
@@ -106,6 +106,42 @@ public struct WhatsNewView: View {
     }
 
     public static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.39.1",
+            date: "November 2026",
+            tagline: "Stability & Reliability Hardening",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "waveform.badge.exclamationmark",
+                    tint: .red,
+                    title: "Protected Watch & iPhone Recordings on Interruption",
+                    description: "Calls, Siri, and headphone disconnects now cleanly finalize and save your active recording instead of discarding audio or leaving Live Activities stuck. Pausing on iPhone also pauses live transcription so paused speech isn't captured.",
+                    kind: .fix
+                ),
+                WhatsNewItem(
+                    icon: "icloud.and.arrow.up",
+                    tint: .blue,
+                    title: "Reliable iCloud Updates & Store Recovery",
+                    description: "Private iCloud sync now preserves CloudKit change tags so edits to already-synced notes, dictionary terms, and templates propagate cleanly. Local stores quarantine unreadable JSON and recover valid notes instead of overwriting the library.",
+                    kind: .fix
+                ),
+                WhatsNewItem(
+                    icon: "cpu",
+                    tint: .purple,
+                    title: "Safer On-Device Model Loading & Backgrounding",
+                    description: "Eliminated main-thread stalls when backgrounding during model load, guarded Flash model downloads against background GPU crashes, verified full weight files before marking Flash ready, and prevented concurrent Stage 2 runs on the same note.",
+                    kind: .fix
+                ),
+                WhatsNewItem(
+                    icon: "macbook",
+                    tint: .orange,
+                    title: "Mac Meeting Capture, Hotkey & Clipboard Fixes",
+                    description: "Global hotkeys now activate immediately at launch, Mac notes find and play their local audio files, meeting capture safely handles missing microphones and moves disk writes off the main thread, and dictation paste preserves non-text clipboard contents.",
+                    kind: .fix
+                )
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.39.0",
             date: "November 2026",

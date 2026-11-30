@@ -167,8 +167,22 @@ public struct NoteListView: View {
                     AskVoxbriefIntent.pending = nil
                     openAsk(q)
                 }
+                // Drain any cold-launch Action Button, widget, or OpenNoteIntent navigation.
+                if let userInfo = VoxbriefNavigationInbox.shared.take(),
+                   let screen = userInfo["screen"] {
+                    if screen == "ask" {
+                        AskVoxbriefIntent.pending = nil
+                        openAsk(userInfo["question"])
+                    } else if screen == "note", let id = userInfo["id"].flatMap(UUID.init(uuidString:)) {
+                        applyNavigation(screen: "list", tab: nil)
+                        selectedDetailNote = NoteRepository.shared.note(withId: id)
+                    } else {
+                        applyNavigation(screen: screen, tab: userInfo["tab"])
+                    }
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .voxbriefNavigate)) { notification in
+                VoxbriefNavigationInbox.shared.pending = nil
                 guard let userInfo = notification.userInfo as? [String: String],
                       let screen = userInfo["screen"] else { return }
                 if screen == "ask" {
@@ -176,7 +190,7 @@ public struct NoteListView: View {
                     openAsk(userInfo["question"])
                 } else if screen == "note", let id = userInfo["id"].flatMap(UUID.init(uuidString:)) {
                     applyNavigation(screen: "list", tab: nil)
-                    selectedDetailNote = viewModel.notes.first { $0.id == id }
+                    selectedDetailNote = NoteRepository.shared.note(withId: id)
                 } else {
                     applyNavigation(screen: screen, tab: userInfo["tab"])
                 }

@@ -21,11 +21,18 @@ public enum SharedImportInbox {
     /// Copies `source` into the inbox. Called by the share extension.
     public static func add(_ source: URL, originalName: String) throws {
         guard let directory else { throw CocoaError(.fileNoSuchFile) }
+        let baseName = URL(fileURLWithPath: originalName).lastPathComponent
+        let safeName = (baseName.isEmpty || baseName == "." || baseName == "..") ? source.lastPathComponent : baseName
         let id = UUID().uuidString
         let partial = directory.appendingPathComponent(id + partialSuffix, isDirectory: true)
         try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: source, to: partial.appendingPathComponent(originalName))
-        try FileManager.default.moveItem(at: partial, to: directory.appendingPathComponent(id, isDirectory: true))
+        do {
+            try FileManager.default.copyItem(at: source, to: partial.appendingPathComponent(safeName))
+            try FileManager.default.moveItem(at: partial, to: directory.appendingPathComponent(id, isDirectory: true))
+        } catch {
+            try? FileManager.default.removeItem(at: partial)
+            throw error
+        }
     }
 
     /// Finished entries, oldest first: each entry's folder and the file inside it.
@@ -34,13 +41,23 @@ public enum SharedImportInbox {
               let folders = try? FileManager.default.contentsOfDirectory(
                 at: directory, includingPropertiesForKeys: [.creationDateKey], options: .skipsHiddenFiles
               ) else { return [] }
-        return folders
-            .filter { !$0.lastPathComponent.hasSuffix(partialSuffix) }
-            .compactMap { folder -> (Date, URL, URL)? in
-                guard let file = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles))?.first else { return nil }
-                let created = (try? folder.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                return (created, folder, file)
+        let staleCutoff = Date().addingTimeInterval(-3600)
+        var results: [(Date, URL, URL)] = []
+        for folder in folders {
+            let created = (try? folder.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+            if folder.lastPathComponent.hasSuffix(partialSuffix) {
+                if created < staleCutoff {
+                    try? FileManager.default.removeItem(at: folder)
+                }
+                continue
             }
+            if let file = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles))?.first {
+                results.append((created, folder, file))
+            } else if created < staleCutoff {
+                try? FileManager.default.removeItem(at: folder)
+            }
+        }
+        return results
             .sorted { $0.0 < $1.0 }
             .map { ($0.1, $0.2) }
     }

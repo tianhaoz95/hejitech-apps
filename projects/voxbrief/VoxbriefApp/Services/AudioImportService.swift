@@ -78,9 +78,9 @@ final class AudioImportService {
     /// A file handed to the app by "Open in Voxbrief": imported, then the system's Inbox copy
     /// is deleted (the note keeps its own copy).
     func importOpenedFile(_ url: URL) async throws {
-        defer { try? FileManager.default.removeItem(at: url) }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        defer { try? FileManager.default.removeItem(at: url) }
         try await importFile(at: url)
     }
 

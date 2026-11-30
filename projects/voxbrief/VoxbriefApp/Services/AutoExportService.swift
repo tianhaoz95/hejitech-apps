@@ -68,6 +68,8 @@ public final class AutoExportService: ObservableObject {
         let bookmark = try url.bookmarkData(options: options, includingResourceValuesForKeys: nil, relativeTo: nil)
         defaults.set(bookmark, forKey: Self.bookmarkKey)
         defaults.set(url.lastPathComponent, forKey: Self.folderNameKey)
+        exportedFiles.removeAll()
+        persistExportedFiles()
         folderDisplayName = url.lastPathComponent
         lastError = nil
         isEnabled = true
@@ -76,6 +78,8 @@ public final class AutoExportService: ObservableObject {
     public func clearFolder() {
         defaults.removeObject(forKey: Self.bookmarkKey)
         defaults.removeObject(forKey: Self.folderNameKey)
+        exportedFiles.removeAll()
+        persistExportedFiles()
         folderDisplayName = nil
         isEnabled = false
         lastError = nil
@@ -171,14 +175,14 @@ public final class AutoExportService: ObservableObject {
         }
 
         let targetName = fileName(for: note)
-        if let previousName = exportedFiles[key], previousName != targetName {
-            try? fileManager.removeItem(at: folderURL.appendingPathComponent(previousName))
-        }
-
+        let previousName = exportedFiles[key]
         let markdown = exportService.formattedMarkdownDocument(for: note)
         let destination = folderURL.appendingPathComponent(targetName)
         do {
             try markdown.write(to: destination, atomically: true, encoding: .utf8)
+            if let previousName, previousName != targetName {
+                try? fileManager.removeItem(at: folderURL.appendingPathComponent(previousName))
+            }
             exportedFiles[key] = targetName
             persistExportedFiles()
             lastExportedAt = Date()

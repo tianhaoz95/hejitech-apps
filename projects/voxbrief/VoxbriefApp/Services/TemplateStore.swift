@@ -145,11 +145,15 @@ public final class TemplateStore: ObservableObject {
     /// Offsets are scoped to `customTemplates` (the only array `TemplatesView`'s `.onDelete`
     /// applies to) -- built-in rows never appear in a `ForEach` this is attached to.
     public func delete(at offsets: IndexSet) {
-        for id in offsets.compactMap({ customTemplates.indices.contains($0) ? customTemplates[$0].id : nil }) {
+        let validOffsets = IndexSet(offsets.filter { customTemplates.indices.contains($0) })
+        guard !validOffsets.isEmpty else { return }
+        let removedIds = validOffsets.map { customTemplates[$0].id }
+        for id in removedIds {
             disabledTemplateIDs.remove(id)
         }
-        customTemplates.remove(atOffsets: offsets)
+        customTemplates.remove(atOffsets: validOffsets)
         persist()
+        for id in removedIds { onTemplateDeleted?(id) }
     }
 
     // MARK: - Field key derivation
@@ -233,6 +237,9 @@ public final class TemplateStore: ObservableObject {
             self.customTemplates = legacy.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         } catch {
             print("[TemplateStore] Failed to load custom templates: \(error)")
+            let backupURL = storageURL.deletingLastPathComponent()
+                .appendingPathComponent("custom_templates.corrupt-\(Int(Date().timeIntervalSince1970)).json")
+            try? FileManager.default.copyItem(at: storageURL, to: backupURL)
         }
     }
 

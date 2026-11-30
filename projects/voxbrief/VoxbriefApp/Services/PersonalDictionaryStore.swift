@@ -73,8 +73,10 @@ public final class PersonalDictionaryStore: ObservableObject {
     }
 
     public func delete(at offsets: IndexSet) {
-        let removedIds = offsets.map { entries[$0].id }
-        entries.remove(atOffsets: offsets)
+        let validOffsets = IndexSet(offsets.filter { entries.indices.contains($0) })
+        guard !validOffsets.isEmpty else { return }
+        let removedIds = validOffsets.map { entries[$0].id }
+        entries.remove(atOffsets: validOffsets)
         persist()
         for id in removedIds { onEntryDeleted?(id) }
     }
@@ -110,6 +112,9 @@ public final class PersonalDictionaryStore: ObservableObject {
             self.entries = loaded.sorted { $0.term.localizedCaseInsensitiveCompare($1.term) == .orderedAscending }
         } catch {
             print("[PersonalDictionaryStore] Failed to load entries: \(error)")
+            let backupURL = storageURL.deletingLastPathComponent()
+                .appendingPathComponent("personal_dictionary.corrupt-\(Int(Date().timeIntervalSince1970)).json")
+            try? FileManager.default.copyItem(at: storageURL, to: backupURL)
         }
     }
 

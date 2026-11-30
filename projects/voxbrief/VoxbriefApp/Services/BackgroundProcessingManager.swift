@@ -44,6 +44,7 @@ final class BackgroundProcessingManager {
     /// iOS 17), plus how many notes it started with, for its progress.
     private var continuedTask: AnyObject?
     private var continuedTaskTotal = 0
+    private var isContinuedTaskPending = false
 
     private init(pipeline: NoteProcessingPipeline = .shared) {
         self.pipeline = pipeline
@@ -182,6 +183,12 @@ final class BackgroundProcessingManager {
             unloadModels(reason: "queue empty in background")
             return
         }
+        // If another note was waiting for foreground while this one finished, resume it now
+        // rather than leaving it stuck in `.cleaningLLM`.
+        if UIApplication.shared.applicationState == .active, !pipeline.interruptedNotes.isEmpty {
+            resumeStoppedWork()
+            return
+        }
         idleUnloadTask = Task { [weak self] in
             try? await Task.sleep(for: Self.idleUnloadDelay)
             guard !Task.isCancelled else { return }
@@ -209,7 +216,7 @@ final class BackgroundProcessingManager {
     // MARK: - Continued processing (iOS 26+)
 
     private func submitContinuedTaskIfPossible() {
-        guard #available(iOS 26.0, *), continuedTask == nil else { return }
+        guard #available(iOS 26.0, *), continuedTask == nil, !isContinuedTaskPending else { return }
         registerIfNeeded()
         let total = max(remainingCount, 1)
         let request = BGContinuedProcessingTaskRequest(
@@ -225,6 +232,7 @@ final class BackgroundProcessingManager {
         // transcribes and finds speakers; a cleanup on the on-device model waits for the app.
         do {
             try BGTaskScheduler.shared.submit(request)
+            isContinuedTaskPending = true
             continuedTaskTotal = total
         } catch {
             print("[BackgroundProcessingManager] Continued processing not available: \(error)")
@@ -247,6 +255,7 @@ final class BackgroundProcessingManager {
 
     @available(iOS 26.0, *)
     private func continuedTaskStarted(_ task: BGContinuedProcessingTask) {
+        isContinuedTaskPending = false
         continuedTask = task
         OnDeviceLLMService.backgroundGPUGranted = false
         task.progress.totalUnitCount = Int64(max(continuedTaskTotal, 1))
@@ -285,6 +294,7 @@ final class BackgroundProcessingManager {
         }
         continuedTask = nil
         continuedTaskTotal = 0
+        isContinuedTaskPending = false
         if UIApplication.shared.applicationState == .background {
             unloadModels(reason: "continued task ended")
         }

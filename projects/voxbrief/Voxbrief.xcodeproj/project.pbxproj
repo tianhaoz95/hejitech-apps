@@ -263,6 +263,7 @@
 		FA66D9682EE62937A5BDEEBB /* QuickRecordSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26D9161722A62F745EEBA731 /* QuickRecordSheet.swift */; };
 		FA6CACB143D1EFD970F7F47B /* NotesBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68109B867643A9EC95BA83A /* NotesBrowserView.swift */; };
 		FADF466CC1C50C89D346636D /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2040CA9F4A672DFAAEAC0B47 /* WhisperKit */; };
+		FBA47F8E70DCA7F0ADE0C0AE /* StabilityRobustnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15043D7C273B27FFBAB1D5CE /* StabilityRobustnessTests.swift */; };
 		FC2D61023706ACC2C26C773C /* AppleFoundationModelService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55BD86ABB9C619659AB8C0E /* AppleFoundationModelService.swift */; };
 		FC46BA9131E163CA0959E701 /* NoteDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB22B631A6BEF68F67B5C15A /* NoteDetailView.swift */; };
 		FE849AF93B5EE456E546EC95 /* VoxbriefShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7DD201E1D2FBDF5A6332E5C4 /* VoxbriefShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -359,6 +360,7 @@
 		0D89A21E4C1860041659DB14 /* WatchBatteryLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBatteryLogView.swift; sourceTree = "<group>"; };
 		1408F482A93D5BC763F22E74 /* NoteDetailViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteDetailViewModelTests.swift; sourceTree = "<group>"; };
 		14F96EF59E1D7F971D62EEE7 /* AccessibilityPermissionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityPermissionManager.swift; sourceTree = "<group>"; };
+		15043D7C273B27FFBAB1D5CE /* StabilityRobustnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StabilityRobustnessTests.swift; sourceTree = "<group>"; };
 		16D525E2C065D446511110E0 /* DailyBrief.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyBrief.swift; sourceTree = "<group>"; };
 		17618C9F07139808472E6688 /* AudioPlaybackService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPlaybackService.swift; sourceTree = "<group>"; };
 		17FEE0D93589E948738A6156 /* VoiceNote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceNote.swift; sourceTree = "<group>"; };
@@ -997,6 +999,7 @@
 				40806AC30A349F73B4D8D64F /* PipelineTimelineTests.swift */,
 				AF5F170EF1162FEC24F8FE87 /* ProcessingCheckpointTests.swift */,
 				75861780D315688DDF5F8491 /* SpeakerTurnsTests.swift */,
+				15043D7C273B27FFBAB1D5CE /* StabilityRobustnessTests.swift */,
 				AFAE3474C430320E937A5196 /* TemplateStoreTests.swift */,
 				6AC48BED1DFCD0A055C763CE /* TranscriptSegmentTokenTests.swift */,
 				387D83108BB5ACFC4E1A8E04 /* TranscriptTextTests.swift */,
@@ -1365,6 +1368,7 @@
 				5AC9C3AE693768EABCB36D4F /* PipelineTimelineTests.swift in Sources */,
 				31AE32711F1CEB030F781491 /* ProcessingCheckpointTests.swift in Sources */,
 				8E963A33B067697EC9FBC96F /* SpeakerTurnsTests.swift in Sources */,
+				FBA47F8E70DCA7F0ADE0C0AE /* StabilityRobustnessTests.swift in Sources */,
 				A808D4C88874D0E9F9B5E423 /* TemplateStoreTests.swift in Sources */,
 				4C8C7B5A91D38B015B734673 /* TranscriptSegmentTokenTests.swift in Sources */,
 				6F71A072C58B352715338D42 /* TranscriptTextTests.swift in Sources */,
@@ -1827,7 +1831,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MARKETING_VERSION = 1.38.1;
+				MARKETING_VERSION = 1.39.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1927,7 +1931,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MARKETING_VERSION = 1.38.1;
+				MARKETING_VERSION = 1.39.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

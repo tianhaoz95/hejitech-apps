@@ -64,7 +64,11 @@ public final class OverlayWindowController {
     }
 
     private func positionPanel() {
-        guard let screen = NSScreen.main else { return }
+        let mouseLocation = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        guard let screen else { return }
         let screenFrame = screen.visibleFrame
         let size = panel.frame.size
         let originX = screenFrame.midX - size.width / 2

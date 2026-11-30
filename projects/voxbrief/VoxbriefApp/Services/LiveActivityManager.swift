@@ -54,6 +54,16 @@ public final class LiveActivityManager {
     /// glance it provides) stays up through processing rather than vanishing the instant the user
     /// taps stop. That's what lets the caller leave the app immediately instead of watching a
     /// spinner in-app: `finish(success:)` below is what actually ends it once the pipeline lands.
+    private var pendingActivityTask: Task<Void, Never>?
+
+    private func enqueueActivityOperation(_ operation: @escaping @Sendable () async -> Void) {
+        let previous = pendingActivityTask
+        pendingActivityTask = Task {
+            await previous?.value
+            await operation()
+        }
+    }
+
     public func updateToProcessing(duration: TimeInterval) {
         #if canImport(ActivityKit)
         guard let activity = currentActivity else { return }
@@ -63,15 +73,12 @@ public final class LiveActivityManager {
             startedAt: recordingStartedAt ?? Date(),
             audioLevel: 0
         )
-        Task {
+        enqueueActivityOperation {
             await activity.update(.init(state: state, staleDate: nil))
         }
         #endif
     }
 
-    /// Ends the Activity once Stage 1/2 actually finishes (or fails), briefly showing a
-    /// ready/failed state rather than disappearing silently -- `dismissalPolicy: .default` lets
-    /// the system keep it visible for a short while afterward instead of yanking it immediately.
     public func finish(success: Bool) {
         #if canImport(ActivityKit)
         guard let activity = currentActivity else { return }
@@ -81,7 +88,7 @@ public final class LiveActivityManager {
             startedAt: recordingStartedAt ?? Date(),
             audioLevel: 0
         )
-        Task {
+        enqueueActivityOperation {
             await activity.end(.init(state: finalState, staleDate: nil), dismissalPolicy: .default)
         }
         currentActivity = nil
@@ -89,12 +96,10 @@ public final class LiveActivityManager {
         #endif
     }
 
-    /// Ends the Activity immediately with no ready/failed glimpse -- for when recording itself
-    /// gets cancelled before there's anything to process.
     public func cancel() {
         #if canImport(ActivityKit)
         guard let activity = currentActivity else { return }
-        Task {
+        enqueueActivityOperation {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
         currentActivity = nil

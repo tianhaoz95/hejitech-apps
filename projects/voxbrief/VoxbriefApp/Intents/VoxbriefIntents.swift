@@ -14,14 +14,10 @@ public struct StartCaptureIntent: AppIntent, AudioRecordingIntent {
 
     @MainActor
     public func perform() async throws -> some IntentResult {
-        NotificationCenter.default.post(
-            name: .voxbriefNavigate,
-            object: nil,
-            userInfo: [
-                "screen": "record",
-                "source": "action_button"
-            ]
-        )
+        VoxbriefNavigationInbox.shared.post([
+            "screen": "record",
+            "source": "action_button"
+        ])
         return .result()
     }
 }
@@ -36,14 +32,10 @@ public struct QuickMemoIntent: AppIntent, AudioRecordingIntent {
 
     @MainActor
     public func perform() async throws -> some IntentResult {
-        NotificationCenter.default.post(
-            name: .voxbriefNavigate,
-            object: nil,
-            userInfo: [
-                "screen": "record",
-                "source": "quick_memo"
-            ]
-        )
+        VoxbriefNavigationInbox.shared.post([
+            "screen": "record",
+            "source": "quick_memo"
+        ])
         return .result()
     }
 }
@@ -58,14 +50,10 @@ public struct OpenVoxbriefIntent: AppIntent {
 
     @MainActor
     public func perform() async throws -> some IntentResult {
-        NotificationCenter.default.post(
-            name: .voxbriefNavigate,
-            object: nil,
-            userInfo: [
-                "screen": "list",
-                "source": "action_button"
-            ]
-        )
+        VoxbriefNavigationInbox.shared.post([
+            "screen": "list",
+            "source": "action_button"
+        ])
         return .result()
     }
 }

@@ -36,16 +36,29 @@ public final class WatchSyncService: NSObject, ObservableObject {
     /// into one note. Sent once per recording; user info transfers are queued and delivered even
     /// if the iPhone is away right now.
     private func sendManifestsForFinishedSessions() {
+        guard WCSession.default.activationState == .activated else { return }
         let defaults = UserDefaults.standard
-        var sent = defaults.stringArray(forKey: Self.sentManifestsKey) ?? []
+        var sent = Set(defaults.stringArray(forKey: Self.sentManifestsKey) ?? [])
         let active = WatchAudioRecorder.shared.activeSessionId
-        let manifests = Self.manifests(for: storage.notes, activeSessionId: active, alreadySent: Set(sent))
-        guard !manifests.isEmpty else { return }
+        // Only track manifests for sessions still present in `storage.notes` so the persisted set
+        // stays bounded without evicting active sessions and re-sending stale manifests.
+        let knownSessionIds = Set(storage.notes.compactMap { $0.sessionId?.uuidString })
+        sent = sent.intersection(knownSessionIds)
+        // Exclude pieces whose local file is missing/failed so the iPhone is never told to wait
+        // for a piece that can never arrive.
+        let validNotes = storage.notes.filter { note in
+            note.syncState != .failed || FileManager.default.fileExists(atPath: storage.fileURL(for: note.localFileName).path)
+        }
+        let manifests = Self.manifests(for: validNotes, activeSessionId: active, alreadySent: sent)
+        guard !manifests.isEmpty else {
+            defaults.set(Array(sent), forKey: Self.sentManifestsKey)
+            return
+        }
         for manifest in manifests {
             WCSession.default.transferUserInfo(manifest.dictionaryRepresentation)
-            sent.append(manifest.sessionId.uuidString)
+            sent.insert(manifest.sessionId.uuidString)
         }
-        defaults.set(Array(sent.suffix(100)), forKey: Self.sentManifestsKey)
+        defaults.set(Array(sent), forKey: Self.sentManifestsKey)
     }
 
     /// The recordings that are over (not the one in progress, nothing still being written) and
@@ -71,7 +84,7 @@ public final class WatchSyncService: NSObject, ObservableObject {
 
     /// Syncs all pending notes to iOS app via WCSession file transfers
     public func syncPendingNotes() {
-        guard WCSession.isSupported() else { return }
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
 
         // Sending is the radio's work. While a recording runs, its finished pieces wait on the
         // watch until it stops, unless the watch is on its charger or the owner chose Right Away.
@@ -96,24 +109,30 @@ public final class WatchSyncService: NSObject, ObservableObject {
         }
         storage.reconcileInFlightTransfers(activeTransferNoteIds: activeNoteIds)
         storage.purgeOldSyncedRecordings()
-        
-        sendManifestsForFinishedSessions()
 
         let pending = storage.pendingNotes()
-        guard !pending.isEmpty else {
+        // Mark any missing-file notes as failed BEFORE sending session manifests so the iPhone
+        // is never told to wait for a piece whose file no longer exists on the watch.
+        var readyToSend: [(WatchLocalNote, URL)] = []
+        for note in pending {
+            let fileURL = storage.fileURL(for: note.localFileName)
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                readyToSend.append((note, fileURL))
+            } else {
+                storage.updateSyncState(for: note.id, state: .failed)
+            }
+        }
+
+        sendManifestsForFinishedSessions()
+
+        guard !readyToSend.isEmpty else {
             lastSyncMessage = "No pending notes to sync"
             return
         }
         
-        lastSyncMessage = "Syncing \(pending.count) note(s)..."
+        lastSyncMessage = "Syncing \(readyToSend.count) note(s)..."
         
-        for note in pending {
-            let fileURL = storage.fileURL(for: note.localFileName)
-            guard FileManager.default.fileExists(atPath: fileURL.path) else {
-                storage.updateSyncState(for: note.id, state: .failed)
-                continue
-            }
-            
+        for (note, fileURL) in readyToSend {
             let payload = WatchSyncPayload(
                 noteId: note.id,
                 createdAt: note.createdAt,

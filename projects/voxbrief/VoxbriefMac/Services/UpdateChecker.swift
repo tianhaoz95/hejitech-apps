@@ -48,19 +48,36 @@ public final class UpdateChecker: ObservableObject {
     }
 
     public func checkNow() async {
+        guard state != .checking else { return }
         state = .checking
         do {
-            let url = URL(string: "https://api.github.com/repos/\(repoSlug)/releases?per_page=100")!
-            var request = URLRequest(url: url)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            var foundRelease: GitHubRelease?
+            // Paginate up to 3 pages in case other monorepo apps published >100 releases since the
+            // last Voxbrief release.
+            for page in 1...3 {
+                guard let url = URL(string: "https://api.github.com/repos/\(repoSlug)/releases?per_page=100&page=\(page)") else {
+                    throw URLError(.badURL)
+                }
+                var request = URLRequest(url: url)
+                request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+                request.setValue("Voxbrief-Mac/\(currentVersion)", forHTTPHeaderField: "User-Agent")
 
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                throw URLError(.badServerResponse)
+                let (data, response) = try await session.data(for: request)
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                    throw URLError(.badServerResponse)
+                }
+
+                let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
+                if let match = Self.newestMacRelease(in: releases) {
+                    foundRelease = match
+                    break
+                }
+                if releases.count < 100 {
+                    break
+                }
             }
 
-            let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
-            guard let release = Self.newestMacRelease(in: releases),
+            guard let release = foundRelease,
                   let dmgAsset = release.assets.first(where: { $0.name.lowercased().hasSuffix(".dmg") }),
                   let downloadURL = URL(string: dmgAsset.browserDownloadUrl),
                   let releasePageURL = URL(string: release.htmlUrl) else {
@@ -99,7 +116,11 @@ public final class UpdateChecker: ObservableObject {
     }
 
     static func versionComponents(_ version: String) -> [Int] {
-        stripTagPrefix(version).split(separator: ".").map { Int($0) ?? 0 }
+        let stripped = stripTagPrefix(version)
+        // Drop any pre-release/build suffix (e.g. "1.27.0-rc.1" -> "1.27.0") so a pre-release tag
+        // is never compared as newer than its corresponding release.
+        let core = stripped.split(whereSeparator: { $0 == "-" || $0 == "+" }).first.map(String.init) ?? stripped
+        return core.split(separator: ".").map { Int($0) ?? 0 }
     }
 
     /// Voxbrief's release tags in the monorepo: `voxbrief-v1.26.4`.

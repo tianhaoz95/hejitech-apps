@@ -106,10 +106,15 @@ final class AskConversation {
         self.now = now
     }
 
+    private var isAsking = false
+
     /// `attached`: a note the user picked as context for this question (the Ask sheet's
     /// paperclip). Its passages go in with the question, numbered like search results, so the
     /// answer can cite them.
     func ask(_ question: String, attached: VoiceNote? = nil) async throws -> AskAnswer {
+        guard !isAsking else { throw CancellationError() }
+        isAsking = true
+        defer { isAsking = false }
         searchesThisQuestion = []
         let context = attached.map(attachedContext)
         if await appleSessionAvailable() {

@@ -44,7 +44,7 @@ public struct VoxbriefLiveActivity: Widget {
                     Spacer()
 
                     if context.state.phase == .recording {
-                        Link(destination: URL(string: "voxbrief://record?action=stop&id=\(context.attributes.noteId)")!) {
+                        Link(destination: Self.stopURL(noteId: context.attributes.noteId)) {
                             Text("Stop & Save")
                                 .font(.caption.bold())
                                 .padding(.horizontal, 12)
@@ -85,7 +85,7 @@ public struct VoxbriefLiveActivity: Widget {
                             .font(.subheadline)
                         Spacer()
                         if context.state.phase == .recording {
-                            Link(destination: URL(string: "voxbrief://record?action=stop&id=\(context.attributes.noteId)")!) {
+                            Link(destination: Self.stopURL(noteId: context.attributes.noteId)) {
                                 Text("Stop & Save")
                                     .font(.caption.bold())
                                     .padding(.horizontal, 10)
@@ -112,6 +112,17 @@ public struct VoxbriefLiveActivity: Widget {
                     .foregroundColor(context.state.phase.dotColor)
             }
         }
+    }
+
+    private static func stopURL(noteId: String) -> URL {
+        var components = URLComponents()
+        components.scheme = "voxbrief"
+        components.host = "record"
+        components.queryItems = [
+            URLQueryItem(name: "action", value: "stop"),
+            URLQueryItem(name: "id", value: noteId)
+        ]
+        return components.url ?? URL(string: "voxbrief://record?action=stop")!
     }
 }
 

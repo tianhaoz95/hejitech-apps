@@ -24,17 +24,6 @@ public final class RecordingCoordinator: ObservableObject {
     /// branches into `NoteProcessingPipeline.appendRecording` instead of creating a standalone note.
     private var appendTargetNoteId: UUID?
 
-    /// Guards Stage 1/2 processing after `finishRecording()` returns -- the user may switch away
-    /// immediately rather than stay foregrounded until the pipeline lands, so this needs the same protection
-    /// `WatchSyncService` uses for its own background-triggered processing.
-    private var activeBackgroundTaskId: UIBackgroundTaskIdentifier = .invalid
-
-    private func endActiveBackgroundTask() {
-        guard activeBackgroundTaskId != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(activeBackgroundTaskId)
-        activeBackgroundTaskId = .invalid
-    }
-
     public init(
         recordingService: AudioRecordingService = .shared,
         repository: NoteRepository = .shared,
@@ -45,6 +34,9 @@ public final class RecordingCoordinator: ObservableObject {
         self.repository = repository
         self.pipeline = pipeline
         self.liveActivity = liveActivity
+        self.recordingService.onUnexpectedStop = { [weak self] result in
+            _ = self?.finalizeRecording(result: result, templateChoice: nil)
+        }
     }
 
     /// `appendingTo`, when set, means the recording being started will be folded into that
@@ -62,38 +54,48 @@ public final class RecordingCoordinator: ObservableObject {
 
     public func pauseRecording() {
         recordingService.pauseRecording()
+        LiveTranscriber.shared.pause()
     }
 
     public func resumeRecording() {
         recordingService.resumeRecording()
+        LiveTranscriber.shared.resume()
     }
 
     /// Stops the active recording and either kicks off the two-stage pipeline as a new note, or --
     /// if `beginRecording(appendingTo:)` set a target -- appends it onto that existing note instead.
-    /// Keeps the Live Activity alive (now showing "processing") and holds a background task
-    /// assertion across Stage 1/2, rather than ending the Activity and leaving processing
-    /// unprotected the instant recording stops -- the caller doesn't need to keep the app
-    /// foregrounded/on-screen for the pipeline to actually finish.
-    /// `templateChoice` is the format the new note gets on top of its light cleanup (`nil`: the
-    /// Settings default); it doesn't apply when appending, which keeps the note's own format.
     @discardableResult
     public func finishRecording(templateChoice: TemplateChoice? = nil) -> VoiceNote? {
         guard let result = recordingService.stopRecording() else { return nil }
+        return finalizeRecording(result: result, templateChoice: templateChoice)
+    }
+
+    @discardableResult
+    private func finalizeRecording(
+        result: (noteId: UUID, fileURL: URL, duration: TimeInterval),
+        templateChoice: TemplateChoice?
+    ) -> VoiceNote? {
         let audioFileName = "\(result.noteId.uuidString).\(AudioConstants.fileExtension)"
 
         liveActivity.updateToProcessing(duration: result.duration)
         activeNoteId = nil
 
         let noteToProcessId = appendTargetNoteId ?? result.noteId
-        activeBackgroundTaskId = UIApplication.shared.beginBackgroundTask(withName: "FinishVoiceNoteRecording") { [weak self] in
-            Task { @MainActor in
-                guard let self = self else { return }
-                if let currentNote = self.repository.note(withId: noteToProcessId), currentNote.status.isProcessing {
-                    self.repository.updateStatus(for: noteToProcessId, status: .failed, errorMessage: "Processing timed out while backgrounded. Tap Retry to process.")
-                    self.liveActivity.finish(success: false)
-                }
-                self.endActiveBackgroundTask()
+        // Per-operation background task assertion so back-to-back recordings cannot clobber each
+        // other's IDs, and the expiration handler ends the task synchronously before returning.
+        var taskId: UIBackgroundTaskIdentifier = .invalid
+        let endTask: () -> Void = {
+            guard taskId != .invalid else { return }
+            let id = taskId
+            taskId = .invalid
+            UIApplication.shared.endBackgroundTask(id)
+        }
+        taskId = UIApplication.shared.beginBackgroundTask(withName: "FinishVoiceNoteRecording") { [weak self] in
+            if let self, let currentNote = self.repository.note(withId: noteToProcessId), currentNote.status.isProcessing {
+                self.repository.updateStatus(for: noteToProcessId, status: .failed, errorMessage: "Processing timed out while backgrounded. Tap Retry to process.")
+                self.liveActivity.finish(success: false)
             }
+            endTask()
         }
 
         if let targetNoteId = appendTargetNoteId {
@@ -101,7 +103,7 @@ public final class RecordingCoordinator: ObservableObject {
             // Appending re-transcribes the new audio in the pipeline; the live text was preview only.
             LiveTranscriber.shared.cancel()
             Task {
-                defer { self.endActiveBackgroundTask() }
+                defer { endTask() }
                 await pipeline.appendRecording(
                     segmentId: result.noteId,
                     audioFileName: audioFileName,
@@ -135,7 +137,7 @@ public final class RecordingCoordinator: ObservableObject {
         self.templateChoice = nil
         repository.save(note)
         Task {
-            defer { self.endActiveBackgroundTask() }
+            defer { endTask() }
             // The live transcript, when it kept up, replaces Stage 1 for this note.
             let live = await LiveTranscriber.shared.finish()
             await pipeline.process(note: note, liveTranscript: live)

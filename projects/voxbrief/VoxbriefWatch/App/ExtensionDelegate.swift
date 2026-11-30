@@ -32,6 +32,15 @@ public final class ExtensionDelegate: NSObject, WKExtensionDelegate {
             case let snapshotTask as WKSnapshotRefreshBackgroundTask:
                 snapshotTask.setTaskCompleted(restoredDefaultState: true, estimatedSnapshotExpiration: Date.distantFuture, userInfo: nil)
                 
+            case let connectivityTask as WKWatchConnectivityRefreshBackgroundTask:
+                Task { @MainActor in
+                    _ = WatchSyncService.shared
+                    // Give WatchConnectivity a brief window to deliver queued transfers before completing.
+                    try? await Task.sleep(for: .seconds(2))
+                    WatchSyncService.shared.syncPendingNotes()
+                    connectivityTask.setTaskCompletedWithSnapshot(false)
+                }
+
             case let urlSessionTask as WKURLSessionRefreshBackgroundTask:
                 urlSessionTask.setTaskCompletedWithSnapshot(false)
                 

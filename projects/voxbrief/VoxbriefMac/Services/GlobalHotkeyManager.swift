@@ -38,10 +38,12 @@ public final class GlobalHotkeyManager {
     public init() {}
 
     deinit {
-        // `stop()` touches main-actor state via CF APIs that are themselves not actor-isolated;
-        // tearing down here best-effort mirrors `stop()` without needing actor hops in deinit.
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
+            CFMachPortInvalidate(eventTap)
+        }
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         }
     }
 
@@ -86,6 +88,7 @@ public final class GlobalHotkeyManager {
     public func stop() {
         guard let tap = eventTap else { return }
         CGEvent.tapEnable(tap: tap, enable: false)
+        CFMachPortInvalidate(tap)
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
         }
@@ -121,7 +124,8 @@ public final class GlobalHotkeyManager {
         }
 
         guard type == .flagsChanged else { return }
-        guard CaptureShortcutStore.shared.currentShortcut.useBothCommandKeys else { return }
+        let shortcut = CaptureShortcutStore.shared.currentShortcut
+        guard shortcut.isEnabled, shortcut.useBothCommandKeys else { return }
 
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         guard keyCode == Self.leftCommandKeyCode || keyCode == Self.rightCommandKeyCode else { return }

@@ -19,6 +19,10 @@ public final class AudioRecordingService: NSObject, ObservableObject {
     private let audioFileManager: AudioFileManager
     private var interruptionObserver: NSObjectProtocol?
     private var routeChangeObserver: NSObjectProtocol?
+
+    /// Invoked when an OS audio interruption, route disconnect, or encode error stops an active
+    /// recording so `RecordingCoordinator` can save the audio and clean up Live Activity/LiveTranscriber.
+    public var onUnexpectedStop: (((noteId: UUID, fileURL: URL, duration: TimeInterval)) -> Void)?
     
     public init(audioFileManager: AudioFileManager = .shared) {
         self.audioFileManager = audioFileManager
@@ -39,7 +43,9 @@ public final class AudioRecordingService: NSObject, ObservableObject {
             
             if type == .began && self.isRecording {
                 print("[AudioRecordingService] Audio interruption began, stopping active recording")
-                _ = self.stopRecording()
+                if let result = self.stopRecording() {
+                    self.onUnexpectedStop?(result)
+                }
             }
         }
 
@@ -55,7 +61,9 @@ public final class AudioRecordingService: NSObject, ObservableObject {
 
             if reason == .oldDeviceUnavailable && self.isRecording {
                 print("[AudioRecordingService] Audio route old device unavailable, stopping active recording")
-                _ = self.stopRecording()
+                if let result = self.stopRecording() {
+                    self.onUnexpectedStop?(result)
+                }
             }
         }
     }
@@ -78,27 +86,35 @@ public final class AudioRecordingService: NSObject, ObservableObject {
     }
     
     public func startRecording(for noteId: UUID = UUID()) throws {
+        guard !isRecording else {
+            throw NSError(domain: "AudioRecordingService", code: 2, userInfo: [NSLocalizedDescriptionKey: "A recording is already in progress."])
+        }
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetooth])
         try session.setActive(true)
         
         let fileURL = audioFileManager.newAudioFileURL(for: noteId)
-        self.currentNoteId = noteId
-        self.currentAudioURL = fileURL
-        
-        let settings = AudioConstants.voiceRecordingSettings
-        let recorder = try AVAudioRecorder(url: fileURL, settings: settings)
-        recorder.isMeteringEnabled = true
-        recorder.delegate = self
-        
-        guard recorder.record() else {
-            throw NSError(domain: "AudioRecordingService", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to begin recording."])
+        do {
+            let settings = AudioConstants.voiceRecordingSettings
+            let recorder = try AVAudioRecorder(url: fileURL, settings: settings)
+            recorder.isMeteringEnabled = true
+            recorder.delegate = self
+            
+            guard recorder.record() else {
+                throw NSError(domain: "AudioRecordingService", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to begin recording."])
+            }
+            
+            self.currentNoteId = noteId
+            self.currentAudioURL = fileURL
+            self.audioRecorder = recorder
+            self.isRecording = true
+            self.isPaused = false
+            self.recordingDuration = 0
+        } catch {
+            try? FileManager.default.removeItem(at: fileURL)
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            throw error
         }
-        
-        self.audioRecorder = recorder
-        self.isRecording = true
-        self.isPaused = false
-        self.recordingDuration = 0
         
         // Start duration & meter timer
         timer?.invalidate()
@@ -123,7 +139,7 @@ public final class AudioRecordingService: NSObject, ObservableObject {
 
     public func resumeRecording() {
         guard isRecording, isPaused, let recorder = audioRecorder else { return }
-        recorder.record()
+        guard recorder.record() else { return }
         self.isPaused = false
     }
     
@@ -139,14 +155,18 @@ public final class AudioRecordingService: NSObject, ObservableObject {
             return nil
         }
         
-        let duration = recorder.currentTime
+        let liveDuration = recorder.currentTime
         recorder.stop()
+        let fileDuration = (try? AVAudioPlayer(contentsOf: url))?.duration ?? 0
+        let duration = max(liveDuration, max(fileDuration, recordingDuration))
         timer?.invalidate()
         timer = nil
         
         self.isRecording = false
         self.isPaused = false
         self.audioRecorder = nil
+        self.currentNoteId = nil
+        self.currentAudioURL = nil
         self.audioLevel = 0
         
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -155,6 +175,7 @@ public final class AudioRecordingService: NSObject, ObservableObject {
     }
     
     public func cancelRecording() {
+        let hadSession = isRecording || audioRecorder != nil
         timer?.invalidate()
         timer = nil
         audioRecorder?.stop()
@@ -164,12 +185,32 @@ public final class AudioRecordingService: NSObject, ObservableObject {
         self.isRecording = false
         self.isPaused = false
         self.audioRecorder = nil
+        self.currentNoteId = nil
+        self.currentAudioURL = nil
         self.audioLevel = 0
+        if hadSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }
 
 extension AudioRecordingService: AVAudioRecorderDelegate {
     public nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
-        // Handled in stopRecording
+        Task { @MainActor in
+            guard self.isRecording, self.audioRecorder === recorder else { return }
+            if let result = self.stopRecording() {
+                self.onUnexpectedStop?(result)
+            }
+        }
+    }
+
+    public nonisolated func audioRecorderEncodeErrorDidOccur(_ recorder: AVAudioRecorder, error: Error?) {
+        print("[AudioRecordingService] Encode error: \(error?.localizedDescription ?? "unknown")")
+        Task { @MainActor in
+            guard self.isRecording, self.audioRecorder === recorder else { return }
+            if let result = self.stopRecording() {
+                self.onUnexpectedStop?(result)
+            }
+        }
     }
 }

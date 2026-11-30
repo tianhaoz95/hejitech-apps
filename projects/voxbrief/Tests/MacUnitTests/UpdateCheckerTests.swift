@@ -43,5 +43,7 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertTrue(UpdateChecker.isVersion("voxbrief-v1.26.4", newerThan: "1.26.3"))
         XCTAssertFalse(UpdateChecker.isVersion("voxbrief-v1.26.3", newerThan: "1.26.3"))
         XCTAssertTrue(UpdateChecker.isVersion("1.26.10", newerThan: "1.26.9"))
+        XCTAssertFalse(UpdateChecker.isVersion("1.27.0-rc.1", newerThan: "1.27.0"))
+        XCTAssertFalse(UpdateChecker.isVersion("1.27.0-beta.2", newerThan: "1.27.0"))
     }
 }

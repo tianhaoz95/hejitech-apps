@@ -261,6 +261,7 @@ public final class LLMCopywriterService: LLMCopywriterServiceProtocol, @unchecke
                 do {
                     return try await callLocalLLMEndpoint(url: endpointURL, model: modelName, transcript: trimmed, mode: mode, dictionary: dictionary, templates: templates)
                 } catch {
+                    if error.stopsStageTwo { throw error }
                     print("[LLMCopywriterService] Local LLM endpoint failed, falling back: \(error)")
                 }
             }
@@ -270,6 +271,7 @@ public final class LLMCopywriterService: LLMCopywriterServiceProtocol, @unchecke
                 do {
                     return try await processWithAppleFoundationModel(transcript: trimmed, mode: mode, dictionary: dictionary, templates: templates)
                 } catch {
+                    if error.stopsStageTwo { throw error }
                     print("[LLMCopywriterService] Apple Foundation Model failed, falling back: \(error)")
                 }
             }
@@ -280,6 +282,7 @@ public final class LLMCopywriterService: LLMCopywriterServiceProtocol, @unchecke
             do {
                 return try await processWithOnDeviceLLM(transcript: trimmed, mode: mode, dictionary: dictionary, templates: templates)
             } catch {
+                if error.stopsStageTwo { throw error }
                 lastError = error
                 print("[LLMCopywriterService] On-device MLX model failed: \(error)")
             }
@@ -1415,12 +1418,14 @@ public final class LLMCopywriterService: LLMCopywriterServiceProtocol, @unchecke
             throw LLMCopywriterError.unparsableResponse
         }
         let jsonData = Data(jsonSubstring.utf8)
+        guard let rawObject = (try? JSONSerialization.jsonObject(with: jsonData)) as? [String: Any] else {
+            throw LLMCopywriterError.unparsableResponse
+        }
         let universal = try? JSONDecoder().decode(GenerationUniversalFields.self, from: jsonData)
-        let rawObject = (try? JSONSerialization.jsonObject(with: jsonData)) as? [String: Any]
 
         let sections: [TemplateSectionContent] = template.sections.map { section in
             let items: [String]
-            switch rawObject?[section.fieldKey] {
+            switch rawObject[section.fieldKey] {
             case let array as [String]:
                 items = array
             case let text as String:
@@ -2054,7 +2059,7 @@ public final class LLMCopywriterService: LLMCopywriterServiceProtocol, @unchecke
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 10.0
+        request.timeoutInterval = 90.0
         let body: [String: Any] = [
             "model": model,
             "prompt": prompt,

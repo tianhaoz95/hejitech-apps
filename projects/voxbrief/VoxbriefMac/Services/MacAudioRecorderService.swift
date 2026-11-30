@@ -40,21 +40,32 @@ public final class MacAudioRecorderService: ObservableObject {
         }
     }
 
+    deinit {
+        timer?.invalidate()
+    }
+
     public func startRecording(for noteId: UUID = UUID()) throws {
-        let fileURL = audioFileManager.newAudioFileURL(for: noteId)
-        currentNoteId = noteId
-        currentAudioURL = fileURL
-
-        let recorder = try AVAudioRecorder(url: fileURL, settings: AudioConstants.voiceRecordingSettings)
-        recorder.isMeteringEnabled = true
-
-        guard recorder.record() else {
-            throw NSError(domain: "MacAudioRecorderService", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to begin recording."])
+        guard !isRecording else {
+            throw NSError(domain: "MacAudioRecorderService", code: 2, userInfo: [NSLocalizedDescriptionKey: "A recording is already in progress."])
         }
+        let fileURL = audioFileManager.newAudioFileURL(for: noteId)
+        do {
+            let recorder = try AVAudioRecorder(url: fileURL, settings: AudioConstants.voiceRecordingSettings)
+            recorder.isMeteringEnabled = true
 
-        audioRecorder = recorder
-        isRecording = true
-        recordingDuration = 0
+            guard recorder.record() else {
+                throw NSError(domain: "MacAudioRecorderService", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to begin recording."])
+            }
+
+            currentNoteId = noteId
+            currentAudioURL = fileURL
+            audioRecorder = recorder
+            isRecording = true
+            recordingDuration = 0
+        } catch {
+            try? FileManager.default.removeItem(at: fileURL)
+            throw error
+        }
 
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in

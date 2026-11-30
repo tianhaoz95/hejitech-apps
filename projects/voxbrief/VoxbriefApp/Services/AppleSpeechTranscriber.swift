@@ -187,8 +187,13 @@ public actor AppleSpeechTranscriber: ASRServiceProtocol {
             } else {
                 await analyzer.cancelAndFinishNow()
             }
+        } catch is CancellationError {
+            collect.cancel()
+            await analyzer.cancelAndFinishNow()
+            throw CancellationError()
         } catch {
             collect.cancel()
+            await analyzer.cancelAndFinishNow()
             throw ASRError.transcriptionFailed(error.localizedDescription)
         }
         let segments = try await collect.value

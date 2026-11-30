@@ -47,8 +47,19 @@ public struct WatchSessionStore: Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let fileName = "\(payload.noteId.uuidString).\(AudioConstants.fileExtension)"
         let target = directory.appendingPathComponent(fileName)
-        try? FileManager.default.removeItem(at: target)
-        try FileManager.default.copyItem(at: sourceURL, to: target)
+        let temp = directory.appendingPathComponent(".tmp-\(UUID().uuidString).\(AudioConstants.fileExtension)")
+        let fm = FileManager.default
+        try fm.copyItem(at: sourceURL, to: temp)
+        do {
+            if fm.fileExists(atPath: target.path) {
+                _ = try fm.replaceItemAt(target, withItemAt: temp)
+            } else {
+                try fm.moveItem(at: temp, to: target)
+            }
+        } catch {
+            try? fm.removeItem(at: temp)
+            throw error
+        }
 
         let piece = WatchSessionPiece(
             id: payload.noteId,
@@ -204,8 +215,11 @@ public struct WatchSessionStore: Sendable {
             }
         }
 
-        try? fileManager.removeItem(at: destination)
-        try fileManager.moveItem(at: temporary, to: destination)
+        if fileManager.fileExists(atPath: destination.path) {
+            _ = try fileManager.replaceItemAt(destination, withItemAt: temporary)
+        } else {
+            try fileManager.moveItem(at: temporary, to: destination)
+        }
     }
 
     private static func export(_ composition: AVComposition, preset: String, to url: URL) async throws {

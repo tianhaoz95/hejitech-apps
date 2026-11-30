@@ -88,11 +88,16 @@ public final class WatchAudioRecorder: NSObject, ObservableObject {
         ) { [weak self] notification in
             guard let typeValue = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
+            let optionsValue = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optionsValue).contains(.shouldResume)
             Task { @MainActor in
                 guard let self else { return }
                 switch type {
                 case .began: self.handleInterruptionBegan()
-                case .ended: self.resumeAfterInterruption()
+                case .ended:
+                    if shouldResume {
+                        self.resumeAfterInterruption()
+                    }
                 @unknown default: break
                 }
             }
@@ -227,7 +232,7 @@ public final class WatchAudioRecorder: NSObject, ObservableObject {
 
     public func resumeRecording() {
         guard isRecording, isPaused, let recorder = audioRecorder else { return }
-        recorder.record()
+        guard recorder.record() else { return }
         self.isPaused = false
     }
 
@@ -272,9 +277,14 @@ public final class WatchAudioRecorder: NSObject, ObservableObject {
     }
 
     /// Closes a piece and queues it. Returns its length.
+    /// Measures the finalized file duration after stopping so an interruption (where
+    /// `AVAudioRecorder.currentTime` drops to 0 before `finishSegment` runs) never deletes
+    /// valid recorded audio.
     private func finishSegment(_ recorder: AVAudioRecorder, _ segment: Segment) -> TimeInterval {
-        let duration = recorder.currentTime
+        let liveDuration = recorder.currentTime
         recorder.stop()
+        let fileDuration = (try? AVAudioPlayer(contentsOf: segment.url))?.duration ?? 0
+        let duration = max(liveDuration, fileDuration)
         if duration < 0.5 {
             storage.delete(id: segment.noteId)
             return 0
@@ -284,13 +294,26 @@ public final class WatchAudioRecorder: NSObject, ObservableObject {
     }
 
     /// Starts the next piece, then closes the current one, so the two overlap by a moment instead
-    /// of leaving a gap. If the next piece will not start, the current one simply keeps going.
+    /// of leaving a gap. If watchOS refuses two concurrent recorders, falls back to closing the
+    /// current piece first and then starting the next.
     private func rollOver() {
         guard isRecording, !isPaused, !isInterrupted, let old = audioRecorder, let oldSegment = segment else { return }
-        guard let (next, nextSegment) = try? beginSegment(index: oldSegment.index + 1) else { return }
-        audioRecorder = next
-        segment = nextSegment
-        elapsedBeforeSegment += finishSegment(old, oldSegment)
+        let nextIndex = oldSegment.index + 1
+        if let (next, nextSegment) = try? beginSegment(index: nextIndex) {
+            audioRecorder = next
+            segment = nextSegment
+            elapsedBeforeSegment += finishSegment(old, oldSegment)
+        } else {
+            elapsedBeforeSegment += finishSegment(old, oldSegment)
+            audioRecorder = nil
+            segment = nil
+            guard let (next, nextSegment) = try? beginSegment(index: nextIndex) else {
+                handleInterruptionBegan()
+                return
+            }
+            audioRecorder = next
+            segment = nextSegment
+        }
         batteryLog.sample(event: "piece")
         if config.transferPolicy == .rightAway {
             WatchSyncService.shared.syncPendingNotes()

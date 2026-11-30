@@ -38,9 +38,81 @@ final class LiveTranscriber: ObservableObject {
     /// Absolute sample index where the unconfirmed window starts.
     private var windowStart = 0
     private var failed = false
+    private var isDictating = false
+    private var sessionObservers: [NSObjectProtocol] = []
 
     init(asr: ASRService = .shared) {
         self.asr = asr
+    }
+
+    deinit {
+        for observer in sessionObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    func pause() {
+        buffer.setPaused(true)
+    }
+
+    func resume() {
+        buffer.setPaused(false)
+    }
+
+    private func installSessionObservers(for engine: AVAudioEngine) {
+        removeSessionObservers()
+        let center = NotificationCenter.default
+        let stopOnInterrupt: @Sendable (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isActive else { return }
+                if self.isDictating {
+                    self.cancelDictation()
+                } else {
+                    self.failed = true
+                    self.stopEngine()
+                }
+            }
+        }
+        sessionObservers.append(
+            center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main, using: stopOnInterrupt)
+        )
+        sessionObservers.append(
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
+                guard let typeValue = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                      AVAudioSession.InterruptionType(rawValue: typeValue) == .began else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.isActive else { return }
+                    if self.isDictating {
+                        self.cancelDictation()
+                    } else {
+                        self.failed = true
+                        self.stopEngine()
+                    }
+                }
+            }
+        )
+        sessionObservers.append(
+            center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] notification in
+                guard let reasonValue = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                      AVAudioSession.RouteChangeReason(rawValue: reasonValue) == .oldDeviceUnavailable else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.isActive else { return }
+                    if self.isDictating {
+                        self.cancelDictation()
+                    } else {
+                        self.failed = true
+                        self.stopEngine()
+                    }
+                }
+            }
+        )
+    }
+
+    private func removeSessionObservers() {
+        for observer in sessionObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        sessionObservers.removeAll()
     }
 
     /// Starts listening alongside a recording that has just started (the audio session is
@@ -88,6 +160,7 @@ final class LiveTranscriber: ObservableObject {
             return
         }
         self.engine = engine
+        installSessionObservers(for: engine)
         isActive = true
         loopTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -156,11 +229,13 @@ final class LiveTranscriber: ObservableObject {
             Self.deactivateSession()
             throw DictationError.couldNotStart
         }
+        isDictating = true
     }
 
     /// Stops a dictation and returns what was said, or `nil` when nothing was heard (or the
     /// speech model couldn't run).
     func finishDictation() async -> String? {
+        isDictating = false
         let result = await finish()
         Self.deactivateSession()
         // `transcript` keeps Whisper's raw tokens (recordings store them); a question shouldn't.
@@ -168,6 +243,7 @@ final class LiveTranscriber: ObservableObject {
     }
 
     func cancelDictation() {
+        isDictating = false
         guard isActive else { return }
         cancel()
         Self.deactivateSession()
@@ -214,6 +290,7 @@ final class LiveTranscriber: ObservableObject {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         self.engine = nil
+        removeSessionObservers()
     }
 
     private func reset() {
@@ -234,10 +311,19 @@ private final class SampleBuffer: @unchecked Sendable {
     private var storage: [Float] = []
     /// Absolute index of `storage[0]`.
     private var firstIndex = 0
+    private var isPaused = false
+
+    func setPaused(_ paused: Bool) {
+        lock.lock()
+        isPaused = paused
+        lock.unlock()
+    }
 
     func append(_ samples: UnsafeBufferPointer<Float>) {
         lock.lock()
-        storage.append(contentsOf: samples)
+        if !isPaused {
+            storage.append(contentsOf: samples)
+        }
         lock.unlock()
     }
 

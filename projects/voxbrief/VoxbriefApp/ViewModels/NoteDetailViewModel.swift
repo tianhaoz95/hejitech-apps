@@ -111,7 +111,7 @@ public final class NoteDetailViewModel: ObservableObject {
 
     public var hasAudio: Bool {
         guard let fileName = note.audioFileName else { return false }
-        return AudioFileManager.shared.fileExists(fileName: fileName)
+        return playbackService.audioFileManager.fileExists(fileName: fileName)
     }
 
     /// True when this note's Stage 2 cleanup ran on the deterministic rule-based transformer
@@ -238,6 +238,7 @@ public final class NoteDetailViewModel: ObservableObject {
     /// Names a conversation's speaker everywhere in the note (an empty name goes back to
     /// "Speaker N").
     public func renameSpeaker(_ speaker: Int, to name: String) {
+        guard repository.note(withId: note.id) != nil else { return }
         var updated = note
         updated.renameSpeaker(speaker, to: name)
         self.note = updated
@@ -249,15 +250,14 @@ public final class NoteDetailViewModel: ObservableObject {
     }
 
     public func toggleActionItem(_ item: String) {
+        guard repository.note(withId: note.id) != nil else { return }
         var updated = note
         if let idx = updated.completedActionItems.firstIndex(of: item) {
             updated.completedActionItems.remove(at: idx)
-            // If markdown has - [x] item, revert to - [ ] item
-            updated.cleanedNote = updated.cleanedNote.replacingOccurrences(of: "- [x] \(item)", with: "- [ ] \(item)")
+            updated.cleanedNote = NoteRepository.replaceChecklistLine(in: updated.cleanedNote, item: item, checked: false)
         } else {
             updated.completedActionItems.append(item)
-            // If markdown has - [ ] item, mark as - [x] item
-            updated.cleanedNote = updated.cleanedNote.replacingOccurrences(of: "- [ ] \(item)", with: "- [x] \(item)")
+            updated.cleanedNote = NoteRepository.replaceChecklistLine(in: updated.cleanedNote, item: item, checked: true)
         }
         self.note = updated
         repository.save(updated)
@@ -278,6 +278,7 @@ public final class NoteDetailViewModel: ObservableObject {
     }
 
     public func reprocessNote() {
+        guard !isReprocessing else { return }
         isReprocessing = true
         Task {
             await pipeline.reprocessWithLLM(noteId: note.id)
@@ -357,6 +358,7 @@ public final class NoteDetailViewModel: ObservableObject {
     /// before a transcript was ever produced (`reprocessNote()` only re-runs Stage 2, which
     /// needs an existing transcript and is a no-op otherwise).
     public func retryFullProcessing() {
+        guard !isReprocessing else { return }
         isReprocessing = true
         Task {
             await pipeline.process(note: note)
@@ -380,6 +382,10 @@ public final class NoteDetailViewModel: ObservableObject {
     }
 
     public func saveEdits() {
+        guard repository.note(withId: note.id) != nil else {
+            isEditing = false
+            return
+        }
         var updated = note
         let trimmedTitle = editedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.title = trimmedTitle.isEmpty ? note.title : trimmedTitle
@@ -485,7 +491,7 @@ public final class NoteDetailViewModel: ObservableObject {
 
     public var audioFileURL: URL? {
         guard let fileName = note.audioFileName else { return nil }
-        let url = AudioFileManager.shared.url(for: fileName)
+        let url = playbackService.audioFileManager.url(for: fileName)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
@@ -510,8 +516,14 @@ public final class NoteDetailViewModel: ObservableObject {
     }
 
     public func copyRichText() {
-        let title = note.title
-        let body = note.cleanedNote.isEmpty ? note.rawTranscript : note.cleanedNote
+        let escape: (String) -> String = { text in
+            text
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+        }
+        let title = escape(note.title)
+        let body = escape(note.cleanedNote.isEmpty ? note.rawTranscript : note.cleanedNote)
         let html = "<h1>\(title)</h1>\n<p>\(body.replacingOccurrences(of: "\n", with: "<br>"))</p>"
         PlatformPasteboard.copy(html)
     }

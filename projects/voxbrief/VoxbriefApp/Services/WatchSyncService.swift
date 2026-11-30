@@ -25,17 +25,12 @@ public final class WatchSyncService: NSObject, ObservableObject {
     /// from whatever has arrived.
     static let incompleteSessionWait: TimeInterval = 6 * 3600
 
-    /// Tracks the currently-running "ingest + process an incoming file" background task, if any,
-    /// so its expiration handler and the normal completion path can't both try to end it.
-    private var activeBackgroundTaskId: UIBackgroundTaskIdentifier = .invalid
+    /// Maximum time a recording with a manifest waits for a permanently lost piece before
+    /// assembling whatever pieces arrived so audio is never stranded forever.
+    static let missingPieceWait: TimeInterval = 7 * 24 * 3600
 
-    /// Ends the active background task assertion exactly once, however processing finished
-    /// (completed normally, threw, or the OS called the expiration handler because time ran out).
-    private func endActiveBackgroundTask() {
-        guard activeBackgroundTaskId != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(activeBackgroundTaskId)
-        activeBackgroundTaskId = .invalid
-    }
+    /// Sessions currently assembling or adopting late pieces, preventing concurrent re-entry.
+    private var inFlightSessionIds: Set<UUID> = []
     
     public init(
         repository: NoteRepository = .shared,
@@ -88,7 +83,9 @@ public final class WatchSyncService: NSObject, ObservableObject {
         }
         guard hasPieces else { return hasManifest && isComplete ? .discard : .wait }
         if isComplete { return .assemble }
-        return !hasManifest && waited >= incompleteSessionWait ? .assemble : .wait
+        if !hasManifest && waited >= incompleteSessionWait { return .assemble }
+        if hasManifest && waited >= missingPieceWait { return .assemble }
+        return .wait
     }
 
     /// Looks at every recording with pieces waiting and builds the notes that are ready. Runs
@@ -100,6 +97,10 @@ public final class WatchSyncService: NSObject, ObservableObject {
     }
 
     private func assembleIfReady(_ sessionId: UUID) async {
+        guard !inFlightSessionIds.contains(sessionId) else { return }
+        inFlightSessionIds.insert(sessionId)
+        defer { inFlightSessionIds.remove(sessionId) }
+
         let pieces = sessionStore.pieces(for: sessionId)
         let note = repository.note(withId: sessionId)
         let waited = sessionStore.newestArrival(for: sessionId).map { Date().timeIntervalSince($0) } ?? 0
@@ -120,14 +121,19 @@ public final class WatchSyncService: NSObject, ObservableObject {
             sessionStore.removeSession(sessionId)
         case .adoptLatePieces:
             let late = sessionStore.stagedPieces(for: sessionId)
+            var copied: [(WatchSessionPiece, String)] = []
             for piece in late {
                 guard let fileName = try? audioFileManager.copyIncomingAudioFile(
                     from: sessionStore.url(for: piece, sessionId: sessionId),
                     noteId: piece.id
                 ) else { continue }
+                copied.append((piece, fileName))
+            }
+            // Remove staged copies before suspending in `ingest` so no re-entrant pass can adopt them twice.
+            sessionStore.remove(pieces: copied.map(\.0), sessionId: sessionId)
+            for (piece, fileName) in copied {
                 await ingest(noteId: piece.id, createdAt: piece.createdAt, duration: piece.duration, source: piece.source, audioFileName: fileName)
             }
-            sessionStore.remove(pieces: late, sessionId: sessionId)
         case .assemble:
             guard let first = pieces.first else { return }
             sessionStore.markAssembled(sessionId)
@@ -143,22 +149,23 @@ public final class WatchSyncService: NSObject, ObservableObject {
         }
     }
 
-    /// Saves the incoming note and runs it through the pipeline, holding a background task so a
-    /// delivery that launched the app in the background has a real chance to finish.
+    /// Saves the incoming note and runs it through the pipeline, holding a per-operation background
+    /// task so concurrent deliveries cannot clobber each other's assertions.
     private func ingest(noteId: UUID, createdAt: Date, duration: TimeInterval, source: NoteSource, audioFileName: String) async {
-        // The app may be launched into the background just to receive this file, with only
-        // a short OS-granted execution window before suspension. Without this assertion,
-        // Stage 1/2 processing (model load + inference) can easily exceed that window and
-        // get killed mid-flight, leaving the note stuck at a non-terminal status forever --
-        // this extends the window and gives processing a real chance to reach .ready/.failed.
-        self.activeBackgroundTaskId = UIApplication.shared.beginBackgroundTask(withName: "IngestAndProcessVoiceNote") { [weak self] in
-            guard let self = self else { return }
-            if let currentNote = self.repository.note(withId: noteId), currentNote.status.isProcessing {
+        var taskId: UIBackgroundTaskIdentifier = .invalid
+        let endTask: () -> Void = {
+            guard taskId != .invalid else { return }
+            let id = taskId
+            taskId = .invalid
+            UIApplication.shared.endBackgroundTask(id)
+        }
+        taskId = UIApplication.shared.beginBackgroundTask(withName: "IngestAndProcessVoiceNote") { [weak self] in
+            if let self, let currentNote = self.repository.note(withId: noteId), currentNote.status.isProcessing {
                 self.repository.updateStatus(for: noteId, status: .failed, errorMessage: "Processing timed out while backgrounded. Tap Retry to process.")
             }
-            self.endActiveBackgroundTask()
+            endTask()
         }
-        defer { self.endActiveBackgroundTask() }
+        defer { endTask() }
 
         let note = VoiceNote(
             id: noteId,
@@ -199,7 +206,7 @@ public final class WatchSyncService: NSObject, ObservableObject {
     
     /// Requests connected watch to trigger an immediate background sync check
     public func pingWatch() {
-        guard WCSession.default.isReachable else {
+        guard WCSession.isSupported(), WCSession.default.isReachable else {
             latestSyncMessage = "Watch is not reachable right now."
             return
         }
@@ -295,7 +302,11 @@ extension WatchSyncService: WCSessionDelegate {
     public nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String : Any] = [:]) {
         // The watch's list of the pieces in a finished recording.
         if let manifest = WatchSessionManifest.from(dictionary: userInfo) {
-            try? sessionStore.saveManifest(manifest)
+            do {
+                try sessionStore.saveManifest(manifest)
+            } catch {
+                print("[WatchSyncService] Failed to save manifest for session \(manifest.sessionId): \(error)")
+            }
             Task { @MainActor in
                 await self.assembleIfReady(manifest.sessionId)
             }

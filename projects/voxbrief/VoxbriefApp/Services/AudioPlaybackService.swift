@@ -21,12 +21,55 @@ public final class AudioPlaybackService: NSObject, ObservableObject {
     private var audioPlayer: AVAudioPlayer?
     private var timer: Timer?
     private var silenceDuration: TimeInterval = 0
-    private let audioFileManager: AudioFileManager
+    public let audioFileManager: AudioFileManager
+    #if os(iOS)
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
+    #endif
     
     public init(audioFileManager: AudioFileManager = .shared) {
         self.audioFileManager = audioFileManager
         super.init()
+        #if os(iOS)
+        setupAudioSessionObservers()
+        #endif
     }
+
+    #if os(iOS)
+    private func setupAudioSessionObservers() {
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let typeValue = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: typeValue) == .began else { return }
+            Task { @MainActor [weak self] in
+                if self?.isPlaying == true {
+                    self?.pause()
+                }
+            }
+        }
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let reasonValue = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  AVAudioSession.RouteChangeReason(rawValue: reasonValue) == .oldDeviceUnavailable else { return }
+            Task { @MainActor [weak self] in
+                if self?.isPlaying == true {
+                    self?.pause()
+                }
+            }
+        }
+    }
+
+    deinit {
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        if let routeChangeObserver { NotificationCenter.default.removeObserver(routeChangeObserver) }
+    }
+    #endif
 
     public func setRate(_ rate: Float) {
         playbackRate = rate
@@ -79,7 +122,12 @@ public final class AudioPlaybackService: NSObject, ObservableObject {
             player.isMeteringEnabled = true
             player.rate = playbackRate
             player.prepareToPlay()
-            player.play()
+            guard player.play() else {
+                #if os(iOS)
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                #endif
+                return
+            }
             
             self.audioPlayer = player
             self.currentlyPlayingFileName = fileName
@@ -102,12 +150,17 @@ public final class AudioPlaybackService: NSObject, ObservableObject {
     
     public func resume() {
         guard let player = audioPlayer else { return }
-        player.play()
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+        guard player.play() else { return }
         isPlaying = true
         startProgressTimer()
     }
     
     public func stop() {
+        let hadPlayer = audioPlayer != nil
         audioPlayer?.stop()
         audioPlayer = nil
         isPlaying = false
@@ -116,7 +169,9 @@ public final class AudioPlaybackService: NSObject, ObservableObject {
         timer?.invalidate()
         timer = nil
         #if os(iOS)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if hadPlayer {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         #endif
     }
     
@@ -195,6 +250,7 @@ public final class AudioPlaybackService: NSObject, ObservableObject {
 extension AudioPlaybackService: AVAudioPlayerDelegate {
     public nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in
+            guard self.audioPlayer === player else { return }
             if self.isLooping {
                 self.seek(toTime: 0)
                 self.resume()

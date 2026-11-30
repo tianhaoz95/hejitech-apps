@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 #if canImport(FeedbackKit)
 import FeedbackKit
@@ -18,6 +19,7 @@ struct VoxbriefMacApp: App {
     private let dictionaryStore = PersonalDictionaryStore.shared
     private let hotkeyManager = GlobalHotkeyManager()
     private let overlayController: OverlayWindowController
+    private var accessibilityCancellable: AnyCancellable?
 
     init() {
         let appSupportRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -70,6 +72,21 @@ struct VoxbriefMacApp: App {
         hotkeyManager.onFeedbackShortcutPressed = {
             MacFeedbackPresenter.openFeedback()
         }
+
+        // MenuBarExtra(.menu) builds its content lazily when clicked, so start/stop the global
+        // hotkey tap from app init and Accessibility changes directly rather than `.onAppear`.
+        if AccessibilityPermissionManager.shared.isTrusted {
+            hotkeyManager.start()
+        }
+        accessibilityCancellable = AccessibilityPermissionManager.shared.$isTrusted
+            .removeDuplicates()
+            .sink { [hotkeyManager] trusted in
+                if trusted {
+                    hotkeyManager.start()
+                } else {
+                    hotkeyManager.stop()
+                }
+            }
 
         FeedbackShortcutStore.shared.startLocalMonitor {
             MacFeedbackPresenter.openFeedback()

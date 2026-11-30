@@ -38,20 +38,55 @@ public final class PasteInjector {
         }
 
         let pasteboard = NSPasteboard.general
-        let previousString = pasteboard.string(forType: .string)
+        // Snapshot all items and their data representations so non-text clipboard contents
+        // (images, files, RTF, HTML) survive a capture.
+        let savedItems: [[(NSPasteboard.PasteboardType, Data)]] = (pasteboard.pasteboardItems ?? []).map { item in
+            item.types.compactMap { type in
+                guard let data = item.data(forType: type) else { return nil }
+                return (type, data)
+            }
+        }
+
+        let restorePasteboard: () -> Void = {
+            pasteboard.clearContents()
+            guard !savedItems.isEmpty else { return }
+            let restored: [NSPasteboardItem] = savedItems.compactMap { pairs in
+                guard !pairs.isEmpty else { return nil }
+                let item = NSPasteboardItem()
+                for (type, data) in pairs {
+                    item.setData(data, forType: type)
+                }
+                return item
+            }
+            if !restored.isEmpty {
+                pasteboard.writeObjects(restored)
+            }
+        }
 
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+        let writtenChangeCount = pasteboard.changeCount
 
-        try synthesizePasteKeystroke()
+        do {
+            try synthesizePasteKeystroke()
+        } catch {
+            if pasteboard.changeCount == writtenChangeCount {
+                restorePasteboard()
+            }
+            throw error
+        }
 
-        // Give the target app's paste handler time to actually read the pasteboard before it
-        // gets restored out from under it.
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        // Give the target app's paste handler time to read the pasteboard before restoring.
+        // If cancelled mid-sleep, skip restoration so we never paste stale clipboard contents.
+        do {
+            try await Task.sleep(nanoseconds: 300_000_000)
+        } catch {
+            return
+        }
 
-        pasteboard.clearContents()
-        if let previousString {
-            pasteboard.setString(previousString, forType: .string)
+        // Only restore if the user or another app hasn't copied something new in the meantime.
+        if pasteboard.changeCount == writtenChangeCount {
+            restorePasteboard()
         }
     }
 

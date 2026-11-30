@@ -67,10 +67,10 @@ public struct WatchSyncPayload: Codable, Sendable {
               let timestamp = dictionary[SyncConstants.keyCreatedAt] as? TimeInterval,
               let duration = dictionary[SyncConstants.keyDuration] as? TimeInterval,
               let sourceRaw = dictionary[SyncConstants.keySource] as? String,
-              let source = NoteSource(rawValue: sourceRaw),
               let audioFileName = dictionary[SyncConstants.keyAudioFileName] as? String else {
             return nil
         }
+        let source = NoteSource(rawValue: sourceRaw) ?? .watchApp
         return WatchSyncPayload(
             noteId: id,
             createdAt: Date(timeIntervalSince1970: timestamp),

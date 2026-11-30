@@ -115,19 +115,31 @@ private struct RootView: View {
                 if let source = params["source"] {
                     userInfo["source"] = source
                 }
-                NotificationCenter.default.post(
-                    name: .voxbriefNavigate,
-                    object: nil,
-                    userInfo: userInfo
-                )
+                VoxbriefNavigationInbox.shared.post(userInfo)
             }
         } else if host == "navigate" {
-            NotificationCenter.default.post(
-                name: .voxbriefNavigate,
-                object: nil,
-                userInfo: params
-            )
+            VoxbriefNavigationInbox.shared.post(params)
         }
+    }
+}
+
+/// Buffers `.voxbriefNavigate` payloads triggered on cold launch (App Intents, Action Button,
+/// widgets, deep links) before `NoteListView` has mounted and subscribed to NotificationCenter.
+@MainActor
+public final class VoxbriefNavigationInbox {
+    public static let shared = VoxbriefNavigationInbox()
+    public var pending: [String: String]?
+
+    private init() {}
+
+    public func post(_ userInfo: [String: String]) {
+        pending = userInfo
+        NotificationCenter.default.post(name: .voxbriefNavigate, object: nil, userInfo: userInfo)
+    }
+
+    public func take() -> [String: String]? {
+        defer { pending = nil }
+        return pending
     }
 }
 

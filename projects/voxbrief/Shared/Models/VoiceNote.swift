@@ -52,6 +52,13 @@ public enum NoteProcessingStatus: String, Codable, Sendable, CaseIterable {
     case cleaningLLM = "cleaning_llm"
     case ready = "ready"
     case failed = "failed"
+
+    /// Unknown raw values (a status added by a newer build) decode as `.ready` instead of
+    /// failing the whole note — and with it, `NoteRepository`'s whole store.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = NoteProcessingStatus(rawValue: raw) ?? .ready
+    }
     
     public var stepDescription: String {
         switch self {

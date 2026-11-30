@@ -86,8 +86,12 @@ final class ProcessingCheckpoint: @unchecked Sendable {
     /// The step this run is on, when it started it and with how many parts done (not saved: a
     /// resumed run measures its own pace).
     private var runStep: (step: String, startedAt: Date, done: Int)?
+    private var _onProgress: (@Sendable (ChunkProgress) -> Void)?
     /// Told every progress update (the pipeline publishes it for the note's view).
-    var onProgress: (@Sendable (ChunkProgress) -> Void)?
+    var onProgress: (@Sendable (ChunkProgress) -> Void)? {
+        get { lock.withLock { _onProgress } }
+        set { lock.withLock { _onProgress = newValue } }
+    }
 
     init(noteId: UUID, directory: URL) {
         self.noteId = noteId
@@ -122,8 +126,8 @@ final class ProcessingCheckpoint: @unchecked Sendable {
     }
 
     func report(_ progress: ChunkProgress, at now: Date = Date()) {
-        let stamped: ChunkProgress? = lock.withLock {
-            guard !progress.sameCount(as: stored.progress) || runStep?.step != progress.step else { return nil }
+        let (stamped, handler): (ChunkProgress?, (@Sendable (ChunkProgress) -> Void)?) = lock.withLock {
+            guard !progress.sameCount(as: stored.progress) || runStep?.step != progress.step else { return (nil, nil) }
             if runStep?.step != progress.step {
                 runStep = (progress.step, now, progress.done)
             }
@@ -133,9 +137,9 @@ final class ProcessingCheckpoint: @unchecked Sendable {
             stamped.updatedAt = now
             stored.progress = stamped
             save()
-            return stamped
+            return (stamped, _onProgress)
         }
-        if let stamped { onProgress?(stamped) }
+        if let stamped { handler?(stamped) }
     }
 
     /// Reports for the note being processed in this task, if any.

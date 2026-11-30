@@ -191,7 +191,8 @@ public final class NoteProcessingPipeline: ObservableObject {
                     vocabulary: dictionaryEntries.map(\.term),
                     onProgress: { [weak self, noteId = note.id] partialText in
                         Task { @MainActor [weak self] in
-                            self?.streamingTranscripts[noteId] = partialText
+                            guard let self, self.inFlightNoteIds.contains(noteId) else { return }
+                            self.streamingTranscripts[noteId] = partialText
                         }
                     }
                 )
@@ -233,7 +234,12 @@ public final class NoteProcessingPipeline: ObservableObject {
             if pendingStage2.title == "Processing Voice Note...", let title = Self.provisionalTitle(from: rawTranscript) {
                 pendingStage2.title = title
             }
-            repository.save(pendingStage2)
+            if repository.note(withId: note.id) != nil {
+                repository.save(pendingStage2)
+            } else {
+                checkpoint.remove()
+                return
+            }
 
             // Stage 2: the light cleanup, then a structured rewrite only if one was asked for.
             var updatedNote = transcribed
@@ -244,12 +250,16 @@ public final class NoteProcessingPipeline: ObservableObject {
             updatedNote.errorMessage = nil
             updatedNote.processingTimings = transcribed.processingTimings + stage2Timings
 
-            repository.save(updatedNote)
+            if repository.note(withId: note.id) != nil {
+                repository.save(updatedNote)
+            }
             checkpoint.remove()
 
             print("[NoteProcessingPipeline] Successfully processed note: \(note.id) -> '\(updatedNote.title)'")
         } catch {
-            if var pending = transcribedNote, Self.isAppInBackground() {
+            let deferredForForeground = Self.isAppInBackground()
+                || (error.stopsStageTwo && !(error is CancellationError))
+            if var pending = transcribedNote, deferredForForeground {
                 // Transcribed, but Stage 2 couldn't run in the background: keep it pending so
                 // `resumeInterruptedNotes` finishes it (Stage 2 only) when the app is back.
                 print("[NoteProcessingPipeline] Stage 2 deferred until foreground for note \(note.id): \(error)")
@@ -259,7 +269,9 @@ public final class NoteProcessingPipeline: ObservableObject {
                 if pending.title == "Processing Voice Note...", let title = Self.provisionalTitle(from: pending.rawTranscript) {
                     pending.title = title
                 }
-                repository.save(pending)
+                if repository.note(withId: note.id) != nil {
+                    repository.save(pending)
+                }
                 return
             }
             print("[NoteProcessingPipeline] Processing failed for note \(note.id): \(error)")
@@ -275,7 +287,9 @@ public final class NoteProcessingPipeline: ObservableObject {
                     failedNote.summary = error.localizedDescription
                 }
             }
-            repository.save(failedNote)
+            if repository.note(withId: note.id) != nil {
+                repository.save(failedNote)
+            }
             checkpoint.remove()
         }
     }
@@ -330,10 +344,16 @@ public final class NoteProcessingPipeline: ObservableObject {
     /// Re-runs Stage 2 (LLM copywriting) on an existing note's raw transcript. For a multi-segment
     /// note this reprocesses the full accumulated transcript, not just the newest segment.
     public func reprocessWithLLM(noteId: UUID) async {
-        guard let note = repository.note(withId: noteId), !note.rawTranscript.isEmpty else { return }
+        guard let note = repository.note(withId: noteId),
+              !note.rawTranscript.isEmpty,
+              !inFlightNoteIds.contains(noteId) else { return }
 
+        inFlightNoteIds.insert(noteId)
         activeProcessingCount += 1
-        defer { activeProcessingCount -= 1 }
+        defer {
+            inFlightNoteIds.remove(noteId)
+            activeProcessingCount -= 1
+        }
 
         await reprocessStage2MarkingFailure(for: noteId)
     }
@@ -776,6 +796,7 @@ public final class NoteProcessingPipeline: ObservableObject {
         // Keep the note's last transcription and speaker times; Stage 2's are replaced.
         let kept = note.processingTimings.filter { $0.name.hasPrefix("Transcribe") || ($0.name == Self.speakerTimingName && speakerTiming == nil) }
         note.processingTimings = kept + (speakerTiming.map { [$0] } ?? []) + timings
+        guard repository.note(withId: noteId) != nil else { return }
         repository.save(note)
     }
 

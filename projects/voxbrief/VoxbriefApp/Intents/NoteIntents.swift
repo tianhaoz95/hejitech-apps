@@ -51,7 +51,7 @@ enum IntentNotes {
         let ids = NoteSearchIndex(notes: notes).search([text], limit: limit * 4)
             .map(\.passage.noteId)
             .filter { seen.insert($0).inserted }
-        let byId = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
+        let byId = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return ids.prefix(limit).compactMap { byId[$0] }
     }
 }
@@ -135,7 +135,7 @@ struct OpenNoteIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        NotificationCenter.default.post(name: .voxbriefNavigate, object: nil, userInfo: ["screen": "note", "id": note.id.uuidString])
+        VoxbriefNavigationInbox.shared.post(["screen": "note", "id": note.id.uuidString])
         return .result()
     }
 }

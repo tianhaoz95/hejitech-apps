@@ -22,7 +22,7 @@ public final class BiometricAuthService: ObservableObject {
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
-            return .passcode
+            return context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) ? .passcode : .none
         }
         switch context.biometryType {
         case .faceID:

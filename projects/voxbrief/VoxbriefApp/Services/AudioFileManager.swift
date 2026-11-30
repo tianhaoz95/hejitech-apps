@@ -22,9 +22,18 @@ public final class AudioFileManager: Sendable {
         self.baseDirectoryOverride = baseDirectoryOverride
     }
     
+    /// Strips any path components so untrusted filenames (from backups or iCloud) can never
+    /// escape `notesDirectoryURL`.
+    private func safeFileName(_ fileName: String) -> String? {
+        let base = URL(fileURLWithPath: fileName).lastPathComponent
+        guard !base.isEmpty, base != ".", base != ".." else { return nil }
+        return base
+    }
+
     /// Returns the absolute file URL for a given audio file name
     public func url(for fileName: String) -> URL {
-        return notesDirectoryURL.appendingPathComponent(fileName)
+        let sanitized = safeFileName(fileName) ?? "\(UUID().uuidString).\(AudioConstants.fileExtension)"
+        return notesDirectoryURL.appendingPathComponent(sanitized)
     }
     
     /// Generates a unique file URL for a new recording
@@ -37,18 +46,27 @@ public final class AudioFileManager: Sendable {
     public func copyIncomingAudioFile(from sourceURL: URL, noteId: UUID) throws -> String {
         let targetFileName = "\(noteId.uuidString).\(AudioConstants.fileExtension)"
         let targetURL = notesDirectoryURL.appendingPathComponent(targetFileName)
-        
-        if FileManager.default.fileExists(atPath: targetURL.path) {
-            try? FileManager.default.removeItem(at: targetURL)
+        let tempURL = notesDirectoryURL.appendingPathComponent(".tmp-\(UUID().uuidString).\(AudioConstants.fileExtension)")
+        let fm = FileManager.default
+
+        try fm.copyItem(at: sourceURL, to: tempURL)
+        do {
+            if fm.fileExists(atPath: targetURL.path) {
+                _ = try fm.replaceItemAt(targetURL, withItemAt: tempURL)
+            } else {
+                try fm.moveItem(at: tempURL, to: targetURL)
+            }
+        } catch {
+            try? fm.removeItem(at: tempURL)
+            throw error
         }
-        
-        try FileManager.default.copyItem(at: sourceURL, to: targetURL)
         return targetFileName
     }
     
     /// Deletes an audio file if it exists
     public func deleteAudioFile(fileName: String) {
-        let fileURL = notesDirectoryURL.appendingPathComponent(fileName)
+        guard let sanitized = safeFileName(fileName) else { return }
+        let fileURL = notesDirectoryURL.appendingPathComponent(sanitized)
         if FileManager.default.fileExists(atPath: fileURL.path) {
             try? FileManager.default.removeItem(at: fileURL)
         }
@@ -56,7 +74,8 @@ public final class AudioFileManager: Sendable {
     
     /// Checks if the audio file exists
     public func fileExists(fileName: String) -> Bool {
-        let fileURL = notesDirectoryURL.appendingPathComponent(fileName)
+        guard let sanitized = safeFileName(fileName) else { return false }
+        let fileURL = notesDirectoryURL.appendingPathComponent(sanitized)
         return FileManager.default.fileExists(atPath: fileURL.path)
     }
 
@@ -129,6 +148,10 @@ public final class AudioFileManager: Sendable {
         var removed = 0
         for file in files where file.pathExtension.lowercased() == AudioConstants.fileExtension.lowercased() {
             let filename = file.lastPathComponent
+            // Skip in-progress audio-join temporary files written by `WatchSessionStore.combineAudio`.
+            if filename.hasPrefix("joining-") {
+                continue
+            }
             if !referencedFileNames.contains(filename) {
                 if (try? fileManager.removeItem(at: file)) != nil {
                     removed += 1

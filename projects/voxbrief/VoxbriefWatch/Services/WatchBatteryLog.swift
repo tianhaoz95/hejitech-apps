@@ -18,10 +18,14 @@ public final class WatchBatteryLog: ObservableObject {
         self.storageURL = docs.appendingPathComponent("battery_log.json")
         WKInterfaceDevice.current().isBatteryMonitoringEnabled = true
         load()
-        // A session still open at launch belongs to a recording that never reached stop.
-        if let idx = sessions.firstIndex(where: { $0.endedAt == nil }) {
+        // Any sessions still open at launch belong to recordings that never reached stop.
+        var closedAny = false
+        for idx in sessions.indices where sessions[idx].endedAt == nil {
             sessions[idx].endedAt = sessions[idx].samples.last?.date ?? sessions[idx].startedAt
             sessions[idx].endReason = "ended unexpectedly"
+            closedAny = true
+        }
+        if closedAny {
             persist()
         }
     }
@@ -41,7 +45,12 @@ public final class WatchBatteryLog: ObservableObject {
     }
 
     public func begin(config: WatchRecordingConfig) {
-        var session = BatterySession(startedAt: Date(), config: config)
+        let now = Date()
+        for idx in sessions.indices where sessions[idx].endedAt == nil {
+            sessions[idx].endedAt = sessions[idx].samples.last?.date ?? now
+            sessions[idx].endReason = "superseded"
+        }
+        var session = BatterySession(startedAt: now, config: config)
         session.samples.append(Self.reading(event: "start"))
         sessions.insert(session, at: 0)
         if sessions.count > Self.keptSessions { sessions.removeLast(sessions.count - Self.keptSessions) }

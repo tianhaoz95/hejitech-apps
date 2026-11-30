@@ -281,19 +281,34 @@ public final class ASRProgressTracker: @unchecked Sendable {
     /// Feeds incremental progress for a given window, returning the full assembled text so far.
     @discardableResult
     public func update(windowId: Int, text: String) -> String {
-        lock.lock()
-        defer { lock.unlock() }
+        let fullText: String = {
+            lock.lock()
+            defer { lock.unlock() }
 
-        if windowId > currentWindowId {
-            if !currentWindowText.isEmpty {
-                completedWindows[currentWindowId] = currentWindowText
+            if windowId < currentWindowId {
+                // Ignore stale out-of-order window callbacks rather than overwriting currentWindowText.
+                return assembledTextLocked()
             }
-            currentWindowId = windowId
-            currentWindowText = ""
+
+            if windowId > currentWindowId {
+                if !currentWindowText.isEmpty {
+                    completedWindows[currentWindowId] = currentWindowText
+                }
+                currentWindowId = windowId
+                currentWindowText = ""
+            }
+
+            currentWindowText = text
+            return assembledTextLocked()
+        }()
+
+        if !fullText.isEmpty {
+            onProgress?(fullText)
         }
+        return fullText
+    }
 
-        currentWindowText = text
-
+    private func assembledTextLocked() -> String {
         var parts: [String] = []
         for id in completedWindows.keys.sorted() {
             if let windowText = completedWindows[id] {
@@ -307,12 +322,7 @@ public final class ASRProgressTracker: @unchecked Sendable {
         if !currentTrimmed.isEmpty {
             parts.append(currentTrimmed)
         }
-
-        let fullText = parts.joined(separator: " ")
-        if !fullText.isEmpty {
-            onProgress?(fullText)
-        }
-        return fullText
+        return parts.joined(separator: " ")
     }
 
     public func makeCallback() -> TranscriptionCallback? {

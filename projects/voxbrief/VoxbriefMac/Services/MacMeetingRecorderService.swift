@@ -120,8 +120,12 @@ public final class MacMeetingRecorderService: ObservableObject {
         self.audioFileManager = audioFileManager
     }
 
+    private var isStarting = false
+
     public func startMeetingRecording() async {
-        guard !isRecording else { return }
+        guard !isRecording, !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
         errorMessage = nil
 
         let micGranted: Bool = await {
@@ -157,16 +161,20 @@ public final class MacMeetingRecorderService: ObservableObject {
             self.currentNoteId = noteId
             self.currentFileURL = fileURL
 
-            // 1. Start local microphone capture via AVAudioEngine.
+            // 1. Start local microphone capture via AVAudioEngine (if a valid input device exists).
             let engine = AVAudioEngine()
             let inputNode = engine.inputNode
             let inputFormat = inputNode.outputFormat(forBus: 0)
-            inputNode.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { buffer, _ in
-                fileWriter.appendMicBuffer(buffer)
+            if inputFormat.sampleRate > 0 && inputFormat.channelCount > 0 {
+                inputNode.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { buffer, _ in
+                    fileWriter.appendMicBuffer(buffer)
+                }
+                engine.prepare()
+                try engine.start()
+                self.audioEngine = engine
+            } else {
+                print("[MacMeetingRecorderService] No valid microphone input format (\(inputFormat.sampleRate) Hz, \(inputFormat.channelCount) ch); recording system audio only.")
             }
-            engine.prepare()
-            try engine.start()
-            self.audioEngine = engine
 
             // 2. Start system audio capture via ScreenCaptureKit (audio-only workload).
             let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
@@ -253,6 +261,8 @@ public final class MacMeetingRecorderService: ObservableObject {
     }
 
     public func cancelRecording() {
+        guard isRecording || isStarting else { return }
+        isRecording = false
         Task {
             await cleanupCapture(deleteFile: true)
         }
@@ -436,12 +446,33 @@ private final class MeetingFileWriter: @unchecked Sendable {
         guard status == noErr else { return }
 
         let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+        guard asbd.mFormatID == kAudioFormatLinearPCM else { return }
+        let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
+        let bits = asbd.mBitsPerChannel
         var raw: [Float] = []
         for buf in buffers {
             guard let mData = buf.mData, buf.mDataByteSize > 0 else { continue }
-            let count = Int(buf.mDataByteSize) / MemoryLayout<Float>.size
-            let floatPtr = mData.assumingMemoryBound(to: Float.self)
-            raw.append(contentsOf: UnsafeBufferPointer(start: floatPtr, count: count))
+            if isFloat && bits == 32 {
+                let count = Int(buf.mDataByteSize) / MemoryLayout<Float>.size
+                let floatPtr = mData.assumingMemoryBound(to: Float.self)
+                raw.append(contentsOf: UnsafeBufferPointer(start: floatPtr, count: count))
+            } else if !isFloat && bits == 16 {
+                let count = Int(buf.mDataByteSize) / MemoryLayout<Int16>.size
+                let intPtr = mData.assumingMemoryBound(to: Int16.self)
+                raw.reserveCapacity(raw.count + count)
+                for i in 0..<count {
+                    raw.append(Float(intPtr[i]) / Float(Int16.max))
+                }
+            } else if !isFloat && bits == 32 {
+                let count = Int(buf.mDataByteSize) / MemoryLayout<Int32>.size
+                let intPtr = mData.assumingMemoryBound(to: Int32.self)
+                raw.reserveCapacity(raw.count + count)
+                for i in 0..<count {
+                    raw.append(Float(Double(intPtr[i]) / Double(Int32.max)))
+                }
+            } else {
+                continue
+            }
         }
         guard !raw.isEmpty else { return }
 
@@ -461,7 +492,15 @@ private final class MeetingFileWriter: @unchecked Sendable {
         lock.unlock()
     }
 
+    private let writeQueue = DispatchQueue(label: "com.voxbrief.meeting.file-writer")
+
     func flushChunk() {
+        writeQueue.async { [weak self] in
+            self?.flushChunkSync()
+        }
+    }
+
+    private func flushChunkSync() {
         lock.lock()
         let mic = micPending
         let sys = systemPending
@@ -484,13 +523,19 @@ private final class MeetingFileWriter: @unchecked Sendable {
                 }
             }
         }
-        try? file.write(from: pcmBuffer)
+        do {
+            try file.write(from: pcmBuffer)
+        } catch {
+            print("[MeetingFileWriter] Write failed: \(error)")
+        }
     }
 
     func finish() {
-        flushChunk()
-        lock.lock()
-        audioFile = nil
-        lock.unlock()
+        writeQueue.sync {
+            flushChunkSync()
+            lock.lock()
+            audioFile = nil
+            lock.unlock()
+        }
     }
 }

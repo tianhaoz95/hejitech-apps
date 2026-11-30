@@ -61,8 +61,9 @@ public actor SpeakerDiarizationService: SpeakerDetecting {
     public func unload() async {
         loadTask?.cancel()
         loadTask = nil
-        if let kit { await kit.unloadModels() }
+        let existing = kit
         kit = nil
+        if let existing { await existing.unloadModels() }
     }
 
     private func loadedKit() async throws -> SpeakerKit {
@@ -72,17 +73,23 @@ public actor SpeakerDiarizationService: SpeakerDetecting {
         loadTask = task
         do {
             let loaded = try await task.value
-            kit = loaded
-            loadTask = nil
+            if loadTask == task {
+                kit = loaded
+                loadTask = nil
+            }
             return loaded
         } catch {
-            loadTask = nil
+            if loadTask == task {
+                loadTask = nil
+            }
             throw error
         }
     }
 
     private static func duration(of url: URL) throws -> Double {
         let file = try AVAudioFile(forReading: url)
-        return Double(file.length) / file.fileFormat.sampleRate
+        let sampleRate = file.fileFormat.sampleRate
+        guard sampleRate > 0 else { return 0 }
+        return Double(file.length) / sampleRate
     }
 }

@@ -74,9 +74,9 @@ public final class CaptureCoordinator: ObservableObject {
             }
             .store(in: &cancellables)
 
-        repository.objectWillChange
-            .sink { [weak self] in
-                guard let self, let id = self.activeProcessingNoteId, let note = self.repository.note(withId: id) else { return }
+        repository.$notes
+            .sink { [weak self] allNotes in
+                guard let self, let id = self.activeProcessingNoteId, let note = allNotes.first(where: { $0.id == id }) else { return }
                 self.isCleaningLLM = (note.status == .cleaningLLM)
             }
             .store(in: &cancellables)
@@ -171,9 +171,14 @@ public final class CaptureCoordinator: ObservableObject {
             // Pasted as soon as it's cleaned up: no title-and-summary step to wait for.
             pipeline.skipBrief(for: draft.id)
             await pipeline.process(note: draft)
-            guard let processed = repository.note(withId: draft.id) else { return }
-
             guard self.generation == currentGeneration else { return }
+            guard let processed = repository.note(withId: draft.id) else {
+                self.activeProcessingNoteId = nil
+                self.streamingTranscript = ""
+                self.isCleaningLLM = false
+                self.state = .idle
+                return
+            }
 
             guard processed.status == .ready else {
                 self.state = .failed(processed.errorMessage ?? "Processing failed.")

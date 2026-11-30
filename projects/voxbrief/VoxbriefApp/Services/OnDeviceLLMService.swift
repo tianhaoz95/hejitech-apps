@@ -125,7 +125,12 @@ public final class OnDeviceLLMService: ObservableObject {
         didSet {
             UserDefaults.standard.set(modelPreference.rawValue, forKey: Self.modelPreferenceStorageKey)
             if modelPreference == .small {
-                largeContainer = nil
+                largeLoadTask?.cancel()
+                largeLoadTask = nil
+                if largeContainer != nil {
+                    largeContainer = nil
+                    if Self.isSupportedOnThisDevice { MLX.GPU.clearCache() }
+                }
             }
         }
     }
@@ -259,7 +264,28 @@ public final class OnDeviceLLMService: ObservableObject {
 
     private static func largeModelFilesExistOnDisk(configuration: ModelConfiguration) -> Bool {
         let directory = configuration.modelDirectory(hub: defaultHubApi)
-        return FileManager.default.fileExists(atPath: directory.appendingPathComponent("config.json").path)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: directory.appendingPathComponent("config.json").path) else {
+            return false
+        }
+        // Small config/tokenizer files finish downloading in the first second; verify that
+        // actual `.safetensors` weights are present and no `.incomplete` downloads remain.
+        guard let enumerator = fm.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else {
+            return false
+        }
+        var hasWeights = false
+        for case let fileURL as URL in enumerator {
+            if fileURL.pathExtension == "incomplete" {
+                return false
+            }
+            if fileURL.pathExtension == "safetensors",
+               let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+               values.isRegularFile == true,
+               (values.fileSize ?? 0) > 10_000_000 {
+                hasWeights = true
+            }
+        }
+        return hasWeights
     }
 
     public func downloadLargeModel() {
@@ -267,40 +293,62 @@ public final class OnDeviceLLMService: ObservableObject {
             largeModelState = .failed(OnDeviceLLMError.unavailableInSimulator.localizedDescription)
             return
         }
+        guard Self.isSafeToUseMLXRightNow else {
+            largeModelState = .failed(OnDeviceLLMError.unavailableWhileBackgrounded.localizedDescription)
+            return
+        }
         guard downloadTask == nil else { return }
+        if !didSetGPUCacheLimit {
+            MLX.GPU.set(cacheLimit: Self.gpuCacheLimitBytes)
+            didSetGPUCacheLimit = true
+        }
         largeModelState = .downloading(progress: 0)
 
-        downloadTask = Task {
+        let configuration = largeModelConfiguration
+        let modelDirectory = configuration.modelDirectory(hub: defaultHubApi)
+        let token = UUID()
+        activeDownloadToken = token
+
+        downloadTask = Task { [weak self] in
+            guard let self else { return }
             do {
-                let configuration = largeModelConfiguration
-                let modelDirectory = configuration.modelDirectory(hub: defaultHubApi)
-                let container = try await LLMModelFactory.shared.loadContainer(
-                    configuration: configuration
-                ) { _ in
-                    // Ignore the library's own `Progress.fractionCompleted` -- swift-transformers'
-                    // Hub downloader weights it by FILE COUNT (`Progress(totalUnitCount:
-                    // filenames.count)`), not by bytes, so a repo like this one (one ~2.2GB
-                    // safetensors file plus several tiny config/tokenizer files) reports as
-                    // almost done the instant the small files finish, long before the dominant
-                    // file has downloaded any meaningful fraction of its bytes. Compute our own
-                    // byte-weighted fraction instead by summing actual on-disk bytes under the
-                    // model's directory -- this also picks up the currently-downloading file's
-                    // growing `.incomplete` temp file, since that lives in a `.cache/huggingface/
-                    // download` subdirectory of this same root.
-                    let bytesOnDisk = Self.directorySizeInBytes(at: modelDirectory)
-                    let fraction = min(1.0, Double(bytesOnDisk) / Double(Self.largeModelApproxDownloadBytes))
-                    Task { @MainActor [weak self] in
-                        self?.largeModelState = .downloading(progress: fraction)
+                let container = try await Task.detached(priority: .userInitiated) { [weak self] () throws -> ModelContainer in
+                    Self.gpuGate.beginWork()
+                    defer { Self.gpuGate.endWork() }
+                    guard Self.gpuGate.isOpen else {
+                        throw OnDeviceLLMError.unavailableWhileBackgrounded
                     }
-                }
+                    return try await LLMModelFactory.shared.loadContainer(
+                        configuration: configuration
+                    ) { _ in
+                        let bytesOnDisk = Self.directorySizeInBytes(at: modelDirectory)
+                        let fraction = min(1.0, Double(bytesOnDisk) / Double(Self.largeModelApproxDownloadBytes))
+                        Task { @MainActor [weak self] in
+                            guard let self, self.activeDownloadToken == token,
+                                  case .downloading = self.largeModelState else { return }
+                            self.largeModelState = .downloading(progress: fraction)
+                        }
+                    }
+                }.value
+                guard activeDownloadToken == token else { return }
+                self.smallContainer = nil
                 self.largeContainer = container
                 self.largeModelState = .ready
+            } catch is CancellationError {
+                guard activeDownloadToken == token else { return }
+                self.refreshLargeModelState()
             } catch {
+                guard activeDownloadToken == token else { return }
                 self.largeModelState = .failed(error.localizedDescription)
             }
-            self.downloadTask = nil
+            if activeDownloadToken == token {
+                self.downloadTask = nil
+                self.activeDownloadToken = nil
+            }
         }
     }
+
+    private var activeDownloadToken: UUID?
 
     /// Recursively sums the size of every regular file under `url`, including hidden ones --
     /// deliberately not `.skipsHiddenFiles`, since the Hub downloader's in-progress `.incomplete`
@@ -323,15 +371,26 @@ public final class OnDeviceLLMService: ObservableObject {
     }
 
     public func cancelDownload() {
+        activeDownloadToken = nil
         downloadTask?.cancel()
         downloadTask = nil
+        largeModelState = .notDownloaded
         refreshLargeModelState()
     }
 
     public func deleteLargeModel() {
+        activeDownloadToken = nil
+        downloadTask?.cancel()
+        downloadTask = nil
+        largeLoadTask?.cancel()
+        largeLoadTask = nil
         let directory = largeModelConfiguration.modelDirectory(hub: defaultHubApi)
         try? FileManager.default.removeItem(at: directory)
-        largeContainer = nil
+        if largeContainer != nil {
+            largeContainer = nil
+            if Self.isSupportedOnThisDevice { MLX.GPU.clearCache() }
+        }
+        largeModelState = .notDownloaded
         refreshLargeModelState()
     }
 
@@ -473,6 +532,9 @@ public final class OnDeviceLLMService: ObservableObject {
     }
 
     private func bestAvailableContainer() async throws -> ModelContainer {
+        guard Self.isSafeToUseMLXRightNow else {
+            throw OnDeviceLLMError.unavailableWhileBackgrounded
+        }
         if !didSetGPUCacheLimit {
             MLX.GPU.set(cacheLimit: Self.gpuCacheLimitBytes)
             didSetGPUCacheLimit = true
@@ -481,6 +543,9 @@ public final class OnDeviceLLMService: ObservableObject {
             do {
                 return try await loadLargeContainer()
             } catch {
+                if error.stopsStageTwo || !Self.isSafeToUseMLXRightNow {
+                    throw error
+                }
                 print("[OnDeviceLLMService] Failed to load large model container, falling back to small: \(error)")
                 return try await loadSmallContainer()
             }
@@ -492,6 +557,9 @@ public final class OnDeviceLLMService: ObservableObject {
         guard Self.isSupportedOnThisDevice else {
             throw OnDeviceLLMError.unavailableInSimulator
         }
+        guard Self.isSafeToUseMLXRightNow else {
+            throw OnDeviceLLMError.unavailableWhileBackgrounded
+        }
         if let largeContainer {
             return largeContainer
         }
@@ -499,21 +567,36 @@ public final class OnDeviceLLMService: ObservableObject {
             return try await largeLoadTask.value
         }
 
-        let task = Task<ModelContainer, Error> {
-            let configuration = largeModelConfiguration
+        // Release the small model first so both ~2.3 GB + ~350 MB aren't resident at once.
+        if smallContainer != nil {
+            smallContainer = nil
+            MLX.GPU.clearCache()
+        }
+
+        let configuration = largeModelConfiguration
+        // Detached from `@MainActor` so `defer { Self.gpuGate.endWork() }` never deadlocks
+        // against `willResignActive`'s `gpuGate.waitUntilIdle(timeout: 2)` on the main thread.
+        let task = Task.detached(priority: .userInitiated) { () throws -> ModelContainer in
             Self.gpuGate.beginWork()
             defer { Self.gpuGate.endWork() }
+            guard Self.gpuGate.isOpen else {
+                throw OnDeviceLLMError.unavailableWhileBackgrounded
+            }
             return try await LLMModelFactory.shared.loadContainer(configuration: configuration)
         }
         largeLoadTask = task
 
         do {
             let container = try await task.value
-            largeContainer = container
-            largeLoadTask = nil
+            if largeLoadTask == task {
+                largeContainer = container
+                largeLoadTask = nil
+            }
             return container
         } catch {
-            largeLoadTask = nil
+            if largeLoadTask == task {
+                largeLoadTask = nil
+            }
             throw error
         }
     }
@@ -522,6 +605,9 @@ public final class OnDeviceLLMService: ObservableObject {
         guard Self.isSupportedOnThisDevice else {
             throw OnDeviceLLMError.unavailableInSimulator
         }
+        guard Self.isSafeToUseMLXRightNow else {
+            throw OnDeviceLLMError.unavailableWhileBackgrounded
+        }
         if let smallContainer {
             return smallContainer
         }
@@ -529,24 +615,37 @@ public final class OnDeviceLLMService: ObservableObject {
             return try await smallLoadTask.value
         }
 
-        let task = Task<ModelContainer, Error> {
-            guard let directory = Bundle.main.url(forResource: OnDeviceLLMService.smallModelResourceName, withExtension: nil) else {
-                throw OnDeviceLLMError.bundledModelMissing
-            }
-            let configuration = ModelConfiguration(directory: directory)
+        // Release the large model before loading the small one to prevent dual-model OOM.
+        if largeContainer != nil {
+            largeContainer = nil
+            MLX.GPU.clearCache()
+        }
+
+        guard let directory = Bundle.main.url(forResource: OnDeviceLLMService.smallModelResourceName, withExtension: nil) else {
+            throw OnDeviceLLMError.bundledModelMissing
+        }
+        let configuration = ModelConfiguration(directory: directory)
+        let task = Task.detached(priority: .userInitiated) { () throws -> ModelContainer in
             Self.gpuGate.beginWork()
             defer { Self.gpuGate.endWork() }
+            guard Self.gpuGate.isOpen else {
+                throw OnDeviceLLMError.unavailableWhileBackgrounded
+            }
             return try await LLMModelFactory.shared.loadContainer(configuration: configuration)
         }
         smallLoadTask = task
 
         do {
             let container = try await task.value
-            smallContainer = container
-            smallLoadTask = nil
+            if smallLoadTask == task {
+                smallContainer = container
+                smallLoadTask = nil
+            }
             return container
         } catch {
-            smallLoadTask = nil
+            if smallLoadTask == task {
+                smallLoadTask = nil
+            }
             throw error
         }
     }
@@ -589,13 +688,19 @@ public final class OnDeviceLLMService: ObservableObject {
                 throw OnDeviceLLMError.unavailableWhileBackgrounded
             }
             var stopped = false
+            var cancelled = false
             let result = try MLXLMCommon.generate(input: lmInput, parameters: parameters, context: context) { (_: [Int]) -> GenerateDisposition in
+                if Task.isCancelled {
+                    cancelled = true
+                    return .stop
+                }
                 guard OnDeviceLLMService.gpuGate.isOpen else {
                     stopped = true
                     return .stop
                 }
                 return .more
             }
+            if cancelled { throw CancellationError() }
             if stopped { throw OnDeviceLLMError.unavailableWhileBackgrounded }
             return result.output
         }
