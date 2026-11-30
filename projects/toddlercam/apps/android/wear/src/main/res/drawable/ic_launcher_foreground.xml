@@ -1,16 +1,52 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="1.8"
-        android:scaleY="1.8"
-        android:translateX="32.4"
-        android:translateY="32.4">
-        <!-- Train glyph -->
+        android:translateX="18"
+        android:translateY="18"
+        android:scaleX="0.140625"
+        android:scaleY="0.140625">
+        <!-- Shutter pill -->
         <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M12,2c-4,0 -8,0.5 -8,4v9.5C4,17.43 5.57,19 7.5,19L6,20.5v0.5h12v-0.5L16.5,19c1.93,0 3.5,-1.57 3.5,-3.5V6c0,-3.5 -4,-4 -8,-4zM7.5,17c-0.83,0 -1.5,-0.67 -1.5,-1.5S6.67,14 7.5,14s1.5,0.67 1.5,1.5S8.33,17 7.5,17zM12,12H6V7h6v5zM16.5,17c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5 1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5zM18,12h-5V7h5v5z" />
+            android:fillColor="#FFFFE8A3"
+            android:pathData="M150,128 H184 A16,16 0 0,1 184,160 H150 A16,16 0 0,1 150,128 Z" />
+        <!-- Plump white camera body -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M154,148 H358 A68,68 0 0,1 426,216 V316 A68,68 0 0,1 358,384 H154 A68,68 0 0,1 86,316 V216 A68,68 0 0,1 154,148 Z" />
+        <!-- Sky ring -->
+        <path
+            android:fillColor="#FF4DC9F6"
+            android:pathData="M256,178 A88,88 0 1,1 255.9,178 Z" />
+        <!-- Deep navy lens -->
+        <path android:pathData="M256,200 A66,66 0 1,1 255.9,200 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="223"
+                    android:startY="220"
+                    android:endX="296"
+                    android:endY="312"
+                    android:type="linear">
+                    <item android:offset="0.0" android:color="#FF2A3C66" />
+                    <item android:offset="1.0" android:color="#FF17223D" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Playful golden smile -->
+        <path
+            android:pathData="M224,272 A34,34 0 0,0 288,272"
+            android:strokeColor="#FFFFD65A"
+            android:strokeWidth="14"
+            android:strokeLineCap="round" />
+        <!-- Eyes -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M232,233 A9,9 0 1,1 231.9,233 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M280,233 A9,9 0 1,1 279.9,233 Z" />
     </group>
 </vector>
