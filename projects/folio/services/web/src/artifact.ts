@@ -81,6 +81,15 @@ interface Ev {
 type Showing = { kind: "version"; n: number } | { kind: "suggestion"; n: number };
 type Tab = "activity" | "suggestions" | "comments" | "files" | "history";
 
+const SIDE_HIDDEN_KEY = "folio-side-hidden";
+function loadSideHidden(): boolean {
+  try {
+    return localStorage.getItem(SIDE_HIDDEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 const state = {
   data: null as Data | null,
   showing: (m?.[2] === "s" ? { kind: "suggestion", n: Number(m[3]) } : m?.[2] === "v" ? { kind: "version", n: Number(m[3]) } : null) as Showing | null,
@@ -92,6 +101,7 @@ const state = {
   editing: false,
   size: "desktop" as "desktop" | "tablet" | "phone",
   showResolved: false,
+  sideHidden: loadSideHidden(),
   /** Side-by-side comparison target (null = single view). */
   compare: null as Showing | null,
   /** A part of the preview picked to comment on, waiting in the Comments tab's composer. */
@@ -167,6 +177,7 @@ function drawSelBar() {
     frameSel = null;
     selBar.hidden = true;
     state.tab = "comments";
+    setSideHidden(false);
     side.classList.add("open");
     drawTabs();
     void drawSide().then(() => sideBody.querySelector<HTMLTextAreaElement>(".composer.anchored textarea")?.focus());
@@ -187,9 +198,39 @@ function showQuote(c: Comment) {
 }
 const tabs = el("div", { class: "tabs", role: "tablist" });
 const sideBody = el("div", { class: "side-body" });
-const side = el("aside", { class: "ws-side" });
+const side = el("aside", { class: "ws-side", id: "ws-side" });
 const mobileToggle = el("button", { class: "ws-mobile-toggle", type: "button", onclick: () => side.classList.toggle("open") }, "Activity, suggestions & comments");
 side.append(mobileToggle, tabs, sideBody);
+
+const hideSideIcon = `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="14" height="13" rx="2"/><line x1="11.5" y1="2.5" x2="11.5" y2="15.5"/><polyline points="6 6.75 8.5 9 6 11.25"/></svg>`;
+const showSideIcon = `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="14" height="13" rx="2"/><line x1="11.5" y1="2.5" x2="11.5" y2="15.5"/><polyline points="8.5 6.75 6 9 8.5 11.25"/></svg>`;
+const sideToggle = el("button", { class: "btn ghost small ws-side-toggle", type: "button", "aria-controls": "ws-side" });
+let wsBody: HTMLElement | null = null;
+
+function drawSideToggle() {
+  const hidden = state.sideHidden;
+  wsBody?.classList.toggle("side-hidden", hidden);
+  const label = hidden ? "Show sidebar" : "Hide sidebar";
+  sideToggle.title = label;
+  sideToggle.setAttribute("aria-label", label);
+  sideToggle.setAttribute("aria-expanded", String(!hidden));
+  sideToggle.innerHTML = hidden ? showSideIcon : hideSideIcon; // static markup above, no user data
+  const count = (state.data?.open_suggestions ?? 0) + (state.data?.unresolved_comments ?? 0);
+  if (hidden && count > 0) sideToggle.append(el("span", { class: "count" }, count));
+}
+
+function setSideHidden(hidden: boolean) {
+  state.sideHidden = hidden;
+  try {
+    if (hidden) localStorage.setItem(SIDE_HIDDEN_KEY, "1");
+    else localStorage.removeItem(SIDE_HIDDEN_KEY);
+  } catch {
+    /* ignore storage errors */
+  }
+  drawSideToggle();
+}
+
+sideToggle.addEventListener("click", () => setSideHidden(!state.sideHidden));
 
 function setUrl() {
   const s = state.showing;
@@ -397,6 +438,7 @@ function drawTabs() {
       return b;
     })
   );
+  drawSideToggle();
 }
 
 let sideToken = 0;
@@ -1066,10 +1108,12 @@ async function start() {
     root.replaceChildren(el("div", { class: "wrap narrow" }, el("div", { class: "panel signin" }, el("h1", {}, "Can't open this artifact"), el("p", { class: "muted" }, err.message), el("a", { class: "btn secondary", href: "/app/" }, "Your artifacts"))));
     return;
   }
-  const stagebar = el("div", { class: "ws-stagebar" }, stageInfo, compareBtn, sizeButtons(), el("button", { class: "btn ghost small", type: "button", title: "Reload the page", onclick: () => loadFrame(true) }, "Reload"));
+  const stagebar = el("div", { class: "ws-stagebar" }, stageInfo, compareBtn, sizeButtons(), el("button", { class: "btn ghost small", type: "button", title: "Reload the page", onclick: () => loadFrame(true) }, "Reload"), sideToggle);
+  wsBody = el("div", { class: "ws-body" }, el("section", { class: "ws-stage" }, stagebar, frameWrap), side);
+  drawSideToggle();
   root.replaceChildren(
     el("div", { class: "ws-bar" }, el("a", { href: "/app/", class: "btn ghost small", title: "All artifacts" }, "←"), titleEl, badges, el("span", { class: "spacer" }), actions),
-    el("div", { class: "ws-body" }, el("section", { class: "ws-stage" }, stagebar, frameWrap), side)
+    wsBody
   );
   setUrl();
   await drawSide();
