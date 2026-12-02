@@ -17,10 +17,22 @@ struct ReleaseNotes: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "0.1.28"
+    static let currentVersion = "0.1.29"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     static let releases: [ReleaseNotes] = [
+        ReleaseNotes(version: "0.1.29", date: "December 2026", items: [
+            WhatsNewItem(
+                icon: "person.badge.key.fill",
+                title: "Google Sign-In & Embedded Popup Fixes",
+                description: "Virtual-cursor clicks now reach inside embedded iframes (like Google's sign-in callout), keep OAuth popups alive in an in-pane overlay, account for page zoom, and send a full desktop Safari user agent."
+            ),
+            WhatsNewItem(
+                icon: "safari.fill",
+                title: "Quick Safari Handoff for Passkeys",
+                description: "When a site requests a passkey blocked by iOS in embedded web views, the warning banner now offers a one-tap Open in Safari button."
+            ),
+        ]),
         ReleaseNotes(version: "0.1.28", date: "November 2026", items: [
             WhatsNewItem(
                 icon: "cursorarrow.click",
