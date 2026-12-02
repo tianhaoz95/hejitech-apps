@@ -47,7 +47,8 @@ struct ArtifactView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var store: ArtifactStore
-    @State private var tab: Tab = .preview
+    // `-artifactTab Review|Comments|History` (launch argument) opens on that tab (screenshots).
+    @State private var tab: Tab = Tab(rawValue: UserDefaults.standard.string(forKey: "artifactTab") ?? "") ?? .preview
     @State private var showSharing = false
     @State private var showRename = false
     @State private var confirmDelete = false

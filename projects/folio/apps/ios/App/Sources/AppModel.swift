@@ -73,6 +73,7 @@ final class AppModel {
         let saved = SessionVault().load()
         session = saved?.site == cfg.site.absoluteString ? saved : nil
         configurePurchases()
+        WatchSessionBridge.shared.activate(session: session, config: cfg)
     }
 
     /// Purchases are made for the signed-in account (appAccountToken) and handed to the Worker.
@@ -151,6 +152,7 @@ final class AppModel {
 
     private func didSignIn() async {
         session = await auth.current
+        WatchSessionBridge.shared.push(session: session, config: config)
         path = NavigationPath()
         await refresh()
         await ProPurchases.shared.syncToServer()
@@ -161,6 +163,7 @@ final class AppModel {
         if let t = pushToken { try? await api.unregisterPush(token: t) }
         await auth.signOut()
         session = nil
+        WatchSessionBridge.shared.push(session: nil, config: config)
         pro = nil
         artifacts = []
         activity = []
@@ -200,6 +203,7 @@ final class AppModel {
             listError = error.localizedDescription
         }
         session = await auth.current
+        WatchSessionBridge.shared.push(session: session, config: config)
         loaded = true
     }
 

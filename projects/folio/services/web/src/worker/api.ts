@@ -2,6 +2,7 @@
 // attributed to "Web". Artifacts anyone with the link can view are readable without signing in.
 import { bytesToBase64, DATA_PATH, isTextType, unifiedDiff, zip } from "@folio/core";
 import { resetDemo } from "./demo.ts";
+import { watchSnapshot } from "./og.ts";
 import { renderBase } from "./render.ts";
 import { reviewSignIn } from "./review.ts";
 import {
@@ -48,7 +49,7 @@ import { checkout, offers, portal, StripeError } from "./billing.ts";
 import { recordTransactions } from "./appstore.ts";
 import { FREE, planFor, PRO_LIMITS } from "./plan.ts";
 import { createWebhook, deleteWebhook, listWebhooks, testWebhook, WEBHOOK_KINDS } from "./webhooks.ts";
-import { admin, json, PREFIX, randomToken, sha256, supabaseUser, type Env } from "./store.ts";
+import { admin, BUCKET, json, PREFIX, randomToken, sha256, supabaseUser, type Env } from "./store.ts";
 import { SERVER_VERSION, TOOLS } from "./mcp.ts";
 
 const cors = {
@@ -223,6 +224,25 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
       const s = num("suggestion");
       const v = s ? null : await loadVersion(db, a, num("version") ?? null);
       return reply({ url: await renderBase(env, a, s ? (`s${s}` as const) : v!.number) });
+    }
+    if (sub === "/snapshot" && method === "GET") {
+      const { a } = await access(db, actor, ref, "read");
+      const v = await loadVersion(db, a, num("version") ?? null);
+      const key = `${a.id}/watch-v${v.number}.png`;
+      const cached = await db.storage.from(BUCKET).download(key).catch(() => ({ data: null }));
+      if (cached.data) {
+        return new Response(await cached.data.arrayBuffer(), {
+          headers: { ...cors, "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" },
+        });
+      }
+      const shot = await watchSnapshot(env, await renderBase(env, a, v.number)).catch(() => null);
+      if (!shot) {
+        return reply({ error: "Full Page rendering is unavailable on this server.", code: "snapshot_unavailable" }, 503);
+      }
+      await db.storage.from(BUCKET).upload(key, shot, { contentType: "image/png", upsert: true }).catch(() => undefined);
+      return new Response(shot as BodyInit, {
+        headers: { ...cors, "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" },
+      });
     }
     if (sub === "/versions" && method === "GET") {
       const r = await listVersions(db, actor, ref, num("limit") ?? 200);

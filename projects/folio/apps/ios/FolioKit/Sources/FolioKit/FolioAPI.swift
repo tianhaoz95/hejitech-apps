@@ -12,15 +12,18 @@ public struct APIError: LocalizedError, Equatable, Sendable {
 }
 
 /// The Folio REST API as the web app uses it, signed in with the person's Supabase session. Every
-/// change carries `X-Folio-Client: iPhone`, so versions, comments and reviews read "iPhone".
+/// change carries `X-Folio-Client` (`iPhone` or `Apple Watch`), so versions, comments and reviews
+/// show where they came from.
 public struct FolioAPI: Sendable {
     public let auth: SupabaseAuth
     public var config: ServerConfig { auth.config }
+    public let clientName: String
     private let http: URLSession
 
-    public init(auth: SupabaseAuth, http: URLSession = .shared) {
+    public init(auth: SupabaseAuth, http: URLSession = .shared, clientName: String = "iPhone") {
         self.auth = auth
         self.http = http
+        self.clientName = clientName
     }
 
     // MARK: artifacts
@@ -116,6 +119,13 @@ public struct FolioAPI: Sendable {
         if let version { q["version"] = String(version) }
         let r: R = try await get("api/artifacts/\(enc(slug))/file", q)
         return r.content ?? ""
+    }
+
+    /// A watch-width full-page PNG snapshot rendered by the Worker (Cloudflare Browser Rendering).
+    public func snapshot(_ slug: String, version: Int? = nil) async throws -> Data {
+        var q: [String: String] = [:]
+        if let version { q["version"] = String(version) }
+        return try await raw("GET", "api/artifacts/\(enc(slug))/snapshot", query: q, body: nil)
     }
 
     /// Downloads the version as a .zip into a temporary file (for the share sheet).
@@ -268,7 +278,7 @@ public struct FolioAPI: Sendable {
         var req = URLRequest(url: c.url!)
         req.httpMethod = method
         req.timeoutInterval = 30
-        req.setValue("iPhone", forHTTPHeaderField: "X-Folio-Client")
+        req.setValue(clientName, forHTTPHeaderField: "X-Folio-Client")
         if let token = try await auth.accessToken() { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")

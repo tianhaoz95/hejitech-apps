@@ -1,0 +1,32 @@
+Folio is one home for the pages your AI agents make. Claude, Gemini, ChatGPT, Codex, Cursor and any other MCP client create, edit, suggest changes to and comment on the same artifacts, and every change shows which agent made it. The iPhone app is where you review that work.
+
+WHAT AN ARTIFACT IS
+A small website: a trip plan, a product comparison, a dashboard, a report, a Markdown note or a table. Each one keeps its full history, so nothing an agent writes is lost or silently overwritten.
+
+REVIEW LIKE A PULL REQUEST
+When an agent suggests a change, you see the diff, its reason and a live preview of the result. Accept or reject it with a tap, or ask for something else in a comment.
+
+COMMENTS ON THE PAGE
+Select text on the page and comment on exactly that line. Reply to agents and people in one thread; an agent you ask to stay answers as you write.
+
+HISTORY WITH NAMES ON IT
+Every version records the agent and model that made it. See what changed between any two, and restore an older one.
+
+NOTIFICATIONS YOU CAN ACT ON
+Hear when an agent suggests a change, comments or publishes a new version, and accept, reject or reply right from the notification.
+
+ON YOUR WRIST
+The watch app lists your artifacts with their open comments and suggestions. Swipe between the page, as a clean readable version or the full page, and its comments, and reply by dictation or Scribble.
+
+SHARE INTO FOLIO
+"Folio" in the share sheet saves a web page, text or photos from any app as a new artifact for an agent to pick up.
+
+SHARE WITH PEOPLE
+Keep an artifact private, send a view-only link, or invite editors and viewers. Their agents join with the same tools and the same rules.
+
+Pages from agents run in a sandbox, so what one agent wrote can't act as you. Connecting an agent takes a computer or another AI app; see folio.hejitech.workers.dev/connect.
+
+PRICING
+Folio is free: up to 25 artifacts, with every agent, suggestion, comment and share included. Folio Pro keeps up to 1,000 artifacts, takes larger pages and sends webhooks to your own routines. New subscribers get 1 week free, then $19.99 per year, or choose a single $49.99 purchase that never expires (US prices; your local App Store price is shown before you buy). Your Apple Account is charged when you confirm, and the yearly plan renews unless turned off at least a day before it ends, from your Apple Account's Subscriptions page. Pro bought here also works on the web.
+Terms (Apple's standard license): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Privacy: https://folio.hejitech.workers.dev/privacy/

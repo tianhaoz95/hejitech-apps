@@ -37,6 +37,10 @@ Live at https://folio.hejitech.workers.dev.
     the Accept/Reject/Reply categories), `Views/` (home, artifact with Preview/Review/Comments/
     History, suggestion with diff + preview, version, sharing, activity, settings, connect).
   - `ShareExtension/`: "Folio" in the share sheet → a new artifact.
+  - `Watch/` + `WatchShared/`: watchOS companion app (`com.hejitech.folio.watchkitapp`), synced with
+    the iPhone's session via `WatchConnectivity`. Three core screens (Artifacts List → horizontal
+    2-page pager: Full Artifact View ⇄ Comments using watchOS system input) plus a Settings tab for
+    persisting Reader Mode (`ArtifactReader` in `FolioKit`) vs Full Page (`GET /api/artifacts/:slug/snapshot`).
 - Database: `supabase/schemas/folio/schema.sql` (schema + bucket `folio`), seed
   `supabase/seeds/folio.sql` (folio-dev@example.com / `folio-dev`, token `fol_dev_local_token`,
   artifact `seedpage2`).

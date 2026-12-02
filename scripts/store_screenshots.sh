@@ -11,7 +11,7 @@
 # scripts/upload_store_screenshots.mjs sends to App Store Connect.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-PROJECT="${1:?usage: store_screenshots.sh <tradeboard|g2digest|headway|fitloop>}"
+PROJECT="${1:?usage: store_screenshots.sh <tradeboard|g2digest|headway|fitloop|folio>}"
 
 IPHONE="${IPHONE_SIM:-iPhone 18 Pro Max}"   # 6.9": 1320 x 2868
 IPAD="${IPAD_SIM:-iPad Pro 13-inch (M5)}"   # 13": 2064 x 2752
@@ -82,6 +82,26 @@ case "$PROJECT" in
       "feedback|-autoSignIn -noHealth -screen feedback"
     )
     ;;
+  folio)
+    # Needs the local Folio Worker (npm run dev:worker -w @folio/web). The first launch signs in to the
+    # local App Review demo account, which resets it to its demo artifacts; later shots open "Big Sur
+    # weekend" by its slug, looked up in the local database after that reset (@BIGSUR@).
+    IOS=projects/folio/apps/ios; SCHEME_PROJ=Folio.xcodeproj; APP_NAME=Folio; BUNDLE=com.hejitech.folio
+    DEVICES=("$IPHONE")
+    defaults_for() { echo "whatsNewSeen $(grep -oE 'currentVersion = "[0-9.]+"' "$IOS/App/Sources/WhatsNewView.swift" | grep -oE '[0-9.]+')"; }
+    resolve_args() {
+      local slug; slug="$(docker exec "$(docker ps --format '{{.Names}}' | grep -m1 supabase_db)" psql -U postgres -Atc \
+        "select a.slug from folio.artifacts a join auth.users u on u.id = a.owner_id where u.email = 'review@example.com' and a.title = 'Big Sur weekend'")"
+      echo "${1//@BIGSUR@/$slug}"
+    }
+    SHOTS=(
+      "home|-local -reviewSignIn"
+      "preview|-local -reviewSignIn -open @BIGSUR@"
+      "suggestion|-local -reviewSignIn -open @BIGSUR@ -suggestion 1"
+      "comments|-local -reviewSignIn -open @BIGSUR@ -artifactTab Comments"
+      "history|-local -reviewSignIn -open @BIGSUR@ -artifactTab History"
+    )
+    ;;
   *) echo "no shot list for $PROJECT" >&2; exit 2 ;;
 esac
 
@@ -114,6 +134,8 @@ for DEV in "${DEVICES[@]}"; do
     IFS='|' read -r name a b <<<"$s"
     EXTRA=()
     if [ "$PROJECT" = g2digest ]; then EXTRA=(-g2digest_view_mode "$a"); args="$b"; else args="$a"; fi
+    # Placeholders a project fills in at launch time (Folio: slugs that change on each demo reset).
+    if declare -F resolve_args >/dev/null; then args="$(resolve_args "$args")"; fi
     xcrun simctl terminate "$ID" "$BUNDLE" 2>/dev/null || true
     # shellcheck disable=SC2086
     # -proUnlocked: Debug builds skip the Pro purchase screen (apps with in-app purchases, skill

@@ -1,0 +1,16 @@
+{
+  "accent": "#8F9BFF",
+  "out": "screenshots/iphone-6.9-captioned",
+  "slides": [
+    { "kind": "phone", "images": ["screenshots/iphone-6.9/01-home.png"], "badge": "Free · Folio Pro for more room",
+      "title": "What your agents <em>made</em>", "sub": "Pages from Claude, Gemini, ChatGPT and other agents in one list, with what waits for you on top" },
+    { "kind": "phone", "images": ["screenshots/iphone-6.9/03-suggestion.png"],
+      "title": "Review like a <em>pull request</em>", "sub": "See the change, the reason and a live preview, then accept or reject" },
+    { "kind": "phone", "images": ["screenshots/iphone-6.9/02-preview.png"],
+      "title": "Read the <em>real page</em>", "sub": "Every artifact rendered as its agent built it, sandboxed so it can't act as you" },
+    { "kind": "watch", "images": ["screenshots/watch-ultra/03-comments.png"],
+      "title": "Reply from your <em>wrist</em>", "sub": "Read artifacts and answer comments on your watch with dictation or Scribble" },
+    { "kind": "phone", "images": ["screenshots/iphone-6.9/05-history.png"],
+      "title": "Every version, <em>named</em>", "sub": "Each change records the agent and model that made it" }
+  ]
+}

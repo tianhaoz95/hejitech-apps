@@ -140,6 +140,15 @@ public actor SupabaseAuth {
 
     public func signOut() { setSession(nil) }
 
+    /// Adopts a session synced from the paired iPhone (e.g. over WatchConnectivity) or clears it.
+    public func restoreExternalSession(_ s: AuthSession?) {
+        guard let s, s.site == config.site.absoluteString else {
+            setSession(nil)
+            return
+        }
+        setSession(s)
+    }
+
     /// A current access token, refreshed when it's about to expire; nil when signed out. A refused
     /// refresh token signs out. Concurrent callers share one refresh.
     public func accessToken() async throws -> String? {

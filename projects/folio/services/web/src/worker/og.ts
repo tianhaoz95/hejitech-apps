@@ -85,6 +85,29 @@ export async function screenshot(env: Env, url: string): Promise<Uint8Array | nu
   }
 }
 
+const WATCH_W = 360;
+const WATCH_MAX_H = 2400;
+
+/** A narrow mobile/watch-width full-page PNG screenshot for Apple Watch Full Page mode. */
+export async function watchSnapshot(env: Env, url: string): Promise<Uint8Array | null> {
+  if (!env.BROWSER) return null;
+  const browser = await puppeteer.launch(env.BROWSER as never);
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: WATCH_W, height: 640, deviceScaleFactor: 2, isMobile: true });
+    await page.goto(url, { waitUntil: "networkidle0", timeout: 8000 }).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 400));
+    const docHeight = await page
+      .evaluate("Math.max(document.body?.scrollHeight || 640, document.documentElement?.scrollHeight || 640)")
+      .catch(() => 640);
+    const clipHeight = Math.min(Math.max(Number(docHeight) || 640, 200), WATCH_MAX_H);
+    const shot = (await page.screenshot({ type: "png", clip: { x: 0, y: 0, width: WATCH_W, height: clipHeight } })) as Uint8Array;
+    return new Uint8Array(shot);
+  } finally {
+    await browser.close().catch(() => undefined);
+  }
+}
+
 export interface InspectResult {
   available: boolean;
   width: number;

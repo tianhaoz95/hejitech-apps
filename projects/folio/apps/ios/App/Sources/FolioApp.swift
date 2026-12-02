@@ -37,7 +37,14 @@ struct RootView: View {
                         #if DEBUG
                         // `-open <slug>`: straight to an artifact (screenshots, UI checks).
                         let args = ProcessInfo.processInfo.arguments
-                        if let i = args.firstIndex(of: "-open"), args.indices.contains(i + 1) { model.open(.artifact(args[i + 1])) }
+                        // `-suggestion <n>` with it: that suggestion (diff + preview).
+                        if let i = args.firstIndex(of: "-open"), args.indices.contains(i + 1) {
+                            if let j = args.firstIndex(of: "-suggestion"), args.indices.contains(j + 1), let n = Int(args[j + 1]) {
+                                model.open(.suggestion(args[i + 1], n))
+                            } else {
+                                model.open(.artifact(args[i + 1]))
+                            }
+                        }
                         // `-showPro`: the Folio Pro screen (App Review's purchase screenshot).
                         if args.contains("-showPro") { showPro = true; whatsNewSeen = WhatsNew.currentVersion; return }
                         // `-search <words>`: the home screen searching for them.
