@@ -284,6 +284,10 @@ grant select, insert, update, delete on contempo.properties, contempo.roles, con
 grant select, insert on contempo.corrections to authenticated;
 grant select on contempo.token_usage, contempo.subscriptions, contempo.access_tokens, contempo.push_devices to authenticated;
 grant all on all tables in schema contempo to service_role;
+-- The 2026-11-24 tables were created with select/insert/update/delete only (migration
+-- 20261124033000), like billing.sql's: match that, not the blanket grant above.
+revoke truncate, references, trigger, maintain on contempo.access_tokens, contempo.push_devices,
+  contempo.sent_notifications from service_role;
 
 create policy "own admin row" on contempo.admins for select using (user_id = auth.uid());
 
