@@ -60,6 +60,7 @@ fun BoardScreen(viewModel: HeadwayViewModel) {
     val errorMessage by viewModel.errorMessage.collectAsState()
 
     var picking by remember { mutableStateOf(false) }
+    var plannerLaunch by remember { mutableStateOf<PlannerLaunch?>(null) }
     var menu by remember { mutableStateOf(false) }
     var expressMenu by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(BoardSort.LEAVING) }
@@ -76,6 +77,15 @@ fun BoardScreen(viewModel: HeadwayViewModel) {
             value = Clock.now()
             delay(15_000)
         }
+    }
+
+    fun openPlanner(tomorrow: Boolean = false, afterHour: Int? = null, subtitle: String? = null) {
+        val fromId = board?.from?.id ?: customPair?.first ?: CaltrainStations.defaultMorningFrom.id
+        val toId = board?.to?.id ?: customPair?.second ?: CaltrainStations.defaultMorningTo.id
+        val refMs = if (tomorrow) now + 86_400_000L else now
+        val day = pacificServiceDay(refMs)
+        val defaultHour = if (tomorrow) 6 else (afterHour ?: pacificHour(now))
+        plannerLaunch = PlannerLaunch(from = fromId, to = toId, day = day, hour = defaultHour.coerceIn(5, 24), subtitle = subtitle)
     }
 
     // The ride's weather, animated behind the whole board (the more eventful end of the ride).
@@ -100,6 +110,11 @@ fun BoardScreen(viewModel: HeadwayViewModel) {
                 actions = {
                     IconButton(onClick = { viewModel.flip() }, enabled = board != null) {
                         Icon(Icons.Default.SwapVert, contentDescription = "Flip direction")
+                    }
+                    IconButton(onClick = {
+                        openPlanner(subtitle = board?.let { "Static timetable · ${it.from.short} → ${it.to.short}" })
+                    }) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = "Static timetable")
                     }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Stations") }
@@ -224,13 +239,44 @@ fun BoardScreen(viewModel: HeadwayViewModel) {
                     }
                     if (b.trains.isEmpty()) {
                         item(key = "empty") {
-                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Text(
                                     if (expressPref == ExpressPreference.EXPRESS_ONLY) "No express trains scheduled today for this route." else "No more trains today.",
                                     color = StatusGrey
                                 )
                                 if (expressPref == ExpressPreference.EXPRESS_ONLY) {
                                     TextButton(onClick = { viewModel.setExpressPreference(ExpressPreference.ALL) }) { Text("Show all trains") }
+                                } else {
+                                    Button(onClick = { openPlanner(tomorrow = true, subtitle = "Tomorrow's static timetable") }) {
+                                        Text("Check tomorrow's schedule")
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        item(key = "plan-later") {
+                            Card(
+                                onClick = {
+                                    val lastHour = b.trains.lastOrNull()?.let { pacificHour(it.dep.toLong()) + 1 }
+                                    openPlanner(afterHour = lastHour, subtitle = "Static timetable · ${b.from.short} → ${b.to.short}")
+                                },
+                                colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("Plan a later trip", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        Text("Full weekday & weekend timetable", style = MaterialTheme.typography.bodySmall, color = StatusGrey)
+                                    }
+                                    Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = StatusGreen)
                                 }
                             }
                         }
@@ -303,6 +349,15 @@ fun BoardScreen(viewModel: HeadwayViewModel) {
             to = board?.to?.id ?: CaltrainStations.defaultMorningTo.id,
             onShow = { from, to -> picking = false; viewModel.show(from, to) },
             onDismiss = { picking = false }
+        )
+    }
+
+    plannerLaunch?.let { launch ->
+        TimetablePlannerSheet(
+            viewModel = viewModel,
+            stations = stations,
+            initial = launch,
+            onDismiss = { plannerLaunch = null }
         )
     }
 }

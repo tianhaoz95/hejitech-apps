@@ -572,3 +572,39 @@ data class ProStatus(
 @Serializable
 data class PlayPurchaseUpload(val product: String, val token: String)
 
+
+
+// ---------------------------------------------------------------- static timetable
+
+@Serializable
+data class StaticScheduleTrain(
+    @SerialName("trip_id") val tripId: String,
+    val train: String,
+    val kind: String,
+    @SerialName("dep_min") val depMin: Int,
+    @SerialName("arr_min") val arrMin: Int,
+    @SerialName("duration_min") val durationMin: Int,
+    @SerialName("stops_between") val stopsBetween: Int,
+    val overtaken: Boolean = false
+) {
+    val id: String get() = "$tripId:$depMin"
+    val kindName: String
+        get() = when (kind) {
+            "LOC" -> "Local"
+            "LTD" -> "Limited"
+            "EXP" -> "Express"
+            "SCC" -> "South County"
+            else -> kind
+        }
+}
+
+@Serializable
+data class StaticSchedule(
+    val from: StationRef,
+    val to: StationRef,
+    val dir: String,
+    val day: String,
+    @SerialName("feed_start") val feedStart: String,
+    @SerialName("feed_end") val feedEnd: String,
+    val trains: List<StaticScheduleTrain> = emptyList()
+)

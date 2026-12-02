@@ -20,10 +20,13 @@ struct ReleaseNotes: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.10.3"
+    static let currentVersion = "1.10.4"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     static let releases: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.10.4", date: "December 2026", items: [
+            WhatsNewItem(icon: "calendar.badge.clock", title: "Full timetable planner", description: "Plan a later trip with the full weekday and weekend Caltrain timetable, showing travel time, stops between stations and when a later train gets there sooner."),
+        ]),
         ReleaseNotes(version: "1.10.3", date: "November 2026", items: [
             WhatsNewItem(icon: "checkmark.seal", title: "One Pro, everywhere", description: "Headway Pro now belongs to your account: buy it once, here or on the web, and it works on the web, this iPhone and your glasses wherever you sign in. Already have it? Sign in and it's there."),
         ]),

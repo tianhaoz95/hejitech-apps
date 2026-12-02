@@ -8,7 +8,7 @@
 // Without Pro, the web pages and the glasses get 402 pro_required for everything signed in (billing.ts).
 import { devClock, now as clockNow } from "./clock.ts";
 import { appleKey, revokeIfPossible } from "./apple.ts";
-import { board, boardWeather, checkSettings, weatherReport, WEATHER_CELLS, isTravelMode, clock, commuteArrival, commuteBoard, commuteDoneCard, detectOnTrain, newLeg, onTrainCard, stillOnTrain, normalizeSettings, progress, station, STATIONS, timetableDaysLeft, TIMETABLE, tripProgressStops, validOrigin, type CommuteDone, type ExpressPreference, type OnTrainSample, type TravelMode, type Notification, type Settings, type Tracked } from "@headway/core";
+import { board, boardWeather, checkSettings, defaultServiceDay, weatherReport, WEATHER_CELLS, isTravelMode, clock, commuteArrival, commuteBoard, commuteDoneCard, detectOnTrain, newLeg, onTrainCard, stillOnTrain, normalizeSettings, progress, staticSchedule, station, STATIONS, timetableDaysLeft, TIMETABLE, tripProgressStops, validOrigin, type CommuteDone, type ExpressPreference, type OnTrainSample, type ServiceDay, type TravelMode, type Notification, type Settings, type Tracked } from "@headway/core";
 import { apnsConfigured, fcmConfigured, NOT_BOARD_ACTIVITY, PUSH_DEVICE_COLUMNS, pushConfigured, sendPush } from "./push.ts";
 import { reviewSignIn } from "./review.ts";
 import { handleFamily, leaveFamily } from "./family.ts";
@@ -114,6 +114,14 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
     const b = board(p.from, p.to, now, await loadSnapshot(db), "custom", TIMETABLE, { ...(validExpress ? { expressPreference: validExpress } : {}), ...travelOpts });
     if (b) b.weather = boardWeather(await loadWeather(env), b, now);
     return b ? reply(b, 200, { "Cache-Control": origin ? "private, no-store" : "public, max-age=20" }) : reply({ error: "unknown stations, or the same station twice" }, 400);
+  }
+  if (path === "/api/timetable" && req.method === "GET") {
+    const p = pairOf(url);
+    if (!p) return reply({ error: "send ?from=<station>&to=<station> (ids from /api/stations)" }, 400);
+    const dayParam = url.searchParams.get("day");
+    const day: ServiceDay = dayParam === "weekday" || dayParam === "weekend" ? dayParam : defaultServiceDay(now);
+    const s = staticSchedule(p.from, p.to, day, TIMETABLE);
+    return s ? reply(s, 200, { "Cache-Control": "public, max-age=3600" }) : reply({ error: "unknown stations, or the same station twice" }, 400);
   }
   if (path === "/api/train" && req.method === "GET") {
     const t = checkTracked({ trip_id: url.searchParams.get("trip") ?? "", service_date: url.searchParams.get("date") ?? "", from: url.searchParams.get("from") ?? url.searchParams.get("to") ?? "", to: url.searchParams.get("to") ?? "" });

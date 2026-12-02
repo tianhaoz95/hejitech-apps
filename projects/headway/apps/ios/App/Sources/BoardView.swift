@@ -12,9 +12,21 @@ struct BoardView: View {
     }
 
     @State private var picking = false
+    @State private var plannerContext: PlannerLaunch?
     @State private var now = Clock.now()
     @State private var sort: BoardSort = .leaving
     private let tick = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
+
+    private func openPlanner(tomorrow: Bool = false, afterHour: Int? = nil, subtitle: String? = nil) {
+        let fromId = model.board?.from.id ?? model.customPair?.from ?? "san_francisco"
+        let toId = model.board?.to.id ?? model.customPair?.to ?? "mountain_view"
+        let targetDate = tomorrow ? now.addingTimeInterval(86_400) : now
+        let day = ServiceDay.forDate(targetDate)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+        let defaultHour = tomorrow ? 6 : (afterHour ?? cal.component(.hour, from: now))
+        plannerContext = PlannerLaunch(from: fromId, to: toId, day: day, hour: min(24, max(5, defaultHour)), subtitle: subtitle)
+    }
 
     private func displayedTrains(_ trains: [BoardTrain]) -> [BoardTrain] {
         switch sort {
@@ -84,16 +96,44 @@ struct BoardView: View {
                                 }
                         }
                         if b.trains.isEmpty {
-                            VStack(spacing: 6) {
+                            VStack(spacing: 8) {
                                 Text(model.expressPreference == .expressOnly ? "No express trains scheduled today for this route." : "No more trains today.")
                                     .foregroundStyle(.secondary)
                                 if model.expressPreference == .expressOnly {
                                     Button("Show all trains") { Task { await model.setExpressPreference(.all) } }
                                         .font(.subheadline)
+                                } else {
+                                    Button("Check tomorrow's schedule") {
+                                        openPlanner(tomorrow: true, subtitle: "Tomorrow's static timetable")
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .center)
                             .padding(.vertical, 8)
+                        } else {
+                            Button {
+                                var cal = Calendar(identifier: .gregorian)
+                                cal.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+                                let lastHour = b.trains.last.map { cal.component(.hour, from: Date(timeIntervalSince1970: $0.dep / 1000)) + 1 }
+                                openPlanner(afterHour: lastHour, subtitle: "Static timetable · \(b.from.short) → \(b.to.short)")
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Plan a later trip")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                        Text("Full weekday & weekend timetable")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "calendar.badge.clock")
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                                .padding(.vertical, 2)
+                            }
                         }
                     } header: {
                         VStack(alignment: .leading, spacing: 8) {
@@ -150,6 +190,9 @@ struct BoardView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Flip", systemImage: "arrow.up.arrow.down") { Task { await model.flip() } }.disabled(model.board == nil)
+                    Button("Timetable", systemImage: "calendar.badge.clock") {
+                        openPlanner(subtitle: model.board.map { "Static timetable · \($0.from.short) → \($0.to.short)" })
+                    }
                     Menu {
                         Button(model.boardIsPinned ? "Unpin from Lock Screen" : "Pin to Lock Screen",
                                systemImage: model.boardIsPinned ? "pin.slash" : "pin") { Task { await model.togglePinBoard() } }
@@ -162,6 +205,7 @@ struct BoardView: View {
                 }
             }
             .sheet(isPresented: $picking) { PairPicker() }
+            .sheet(item: $plannerContext) { ctx in TimetablePlannerView(initial: ctx) }
             .scrollContentBackground(model.weatherTheme == nil ? .automatic : .hidden)
             .background {
                 if let theme = model.weatherTheme {

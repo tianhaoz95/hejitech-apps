@@ -206,6 +206,16 @@ class HeadwayApiClient(
         executeAndDecode(reqBuilder.build())
     }
 
+    suspend fun getTimetable(from: String, to: String, day: String? = null): StaticSchedule = withContext(Dispatchers.IO) {
+        val params = mutableListOf("from=$from", "to=$to")
+        if (day != null) params.add("day=$day")
+        val req = Request.Builder()
+            .url("${config.site}/api/timetable?${params.joinToString("&")}")
+            .get()
+            .build()
+        executeAndDecode(req)
+    }
+
     suspend fun saveSettings(settings: Settings): SettingsResponse = withContext(Dispatchers.IO) {
         val bodyObj = buildJsonObject {
             put("settings", json.encodeToJsonElement(settings))

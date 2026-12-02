@@ -5,7 +5,7 @@ import data from "./timetable.gen.json" with { type: "json" };
 import { addDays, hhmm, serviceDayStart, weekdayOf, zoned } from "./time.ts";
 import type {
   BoardActivityState, TravelEstimate, TravelMode,
-  Board, BoardTip, BoardTrain, CatchState, Direction, ExpressPreference, Leg, LegName, RealtimeSnapshot, RealtimeTrip, ServiceAlert, Settings, Station, Timetable, Tracked, TrainProgress, Trip, TrainStatus,
+  Board, BoardTip, BoardTrain, CatchState, Direction, ExpressPreference, Leg, LegName, RealtimeSnapshot, RealtimeTrip, ServiceAlert, ServiceDay, Settings, StaticSchedule, StaticScheduleTrain, Station, Timetable, Tracked, TrainProgress, Trip, TrainStatus,
 } from "./types.ts";
 
 export const TIMETABLE = data as Timetable;
@@ -504,4 +504,78 @@ export function tripProgressStops(tracked: Tracked, now: number, snapshot: Realt
 export function timetableDaysLeft(now: number, tt: Timetable = TIMETABLE): number {
   const end = serviceDayStart(tt.feed_end);
   return Math.floor((end - now) / (24 * 60 * MIN));
+}
+
+/** Whether `now` (epoch ms, Pacific time) falls on a weekday or weekend service day. */
+export function defaultServiceDay(now: number): ServiceDay {
+  const { date } = zoned(now);
+  const dow = weekdayOf(date); // 0 = Mon … 4 = Fri, 5 = Sat, 6 = Sun
+  return dow >= 5 ? "weekend" : "weekday";
+}
+
+/**
+ * Full published static schedule between two stations for a regular weekday or weekend service day.
+ * Pure function of the compiled GTFS timetable (no live feed).
+ */
+export function staticSchedule(
+  fromId: string,
+  toId: string,
+  day: ServiceDay,
+  tt: Timetable = TIMETABLE,
+): StaticSchedule | null {
+  const from = station(fromId);
+  const to = station(toId);
+  if (!from || !to || from.id === to.id) return null;
+
+  const fromIdx = stationIndex(from.id);
+  const toIdx = stationIndex(to.id);
+  const dir: Direction = fromIdx > toIdx ? "N" : "S";
+
+  // Match all regular services for the requested day type (Mon–Fri vs Sat–Sun).
+  const matchingSvcs = new Set<string>();
+  for (const [svcId, cal] of Object.entries(tt.services)) {
+    const isWeekdaySvc = cal.days[0] === 1 && cal.days[4] === 1;
+    const isWeekendSvc = cal.days[5] === 1 || cal.days[6] === 1;
+    if (day === "weekday" ? isWeekdaySvc : isWeekendSvc) matchingSvcs.add(svcId);
+  }
+
+  const trains: StaticScheduleTrain[] = [];
+  for (const trip of tt.trips) {
+    if (trip.dir !== dir || !matchingSvcs.has(trip.svc)) continue;
+    const a = stopPos(trip, fromIdx);
+    const b = stopPos(trip, toIdx);
+    if (a < 0 || b < 0 || b <= a) continue;
+    const dep_min = trip.stops[a * 3 + 2];
+    const arr_min = trip.stops[b * 3 + 1];
+    trains.push({
+      trip_id: trip.id,
+      train: trip.train,
+      kind: trip.kind,
+      dep_min,
+      arr_min,
+      duration_min: arr_min - dep_min,
+      stops_between: b - a - 1,
+      overtaken: false,
+    });
+  }
+
+  trains.sort((x, y) => x.dep_min - y.dep_min || x.arr_min - y.arr_min);
+  for (let i = 0; i < trains.length; i++) {
+    for (let j = i + 1; j < Math.min(i + 6, trains.length); j++) {
+      if (trains[j].arr_min < trains[i].arr_min) {
+        trains[i].overtaken = true;
+        break;
+      }
+    }
+  }
+
+  return {
+    from: lite(from),
+    to: lite(to),
+    dir,
+    day,
+    feed_start: tt.feed_start,
+    feed_end: tt.feed_end,
+    trains,
+  };
 }

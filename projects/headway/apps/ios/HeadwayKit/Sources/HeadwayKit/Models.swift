@@ -873,3 +873,61 @@ extension ISO8601DateFormatter {
         return f.date(from: s)
     }
 }
+
+
+// MARK: - Static Timetable
+
+public enum ServiceDay: String, Codable, CaseIterable, Identifiable, Sendable {
+    case weekday
+    case weekend
+
+    public var id: String { rawValue }
+    public var title: String { self == .weekday ? "Weekday" : "Weekend" }
+
+    public static func forDate(_ date: Date) -> ServiceDay {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+        let wd = cal.component(.weekday, from: date) // 1 = Sun, 7 = Sat
+        return (wd == 1 || wd == 7) ? .weekend : .weekday
+    }
+}
+
+public struct StaticScheduleTrain: Codable, Hashable, Identifiable, Sendable {
+    public var tripId: String
+    public var train: String
+    public var kind: String
+    public var depMin: Int
+    public var arrMin: Int
+    public var durationMin: Int
+    public var stopsBetween: Int
+    public var overtaken: Bool
+
+    public var id: String { "\(tripId):\(depMin)" }
+    public var kindName: String { ["LOC": "Local", "LTD": "Limited", "EXP": "Express", "SCC": "South County"][kind] ?? kind }
+
+    enum CodingKeys: String, CodingKey {
+        case tripId = "trip_id"
+        case train, kind
+        case depMin = "dep_min"
+        case arrMin = "arr_min"
+        case durationMin = "duration_min"
+        case stopsBetween = "stops_between"
+        case overtaken
+    }
+}
+
+public struct StaticSchedule: Codable, Hashable, Sendable {
+    public var from: StationRef
+    public var to: StationRef
+    public var dir: String
+    public var day: ServiceDay
+    public var feedStart: String
+    public var feedEnd: String
+    public var trains: [StaticScheduleTrain]
+
+    enum CodingKeys: String, CodingKey {
+        case from, to, dir, day, trains
+        case feedStart = "feed_start"
+        case feedEnd = "feed_end"
+    }
+}

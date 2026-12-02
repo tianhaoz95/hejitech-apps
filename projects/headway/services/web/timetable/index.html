@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- @head -->
+    <title>Static Timetable · Headway</title>
+    <meta name="description" content="Plan a Caltrain trip with the full static weekday and weekend timetable, 24-hour service density chart, and leave-after or arrive-by filters." />
+  </head>
+  <body>
+    <!-- @header -->
+    <main>
+      <div class="wrap narrow">
+        <div class="planner-head">
+          <div>
+            <h1>Caltrain Timetable</h1>
+            <p class="muted small" id="feed-range">Published static schedule · Pacific time</p>
+          </div>
+          <div class="seg-control" id="day-seg" role="group" aria-label="Service day">
+            <button type="button" data-day="weekday" class="active">Weekday</button>
+            <button type="button" data-day="weekend">Weekend</button>
+          </div>
+        </div>
+
+        <section class="panel">
+          <form class="pair-form" id="tt-pair">
+            <label class="field"><span>From</span><select name="from" id="tt-from"></select></label>
+            <button class="btn secondary swap" type="button" id="tt-swap" aria-label="Swap stations" title="Swap stations">⇄</button>
+            <label class="field"><span>To</span><select name="to" id="tt-to"></select></label>
+          </form>
+
+          <div class="planner-controls">
+            <div class="seg-control" id="anchor-seg" role="group" aria-label="Time filter mode">
+              <button type="button" data-anchor="dep" class="active">Leave after</button>
+              <button type="button" data-anchor="arr">Arrive by</button>
+            </div>
+            <label class="field inline-field">
+              <span class="sr-only">Hour</span>
+              <select id="tt-hour" class="mono"></select>
+            </label>
+          </div>
+
+          <div class="planner-density">
+            <div class="planner-density-hdr">
+              <span class="small muted">Trains per hour (click any bar to jump)</span>
+              <span class="small muted planner-legend">
+                <i class="dot-exp"></i> EXP
+                <i class="dot-ltd"></i> LTD
+                <i class="dot-loc"></i> LOC
+              </span>
+            </div>
+            <div class="planner-bars" id="tt-bars" role="group" aria-label="Hourly train density"></div>
+          </div>
+
+          <div class="planner-results-hdr">
+            <span class="small muted" id="tt-window-label"></span>
+            <span class="small muted mono" id="tt-count"></span>
+          </div>
+          <ol class="trains" id="tt-trains" aria-live="polite"></ol>
+        </section>
+      </div>
+    </main>
+    <!-- @footer -->
+    <script type="module" src="/src/timetable.ts"></script>
+  </body>
+</html>

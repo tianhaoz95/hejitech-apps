@@ -65,6 +65,10 @@ function render() {
 }
 
 async function load() {
+  const ttLink = document.getElementById("timetable-link") as HTMLAnchorElement | null;
+  if (ttLink && from.value && to.value && from.value !== to.value) {
+    ttLink.href = `/timetable/?from=${encodeURIComponent(from.value)}&to=${encodeURIComponent(to.value)}`;
+  }
   if (from.value === to.value) { current = null; return render(); }
   const ep = expressPref !== "all" ? `&express=${expressPref}` : "";
   const res = await fetch(`/api/board?from=${from.value}&to=${to.value}${ep}`).catch(() => null);

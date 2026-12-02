@@ -5,6 +5,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 const root = __dirname;
 const pages = {
   index: "index.html",
+  timetable: "timetable/index.html",
   login: "login/index.html",
   settings: "settings/index.html",
   consent: "oauth/consent/index.html",

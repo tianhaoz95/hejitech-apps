@@ -241,6 +241,11 @@ public final class Backend: @unchecked Sendable {
         if let express, express != .all { items.append("express=\(express.rawValue)") }
         return try await call("GET", "/api/board?\(items.joined(separator: "&"))", auth: false)
     }
+    public func timetable(from: String, to: String, day: ServiceDay? = nil) async throws -> StaticSchedule {
+        var items = ["from=\(from)&to=\(to)"]
+        if let day { items.append("day=\(day.rawValue)") }
+        return try await call("GET", "/api/timetable?\(items.joined(separator: "&"))", auth: false)
+    }
     public func settings() async throws -> SettingsResponse { try await call("GET", "/api/settings") }
     public func save(_ settings: Settings) async throws -> SettingsResponse {
         struct Body: Encodable { let settings: Settings }

@@ -918,3 +918,142 @@ table.gesture-table td:first-child { width: 130px; white-space: nowrap; padding-
 .pro-cta { width: 100%; height: auto; padding: 15px; font-size: 17px; border-radius: 16px; }
 .pro-center { text-align: center; margin: 0; }
 .tiny { font-size: 11.5px; line-height: 1.45; }
+
+/* Static Timetable Planner (Proposal C) */
+.board-timetable-link {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.planner-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.seg-control {
+  display: inline-flex;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px;
+}
+.seg-control button {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.seg-control button.active {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.planner-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.planner-controls .inline-field { margin: 0; min-width: 132px; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+.planner-density {
+  margin-top: 14px;
+  padding: 12px 14px 10px;
+  background: var(--card-sub);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.planner-density-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.planner-legend { display: inline-flex; align-items: center; gap: 6px; }
+.planner-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 4px; }
+.planner-legend .dot-exp { background: var(--bad); }
+.planner-legend .dot-ltd { background: var(--warn); }
+.planner-legend .dot-loc { background: var(--accent); }
+.planner-bars {
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  gap: 4px;
+  align-items: end;
+  height: 64px;
+}
+.planner-col {
+  border: none;
+  background: transparent;
+  padding: 3px 0 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.planner-col:hover { background: var(--bg2); }
+.planner-col.active { background: var(--accent-soft); }
+.planner-bar-stack {
+  width: 100%;
+  max-width: 14px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+}
+.planner-seg { height: 6px; border-radius: 2px; width: 100%; display: block; }
+.planner-seg.EXP { background: var(--bad); }
+.planner-seg.LTD { background: var(--warn); }
+.planner-seg.LOC { background: var(--accent); opacity: 0.72; }
+.planner-seg.SCC { background: #3b82f6; }
+.planner-col-lbl {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  min-height: 13px;
+}
+.planner-col.active .planner-col-lbl { color: var(--accent); font-weight: 700; }
+.planner-results-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 6px;
+}
+.planner-dur-track {
+  display: block;
+  height: 5px;
+  background: var(--bg2);
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 6px;
+  max-width: 240px;
+}
+.planner-dur-fill { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+.planner-dur-fill.EXP { background: var(--bad); }
+.planner-dur-fill.LTD { background: var(--warn); }

@@ -356,3 +356,30 @@ export interface OnTrainCard extends OnTrainMatch {
   tracked: boolean;
   live: boolean;
 }
+
+// ---------------------------------------------------------------- static timetable
+
+export type ServiceDay = "weekday" | "weekend";
+
+export interface StaticScheduleTrain {
+  trip_id: string;
+  train: string;
+  kind: ServiceKind;
+  /** Minutes after midnight Pacific (may exceed 1440 for post-midnight runs). */
+  dep_min: number;
+  arr_min: number;
+  duration_min: number;
+  stops_between: number;
+  /** True when a later-departing train on the same schedule reaches `to` earlier. */
+  overtaken: boolean;
+}
+
+export interface StaticSchedule {
+  from: Pick<Station, "id" | "name" | "short">;
+  to: Pick<Station, "id" | "name" | "short">;
+  dir: Direction;
+  day: ServiceDay;
+  feed_start: string;
+  feed_end: string;
+  trains: StaticScheduleTrain[];
+}
