@@ -94,6 +94,8 @@
     {"lines": ["Three two one, blast off!"], "suggest": ["launch_countdown"], "play": ["rocket"]},
     {"lines": ["Suddenly a woolly mammoth stomped past the windmill!"], "play": ["mammoth", "windmill"]},
     {"lines": ["Suddenly he played the accordion by the park fountain."], "play": ["accordion", "fountain"]},
-    {"lines": ["Suddenly a big hovercraft zoomed down the highway!"], "play": ["hovercraft", "highway"]}
+    {"lines": ["Suddenly a big hovercraft zoomed down the highway!"], "play": ["hovercraft", "highway"]},
+    {"lines": ["Suddenly a pheasant flew up from the cow pasture!"], "play": ["pheasant", "cow_pasture"]},
+    {"lines": ["Suddenly the purring cat curled up near the stone mill."], "play": ["purring_cat", "stone_mill"]}
   ]
 }

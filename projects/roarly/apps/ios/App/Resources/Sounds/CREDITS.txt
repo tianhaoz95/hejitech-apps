@@ -22,6 +22,7 @@ baby: "Crying newborn baby" by the_yura (Wikimedia Commons). CC0 1.0. https://co
 baby: "Baby sound effect" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/baby-sound-effect
 bakery: "Bakery putting bread into oven" by Work With Sounds / Museum of Municipal Engineering. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_Bakeryputtingbreadintothebreadoven4.ogg
 bald: "Bald Eagle" by Yellowstone Sound Library (NPS, Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Yellowstone_sound_library_-_Bald_Eagle_-_003.mp3
+bantam: "Small rooster crowing" by alys (Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Small_rooster_crowing.ogg
 barn, windmill, tree: "Tree creaking" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/tree-creaking
 barn: "Cape Eagle Owl" by Wikimedia Commons contributor. CC BY 4.0. https://commons.wikimedia.org/wiki/File:Cape_Eagle_Owl_(Bubo_capensis)_(W1CDR0001437_BD2).ogg
 bat: "Hoary bat chirp recording" by Kaldari (Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Hoary_bat_chirp_recording.wav
@@ -56,6 +57,7 @@ cash: "Cash register" by Work With Sounds / Museum of Municipal Engineering. CC 
 castle, haunted: "Loopable dungeon ambience" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/loopable-dungeon-ambience
 cat: "Meow of a Siamese cat" by freemaster2 (via Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Meow_of_a_Siamese_cat_-_freemaster2.wav
 cat: "Cat purr & meow" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/cat-purr-meow
+cat: "Cat hissing" by Zabuhailo (Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Cat_hissing_-_Zabuhailo.wav
 cauldron, swamp, bubble: "Bubble sound effects" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/bubble-sound-effects
 cave, deep: "Dripping water loop" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/dripping-water-loop
 cell: "Modern ringtone chirptone" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/modern-ringtone-chirptone
@@ -72,6 +74,7 @@ clock: "Ticking clock" by bart (OpenGameArt). CC0 1.0. https://opengameart.org/c
 clown: "Bicycle horn" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/bicycle-horn
 coot: "American Coots" by Yellowstone Sound Library (NPS, Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Yellowstone_sound_library_-_American_Coots_-_001.mp3
 cough: "Cough sound (Cough journal)" by Smith et al. (Wikimedia Commons). CC BY 2.0. https://commons.wikimedia.org/wiki/File:The-description-of-cough-sounds-by-healthcare-professionals-1745-9974-2-1-S1.ogg
+cow: "Peaceful sound of a herd of cows in the Swiss Alps (freesound 457569)" by florianreichelt (via Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:457569_florianreichelt_peaceful-sound-of-a-herd-of-cows-in-the-swiss-alps.wav
 cowbell: "Cowbell" by Wikimedia Commons contributor. Public domain. https://commons.wikimedia.org/wiki/File:Cowbell.ogg
 crab: "Clicking" by Gravity Sound (Wikimedia Commons). CC BY 4.0. https://commons.wikimedia.org/wiki/File:Clicking_(Gravity_Sound).wav
 crane: "Sandhill Crane" by Yellowstone Sound Library (NPS, Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Yellowstone_sound_library_-_Sandhill_Crane_-_001.mp3
@@ -85,6 +88,8 @@ deer: "Mountain Reedbuck" by Wikimedia Commons contributor. CC BY 4.0. https://c
 digger: "Back-up beeper" by Ke4roh (Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Back-up_beeper.ogg
 dog: "Dog barking (mono)" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/dog-barking-mono
 dog: "Dog sounds" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/dog-sounds
+dog: "Dog" by soerena (Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Dog.ogg
+dog: "Jem howls" by amethysta (Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Jem_howls.ogg
 dolphin, dolphin: "Dolphin screaming underwater, Caribbean Sea (freesound 161691)" by Felix Blume (via Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:161691_felixblume_dolphin-screaming-underwater-in-caribbean-sea-mexico.wav
 donkey: "A donkey is braying in his enclosure (freesound 157763)" by Felix Blume (via Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:157763_felix-blume_a-donkey-is-braying-in-his-enclosure-in-south-of-france.wav
 donkey: "Donkey bray" by starninjas (OpenGameArt). CC0 1.0. https://opengameart.org/content/donkey-bray
@@ -120,6 +125,7 @@ frog, tree, toad: "Night Chorus of Frogs and Toads" by Wikimedia Commons contrib
 frost, ice: "Freeze spell" by StarNinjas (OpenGameArt). CC0 1.0. https://opengameart.org/content/freeze-spell-0
 gas: "Fuel dispenser" by Work With Sounds / Technical Museum of Slovenia. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_Fueldispenser.ogg
 gecko: "Tokay gecko call" by Wikimedia Commons contributor. Public domain. https://commons.wikimedia.org/wiki/File:Mating_call_of_a_male_Tokay_gecko_(Gekko_gecko).ogg
+geese: "Geese Honking (loud)" by U.S. Fish and Wildlife Service (Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Geese_Honking_(loud).ogg
 gerbil, cartoon: "Cute cartoon jump sound effect" by looneybits (OpenGameArt). CC BY 3.0. https://opengameart.org/content/cute-cartoon-jump-sound-effect
 geyser: "Big Anemone Geyser" by Yellowstone Sound Library (NPS, Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Yellowstone_sound_library_-_Big_Anemone_Geyser_-_001.mp3
 ghost: "Ghost / monster voice moaning" by qubodup (OpenGameArt). CC0 1.0. https://opengameart.org/content/ghost-monster-voice-moaning-growling
@@ -144,9 +150,11 @@ hedgehog: "Hedgehog sounds" by Wikimedia Commons contributor. CC BY 4.0. https:/
 helicopter: "Helicopter sounds" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/helicopter-sounds
 helicopter: "Helicopter SFX" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/helicopter-sfx
 hen: "Chickens demanding food" by Wikimedia Commons contributor. Public domain. https://commons.wikimedia.org/wiki/File:Chickens_demanding_food.ogg
+hens: "Hens leaving coop" by alys (Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Hens_leaving_coop.ogg
 hippo: "Hippopotamus sound effect" by Zagzav12 (Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Hippopotamus_sound_effect.wav
 hooves, hay, horse, buffalo, horse: "Six Horses Galloping By" by Freesound Community (via Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Six_Horses_Galloping_By.ogg
 horse: "Horse trotting" by EZduzziteh (OpenGameArt). CC0 1.0. https://opengameart.org/content/horse-trotting
+horseshoes: "Clatter of horseshoes on the pavement" by Work With Sounds / Museum of Municipal Engineering. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_Clatterofhorseshoesonthepavement.ogg
 hospital, heart: "Heart Monitor Beep" by Wikimedia Commons contributor. CC0 1.0. https://commons.wikimedia.org/wiki/File:Heart_Monitor_Beep--freesound.org.mp3
 hot: "Pressurized fire" by gregoryweir (Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Pressurized_fire.ogg
 hot: "Beryl Spring" by Yellowstone Sound Library (NPS, Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Yellowstone_sound_library_-_Beryl_Spring_-_001.mp3
@@ -194,8 +202,10 @@ orca, whale, beluga: "Killer whale" by Wikimedia Commons contributor. Public dom
 otter: "Rosa (sea otter)" by Wikimedia Commons contributor. CC BY 4.0. https://commons.wikimedia.org/wiki/File:Rosa_(sea_otter).ogg
 palm: "Jungle palm squirrel" by Wikimedia Commons contributor. CC BY 2.5. https://commons.wikimedia.org/wiki/File:Jungle_palm_squirrel1.oga
 parrot: "Talking Parrot (Psittacula krameri)" by Amada44 (Wikimedia Commons). CC BY 3.0. https://commons.wikimedia.org/wiki/File:Talking_Parrot_(Psittacula_krameri).ogg
+partridge: "Snow Partridge" by Somesh Tripathi (Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Snow_Partridge.ogg
 peacock: "Pavo cristatus call" by Ke4roh (Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Pavo_cristatus_(call).ogg
 penguin: "Little Penguin calls at St Kilda Breakwater" by Mikeybear (Wikimedia Commons). CC BY 3.0. https://commons.wikimedia.org/wiki/File:20091121_Little_Penguin_calls_at_St_Kilda_Breakwater.ogg
+pheasant: "Phasianus colchicus" by Wikimedia Commons contributor. Public domain. https://commons.wikimedia.org/wiki/File:Phasianus_colchicus.ogg
 phone: "Telephone ringing" by Work With Sounds / Technical Museum of Slovenia. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_Telephone8211ringing.ogg
 phone: "Telephone keypad" by Work With Sounds / Technical Museum of Slovenia. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_AutomatictelephoneIskraEta80soundofkeypad.ogg
 piano: "Piano hits" by OpenGameArt contributor. CC BY 3.0. https://opengameart.org/content/piano-hits
@@ -207,12 +217,15 @@ pitchfork, coal: "Shoveling coal in the boiler" by Work With Sounds / Museum of 
 playground: "City playground Boxhagenerplatz Berlin (freesound 209901)" by foongaz (via Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:209901_foongaz_city-playground-boxhagenerplatz-berlin.wav
 polar, grizzly, lion, bear: "Polar bear sound effect" by Zagzav12 (Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Polar_bear_sound_effect.wav
 pop: "Balloon sounds" by AntumDeluge (OpenGameArt). CC0 1.0. https://opengameart.org/content/balloon-sounds
+poultry: "Poultry enclosure" by Work With Sounds / Museum of Municipal Engineering. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_Poultryenclosure.ogg
 pour: "Boiling water being poured into a mug for tea" by Wikimedia Commons contributor. Public domain. https://commons.wikimedia.org/wiki/File:Boiling_water_being_poured_into_a_mug_for_tea.ogg
 power: "Machine shutting down" by NegativeCharisma (OpenGameArt). CC0 1.0. https://opengameart.org/content/machine-shutting-down
 power, phaser, space, space, crystal, laser: "63 digital sound effects" by Kenney (OpenGameArt). CC0 1.0. https://opengameart.org/content/63-digital-sound-effects-lasers-phasers-space-etc
 propeller: "Propeller cartoon loop" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/propeller-cartoon-loop
+purring: "Whiskers' purr" by Adam Cuerden (Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Whiskers'_purr_edit.ogg
 quail: "Bobwhite quail" by Wikimedia Commons contributor. Public domain. https://commons.wikimedia.org/wiki/File:Bobwhite.ogg
 rabbit, caterpillar: "Rabbit eating" by kurt (OpenGameArt). CC0 1.0. https://opengameart.org/content/rabbit-eating
+rabbit: "Rabbit oinks and squeaks" by kessir (Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Rabbit_oinks_and_squeaks.wav
 raccoon: "Baby Raccoon Chatter 1" by Wikimedia Commons contributor. CC BY 3.0. https://commons.wikimedia.org/wiki/File:Baby_Raccoon_Chatter_1.flac
 race: "Car acceleration" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/car-acceleration
 rain, hail, storm, rain, heavy, drizzle: "Ambient rain loop" by Kresiek The Furry (OpenGameArt). CC0 1.0. https://opengameart.org/content/amb-rain-loop-1
@@ -236,6 +249,7 @@ seagull: "European Herring Gull (XC707075)" by xeno-canto recordist (via Wikimed
 seal, sea: "Arctocephalus forsteri sound" by Department of Conservation (Wikimedia Commons). CC BY 4.0. https://commons.wikimedia.org/wiki/File:Arctocephalus_forsteri_-_sound.ogg
 sewing, sewing: "Sewing machine" by Work With Sounds / Technical Museum of Slovenia. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_SewingMachine.ogg
 sheep: "Sheep baa" by AntumDeluge (OpenGameArt). CC0 1.0. https://opengameart.org/content/sheep-baa
+sheep: "Corner of a sheep field in summer" by earthcalling (Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Corner_of_a_sheep_field_in_summer.ogg
 ship: "Ship engine order telegraph" by Work With Sounds / National Maritime Museum. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_ShipSodekengineordertelegraph.ogg
 ships: "Ship Soldek ship's bell" by Work With Sounds / National Maritime Museum. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_ShipSodekshipsbell.ogg
 sigh: "Four sighs" by Wikimedia Commons contributor. Public domain. https://commons.wikimedia.org/wiki/File:Four_sighs.ogg
@@ -252,8 +266,10 @@ snow: "Crunchy Snow Walking Sound Effect" by Spanac (via Wikimedia Commons). CC 
 space: "Underwater or space engine rumble" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/underwater-or-space-engine-rumble
 splash: "6 short water splashes" by qubodup (OpenGameArt). CC0 1.0. https://opengameart.org/content/6-short-water-splashes
 stadium, cheering: "Free crowd cheering sounds" by Gregor Quendel (OpenGameArt). CC BY 4.0. https://opengameart.org/content/free-crowd-cheering-sounds
+stallion: "Stallion whinny (PLOS ONE)" by Lemasson et al. (Wikimedia Commons). CC BY 4.0. https://commons.wikimedia.org/wiki/File:Mares-Prefer-the-Voices-of-Highly-Fertile-Stallions-pone.0118468.s003.oga
 steam: "Steam iron" by Work With Sounds / Technical Museum of Slovenia. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_SteamIron.ogg
 steam: "Steam whistle" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/steam-whistle
+stone: "Olive mill" by Work With Sounds / Technical Museum of Slovenia. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_OliveMill.ogg
 stork: "Baby Wood Storks" by Wikimedia Commons contributor. Public domain. https://commons.wikimedia.org/wiki/File:Baby_Wood_Storks_(Mycteria_americana).ogg
 stove: "Stove switch" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/stove-switch
 submarine, sonar: "Sonar ping" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/sonar-ping
@@ -277,6 +293,7 @@ train: "GO Train arrives at Guildwood GO Station" by Wikimedia Commons contribut
 tram: "102N tram doors" by Work With Sounds / Museum of Municipal Engineering. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_102Ntramdoors.ogg
 treasure: "Coin drop" by OpenGameArt contributor. CC0 1.0. https://opengameart.org/content/coin-drop
 treasure: "12 coin sound effects" by starninjas (OpenGameArt). CC0 1.0. https://opengameart.org/content/12-coin-sound-effects
+tree: "Felling a tree" by Work With Sounds / Technical Museum of Slovenia. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_FellingaChristmastree.ogg
 triangle: "Triangle" by Wikimedia Commons contributor. Public domain. https://commons.wikimedia.org/wiki/File:Triangle-ar.wav
 trolley: "102N tram" by Work With Sounds / Museum of Municipal Engineering. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_102Ntrambackofthecar.ogg
 truck: "FSR Tarpan 239D van driving" by Work With Sounds / Museum of Municipal Engineering. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_FSRTarpan239Dvandriving.ogg
@@ -290,6 +307,7 @@ underwater: "Underwater sound of a river" by Thomas Bresson (Wikimedia Commons).
 unicorn, enchanted, crystal: "Shimmer glitter magic" by zero23408 (OpenGameArt). CC BY 3.0. https://opengameart.org/content/shimmer-glitter-magic
 victory: "Win sound effect" by Wikimedia Commons contributor. CC0 1.0. https://commons.wikimedia.org/wiki/File:Win_sound_effect.wav
 vintage: "Ford Thunderbird 1955" by Wikimedia Commons contributor. CC BY 3.0. https://commons.wikimedia.org/wiki/File:Ford_Thunderbird_(1955)_-_engine_and_exhaust_sound_(YouTube_KRMCr2o90FY).opus
+vintage: "Tractor Ursus C328 driving" by Work With Sounds / Museum of Municipal Engineering. CC BY 4.0. https://commons.wikimedia.org/wiki/File:WWS_TractorUrsusC328driving.ogg
 volcano, mudslide: "Artist Paint Pots" by Yellowstone Sound Library (NPS, Wikimedia Commons). Public domain. https://commons.wikimedia.org/wiki/File:Yellowstone_sound_library_-_Artist_Paint_Pots_-_001.mp3
 vulture: "Vulture imitation" by megaboots (OpenGameArt). CC0 1.0. https://opengameart.org/content/vulture-imitation
 walrus, walrus: "Walrus sound effect" by Zagzav12 (Wikimedia Commons). CC0 1.0. https://commons.wikimedia.org/wiki/File:Walrus_sound_effect.wav

@@ -982,6 +982,28 @@ SOUNDS.update({
     "shield_bash": ("oga/100-cc0-metal-and-wood-sfx/unz/metal_hit_03.ogg", 0.0, 1.2, "", "shot", ("100 CC0 metal & wood SFX", "rubberduck (OpenGameArt)", C0, OGA + "100-cc0-metal-and-wood-sfx")),
     "magic_crystal": ("oga/80-cc0-rpg-sfx/unz/item_gem_02.ogg", 0.0, 1.4, "", "shot", ("80 CC0 RPG SFX", "NoirPhantom89 (OpenGameArt)", C0, OGA + "80-cc0-rpg-sfx")),
 })
+
+# 2026-11-29 additions: 18 new Farm friends sounds (559 cues total).
+SOUNDS.update({
+    "cat_hiss": ("commons/Cat hissing - Zabuhailo.wav", 0.0, 2.2, "", "shot", ("Cat hissing", "Zabuhailo (Wikimedia Commons)", C0, WM + "Cat_hissing_-_Zabuhailo.wav")),
+    "purring_cat": ("commons/Whiskers' purr edit.ogg", 3.0, 3.5, "", "shot", ("Whiskers' purr", "Adam Cuerden (Wikimedia Commons)", PD, WM + "Whiskers'_purr_edit.ogg")),
+    "dog_howl": ("commons/Jem howls.ogg", 0.0, 3.4, "", "shot", ("Jem howls", "amethysta (Wikimedia Commons)", PD, WM + "Jem_howls.ogg")),
+    "dog_bone": ("commons/Dog.ogg", 37.5, 3.0, "", "shot", ("Dog", "soerena (Wikimedia Commons)", PD, WM + "Dog.ogg")),
+    "pheasant": ("commons/Phasianus colchicus.ogg", 0.0, 1.0, "", "shot", ("Phasianus colchicus", "Wikimedia Commons contributor", PD, WM + "Phasianus_colchicus.ogg")),
+    "partridge": ("commons/Snow Partridge.ogg", 45.5, 3.2, "", "shot", ("Snow Partridge", "Somesh Tripathi (Wikimedia Commons)", C0, WM + "Snow_Partridge.ogg")),
+    "geese_flock": ("commons/Geese Honking (loud).ogg", 10.5, 3.4, "", "shot", ("Geese Honking (loud)", "U.S. Fish and Wildlife Service (Wikimedia Commons)", PD, WM + "Geese_Honking_(loud).ogg")),
+    "rabbit_squeak": ("commons/Rabbit oinks and squeaks.wav", 34.0, 2.8, "", "shot", ("Rabbit oinks and squeaks", "kessir (Wikimedia Commons)", C0, WM + "Rabbit_oinks_and_squeaks.wav")),
+    "cow_pasture": ("commons/457569 florianreichelt peaceful-sound-of-a-herd-of-cows-in-the-swiss-alps.wav", 1.0, 22.0, "", "bed", ("Peaceful sound of a herd of cows in the Swiss Alps (freesound 457569)", "florianreichelt (via Wikimedia Commons)", C0, WM + "457569_florianreichelt_peaceful-sound-of-a-herd-of-cows-in-the-swiss-alps.wav")),
+    "sheep_meadow": ("commons/Corner of a sheep field in summer.ogg", 1.0, 22.0, "", "bed", ("Corner of a sheep field in summer", "earthcalling (Wikimedia Commons)", PD, WM + "Corner_of_a_sheep_field_in_summer.ogg")),
+    "poultry_yard": ("commons/WWS Poultryenclosure.ogg", 2.0, 22.0, "", "bed", ("Poultry enclosure", WWS + " / Museum of Municipal Engineering", BY4, WM + "WWS_Poultryenclosure.ogg")),
+    "hens_coop": ("commons/Hens leaving coop.ogg", 2.0, 3.2, "", "shot", ("Hens leaving coop", "alys (Wikimedia Commons)", PD, WM + "Hens_leaving_coop.ogg")),
+    "bantam_rooster": ("commons/Small rooster crowing.ogg", 2.2, 3.2, "", "shot", ("Small rooster crowing", "alys (Wikimedia Commons)", PD, WM + "Small_rooster_crowing.ogg")),
+    "stallion": ("commons/Mares-Prefer-the-Voices-of-Highly-Fertile-Stallions-pone.0118468.s003.oga", 0.2, 3.2, "", "shot", ("Stallion whinny (PLOS ONE)", "Lemasson et al. (Wikimedia Commons)", BY4, WM + "Mares-Prefer-the-Voices-of-Highly-Fertile-Stallions-pone.0118468.s003.oga")),
+    "horseshoes": ("commons/WWS Clatterofhorseshoesonthepavement.ogg", 18.5, 3.4, "", "shot", ("Clatter of horseshoes on the pavement", WWS + " / Museum of Municipal Engineering", BY4, WM + "WWS_Clatterofhorseshoesonthepavement.ogg")),
+    "vintage_tractor": ("commons/WWS TractorUrsusC328driving.ogg", 23.5, 3.5, "", "shot", ("Tractor Ursus C328 driving", WWS + " / Museum of Municipal Engineering", BY4, WM + "WWS_TractorUrsusC328driving.ogg")),
+    "stone_mill": ("commons/WWS OliveMill.ogg", 41.5, 3.4, "", "shot", ("Olive mill", WWS + " / Technical Museum of Slovenia", BY4, WM + "WWS_OliveMill.ogg")),
+    "tree_felling": ("commons/WWS FellingaChristmastree.ogg", 4.5, 3.5, "", "shot", ("Felling a tree", WWS + " / Technical Museum of Slovenia", BY4, WM + "WWS_FellingaChristmastree.ogg")),
+})
 # Building blocks for "@mix" parts.
 PARTS = {
     # A rocket's rising whistle.

@@ -1920,8 +1920,7 @@
     "grouse": {
       "words": [
         "grouse",
-        "pheasant",
-        "partridge"
+        "ruffed grouse"
       ]
     },
     "grasshopper": {
@@ -5016,6 +5015,198 @@
         "enchanted ring"
       ],
       "sounds": []
+    },
+    "cat_hiss": {
+      "words": [
+        "angry cat",
+        "hissing cat",
+        "grumpy cat"
+      ],
+      "sounds": [
+        "hiss",
+        "hissed",
+        "hissing"
+      ]
+    },
+    "purring_cat": {
+      "words": [
+        "purring cat",
+        "happy cat",
+        "sleepy cat",
+        "cozy cat"
+      ],
+      "sounds": [
+        "purr",
+        "purred",
+        "purring"
+      ]
+    },
+    "dog_howl": {
+      "words": [
+        "howling dog",
+        "sad puppy",
+        "farm hound"
+      ],
+      "sounds": [
+        "howl",
+        "howled",
+        "howling",
+        "awooo"
+      ]
+    },
+    "dog_bone": {
+      "words": [
+        "dog bone",
+        "chewing a bone",
+        "chewed a bone",
+        "gnawing a bone"
+      ],
+      "sounds": [
+        "gnaw",
+        "gnawed",
+        "gnawing"
+      ]
+    },
+    "pheasant": {
+      "words": [
+        "pheasant",
+        "ring necked pheasant"
+      ],
+      "sounds": []
+    },
+    "partridge": {
+      "words": [
+        "partridge",
+        "partridges"
+      ],
+      "sounds": []
+    },
+    "geese_flock": {
+      "words": [
+        "flock of geese",
+        "gaggle of geese",
+        "wild geese",
+        "flying geese"
+      ],
+      "sounds": [
+        "honk",
+        "honked",
+        "honking"
+      ]
+    },
+    "rabbit_squeak": {
+      "words": [
+        "bunny squeak",
+        "happy bunny",
+        "squeaking bunny",
+        "baby bunny"
+      ],
+      "sounds": []
+    },
+    "cow_pasture": {
+      "words": [
+        "cow pasture",
+        "herd of cows",
+        "dairy farm",
+        "cattle pasture"
+      ],
+      "sounds": []
+    },
+    "sheep_meadow": {
+      "words": [
+        "sheep pasture",
+        "sheep field",
+        "sheep meadow",
+        "grazing sheep"
+      ],
+      "sounds": []
+    },
+    "poultry_yard": {
+      "words": [
+        "poultry yard",
+        "barnyard hens",
+        "chicken yard",
+        "duck yard"
+      ],
+      "sounds": []
+    },
+    "hens_coop": {
+      "words": [
+        "clucking hens",
+        "mother hens",
+        "hens running",
+        "busy hens"
+      ],
+      "sounds": [
+        "cluck cluck",
+        "bawk bawk"
+      ]
+    },
+    "bantam_rooster": {
+      "words": [
+        "little rooster",
+        "bantam rooster",
+        "young rooster",
+        "baby rooster"
+      ],
+      "sounds": []
+    },
+    "stallion": {
+      "words": [
+        "wild stallion",
+        "proud stallion",
+        "farm horse",
+        "workhorse"
+      ],
+      "sounds": [
+        "whicker",
+        "whickered"
+      ]
+    },
+    "horseshoes": {
+      "words": [
+        "horseshoes",
+        "horseshoe",
+        "cobblestones"
+      ],
+      "sounds": [
+        "clatter",
+        "clattered",
+        "clattering"
+      ]
+    },
+    "vintage_tractor": {
+      "words": [
+        "farm tractor",
+        "vintage tractor",
+        "old green tractor",
+        "chugging tractor"
+      ],
+      "sounds": [
+        "chug",
+        "chugged",
+        "chugging"
+      ]
+    },
+    "stone_mill": {
+      "words": [
+        "stone mill",
+        "grinding grain",
+        "flour mill",
+        "millstone"
+      ],
+      "sounds": []
+    },
+    "tree_felling": {
+      "words": [
+        "felling a tree",
+        "cutting down a tree",
+        "falling tree",
+        "timber"
+      ],
+      "sounds": [
+        "timber"
+      ]
     }
   },
   "negations": [

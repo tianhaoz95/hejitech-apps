@@ -1832,9 +1832,7 @@
     },
     "grouse": {
       "words": [
-        "urogallo",
-        "faisán",
-        "perdiz"
+        "urogallo"
       ]
     },
     "grasshopper": {
@@ -4434,6 +4432,170 @@
       "words": [
         "bola de cristal",
         "amuleto mágico"
+      ],
+      "sounds": []
+    },
+    "cat_hiss": {
+      "words": [
+        "gato enojado",
+        "gato bufando",
+        "gato grunon"
+      ],
+      "sounds": [
+        "bufido",
+        "bufo"
+      ]
+    },
+    "purring_cat": {
+      "words": [
+        "gato ronroneando",
+        "gato feliz",
+        "gatito dormilon"
+      ],
+      "sounds": [
+        "ronroneo",
+        "ronroneando"
+      ]
+    },
+    "dog_howl": {
+      "words": [
+        "perro aullando",
+        "perro de granja",
+        "perro guardian"
+      ],
+      "sounds": [
+        "aullido",
+        "aullo",
+        "auuu"
+      ]
+    },
+    "dog_bone": {
+      "words": [
+        "hueso de perro",
+        "mordiendo un hueso",
+        "royendo un hueso"
+      ],
+      "sounds": [
+        "roer"
+      ]
+    },
+    "pheasant": {
+      "words": [
+        "faisán",
+        "faisanes"
+      ],
+      "sounds": []
+    },
+    "partridge": {
+      "words": [
+        "perdiz",
+        "perdices"
+      ],
+      "sounds": []
+    },
+    "geese_flock": {
+      "words": [
+        "bandada de gansos",
+        "gansos salvajes",
+        "parvada de gansos"
+      ],
+      "sounds": [
+        "graznido"
+      ]
+    },
+    "rabbit_squeak": {
+      "words": [
+        "conejito feliz",
+        "pequeno conejo",
+        "conejo chillando"
+      ],
+      "sounds": []
+    },
+    "cow_pasture": {
+      "words": [
+        "pradera de vacas",
+        "rebano de vacas",
+        "granja lechera",
+        "pastizal"
+      ],
+      "sounds": []
+    },
+    "sheep_meadow": {
+      "words": [
+        "pradera de ovejas",
+        "campo de ovejas",
+        "ovejas pastando"
+      ],
+      "sounds": []
+    },
+    "poultry_yard": {
+      "words": [
+        "corral de aves",
+        "gallinero ruidoso",
+        "patio de gallinas"
+      ],
+      "sounds": []
+    },
+    "hens_coop": {
+      "words": [
+        "gallinas cacareando",
+        "gallinas saliendo",
+        "gallinas ocupadas"
+      ],
+      "sounds": [
+        "clo clo"
+      ]
+    },
+    "bantam_rooster": {
+      "words": [
+        "pequeno gallo",
+        "gallo joven",
+        "gallo enano"
+      ],
+      "sounds": []
+    },
+    "stallion": {
+      "words": [
+        "semental",
+        "caballo salvaje",
+        "caballo de granja"
+      ],
+      "sounds": [
+        "relincho"
+      ]
+    },
+    "horseshoes": {
+      "words": [
+        "herraduras",
+        "herradura",
+        "adoquines"
+      ],
+      "sounds": []
+    },
+    "vintage_tractor": {
+      "words": [
+        "tractor de granja",
+        "tractor antiguo",
+        "tractor verde",
+        "tractor grande"
+      ],
+      "sounds": [
+        "traqueteo"
+      ]
+    },
+    "stone_mill": {
+      "words": [
+        "molino de piedra",
+        "molino de harina",
+        "moliendo grano"
+      ],
+      "sounds": []
+    },
+    "tree_felling": {
+      "words": [
+        "talando un arbol",
+        "arbol cayendo",
+        "cortando un arbol"
       ],
       "sounds": []
     }

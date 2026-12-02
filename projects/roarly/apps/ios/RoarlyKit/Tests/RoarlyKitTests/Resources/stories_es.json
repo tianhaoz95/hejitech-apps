@@ -56,6 +56,7 @@
     {"lines": ["De repente apareció un conejito en el jardín."], "play": ["gerbil", "park_birds"]},
     {"lines": ["De pronto cayó una bola de fuego."], "play": ["fireball"]},
     {"lines": ["De repente apareció un mamut junto al molino de viento."], "play": ["mammoth", "windmill"]},
-    {"lines": ["De pronto sonó el acordeón cerca de la fuente del parque."], "play": ["accordion", "fountain"]}
+    {"lines": ["De pronto sonó el acordeón cerca de la fuente del parque."], "play": ["accordion", "fountain"]},
+    {"lines": ["De repente apareció un faisán en la pradera de vacas."], "play": ["pheasant", "cow_pasture"]}
   ]
 }
