@@ -8,6 +8,12 @@ struct SettingsView: View {
     @State private var confirmDelete = false
     @State private var showWhatsNew = false
     @State private var inviteLink = ""
+    @State private var limitArtifacts = false
+    @State private var maxArtifacts = 20
+    @State private var limitVersions = false
+    @State private var maxVersions = 10
+    @State private var savingRetention = false
+    @State private var retentionLoaded = false
     @AppStorage(AppTheme.storageKey) private var appTheme: AppTheme = .device
     @AppStorage(HomeSpacing.storageKey) private var homeSpacing: HomeSpacing = .compact
     @AppStorage(PreviewPrefs.defaultZoomKey) private var defaultZoom: Double = 1.0
@@ -47,6 +53,58 @@ struct SettingsView: View {
                     Text("Plan")
                 } footer: {
                     Text("Webhooks (Pro) are set up on Folio's site, in Settings.")
+                }
+
+                if let usage = model.accountSettings?.usage {
+                    Section {
+                        UsageMeterRow(
+                            title: "Storage",
+                            value: "\(Self.formatBytes(usage.storage_bytes)) / \(Self.formatBytes(usage.storage_limit_bytes))",
+                            detail: "\(usage.versions.formatted()) stored \(usage.versions == 1 ? "version" : "versions")",
+                            ratio: usage.storageRatio
+                        )
+                        UsageMeterRow(
+                            title: "Requests (this month)",
+                            value: "\(usage.requests.formatted()) / \(usage.requests_limit.formatted())",
+                            detail: "\(usage.api_requests.formatted()) web & app · \(usage.mcp_requests.formatted()) MCP agents",
+                            ratio: usage.requestsRatio
+                        )
+                        UsageMeterRow(
+                            title: "Artifacts",
+                            value: "\(usage.artifacts.formatted()) / \(usage.artifacts_limit.formatted())",
+                            detail: usage.favorite_artifacts > 0 ? "\(usage.favorite_artifacts) favorited (protected)" : "Owned artifacts",
+                            ratio: usage.artifactsRatio
+                        )
+                    } header: {
+                        Text("Usage · Monthly (\(Self.formatPeriod(usage)))")
+                    }
+                }
+
+                Section {
+                    Toggle("Limit kept artifacts", isOn: $limitArtifacts)
+                    if limitArtifacts {
+                        Stepper("Keep most recent \(maxArtifacts)", value: $maxArtifacts, in: 1...1000)
+                    }
+                    Toggle("Limit versions per artifact", isOn: $limitVersions)
+                    if limitVersions {
+                        Stepper("Keep most recent \(maxVersions)", value: $maxVersions, in: 1...1000)
+                    }
+                    if retentionDirty {
+                        Button {
+                            Task { await saveRetention() }
+                        } label: {
+                            if savingRetention {
+                                ProgressView()
+                            } else {
+                                Text("Save retention")
+                            }
+                        }
+                        .disabled(savingRetention)
+                    }
+                } header: {
+                    Text("Storage & retention")
+                } footer: {
+                    Text("Automatically removes older artifacts and versions to save space. Favorite artifacts are never deleted or pruned.")
                 }
 
                 Section {
@@ -130,7 +188,12 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $showWhatsNew) { WhatsNewView() }
-            .task { await model.refreshPro() }
+            .task {
+                async let p: Void = model.refreshPro()
+                async let s: Void = model.refreshSettings()
+                _ = await (p, s)
+                syncRetentionFromModel()
+            }
             .alert("Sign out of Folio?", isPresented: $confirmSignOut) {
                 Button("Sign out", role: .destructive) {
                     Task {
@@ -154,6 +217,85 @@ struct SettingsView: View {
                 Text("Your artifacts and their history are deleted for everyone they're shared with. This can't be undone.")
             }
         }
+    }
+
+    private var desiredMaxArtifacts: Int? { limitArtifacts ? maxArtifacts : nil }
+    private var desiredMaxVersions: Int? { limitVersions ? maxVersions : nil }
+
+    private var retentionDirty: Bool {
+        guard retentionLoaded, let r = model.accountSettings?.retention else { return false }
+        return r.max_artifacts != desiredMaxArtifacts || r.max_versions != desiredMaxVersions
+    }
+
+    private func syncRetentionFromModel() {
+        guard let r = model.accountSettings?.retention else { return }
+        if let ma = r.max_artifacts {
+            limitArtifacts = true
+            maxArtifacts = ma
+        } else {
+            limitArtifacts = false
+        }
+        if let mv = r.max_versions {
+            limitVersions = true
+            maxVersions = mv
+        } else {
+            limitVersions = false
+        }
+        retentionLoaded = true
+    }
+
+    private func saveRetention() async {
+        savingRetention = true
+        defer { savingRetention = false }
+        do {
+            let res = try await model.saveRetention(maxArtifacts: desiredMaxArtifacts, maxVersions: desiredMaxVersions)
+            syncRetentionFromModel()
+            var parts: [String] = []
+            if let a = res.pruned?.artifacts, a > 0 { parts.append("\(a) old \(a == 1 ? "artifact" : "artifacts")") }
+            if let v = res.pruned?.versions, v > 0 { parts.append("\(v) old \(v == 1 ? "version" : "versions")") }
+            model.flash(parts.isEmpty ? "Retention settings saved" : "Saved · pruned \(parts.joined(separator: " and "))")
+        } catch {
+            model.flash(error.localizedDescription)
+        }
+    }
+
+    private static func formatBytes(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private static func formatPeriod(_ usage: UsageSummary) -> String {
+        let fmt = DateFormatter()
+        fmt.timeZone = TimeZone(secondsFromGMT: 0)
+        fmt.dateFormat = "MMM d"
+        let endInclusive = usage.period_end.addingTimeInterval(-1)
+        return "\(fmt.string(from: usage.period_start)) – \(fmt.string(from: endInclusive))"
+    }
+}
+
+private struct UsageMeterRow: View {
+    let title: String
+    let value: String
+    let detail: String
+    let ratio: Double
+
+    private var tint: Color {
+        if ratio >= 0.95 { return .red }
+        if ratio >= 0.8 { return .orange }
+        return .accentColor
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.subheadline.weight(.medium))
+                Spacer()
+                Text(value).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            ProgressView(value: ratio)
+                .tint(tint)
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 }
 

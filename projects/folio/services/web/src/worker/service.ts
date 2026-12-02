@@ -32,6 +32,16 @@ import {
 import { FREE, planFor, proUrl } from "./plan.ts";
 import { PRO } from "./pro-config.ts";
 import type { PushEvent } from "./push.ts";
+import {
+  getUsageSummary,
+  getUserSettings,
+  parseRetentionLimit,
+  pruneAllUserVersions,
+  pruneArtifactVersions,
+  pruneUserArtifacts,
+  type RetentionSettings,
+  type UsageSummary,
+} from "./retention.ts";
 import { BUCKET, emailsFor, PREFIX, randomToken, sha256, type Db } from "./store.ts";
 
 /** Sends iPhone notifications and webhooks for events (set per request by the Worker; tests leave it unset). */
@@ -73,6 +83,7 @@ export interface ArtifactRow {
   forked_from: string | null;
   forked_from_version: number | null;
   tags: string[];
+  max_versions: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -115,7 +126,7 @@ export interface SuggestionRow {
   resolved_at: string | null;
 }
 
-const ARTIFACT_COLS = "id, slug, owner_id, title, description, visibility, head_version, forked_from, forked_from_version, tags, created_at, updated_at";
+const ARTIFACT_COLS = "id, slug, owner_id, title, description, visibility, head_version, forked_from, forked_from_version, tags, max_versions, created_at, updated_at";
 
 function fail(error: { message: string } | null, what: string): void {
   if (error) throw new FolioError(500, "database", `couldn't ${what}: ${error.message}`);
@@ -296,6 +307,12 @@ async function commit(
     throw new FolioError(500, "database", `couldn't save the version: ${error.message}`);
   }
   a.head_version = Number(data);
+  if (a.head_version > 1) {
+    const limit = a.max_versions ?? (await getUserSettings(db, a.owner_id)).max_versions;
+    if (limit !== null && limit >= 1) {
+      await pruneArtifactVersions(db, a.id, a.owner_id, limit).catch(() => undefined);
+    }
+  }
   return Number(data);
 }
 
@@ -428,6 +445,10 @@ export async function createArtifact(
     throw new FolioError(400, "files", "files is required: a list of { path, content } (or { path, base64 } for images and other binary files).");
   }
   const ops = parseOpsOrThrow((input.files as Record<string, unknown>[]).map((f) => ({ ...f, op: "write" })));
+  const settings = await getUserSettings(db, actor.userId);
+  if (settings.max_artifacts !== null && settings.max_artifacts >= 1) {
+    await pruneUserArtifacts(db, actor.userId, Math.max(0, settings.max_artifacts - 1), (id) => deleteArtifactRow(db, id));
+  }
   const { count } = await db.from("artifacts").select("id", { count: "exact", head: true }).eq("owner_id", actor.userId);
   if ((count ?? 0) >= FREE.artifacts) {
     const { status, limits } = await planFor(db, actor.userId);
@@ -517,7 +538,7 @@ export async function updateArtifact(
   db: Db,
   actor: Actor,
   ref: unknown,
-  input: { title?: unknown; description?: unknown; visibility?: unknown; tags?: unknown }
+  input: { title?: unknown; description?: unknown; visibility?: unknown; tags?: unknown; max_versions?: unknown }
 ): Promise<ArtifactRow> {
   const { a } = await access(db, actor, ref, "manage");
   const patch: Record<string, unknown> = {};
@@ -542,9 +563,22 @@ export async function updateArtifact(
     patch.tags = tags;
     changes.push(tags.length ? `tagged ${tags.map((t) => `#${t}`).join(" ")}` : "cleared tags");
   }
+  let nextMaxVersions: number | null | undefined;
+  if (input.max_versions !== undefined) {
+    try {
+      nextMaxVersions = parseRetentionLimit(input.max_versions, "max_versions");
+    } catch (e) {
+      throw new FolioError(400, "max_versions", (e as Error).message);
+    }
+    patch.max_versions = nextMaxVersions;
+    changes.push(nextMaxVersions === null ? "version retention set to account default" : `keep last ${nextMaxVersions} versions`);
+  }
   if (!changes.length) return a;
   const { data, error } = await db.from("artifacts").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", a.id).select(ARTIFACT_COLS).single();
   fail(error, "update the artifact");
+  if (nextMaxVersions !== undefined && nextMaxVersions !== null) {
+    await pruneArtifactVersions(db, a.id, a.owner_id, nextMaxVersions).catch(() => undefined);
+  }
   await logEvent(db, a.id, actor, "settings", changes.join("; "));
   return data as ArtifactRow;
 }
@@ -1422,11 +1456,57 @@ export async function setMemberRole(db: Db, actor: Actor, ref: unknown, userId: 
 
 // ------------------------------------------------------------------ account
 
+export async function getAccountSettings(
+  db: Db,
+  userId: string,
+  email?: string
+): Promise<{ retention: RetentionSettings; usage: UsageSummary }> {
+  const [retention, usage] = await Promise.all([getUserSettings(db, userId), getUsageSummary(db, userId, email)]);
+  return { retention, usage };
+}
+
+export async function updateAccountSettings(
+  db: Db,
+  userId: string,
+  email: string | undefined,
+  input: { max_artifacts?: unknown; max_versions?: unknown }
+): Promise<{ retention: RetentionSettings; usage: UsageSummary; pruned: { artifacts: number; versions: number } }> {
+  const current = await getUserSettings(db, userId);
+  let maxArtifacts = current.max_artifacts;
+  let maxVersions = current.max_versions;
+  try {
+    if (input.max_artifacts !== undefined) maxArtifacts = parseRetentionLimit(input.max_artifacts, "max_artifacts");
+    if (input.max_versions !== undefined) maxVersions = parseRetentionLimit(input.max_versions, "max_versions");
+  } catch (e) {
+    throw new FolioError(400, "bad_settings", (e as Error).message);
+  }
+  const { error } = await db.from("user_settings").upsert(
+    { user_id: userId, max_artifacts: maxArtifacts, max_versions: maxVersions, updated_at: new Date().toISOString() },
+    { onConflict: "user_id" }
+  );
+  fail(error, "save settings");
+
+  let prunedArtifacts = 0;
+  let prunedVersions = 0;
+  if (maxArtifacts !== null) {
+    prunedArtifacts = await pruneUserArtifacts(db, userId, maxArtifacts, (id) => deleteArtifactRow(db, id));
+  }
+  if (maxVersions !== null) {
+    prunedVersions = await pruneAllUserVersions(db, userId, maxVersions);
+  }
+  const usage = await getUsageSummary(db, userId, email);
+  return {
+    retention: { max_artifacts: maxArtifacts, max_versions: maxVersions },
+    usage,
+    pruned: { artifacts: prunedArtifacts, versions: prunedVersions },
+  };
+}
+
 /** Deletes everything Folio keeps for a person (never the shared auth user). */
 export async function deleteAccountData(db: Db, userId: string): Promise<void> {
   const { data } = await db.from("artifacts").select("id").eq("owner_id", userId);
   for (const r of data ?? []) await deleteArtifactRow(db, r.id as string);
-  for (const t of ["members", "access_tokens", "push_devices", "favorites", "webhooks"]) {
+  for (const t of ["members", "access_tokens", "push_devices", "favorites", "webhooks", "user_settings", "monthly_usage"]) {
     const { error } = await db.from(t).delete().eq("user_id", userId);
     fail(error, `delete ${t}`);
   }

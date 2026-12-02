@@ -91,10 +91,60 @@ public struct Artifact: Codable, Hashable, Sendable {
     public var description: String
     public var visibility: Visibility
     public var tags: [String]?
+    public var max_versions: Int?
     public var head_version: Int
     public var updated_at: Date?
 
     public var tagList: [String] { tags ?? [] }
+}
+
+/// Retention preferences (nil = unlimited). Favorite artifacts are exempt from automatic pruning.
+public struct RetentionSettings: Codable, Hashable, Sendable {
+    public var max_artifacts: Int?
+    public var max_versions: Int?
+
+    public init(max_artifacts: Int? = nil, max_versions: Int? = nil) {
+        self.max_artifacts = max_artifacts
+        self.max_versions = max_versions
+    }
+}
+
+/// Storage and monthly request usage returned by GET /api/settings.
+public struct UsageSummary: Codable, Hashable, Sendable {
+    public var period: String
+    public var period_start: Date
+    public var period_end: Date
+    public var storage_bytes: Int64
+    public var storage_limit_bytes: Int64
+    public var requests: Int
+    public var api_requests: Int
+    public var mcp_requests: Int
+    public var requests_limit: Int
+    public var artifacts: Int
+    public var favorite_artifacts: Int
+    public var artifacts_limit: Int
+    public var versions: Int
+
+    public var storageRatio: Double {
+        storage_limit_bytes > 0 ? min(1, Double(storage_bytes) / Double(storage_limit_bytes)) : 0
+    }
+    public var requestsRatio: Double {
+        requests_limit > 0 ? min(1, Double(requests) / Double(requests_limit)) : 0
+    }
+    public var artifactsRatio: Double {
+        artifacts_limit > 0 ? min(1, Double(artifacts) / Double(artifacts_limit)) : 0
+    }
+}
+
+public struct PrunedCounts: Codable, Hashable, Sendable {
+    public var artifacts: Int
+    public var versions: Int
+}
+
+public struct AccountSettings: Codable, Hashable, Sendable {
+    public var retention: RetentionSettings
+    public var usage: UsageSummary
+    public var pruned: PrunedCounts?
 }
 
 public struct VersionHead: Codable, Hashable, Sendable {

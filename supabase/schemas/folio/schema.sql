@@ -25,6 +25,8 @@ create table folio.artifacts (
   next_suggestion integer not null default 1,
   -- Lightweight labels for grouping artifacts (lowercase, normalized in @folio/core).
   tags text[] not null default '{}',
+  -- Optional per-artifact override: keep at most the most recent N versions (null = use account setting).
+  max_versions integer check (max_versions is null or max_versions >= 1),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -215,6 +217,27 @@ create table folio.webhooks (
 );
 create index webhooks_user on folio.webhooks(user_id);
 
+-- Per-user retention preferences (lazy-created when saved). Favorite artifacts are exempt from
+-- automatic pruning. Only the Worker reads or writes them.
+create table folio.user_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  max_artifacts integer check (max_artifacts is null or max_artifacts >= 1),
+  max_versions integer check (max_versions is null or max_versions >= 1),
+  updated_at timestamptz not null default now()
+);
+
+-- Monthly API and MCP request counters per user (`period` is UTC 'YYYY-MM'). Only the Worker
+-- reads or writes them.
+create table folio.monthly_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  period text not null,
+  requests bigint not null default 0,
+  api_requests bigint not null default 0,
+  mcp_requests bigint not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, period)
+);
+
 -- ---------------------------------------------------------------- access rules
 
 alter table folio.artifacts enable row level security;
@@ -230,6 +253,8 @@ alter table folio.push_devices enable row level security;
 alter table folio.artifact_data enable row level security;
 alter table folio.favorites enable row level security;
 alter table folio.webhooks enable row level security;
+alter table folio.user_settings enable row level security;
+alter table folio.monthly_usage enable row level security;
 
 create or replace function folio.is_member(p_artifact uuid)
 returns boolean
@@ -333,3 +358,39 @@ language sql security definer set search_path = folio as $$
 $$;
 revoke all on function folio.next_suggestion_number(uuid) from public, anon, authenticated;
 grant execute on function folio.next_suggestion_number(uuid) to service_role;
+
+-- Atomically increments a user's monthly request counter ('api' or 'mcp').
+create or replace function folio.record_usage(p_user uuid, p_period text, p_kind text, p_count integer default 1)
+returns void
+language sql security definer set search_path = folio as $$
+  insert into monthly_usage (user_id, period, requests, api_requests, mcp_requests, updated_at)
+  values (
+    p_user,
+    p_period,
+    p_count,
+    case when p_kind = 'api' then p_count else 0 end,
+    case when p_kind = 'mcp' then p_count else 0 end,
+    now()
+  )
+  on conflict (user_id, period) do update set
+    requests = monthly_usage.requests + p_count,
+    api_requests = monthly_usage.api_requests + case when p_kind = 'api' then p_count else 0 end,
+    mcp_requests = monthly_usage.mcp_requests + case when p_kind = 'mcp' then p_count else 0 end,
+    updated_at = now()
+$$;
+revoke all on function folio.record_usage(uuid, text, text, integer) from public, anon, authenticated;
+grant execute on function folio.record_usage(uuid, text, text, integer) to service_role;
+
+-- Returns storage bytes (blobs + live data), owned artifact count, owned favorite count, and total versions.
+create or replace function folio.user_storage_stats(p_user uuid)
+returns table (storage_bytes bigint, artifact_count bigint, favorite_count bigint, version_count bigint)
+language sql stable security definer set search_path = folio as $$
+  select
+    coalesce((select sum(b.size)::bigint from blobs b join artifacts a on a.id = b.artifact_id where a.owner_id = p_user), 0)
+      + coalesce((select sum(d.bytes)::bigint from artifact_data d join artifacts a on a.id = d.artifact_id where a.owner_id = p_user), 0),
+    (select count(*)::bigint from artifacts a where a.owner_id = p_user),
+    (select count(*)::bigint from favorites f join artifacts a on a.id = f.artifact_id where f.user_id = p_user and a.owner_id = p_user),
+    (select count(*)::bigint from versions v join artifacts a on a.id = v.artifact_id where a.owner_id = p_user)
+$$;
+revoke all on function folio.user_storage_stats(uuid) from public, anon, authenticated;
+grant execute on function folio.user_storage_stats(uuid) to service_role;

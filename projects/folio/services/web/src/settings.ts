@@ -5,15 +5,119 @@ import { getTheme, THEME_OPTIONS } from "./theme.ts";
 
 const root = document.getElementById("app")!;
 
+interface RetentionSettings {
+  max_artifacts: number | null;
+  max_versions: number | null;
+}
+
+interface UsageSummary {
+  period: string;
+  period_start: string;
+  period_end: string;
+  storage_bytes: number;
+  storage_limit_bytes: number;
+  requests: number;
+  api_requests: number;
+  mcp_requests: number;
+  requests_limit: number;
+  artifacts: number;
+  favorite_artifacts: number;
+  artifacts_limit: number;
+  versions: number;
+}
+
+interface AccountSettingsResponse {
+  retention: RetentionSettings;
+  usage: UsageSummary;
+  pruned?: { artifacts: number; versions: number };
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatPeriod(startIso: string, endIso: string): string {
+  const start = new Date(startIso);
+  const endInclusive = new Date(new Date(endIso).getTime() - 1);
+  const fmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  const year = start.getUTCFullYear();
+  return `${fmt.format(start)} – ${fmt.format(endInclusive)}, ${year}`;
+}
+
+function usageMeter(label: string, primary: string, detail: string, used: number, limit: number): HTMLElement {
+  const ratio = limit > 0 ? Math.min(1, used / limit) : 0;
+  const pct = Math.round(ratio * 100);
+  const tone = ratio >= 0.95 ? " bad" : ratio >= 0.8 ? " warn" : "";
+  return el(
+    "div",
+    { class: "usage-row" },
+    el(
+      "div",
+      { class: "row", style: "justify-content: space-between; gap: 8px" },
+      el("strong", {}, label),
+      el("span", { class: "small mono" }, primary)
+    ),
+    el(
+      "div",
+      { class: "meter", role: "progressbar", "aria-label": label, "aria-valuenow": String(pct), "aria-valuemin": "0", "aria-valuemax": "100" },
+      el("div", { class: `meter-fill${tone}`, style: `width: ${pct}%` })
+    ),
+    el("div", { class: "muted tiny" }, detail)
+  );
+}
+
+function buildUsageSection(usage: UsageSummary): HTMLElement {
+  const favNote = usage.favorite_artifacts > 0 ? ` · ${usage.favorite_artifacts} favorited (protected)` : "";
+  return el(
+    "section",
+    { class: "section" },
+    el(
+      "div",
+      { class: "row", style: "justify-content: space-between; align-items: baseline; margin-bottom: 10px" },
+      el("h2", { style: "margin: 0" }, "Usage"),
+      el("span", { class: "muted small" }, `Monthly · ${formatPeriod(usage.period_start, usage.period_end)}`)
+    ),
+    el(
+      "div",
+      { class: "list usage-list" },
+      usageMeter(
+        "Storage",
+        `${formatBytes(usage.storage_bytes)} / ${formatBytes(usage.storage_limit_bytes)}`,
+        `${usage.versions.toLocaleString()} stored ${usage.versions === 1 ? "version" : "versions"} across ${usage.artifacts.toLocaleString()} owned ${usage.artifacts === 1 ? "artifact" : "artifacts"}`,
+        usage.storage_bytes,
+        usage.storage_limit_bytes
+      ),
+      usageMeter(
+        "Requests (this month)",
+        `${usage.requests.toLocaleString()} / ${usage.requests_limit.toLocaleString()}`,
+        `${usage.api_requests.toLocaleString()} web & app · ${usage.mcp_requests.toLocaleString()} MCP agents`,
+        usage.requests,
+        usage.requests_limit
+      ),
+      usageMeter(
+        "Artifacts",
+        `${usage.artifacts.toLocaleString()} / ${usage.artifacts_limit.toLocaleString()}`,
+        `Owned artifacts${favNote}`,
+        usage.artifacts,
+        usage.artifacts_limit
+      )
+    )
+  );
+}
+
 async function render() {
   root.replaceChildren(spinner());
   const s = await requireSession(root, render);
   if (!s) return;
-  const [grants, tokens, pro, hooks] = await Promise.all([
+  const [grants, tokens, pro, hooks, acct] = await Promise.all([
     api<{ id: string; client_name: string | null; created_at: string }[]>("/api/grants"),
     api<{ id: string; name: string; created_at: string; last_used_at: string | null }[]>("/api/tokens"),
     api<{ pro: boolean; plan: string | null; until: string | null; artifacts: number; limits: { artifacts: number; webhooks: number } }>("/api/pro"),
     api<{ webhooks: Webhook[]; kinds: string[] }>("/api/webhooks"),
+    api<AccountSettingsResponse>("/api/settings"),
   ]);
   const planSection = el(
     "section",
@@ -32,6 +136,91 @@ async function render() {
       el("a", { class: "btn secondary small", href: "/pro/" }, pro.pro ? "Your plan" : "See Pro")
     )
   );
+  const usageHost = el("div", {}, buildUsageSection(acct.usage));
+
+  const maxArtifactsInput = el("input", {
+    type: "number",
+    min: "1",
+    max: "10000",
+    step: "1",
+    class: "retention-input",
+    placeholder: "Unlimited",
+    value: acct.retention.max_artifacts != null ? String(acct.retention.max_artifacts) : "",
+    "aria-label": "Keep most recent artifacts",
+  }) as HTMLInputElement;
+  const maxVersionsInput = el("input", {
+    type: "number",
+    min: "1",
+    max: "10000",
+    step: "1",
+    class: "retention-input",
+    placeholder: "Unlimited",
+    value: acct.retention.max_versions != null ? String(acct.retention.max_versions) : "",
+    "aria-label": "Keep most recent versions per artifact",
+  }) as HTMLInputElement;
+  const saveRetention = el("button", { class: "btn primary small", type: "button" }, "Save retention");
+  const retentionErr = el("p", { class: "error small", hidden: true });
+  saveRetention.addEventListener("click", async () => {
+    retentionErr.hidden = true;
+    saveRetention.disabled = true;
+    try {
+      const res = await api<AccountSettingsResponse>("/api/settings", {
+        method: "PATCH",
+        json: {
+          max_artifacts: maxArtifactsInput.value.trim() === "" ? null : Number(maxArtifactsInput.value.trim()),
+          max_versions: maxVersionsInput.value.trim() === "" ? null : Number(maxVersionsInput.value.trim()),
+        },
+      });
+      maxArtifactsInput.value = res.retention.max_artifacts != null ? String(res.retention.max_artifacts) : "";
+      maxVersionsInput.value = res.retention.max_versions != null ? String(res.retention.max_versions) : "";
+      usageHost.replaceChildren(buildUsageSection(res.usage));
+      const parts: string[] = [];
+      if (res.pruned?.artifacts) parts.push(`${res.pruned.artifacts} old ${res.pruned.artifacts === 1 ? "artifact" : "artifacts"}`);
+      if (res.pruned?.versions) parts.push(`${res.pruned.versions} old ${res.pruned.versions === 1 ? "version" : "versions"}`);
+      toast(parts.length ? `Saved · pruned ${parts.join(" and ")}` : "Retention settings saved");
+    } catch (e) {
+      retentionErr.textContent = (e as Error).message;
+      retentionErr.hidden = false;
+    } finally {
+      saveRetention.disabled = false;
+    }
+  });
+
+  const retentionSection = el(
+    "section",
+    { class: "section" },
+    el("h2", {}, "Storage & retention"),
+    el("p", { class: "muted small" }, "Automatically trim older artifacts and versions to save space. Leave blank to keep everything. Favorite artifacts are never deleted or pruned."),
+    el(
+      "div",
+      { class: "list" },
+      el(
+        "div",
+        { class: "list-row", style: "flex-wrap: wrap" },
+        el(
+          "div",
+          { style: "flex: 1; min-width: 220px" },
+          el("strong", {}, "Keep most recent artifacts"),
+          el("div", { class: "muted small" }, "Deletes the oldest non-favorite artifacts beyond this count.")
+        ),
+        maxArtifactsInput
+      ),
+      el(
+        "div",
+        { class: "list-row", style: "flex-wrap: wrap" },
+        el(
+          "div",
+          { style: "flex: 1; min-width: 220px" },
+          el("strong", {}, "Keep most recent versions per artifact"),
+          el("div", { class: "muted small" }, "Prunes older versions and their unused files on non-favorite artifacts.")
+        ),
+        maxVersionsInput
+      )
+    ),
+    el("div", { class: "row", style: "margin-top: 10px" }, saveRetention),
+    retentionErr
+  );
+
   const currentTheme = getTheme();
   const appearanceSection = el(
     "section",
@@ -168,6 +357,8 @@ async function render() {
       el("h1", {}, "Settings"),
       el("p", { class: "muted" }, `Signed in as ${s.user.email ?? "your account"}.`),
       planSection,
+      usageHost,
+      retentionSection,
       appearanceSection,
       el("section", { class: "section" }, el("h2", {}, "Connected agents"), el("p", { class: "muted small" }, "Agents that signed in to Folio with OAuth."), grantList),
       el(

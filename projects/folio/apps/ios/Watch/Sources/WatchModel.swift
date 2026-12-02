@@ -15,6 +15,7 @@ final class WatchModel: NSObject {
     private(set) var session: AuthSession?
 
     var artifacts: [ArtifactSummary] = []
+    var accountSettings: AccountSettings?
     var loading = false
     var loaded = false
     var error: String?
@@ -70,6 +71,11 @@ final class WatchModel: NSObject {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    func refreshSettings() async {
+        guard signedIn, let s = try? await api.settings() else { return }
+        accountSettings = s
     }
 
     /// Asks the paired iPhone for the latest signed-in Folio session.

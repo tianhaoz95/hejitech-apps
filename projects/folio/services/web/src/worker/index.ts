@@ -11,6 +11,7 @@ import { handleStripeWebhook } from "./billing.ts";
 import { handleOg, withPreview } from "./og.ts";
 import { setNotifier } from "./service.ts";
 import { setSiteUrl } from "./plan.ts";
+import { recordUsage } from "./retention.ts";
 import { deliverEvent } from "./webhooks.ts";
 import { admin, json, PREFIX, resolveAgentToken, supabaseUser, type Env as BaseEnv } from "./store.ts";
 
@@ -29,8 +30,10 @@ const mcpHandler = {
   async fetch(req: Request, env: Env, ctx: ExecutionContext & { props?: Props }): Promise<Response> {
     const props = ctx.props;
     if (!props?.userId) return new Response("unauthorized", { status: 401 });
+    const db = admin(env);
+    ctx.waitUntil(recordUsage(db, props.userId, "mcp"));
     const caller: Caller = { userId: props.userId, via: props.via, connection: props.connection ?? (props.via === "token" ? "Agent token" : "Agent") };
-    return handleMcp(req, caller, admin(env), env);
+    return handleMcp(req, caller, db, env);
   },
 };
 
@@ -128,7 +131,7 @@ function asset(env: Env, req: Request, path: string): Promise<Response> {
 }
 
 const app = {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/authorize") return authorize(req, env);
     if (url.pathname.startsWith("/r/")) return handleRender(req, env, admin(env), url);
@@ -148,7 +151,7 @@ const app = {
         await Promise.all(items.map((g) => env.OAUTH_PROVIDER.revokeGrant(g.id, user.id)));
       }
     }
-    if (url.pathname.startsWith("/api/")) return handleApi(req, env, url);
+    if (url.pathname.startsWith("/api/")) return handleApi(req, env, url, ctx);
     if (/^\/a\/[^/]+(\/.*)?$/.test(url.pathname)) {
       const res = await asset(env, req, "/a/");
       const h = new Headers(res.headers);

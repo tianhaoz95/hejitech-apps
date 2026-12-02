@@ -437,3 +437,11 @@ body.workspace .site-header .wrap { max-width: none; padding: 0 16px; }
 .search-hit .file code { color: var(--fg); }
 .search-hit mark { background: var(--mustard); color: var(--fg); border-radius: 3px; padding: 0 2px; }
 .webhook-secret { overflow-wrap: anywhere; }
+
+/* Settings: monthly usage meters & retention controls */
+.usage-row { padding: 12px 14px; display: grid; gap: 6px; }
+.meter { height: 7px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.meter-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s ease; }
+.meter-fill.warn { background: var(--warn); }
+.meter-fill.bad { background: var(--bad); }
+.retention-input { width: 130px; flex: none; text-align: right; }

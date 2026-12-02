@@ -18,6 +18,7 @@ import {
   editArtifact,
   FolioError,
   forkArtifact,
+  getAccountSettings,
   getSuggestion,
   listArtifacts,
   listComments,
@@ -38,6 +39,7 @@ import {
   revokeInvite,
   setMemberRole,
   suggestEdit,
+  updateAccountSettings,
   updateArtifact,
   versionFiles,
   webActor,
@@ -48,6 +50,7 @@ import {
 import { checkout, offers, portal, StripeError } from "./billing.ts";
 import { recordTransactions } from "./appstore.ts";
 import { FREE, planFor, PRO_LIMITS } from "./plan.ts";
+import { recordUsage } from "./retention.ts";
 import { createWebhook, deleteWebhook, listWebhooks, testWebhook, WEBHOOK_KINDS } from "./webhooks.ts";
 import { admin, BUCKET, json, PREFIX, randomToken, sha256, supabaseUser, type Env } from "./store.ts";
 import { SERVER_VERSION, TOOLS } from "./mcp.ts";
@@ -64,10 +67,10 @@ async function body(req: Request): Promise<Record<string, unknown>> {
   return b && typeof b === "object" ? (b as Record<string, unknown>) : {};
 }
 
-export async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
+export async function handleApi(req: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
-    return await route(req, env, url);
+    return await route(req, env, url, ctx);
   } catch (e) {
     if (e instanceof FolioError) return reply({ error: e.message, code: e.code, ...e.extra }, e.status);
     console.error("api failed", url.pathname, e);
@@ -75,7 +78,7 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
   }
 }
 
-async function route(req: Request, env: Env, url: URL): Promise<Response> {
+async function route(req: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response> {
   const db = admin(env);
   const path = url.pathname;
   const method = req.method;
@@ -91,6 +94,11 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   const user = await supabaseUser(env, req);
+  if (user) {
+    const p = recordUsage(db, user.id, "api");
+    if (ctx) ctx.waitUntil(p);
+    else void p;
+  }
   const actor = webActor(user?.id ?? null, req.headers.get("X-Folio-Client"));
   const need = () => {
     if (!user) throw new FolioError(401, "sign_in", "Sign in first.");
@@ -124,6 +132,17 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/api/search" && method === "GET") {
     need();
     return reply(await searchArtifacts(db, actor.userId!, url.searchParams.get("q") ?? "", Number(url.searchParams.get("limit")) || 30, url.searchParams.get("tag") ?? undefined));
+  }
+
+  // ---------------------------------------------------------------- account settings & monthly usage
+  if (path === "/api/settings" && method === "GET") {
+    const u = need();
+    return reply(await getAccountSettings(db, u.id, u.email));
+  }
+  if (path === "/api/settings" && method === "PATCH") {
+    const u = need();
+    const b = await body(req);
+    return reply(await updateAccountSettings(db, u.id, u.email, { max_artifacts: b.max_artifacts, max_versions: b.max_versions }));
   }
 
   // ---------------------------------------------------------------- Pro (billing.ts, appstore.ts, plan.ts)

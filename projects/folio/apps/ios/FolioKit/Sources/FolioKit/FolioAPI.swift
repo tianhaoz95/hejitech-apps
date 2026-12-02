@@ -244,6 +244,20 @@ public struct FolioAPI: Sendable {
         let _: Ignored = try await send("DELETE", "api/push/\(token)", nil)
     }
 
+    /// Account retention preferences and monthly usage summary.
+    public func settings() async throws -> AccountSettings {
+        try await get("api/settings")
+    }
+
+    /// Saves account retention limits (nil = unlimited) and prunes excess non-favorite items.
+    public func updateSettings(maxArtifacts: Int?, maxVersions: Int?) async throws -> AccountSettings {
+        let body: [String: Any] = [
+            "max_artifacts": maxArtifacts ?? NSNull(),
+            "max_versions": maxVersions ?? NSNull(),
+        ]
+        return try await send("PATCH", "api/settings", body)
+    }
+
     /// Deletes everything Folio keeps for the person (their artifacts, memberships, tokens, devices).
     /// The sign-in itself is shared with other HEJI apps and stays.
     public func deleteAccountData() async throws {

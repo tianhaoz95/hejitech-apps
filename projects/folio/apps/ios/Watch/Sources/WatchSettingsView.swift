@@ -1,3 +1,4 @@
+import FolioKit
 import SwiftUI
 
 /// Settings tab: persistent choice between Reader Mode and Full Page for Page 2,
@@ -39,6 +40,37 @@ struct WatchSettingsView: View {
                 }
             }
 
+            if let usage = model.accountSettings?.usage {
+                Section("Usage · Monthly") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Storage").font(.caption2.weight(.semibold))
+                            Spacer()
+                            Text("\(ByteCountFormatter.string(fromByteCount: usage.storage_bytes, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: usage.storage_limit_bytes, countStyle: .file))")
+                                .font(.system(size: 10).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        ProgressView(value: usage.storageRatio)
+                            .tint(usage.storageRatio >= 0.95 ? .red : usage.storageRatio >= 0.8 ? .orange : WatchPalette.accent)
+
+                        HStack {
+                            Text("Requests").font(.caption2.weight(.semibold))
+                            Spacer()
+                            Text("\(usage.requests.formatted()) / \(usage.requests_limit.formatted())")
+                                .font(.system(size: 10).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        ProgressView(value: usage.requestsRatio)
+                            .tint(usage.requestsRatio >= 0.95 ? .red : usage.requestsRatio >= 0.8 ? .orange : WatchPalette.accent)
+                    }
+                    .padding(.vertical, 2)
+                    .listRowBackground(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(WatchPalette.card)
+                    )
+                }
+            }
+
             Section("Account") {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
@@ -73,5 +105,6 @@ struct WatchSettingsView: View {
             }
         }
         .navigationTitle("Settings")
+        .task { await model.refreshSettings() }
     }
 }

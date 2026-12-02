@@ -12,10 +12,24 @@ export interface Limits {
   artifacts: number;
   versionBytes: number;
   webhooks: number;
+  storageBytes: number;
+  monthlyRequests: number;
 }
 
-export const FREE: Limits = { artifacts: 25, versionBytes: 10 * 1024 * 1024, webhooks: 0 };
-export const PRO_LIMITS: Limits = { artifacts: LIMITS.artifacts, versionBytes: LIMITS.versionBytes, webhooks: 10 };
+export const FREE: Limits = {
+  artifacts: 25,
+  versionBytes: 10 * 1024 * 1024,
+  webhooks: 0,
+  storageBytes: 100 * 1024 * 1024,
+  monthlyRequests: 5_000,
+};
+export const PRO_LIMITS: Limits = {
+  artifacts: LIMITS.artifacts,
+  versionBytes: LIMITS.versionBytes,
+  webhooks: 10,
+  storageBytes: 2 * 1024 * 1024 * 1024,
+  monthlyRequests: 100_000,
+};
 
 /** Set per request by the Worker (its PUBLIC_URL), for the link in 402 messages. */
 let siteUrl = "";

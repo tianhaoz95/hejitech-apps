@@ -36,6 +36,7 @@ final class AppModel {
     var toast: String?
     /// The account's plan (GET /api/pro); nil until loaded or on servers before 0.3.0.
     var pro: ProStatus?
+    var accountSettings: AccountSettings?
     /// Debug `-search <words>`: the home screen opens searching for them.
     var debugSearch: String?
 
@@ -90,6 +91,21 @@ final class AppModel {
     func refreshPro() async {
         guard signedIn, let p = try? await api.pro() else { return }
         pro = p
+    }
+
+    func refreshSettings() async {
+        guard signedIn, let s = try? await api.settings() else { return }
+        accountSettings = s
+    }
+
+    @discardableResult
+    func saveRetention(maxArtifacts: Int?, maxVersions: Int?) async throws -> AccountSettings {
+        let updated = try await api.updateSettings(maxArtifacts: maxArtifacts, maxVersions: maxVersions)
+        accountSettings = updated
+        if let pruned = updated.pruned, pruned.artifacts > 0 {
+            await refresh()
+        }
+        return updated
     }
 
     var signedIn: Bool { session != nil }

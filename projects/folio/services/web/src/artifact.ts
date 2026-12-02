@@ -17,7 +17,7 @@ interface FileInfo {
   text: boolean;
 }
 interface Data {
-  artifact: { id: string; slug: string; title: string; description: string; visibility: "private" | "link"; tags?: string[]; head_version: number; forked_from: string | null; created_at: string; updated_at: string };
+  artifact: { id: string; slug: string; title: string; description: string; visibility: "private" | "link"; tags?: string[]; max_versions?: number | null; head_version: number; forked_from: string | null; created_at: string; updated_at: string };
   role: Role;
   signed_in: boolean;
   head: { number: number; message: string; agent: string; model: string | null; kind: string; created_at: string };
@@ -1035,6 +1035,29 @@ async function openShare() {
         saveTags.disabled = false;
       }
     });
+    const maxVerInput = el("input", {
+      type: "number",
+      min: "1",
+      max: "10000",
+      step: "1",
+      value: d.artifact.max_versions != null ? String(d.artifact.max_versions) : "",
+      placeholder: "Account default (unlimited if unset)",
+    }) as HTMLInputElement;
+    const saveMaxVer = el("button", { class: "btn secondary", type: "button" }, "Save");
+    saveMaxVer.addEventListener("click", async () => {
+      saveMaxVer.disabled = true;
+      try {
+        const val = maxVerInput.value.trim() === "" ? null : Number(maxVerInput.value.trim());
+        const updated = await api<{ max_versions?: number | null }>(base(), { method: "PATCH", json: { max_versions: val } });
+        d.artifact.max_versions = updated.max_versions ?? null;
+        maxVerInput.value = d.artifact.max_versions != null ? String(d.artifact.max_versions) : "";
+        toast(d.artifact.max_versions != null ? `Keeping last ${d.artifact.max_versions} versions` : "Using account default");
+      } catch (e) {
+        toast((e as Error).message, "error");
+      } finally {
+        saveMaxVer.disabled = false;
+      }
+    });
     const del = el("button", { class: "btn danger small", type: "button" }, "Delete artifact");
     del.addEventListener("click", async () => {
       if (prompt(`Delete "${d.artifact.title}" with every version, suggestion and comment? This can't be undone.\n\nType DELETE to confirm.`) !== "DELETE") return;
@@ -1049,6 +1072,10 @@ async function openShare() {
       el("h3", {}, "Tags"),
       el("div", { class: "row", style: "flex-wrap: nowrap" }, tagsInput, saveTags),
       el("p", { class: "muted tiny", style: "margin: 6px 0 0" }, "Comma-separated labels for filtering on the home screen and in agents."),
+      el("hr", {}),
+      el("h3", {}, "Version history limit"),
+      el("div", { class: "row", style: "flex-wrap: nowrap" }, maxVerInput, saveMaxVer),
+      el("p", { class: "muted tiny", style: "margin: 6px 0 0" }, "Keep only the most recent N versions of this artifact to save space. Ignored while favorited."),
       el("hr", {}),
       el("h3", {}, "Invite people"),
       el("div", { class: "row", style: "flex-wrap: nowrap" }, role, mk),
