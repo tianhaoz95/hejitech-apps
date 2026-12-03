@@ -3,7 +3,7 @@ import SwiftUI
 /// What's New: `scripts/cut_release.sh folio` refuses an iPhone release until `currentVersion` and
 /// the first `releases` entry describe it.
 enum WhatsNew {
-    static let currentVersion = "0.3.7"
+    static let currentVersion = "0.3.8"
 
     struct Release: Identifiable {
         let version: String
@@ -12,6 +12,10 @@ enum WhatsNew {
     }
 
     static let releases: [Release] = [
+        Release(version: "0.3.8", items: [
+            ("chart.bar.xaxis", "Monthly usage in Settings", "See your storage, monthly web/app and MCP agent requests, and artifact counts right in Settings on web, iPhone, and your watch."),
+            ("clock.arrow.circlepath", "Automatic retention", "Optionally keep only the most recent N artifacts and N versions per artifact to save space. Favorite artifacts are never deleted or pruned."),
+        ]),
         Release(version: "0.3.7", items: [
             ("applewatch", "Folio on your watch", "Browse your artifacts, read them in Reader Mode or Full Page, and leave comments right from your wrist."),
             ("sidebar.right", "More room on the web", "Hide the right sidebar into a small button when viewing an artifact on the web to give the page full width."),
