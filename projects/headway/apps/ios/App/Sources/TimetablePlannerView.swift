@@ -62,6 +62,10 @@ struct TimetablePlannerView: View {
         }
     }
 
+    private func stationName(for id: String) -> String {
+        model.stations.first(where: { $0.id == id })?.name ?? id
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -72,15 +76,28 @@ struct TimetablePlannerView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                    .listRowBackground(Color.clear)
+                    .padding(.vertical, 2)
 
                     HStack(spacing: 8) {
-                        Picker("From", selection: $fromId) {
-                            ForEach(model.stations) { s in Text(s.name).tag(s.id) }
+                        Menu {
+                            Picker("From", selection: $fromId) {
+                                ForEach(model.stations) { s in Text(s.name).tag(s.id) }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(stationName(for: fromId))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("From station: \(stationName(for: fromId))")
 
                         Button {
                             let tmp = fromId
@@ -89,18 +106,34 @@ struct TimetablePlannerView: View {
                         } label: {
                             Image(systemName: "arrow.left.arrow.right")
                                 .font(.footnote.weight(.semibold))
-                                .padding(7)
-                                .background(Color.accentColor.opacity(0.12), in: Circle())
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 30, height: 30)
+                                .background(Color.accentColor.opacity(0.14), in: Circle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Swap stations")
 
-                        Picker("To", selection: $toId) {
-                            ForEach(model.stations) { s in Text(s.name).tag(s.id) }
+                        Menu {
+                            Picker("To", selection: $toId) {
+                                ForEach(model.stations) { s in Text(s.name).tag(s.id) }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(stationName(for: toId))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .contentShape(Rectangle())
                         }
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("To station: \(stationName(for: toId))")
                     }
+                    .padding(.vertical, 2)
 
                     HStack(spacing: 10) {
                         Picker("Filter", selection: $anchor) {
@@ -108,15 +141,30 @@ struct TimetablePlannerView: View {
                         }
                         .pickerStyle(.segmented)
 
-                        Picker("Hour", selection: $hour) {
-                            ForEach(5...24, id: \.self) { h in
-                                Text(Self.formatHourLong(h)).tag(h)
+                        Menu {
+                            Picker("Hour", selection: $hour) {
+                                ForEach(5...24, id: \.self) { h in
+                                    Text(Self.formatHourLong(h)).tag(h)
+                                }
                             }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(Self.formatHourLong(hour))
+                                    .monospacedDigit()
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color(.tertiarySystemFill), in: Capsule())
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                        .accessibilityLabel("Time: \(Self.formatHourLong(hour))")
                     }
+                    .padding(.vertical, 2)
                 } header: {
                     if let subtitle {
                         Text(subtitle).textCase(nil)
@@ -127,9 +175,10 @@ struct TimetablePlannerView: View {
                     Section {
                         DensityChartView(buckets: hourBuckets, selectedHour: $hour)
                     } header: {
-                        HStack {
-                            Text("Trains per hour · tap to jump")
-                            Spacer()
+                        HStack(spacing: 8) {
+                            Text("Trains per hour")
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
                             HStack(spacing: 6) {
                                 Label("EXP", systemImage: "circle.fill").foregroundStyle(.red)
                                 Label("LTD", systemImage: "circle.fill").foregroundStyle(.orange)
@@ -137,6 +186,7 @@ struct TimetablePlannerView: View {
                             }
                             .font(.caption2.weight(.semibold))
                             .labelStyle(.titleAndIcon)
+                            .fixedSize()
                         }
                         .textCase(nil)
                     }
