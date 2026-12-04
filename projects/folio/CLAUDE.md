@@ -45,6 +45,9 @@ Live at https://folio.hejitech.workers.dev.
   - `core/`: Kotlin `@Serializable` models, `FolioApiClient` (`X-Folio-Client: Android` / `Wear OS`, Supabase PKCE + review sign-in), `BackendConfig` (in `backend.env`), `HomeSections`, `ArtifactReader`, and `WatchSyncPayload` (`./gradlew :core:test`).
   - `app/`: Material 3 phone app (Bauhaus theme, Keystore AES-GCM `SessionStore`, Chrome Custom Tabs Google sign-in, Home with stats/search/tags/favorites, Artifact Preview WebView / Review diffs / Comments / History / Sharing, Activity, Settings with usage & retention, `ACTION_SEND` Share into Folio, Wearable Data Layer bridge).
   - `wear/`: Wear Compose companion app (`minSdk 30`, synced session via Wearable Data Layer): Artifacts List → 2-page `HorizontalPager` (Reader Mode or Full Page snapshot ⇄ Comments with `RemoteInput`), plus Settings (Reader Mode vs Full Page, monthly usage, phone sync).
+  - Google Play: app "Folio: Agent Artifacts" (`com.hejitech.folio`, Play app ID 4974712200658491770), internal testing
+    (phone `internal`, watch `wear:internal`, testers "HEJI owner"), shipped by `folio-play-internal.yml` on each `folio-v` release.
+    Upload key in `~/Credentials/folio/` and the `FOLIO_ANDROID_*` secrets; versionName is `services/web/package.json`'s. Skill: `heji-google-play`.
 - Database: `supabase/schemas/folio/schema.sql` (schema + bucket `folio`), seed
   `supabase/seeds/folio.sql` (folio-dev@example.com / `folio-dev`, token `fol_dev_local_token`,
   artifact `seedpage2`).

@@ -168,7 +168,8 @@ See `projects/roarly/CLAUDE.md`.
 For Folio it bumps `projects/folio/services/web/package.json` (also the MCP server's
 `serverInfo.version`; refusing until the iPhone app's What's New describes the version) and publishes
 `folio-v<version>`, which runs `folio-testflight.yml` (the iPhone app with its Share extension, same
-version). Its Worker (site, artifact
+version) and `folio-play-internal.yml` (the Android phone app and its Wear OS app, same version, to Google
+Play's internal testing tracks: `internal` and `wear:internal`). Its Worker (site, artifact
 workspace, sandboxed `/r/` rendering, API, MCP with an MCP Apps view) deploys on push. See
 `projects/folio/CLAUDE.md`.
 
