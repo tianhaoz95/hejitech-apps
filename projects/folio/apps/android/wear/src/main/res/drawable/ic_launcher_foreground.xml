@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:scaleX="0.76"
+        android:scaleY="0.76"
+        android:translateX="123"
+        android:translateY="123">
+        <!-- Navy vertical bar -->
+        <path
+            android:fillColor="#1E2A78"
+            android:pathData="M316,232h128c8.84,0 16,7.16 16,16v528c0,8.84 -7.16,16 -16,16h-128c-8.84,0 -16,-7.16 -16,-16v-528c0,-8.84 7.16,-16 16,-16z" />
+        <!-- Coral quarter circle -->
+        <path
+            android:fillColor="#F25C3B"
+            android:pathData="M460,472L460,232A240,240 0 0,1 700,472Z" />
+        <!-- Mustard dot -->
+        <path
+            android:fillColor="#F2B630"
+            android:pathData="M560,528a84,84 0 1,0 0,168a84,84 0 1,0 0,-168z" />
+    </group>
+</vector>

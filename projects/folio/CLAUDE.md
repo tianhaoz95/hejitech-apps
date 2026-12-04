@@ -41,6 +41,10 @@ Live at https://folio.hejitech.workers.dev.
     the iPhone's session via `WatchConnectivity`. Three core screens (Artifacts List → horizontal
     2-page pager: Full Artifact View ⇄ Comments using watchOS system input) plus a Settings tab for
     persisting Reader Mode (`ArtifactReader` in `FolioKit`) vs Full Page (`GET /api/artifacts/:slug/snapshot`).
+- `apps/android/` (Gradle 8.11 + Kotlin + Jetpack Compose, JDK 17): Android phone + Wear OS apps (`com.hejitech.folio`).
+  - `core/`: Kotlin `@Serializable` models, `FolioApiClient` (`X-Folio-Client: Android` / `Wear OS`, Supabase PKCE + review sign-in), `BackendConfig` (in `backend.env`), `HomeSections`, `ArtifactReader`, and `WatchSyncPayload` (`./gradlew :core:test`).
+  - `app/`: Material 3 phone app (Bauhaus theme, Keystore AES-GCM `SessionStore`, Chrome Custom Tabs Google sign-in, Home with stats/search/tags/favorites, Artifact Preview WebView / Review diffs / Comments / History / Sharing, Activity, Settings with usage & retention, `ACTION_SEND` Share into Folio, Wearable Data Layer bridge).
+  - `wear/`: Wear Compose companion app (`minSdk 30`, synced session via Wearable Data Layer): Artifacts List → 2-page `HorizontalPager` (Reader Mode or Full Page snapshot ⇄ Comments with `RemoteInput`), plus Settings (Reader Mode vs Full Page, monthly usage, phone sync).
 - Database: `supabase/schemas/folio/schema.sql` (schema + bucket `folio`), seed
   `supabase/seeds/folio.sql` (folio-dev@example.com / `folio-dev`, token `fol_dev_local_token`,
   artifact `seedpage2`).
