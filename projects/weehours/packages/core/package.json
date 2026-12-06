@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Wee Hours derivation (sessions, duplicates, status line): the TypeScript twin of LogCore, shared by the website, the MCP Worker and the glasses app. Consumed as TypeScript source.",
   "exports": {
-    ".": "./src/core.ts"
+    ".": "./src/core.ts",
+    "./widget": "./src/widget.ts"
   },
   "scripts": {
     "test": "vitest run",

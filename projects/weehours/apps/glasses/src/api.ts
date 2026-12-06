@@ -2,6 +2,7 @@
 // outbox. The glasses hold one device token from pairing, never a Supabase session: gestures are
 // sent as typed events, and voice is uploaded as a capture for a household phone to process.
 import type { LogEvent } from "@weehours/core";
+import { widgetKey } from "./widgetkey.ts";
 
 export interface KV {
   get(key: string): Promise<string | null>;
@@ -39,6 +40,8 @@ type Pending =
   | { kind: "capture"; row: { id: string; household_id: string; surface: string; captured_at: string; attach_to: string | null; baby_id?: string }; audio: string /* base64 wav */ };
 
 const TOKEN = "device_token";
+/** Read by the Dashboard Widget (public/widget/manifest.json): the SHA-256 of TOKEN (widgetkey.ts). */
+export const WIDGET_KEY = "widget_key";
 const OUTBOX = "outbox";
 const BATCH = 100;
 const JSON_TIMEOUT_MS = 15_000;
@@ -92,6 +95,8 @@ export class Api {
 
   async restore() {
     this.token = (await this.kv.get(TOKEN)) || null;
+    // Glasses paired before the widget existed get their key here.
+    await this.kv.set(WIDGET_KEY, widgetKey(this.token)).catch(() => {});
   }
 
   /** Trades the 6-digit code from the phone for this device's token. */
@@ -110,6 +115,7 @@ export class Api {
     this.token = j.token;
     this.state = null;
     await this.kv.set(TOKEN, j.token);
+    await this.kv.set(WIDGET_KEY, widgetKey(j.token)).catch(() => {});
     return { name: j.household?.name ?? "" };
   }
 
@@ -118,6 +124,7 @@ export class Api {
     this.token = null;
     this.state = null;
     await this.kv.set(TOKEN, "");
+    await this.kv.set(WIDGET_KEY, "").catch(() => {});
     await this.withOutboxLock(() => this.saveOutbox([]));
   }
 
@@ -142,6 +149,7 @@ export class Api {
       this.token = null;
       this.state = null;
       await this.kv.set(TOKEN, "").catch(() => {});
+      await this.kv.set(WIDGET_KEY, "").catch(() => {});
       throw new Unpaired((await res.json().catch(() => ({ error: "" }))).error || "not paired");
     }
     if (!res.ok) throw new HttpError(res.status, `${method} ${path.split("?")[0]} → ${res.status} ${await res.text()}`);

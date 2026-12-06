@@ -1,0 +1,36 @@
+{
+  "layout": "layout.json",
+  "config": {
+    "key": {
+      "type": "string",
+      "source": { "localStorage": "widget_key" },
+      "required": false
+    }
+  },
+  "interval": { "seconds": 120 },
+  "data": {
+    "interval": 120,
+    "endpoint": "https://weehours.hejitech.workers.dev/api/glasses/widget",
+    "request": {
+      "method": "GET",
+      "url": "https://weehours.hejitech.workers.dev/api/glasses/widget",
+      "query": { "key": { "from": "config.key" } }
+    },
+    "responseMap": {
+      "title": "$.title",
+      "main": "$.main",
+      "wide": "$.wide",
+      "note": "$.note"
+    }
+  },
+  "defaultData": {
+    "config": { "key": "" },
+    "response": { "title": "WEE HOURS", "main": "Loading...", "wide": "Loading...", "note": "" }
+  },
+  "bindings": {
+    "title": { "from": "data.title" },
+    "main": { "from": "data.main" },
+    "wide": { "from": "data.wide" },
+    "note": { "from": "data.note" }
+  }
+}

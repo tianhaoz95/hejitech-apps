@@ -8,11 +8,13 @@
 //   GET  /api/glasses/state          device token: household, children, recent events, pending captures
 //   POST /api/glasses/events         device token: typed gesture events from the offline outbox
 //   POST /api/glasses/captures       device token: one hold-to-speak recording (audio/wav) for a phone
+//   GET  /api/glasses/widget?key=    widget key: the Even Hub Dashboard Widget's lines (see below)
 //
 // Writes end with a Realtime broadcast `changed` on `weehours:<household>`, so open phones sync at
 // once (best effort, as the phones' own pings).
 
 import { SYSTEM_TYPES, validate, type LogEvent } from "@weehours/core";
+import { widgetMessage, widgetView, type WidgetView } from "@weehours/core/widget";
 import type { Db } from "./mcp.ts";
 
 export interface GlassesDeps {
@@ -157,6 +159,8 @@ export async function handleGlasses(req: Request, url: URL, deps: GlassesDeps, c
     return reply({ token, household: { id: household_id, name: (h?.name as string | undefined) ?? "" } });
   }
 
+  if (path === "/api/glasses/widget" && req.method === "GET") return reply(await widget(db, url));
+
   if (!path.startsWith("/api/glasses/")) return reply({ error: "not found" }, 404);
   const who = await device(req, db);
   if (!who) return reply({ error: "These glasses aren't paired any more: pair them again from Wee Hours → Settings." }, 401);
@@ -282,4 +286,31 @@ export function checkEvent(e: Record<string, unknown> | null | undefined, kids: 
   if (!kids.length) return "this household has no children yet";
   if (e.baby_id != null && !kids.some((k) => k.id === e.baby_id)) return "unknown child";
   return validate(e.type, fields);
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/**
+ * The Dashboard Widget. The Even app polls it and can't send headers, so the glasses prove who they
+ * are with `?key=`: the SHA-256 of their `wh_…` token (the plugin saves it as `widget_key`), which is
+ * the hash access_tokens already keeps. A leaked key (query strings reach logs) reads these lines and
+ * nothing else; every other route needs the token. Always 200 with words: the widget shows text only.
+ */
+async function widget(db: Db, url: URL): Promise<WidgetView> {
+  const key = (url.searchParams.get("key") ?? "").trim().toLowerCase();
+  if (!HEX64.test(key)) return widgetMessage("Open Wee Hours on\nyour glasses to connect", "Pair them in Wee Hours → Settings first.");
+  const { data: tok } = await db.from("access_tokens").select("user_id, household_id").eq("token_hash", key).is("revoked_at", null).like("name", "glasses:%").maybeSingle();
+  const row = tok as { user_id: string; household_id: string } | null;
+  const { data: member } = row ? await db.from("members").select("user_id").eq("household_id", row.household_id).eq("user_id", row.user_id).maybeSingle() : { data: null };
+  if (!row || !member) return widgetMessage("These glasses aren't\npaired any more", "Pair them again in Wee Hours → Settings.");
+  // Two days: sessions that started yesterday still count toward the last 24 hours.
+  const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const [{ kids, error: kErr }, { data: events, error: eErr }, { count }] = await Promise.all([
+    children(db, row.household_id),
+    db.from("events").select("*").eq("household_id", row.household_id).or(`occurred_at.gte.${since},logged_at.gte.${since}`).order("seq").limit(2000),
+    db.from("captures").select("id", { count: "exact", head: true }).eq("household_id", row.household_id).eq("status", "pending"),
+  ]);
+  if (kErr || eErr) return widgetMessage("Wee Hours is out of\nreach. Trying again soon.");
+  const born = kids.filter((c) => c.birth_date || !c.settings?.due_date);
+  return widgetView((events ?? []) as LogEvent[], born.map((c) => ({ id: c.id, name: c.name })), Date.now(), count ?? 0);
 }

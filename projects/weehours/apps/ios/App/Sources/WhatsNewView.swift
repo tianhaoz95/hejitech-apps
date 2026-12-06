@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.1.4"
+    static let currentVersion = "1.2.0"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,20 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.0",
+            date: "December 2026",
+            tagline: "Your baby at a glance on your glasses",
+            features: [
+                WhatsNewItem(
+                    icon: "eyeglasses",
+                    tint: Theme.accent,
+                    title: "Wee Hours on your glasses Dashboard",
+                    description: "Add Wee Hours to your Even G2 Dashboard: when your baby last ate, which side is next, the last diaper and the last 24 hours, plus who's on duty and the latest shift note, without opening the glasses app. Open Wee Hours on your glasses once after updating, then add the widget in the Even app."
+                ),
+            ],
+            improvementsAndFixes: []
+        ),
         ReleaseHistoryItem(
             version: "1.1.4",
             date: "November 2026",
