@@ -20,10 +20,13 @@ data class ReleaseNotes(val version: String, val date: String, val items: List<W
  * app's `WhatsNewView.swift` (release.env's release_check refuses a version either doesn't describe).
  */
 object WhatsNew {
-    const val CURRENT_VERSION = "1.10.6"
+    const val CURRENT_VERSION = "1.11.0"
     private const val KEY_SEEN = "last_seen_whats_new_version"
 
     val releases = listOf(
+        ReleaseNotes(version = "1.11.0", date = "December 2026", items = listOf(
+            WhatsNewItem("Your next train on the glasses Dashboard", "Add Headway to your Even G2 Dashboard: when to leave for your next train, the ones after it and any delay or alert, without opening the glasses app. Open Headway on your glasses once after updating, then add the widget in the Even app."),
+        )),
         ReleaseNotes(version = "1.10.6", date = "December 2026", items = listOf(
             WhatsNewItem("A fresh build", "In step with the iPhone app's 1.10.6 Plan a Trip polish."),
         )),

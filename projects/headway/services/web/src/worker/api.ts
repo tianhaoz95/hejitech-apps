@@ -2,6 +2,7 @@
 //
 // Who may call what:
 //   none                          stations, any board, a train's progress, status; POST /api/pair (throttled)
+//   widget key (?key=)            GET /api/widget, the Even Hub Dashboard Widget (widget.ts)
 //   session or glasses token      the user's commute board, the tracked train, the train they're on
 //   Supabase session (web, iPhone) settings, pairing codes, devices, push registration, agent tokens, family group, delete data
 //   session                        GET /api/pro, POST /api/appstore/transactions, /api/play/purchases, /api/billing/checkout|portal
@@ -21,6 +22,7 @@ import {
 import { checkout, fromBrowser, offers, portal, proRequired, proStatus, StripeError } from "./billing.ts";
 import { recordTransactions } from "./appstore.ts";
 import { freshProStatus, PlayError, recordPlayPurchases } from "./play.ts";
+import { widget } from "./widget.ts";
 
 /** What a signed-in account can still do without Pro on the web: delete its data. */
 const OPEN_WITHOUT_PRO = new Set(["/api/account"]);
@@ -210,6 +212,10 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
       updated_at: now,
       expires_at: row.expires_at,
     }, 200, { "Cache-Control": "public, max-age=15" });
+  }
+
+  if (path === "/api/widget" && req.method === "GET") {
+    return reply(await widget(env, db, url, now), 200, { "Cache-Control": "private, no-store" });
   }
 
   const who = await caller(env, db, req);

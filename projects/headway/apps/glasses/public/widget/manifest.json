@@ -1,0 +1,38 @@
+{
+  "layout": "layout.json",
+  "config": {
+    "key": {
+      "type": "string",
+      "source": { "localStorage": "headway:widget_key" },
+      "required": false
+    }
+  },
+  "interval": { "seconds": 60 },
+  "data": {
+    "interval": 60,
+    "endpoint": "https://headway.hejitech.workers.dev/api/widget",
+    "request": {
+      "method": "GET",
+      "url": "https://headway.hejitech.workers.dev/api/widget",
+      "query": { "key": { "from": "config.key" } }
+    },
+    "responseMap": {
+      "title": "$.title",
+      "lead": "$.lead",
+      "next": "$.next",
+      "more": "$.more",
+      "note": "$.note"
+    }
+  },
+  "defaultData": {
+    "config": { "key": "" },
+    "response": { "title": "HEADWAY", "lead": "Loading your\nnext train...", "next": "", "more": "", "note": "" }
+  },
+  "bindings": {
+    "title": { "from": "data.title" },
+    "lead": { "from": "data.lead" },
+    "next": { "from": "data.next" },
+    "more": { "from": "data.more" },
+    "note": { "from": "data.note" }
+  }
+}

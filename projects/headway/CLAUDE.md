@@ -121,6 +121,7 @@ transactions to the account; the Android app sells Pro with Play Billing (`ProSt
 - Even Hub review rules the plugin keeps (`heji-even-hub-submit` skill, `docs/decisions.md`): double
   tap on the board (the root page) sends `exit` → `shutDownPageContainer(1)`; menus live on a hold;
   unpaired it opens on a live default board; every gesture answers. Listing kit: `docs/even-hub/`.
+- **Dashboard Widget** (Even Hub widgets, CLI 0.3.1+, Even app 2.5.0+; added 2026-12-05): `apps/glasses/public/widget/` (`manifest.json`, `layout.json`, `fixture.json` for the offline preview) builds to `dist/widget/` and `evenhub pack` validates it. The Even app polls `GET /api/widget?key=` every 60 s and shows next train with when to leave, the trains after it, and the tracked train, tip or alert; `packages/core/src/widget.ts` writes every line (the widget can't compute) and `services/web/src/worker/widget.ts` serves it, always 200 with readable text. The Even app sends no headers, so the key is the SHA-256 of the device token, which the plugin saves as `headway:widget_key` (`apps/glasses/src/widgetkey.ts`) and the database already stores: a leaked key reads the widget and nothing else. Keep the storage key, the manifest's `source.localStorage` and the route in step. The simulator can't show widgets: check them with Even Hub → profile → Developer hub → Widget preview (`evenhub qr --url http://<lan-ip>:<port>/`).
 
 ## Releasing
 

@@ -10,3 +10,4 @@ export { decodeFeed, snapshotFrom, encode, type DecodedFeed, type Msg } from "./
 export * from "./font.ts";
 export * from "./weather.ts";
 export * from "./agent.ts";
+export * from "./widget.ts";

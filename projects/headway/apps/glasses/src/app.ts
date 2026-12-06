@@ -1,6 +1,7 @@
 // The plugin's logic without the Even SDK: where boards come from (the user's commute when paired,
 // a pair picked on the glasses, the bundled timetable when offline), tracking, and what to show.
 // main.ts wires it to the bridge (glasses + R1) and the phone page; tests drive it with fakes.
+import { widgetKey } from "./widgetkey.ts";
 import { board as scheduleBoard, Navigator, progress, type Board, type Command, type Input, type OnTrainCard, type Tracked, type TrainProgress, type World } from "@headway/core";
 
 export interface Store {
@@ -8,7 +9,8 @@ export interface Store {
   set(k: string, v: string): Promise<void>;
 }
 
-export const K = { token: "headway:device_token", pair: "headway:pair", last: "headway:last_pair", tracked: "headway:tracked" } as const;
+/** Storage keys. `widget` is read by the Dashboard Widget (public/widget/manifest.json): keep them in step. */
+export const K = { token: "headway:device_token", pair: "headway:pair", last: "headway:last_pair", tracked: "headway:tracked", widget: "headway:widget_key" } as const;
 
 type Pair = { from: string; to: string };
 /** What the glasses show before anything is chosen: the length of the line, live. */
@@ -96,6 +98,14 @@ export class HeadwayApp {
     return w ? `lat=${w.lat.toFixed(4)}&lon=${w.lon.toFixed(4)}` : "";
   }
 
+  private widgetFor: string | null | undefined = undefined;
+  /** Keeps the Dashboard Widget's key in step with the token (paired, re-paired, unpaired). */
+  private async syncWidgetKey(token: string | null) {
+    if (token === this.widgetFor) return;
+    this.widgetFor = token;
+    await this.opts.store.set(K.widget, widgetKey(token));
+  }
+
   private async token() {
     return (await this.opts.store.get(K.token)) || null;
   }
@@ -117,6 +127,7 @@ export class HeadwayApp {
   async refresh(): Promise<void> {
     const token = await this.token();
     this.paired = Boolean(token);
+    await this.syncWidgetKey(token);
     try {
       if (token) {
         const params = [this.pair ? `from=${this.pair.from}&to=${this.pair.to}` : "", await this.locationQuery()].filter(Boolean).join("&");
