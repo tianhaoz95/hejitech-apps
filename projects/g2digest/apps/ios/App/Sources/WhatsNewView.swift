@@ -29,10 +29,13 @@ public struct ReleaseNotes: Identifiable, Sendable {
 public struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    public static let currentVersion = "0.7.3"
+    public static let currentVersion = "0.8.0"
     public static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     public static let releases: [ReleaseNotes] = [
+        ReleaseNotes(version: "0.8.0", date: "December 2026", items: [
+            WhatsNewItem(icon: "eyeglasses", title: "Your brief on the glasses Dashboard", description: "Add G2 Digest to your Even G2 Dashboard: the latest edition's headlines, alerts first, and its TL;DR, without opening the glasses app. Open G2 Digest on your glasses once after updating, then add the widget in the Even app."),
+        ]),
         ReleaseNotes(version: "0.7.3", date: "November 2026", items: [
             WhatsNewItem(icon: "headphones", title: "Jump from audio to card", description: "Tap the playing card in the audio bar to jump straight to it in the reader."),
             WhatsNewItem(icon: "slider.horizontal.3", title: "Smarter brief editor", description: "See your card budget live and let section IDs fill themselves in from titles on iPhone and the web, with a live glasses preview on the web."),

@@ -5,7 +5,9 @@
 //   device token g2d_… (plugin)  editions only (read-only, one user's), and /api/device to check pairing
 //   none                         POST /api/pair: trade a 6-digit code for a device token (throttled)
 //   feed token g2f_… in the URL  /feed/<token>/podcast.xml and its audio (podcast apps can't send headers)
+//   widget key (?key=)           GET /api/widget, the Even Hub Dashboard Widget (widget.ts)
 import { checkBrief, type Brief, type Bundle } from "@g2digest/core";
+import { widget } from "./widget.ts";
 import {
   admin, checkDeliveryStatus, Conflict, getEdition, json, listEditions, loadBrief, pairingCode, PAIRING_CODE_TTL_MS, PREFIX, randomToken,
   resolveDevice, saveBrief, sha256, signedAudio, supabaseUser, type Db, type Env,
@@ -127,6 +129,8 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
       audio: await signedAudio(db, share.user_id as string, b, 3600),
     });
   }
+
+  if (path === "/api/widget" && req.method === "GET") return reply(await widget(db, url));
 
   const who = await caller(env, db, req);
   if (!who) return reply({ error: "sign in, or pair this device again" }, 401);

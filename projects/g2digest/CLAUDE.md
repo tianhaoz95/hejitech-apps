@@ -90,6 +90,7 @@ transactions to the account. Tests: `services/web/test/billing.test.ts`. Setup: 
   with nothing playing calls `shutDownPageContainer(1)` (never `0`, never a custom dialog); the glasses
   never show a dead end (no edition → the tour); no links on the phone page. Listing kit:
   `docs/even-hub/`.
+- **Dashboard Widget** (Even Hub widgets, CLI 0.3.1+, Even app 2.5.0+; added 2026-12-05): `apps/glasses/public/widget/` (`manifest.json`, `layout.json`, `fixture.json` for the offline preview) builds to `dist/widget/` and `evenhub pack` validates it. The Even app polls `GET /api/widget?key=` every 30 min and shows the latest published edition: title, card and alert counts, headlines (alerts first) and its TL;DR; `packages/core/src/widget.ts` writes every line (the widget can't compute) and `services/web/src/worker/widget.ts` serves it, always 200 with readable text. The Even app sends no headers, so the key is the SHA-256 of the device token, which the plugin saves as `g2digest:widget_key` (`packages/plugin/src/widgetkey.ts`) and the database already stores: a leaked key reads the widget and nothing else. Keep the storage key, the manifest's `source.localStorage` and the route in step. The simulator can't show widgets: check them with Even Hub → profile → Developer hub → Widget preview (`evenhub qr --url http://<lan-ip>:<port>/`).
 
 ## Releasing
 

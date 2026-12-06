@@ -13,6 +13,7 @@
 //
 // Offline, the list is the last one fetched and the latest edition is kept (bundles are
 // self-contained); a revoked device fails closed into "pair again".
+import { widgetKey } from "./widgetkey.ts";
 import {
   CreateStartUpPageContainer,
   ListContainerProperty,
@@ -43,8 +44,10 @@ const LIST_PAGE = 8;
 const ROW_CHARS = 60;
 /** Keep up to 5 recent editions offline for commutes and flights. */
 const MAX_OFFLINE_EDITIONS = 5;
+/** Storage keys. `widget` is read by the Dashboard Widget (apps/glasses/public/widget/manifest.json): keep them in step. */
 const K = {
   token: "g2digest:device_token",
+  widget: "g2digest:widget_key",
   bundle: "g2digest:bundle",
   bundles: "g2digest:bundles_cache",
   list: "g2digest:editions",
@@ -613,12 +616,23 @@ export async function bootPlugin(opts: PluginOptions) {
   }
 
   /** Fetch the list (and keep the latest edition for offline); the reader isn't disturbed mid-edition. */
+  /** Keeps the Dashboard Widget's key in step with the token (paired, re-paired, unpaired). */
+  let widgetFor: string | null | undefined;
+  async function syncWidgetKey(token: string | null) {
+    if (token === widgetFor) return;
+    widgetFor = token;
+    await kv.set(K.widget, widgetKey(token));
+  }
+
   async function refresh() {
-    if (!(await kv.get(K.token))) return showTour("pair", "");
+    const token = (await kv.get(K.token)) || null;
+    await syncWidgetKey(token);
+    if (!token) return showTour("pair", "");
     const res = await authed("/api/editions");
     if (res?.status === 401) {
       // Revoked from the web app: fail closed.
       await kv.set(K.token, "");
+      await syncWidgetKey(null);
       await kv.set(K.bundle, "");
       await kv.set(K.bundles, "");
       await kv.set(K.list, "");

@@ -1,0 +1,36 @@
+{
+  "layout": "layout.json",
+  "config": {
+    "key": {
+      "type": "string",
+      "source": { "localStorage": "g2digest:widget_key" },
+      "required": false
+    }
+  },
+  "interval": { "seconds": 1800 },
+  "data": {
+    "interval": 1800,
+    "endpoint": "https://g2digest.hejitech.workers.dev/api/widget",
+    "request": {
+      "method": "GET",
+      "url": "https://g2digest.hejitech.workers.dev/api/widget",
+      "query": { "key": { "from": "config.key" } }
+    },
+    "responseMap": {
+      "title": "$.title",
+      "main": "$.main",
+      "wide": "$.wide",
+      "note": "$.note"
+    }
+  },
+  "defaultData": {
+    "config": { "key": "" },
+    "response": { "title": "G2 DIGEST", "main": "Loading your brief...", "wide": "Loading your brief...", "note": "" }
+  },
+  "bindings": {
+    "title": { "from": "data.title" },
+    "main": { "from": "data.main" },
+    "wide": { "from": "data.wide" },
+    "note": { "from": "data.note" }
+  }
+}
