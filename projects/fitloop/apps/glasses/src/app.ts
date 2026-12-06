@@ -2,6 +2,7 @@
 // and feedback applied at once and queued until they reach the Worker (gyms have bad signal), live
 // heart rate during a workout, timers, pairing. main.ts wires it to the bridge and the phone page;
 // tests drive it with fakes.
+import { widgetKey } from "./widgetkey.ts";
 import { dayStateOf, Navigator, WEEKDAYS, type Checkin, type Command, type DayPlan, type Input, type Macros, type Plan, type World } from "@fitloop/core";
 import example from "@fitloop/core/fixtures/example-plan.json";
 
@@ -10,7 +11,8 @@ export interface Store {
   set(k: string, v: string): Promise<void>;
 }
 
-export const K = { token: "fitloop:device_token", today: "fitloop:today", queue: "fitloop:queue", demo: "fitloop:demo_checkins" } as const;
+/** Storage keys. `widget` is read by the Dashboard Widget (public/widget/manifest.json): keep them in step. */
+export const K = { token: "fitloop:device_token", today: "fitloop:today", queue: "fitloop:queue", demo: "fitloop:demo_checkins", widget: "fitloop:widget_key" } as const;
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -109,6 +111,14 @@ export class FitLoopApp {
     this.opts.onStatus?.({ paired: this.paired, online: this.online, queued: this.queue.length, planTitle: this.data?.plan?.title ?? null, message });
   }
 
+  private widgetFor: string | null | undefined = undefined;
+  /** Keeps the Dashboard Widget's key in step with the token (paired, re-paired, unpaired). */
+  private async syncWidgetKey(token: string | null) {
+    if (token === this.widgetFor) return;
+    this.widgetFor = token;
+    await this.opts.store.set(K.widget, widgetKey(token));
+  }
+
   private async token() {
     return (await this.opts.store.get(K.token)) || null;
   }
@@ -125,6 +135,7 @@ export class FitLoopApp {
   async refresh(): Promise<void> {
     const token = await this.token();
     this.paired = Boolean(token);
+    await this.syncWidgetKey(token);
     if (!token) {
       // A first launch or a reviewer: a working demo day, never a dead end.
       this.data = demoDay(this.today(), parse<Checkin[]>(await this.opts.store.get(K.demo)) ?? []);

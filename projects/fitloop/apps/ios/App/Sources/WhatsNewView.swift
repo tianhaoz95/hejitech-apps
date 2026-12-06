@@ -20,10 +20,13 @@ struct ReleaseNotes: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.4.0"
+    static let currentVersion = "1.5.0"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     static let releases: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.5.0", date: "December 2026", items: [
+            WhatsNewItem(icon: "eyeglasses", title: "Today on your glasses Dashboard", description: "Add FitLoop to your Even G2 Dashboard: today's progress, your next exercise and meal, and food against your targets, without opening the glasses app. Open FitLoop on your glasses once after updating, then add the widget in the Even app."),
+        ]),
         ReleaseNotes(version: "1.4.0", date: "November 2026", items: [
             WhatsNewItem(icon: "square.grid.2x2", title: "Today on your Home Screen", description: "Add the FitLoop widget to see today's workout and meals at a glance, and what's up next."),
             WhatsNewItem(icon: "scalemass", title: "Pounds or kilograms", description: "Pick metric or imperial in Settings and your weight, waist and daily targets show in the units you use, here and on the web."),

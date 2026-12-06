@@ -2,6 +2,7 @@
 //
 // Who may call what:
 //   none                         POST /api/pair: trade a 6-digit code for a glasses token (throttled)
+//   widget key (?key=)           GET /api/widget, the Even Hub Dashboard Widget (widget.ts)
 //   session or glasses token     today's plan and state, live heart rate, check-ins, feedback
 //   Supabase session (web, iPhone) plans, history, settings, vitals, live HR upload, photos, pairing,
 //                                devices, agent tokens, deleting FitLoop's data
@@ -21,6 +22,7 @@ import { freshProStatus, PlayError, recordPlayPurchases } from "./play.ts";
 const OPEN_WITHOUT_PRO = new Set(["/api/account"]);
 
 import { reviewSignIn } from "./review.ts";
+import { widget } from "./widget.ts";
 import { getOrResolveExerciseGif, normalizeExerciseSlug, uploadExerciseGif, type UploadGifOptions } from "./exercise_media.ts";
 
 /** Every table holding a user's FitLoop rows (DELETE /api/account, the review account's reset). */
@@ -152,6 +154,10 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
     } catch (err) {
       return reply({ error: (err as Error).message }, 400);
     }
+  }
+
+  if (path === "/api/widget" && req.method === "GET") {
+    return json(await widget(env, db, url), 200, { ...cors, "Cache-Control": "private, no-store" });
   }
 
   const who = await caller(env, db, req);

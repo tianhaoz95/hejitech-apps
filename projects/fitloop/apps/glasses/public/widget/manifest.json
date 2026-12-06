@@ -1,0 +1,36 @@
+{
+  "layout": "layout.json",
+  "config": {
+    "key": {
+      "type": "string",
+      "source": { "localStorage": "fitloop:widget_key" },
+      "required": false
+    }
+  },
+  "interval": { "seconds": 300 },
+  "data": {
+    "interval": 300,
+    "endpoint": "https://fitloop.hejitech.workers.dev/api/widget",
+    "request": {
+      "method": "GET",
+      "url": "https://fitloop.hejitech.workers.dev/api/widget",
+      "query": { "key": { "from": "config.key" } }
+    },
+    "responseMap": {
+      "title": "$.title",
+      "main": "$.main",
+      "wide": "$.wide",
+      "note": "$.note"
+    }
+  },
+  "defaultData": {
+    "config": { "key": "" },
+    "response": { "title": "FITLOOP", "main": "Loading today...", "wide": "Loading today...", "note": "" }
+  },
+  "bindings": {
+    "title": { "from": "data.title" },
+    "main": { "from": "data.main" },
+    "wide": { "from": "data.wide" },
+    "note": { "from": "data.note" }
+  }
+}

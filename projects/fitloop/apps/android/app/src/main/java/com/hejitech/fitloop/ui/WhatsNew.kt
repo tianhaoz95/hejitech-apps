@@ -29,10 +29,13 @@ data class Release(val version: String, val month: String, val notes: List<NoteI
  * app's WhatsNewView.swift (release.env's release_check refuses a version either one leaves out).
  */
 object WhatsNew {
-    const val CURRENT_VERSION = "1.4.0"
+    const val CURRENT_VERSION = "1.5.0"
     private const val SEEN = "whats_new_seen"
 
     val releases = listOf(
+        Release(version = "1.5.0", month = "December 2026", notes = listOf(
+            NoteItem("Today on your glasses Dashboard", "Add FitLoop to your Even G2 Dashboard: today's progress, your next exercise and meal, and food against your targets, without opening the glasses app. Open FitLoop on your glasses once after updating, then add the widget in the Even app."),
+        )),
         Release(version = "1.4.0", month = "November 2026", notes = listOf(
             NoteItem("Today on your Home Screen", "Add the FitLoop widget to see today's workout and meals at a glance, and what's up next."),
             NoteItem("Your workout in the notification shade", "While a workout is open, the exercise, your set and the rest timer stay in an ongoing notification. Tap Set done there without opening FitLoop, and get a sound and vibration when rest is over."),
