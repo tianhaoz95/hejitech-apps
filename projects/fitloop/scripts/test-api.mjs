@@ -159,7 +159,9 @@ await step("today: the session and the glasses token see the same day", async ()
   const t = await call(`/api/today?date=${today}`, { auth: session });
   assert.equal(t.status, 200, t.text);
   assert.equal(t.body.plan.version, version);
-  const day = example().week[weekday(today)];
+  // The plan as published now: an earlier step edits Saturday, so the example alone is wrong on Saturdays.
+  const current = (await tool("get_current_plan")).current.plan;
+  const day = current.overrides?.[today] ?? current.week[weekday(today)];
   assert.equal(t.body.state.day.title, day.title);
   firstWorkout = t.body.state.workouts[0];
   firstMeal = t.body.state.meals[0];
