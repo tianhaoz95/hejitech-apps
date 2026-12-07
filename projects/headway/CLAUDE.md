@@ -34,9 +34,12 @@ xcodebuild -project Headway.xcodeproj -scheme App -destination 'generic/platform
 ```
 
 Local tokens from the seed: glasses `hwd_dev_local_device`, assistant `hwa_dev_local_token` (MCP at
-`http://127.0.0.1:8792/mcp`). App Review demo account: locally `review@example.com` /
-`headway-review-dev` (wrangler.jsonc vars); production via `scripts/review_account.sh headway`
-(`review.env`, skill heji-review-account). iPhone launch arguments (Debug): `-autoSignIn` (seed rider on the local
+`http://127.0.0.1:8792/mcp`). App Review demo accounts: locally `review@example.com` /
+`headway-review-dev` and, never Pro, `review-free@example.com` / `headway-review-free-dev` (wrangler.jsonc
+vars); production via `scripts/review_account.sh headway` (`review.env`, skill heji-review-account).
+App Review asked for an account without a subscription (2026-12-07), so App Store Connect gets the
+no-Pro one (`appreview+headway-free@`, its purchases cleared on every sign-in) and the notes name
+the Pro one (`appreview+headway@`, a Pro grant). iPhone launch arguments (Debug): `-autoSignIn` (seed rider on the local
 stack), `-reviewSignIn` (the App Review sign-in path), `-screen trains|commute|family|settings`, `-weatherTheme rain` (any core `WeatherTheme`: force the backdrop), `-production` (Debug build against production).
 
 ## Architecture

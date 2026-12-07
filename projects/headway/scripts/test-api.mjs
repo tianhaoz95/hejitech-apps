@@ -602,6 +602,39 @@ await step("review sign-in: wrong password refused, right one gets a session on 
   assert.equal((await call("/api/settings", { auth: again.body.access_token })).body.settings.morning.from, "mountain_view");
 });
 
+await step("review sign-in without Pro: its own account, no Pro, and a purchase made with it is gone on the next sign-in", async () => {
+  // review-free@example.com / headway-review-free-dev; review@example.com gets a Pro grant here.
+  const db = async (method, path, body) => {
+    const res = await fetch(`${supabase}/rest/v1/${path}`, {
+      method,
+      headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", "Content-Profile": "headway", "Accept-Profile": "headway", Prefer: "resolution=merge-duplicates" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    assert.ok(res.ok, `${method} ${path}: ${res.status} ${await res.text()}`);
+  };
+  const sign = (email, password) => call("/api/review-sign-in", { method: "POST", body: { email, password } });
+  assert.equal((await sign("review-free@example.com", "headway-review-dev")).status, 401, "the other account's password doesn't open it");
+  const free = await sign("Review-Free@Example.com", "headway-review-free-dev");
+  assert.equal(free.status, 200, free.text);
+  const pro = await sign("review@example.com", "headway-review-dev");
+  assert.notEqual(free.body.user.id, pro.body.user.id);
+  await db("POST", "pro_grants?on_conflict=email", { email: "review@example.com", note: "test-api review" });
+  try {
+    assert.equal((await call("/api/pro", { auth: pro.body.access_token })).body.pro, true, "the Pro demo account has Pro");
+    assert.equal((await call("/api/settings", { auth: free.body.access_token })).body.settings.morning.from, "mountain_view");
+    assert.equal((await call("/api/pro", { auth: free.body.access_token })).body.pro, false, "the free demo account has no Pro");
+    // A reviewer's purchase lands on the account; the next review sign-in takes it away again.
+    const id = `review-free-test-${Date.now()}`;
+    await db("POST", "purchases", { id, user_id: free.body.user.id, source: "stripe", product: "lifetime", tier: "lifetime" });
+    assert.equal((await call("/api/pro", { auth: free.body.access_token })).body.pro, true);
+    const again = await sign("review-free@example.com", "headway-review-free-dev");
+    assert.equal(again.body.user.id, free.body.user.id);
+    assert.equal((await call("/api/pro", { auth: again.body.access_token })).body.pro, false);
+  } finally {
+    await db("DELETE", "pro_grants?email=eq.review%40example.com&note=eq.test-api%20review");
+  }
+});
+
 // ---------------------------------------------------------------- pages
 await step("the demo clock (local only) moves boards to another moment, and resets", async () => {
   const set = await call("/api/dev/clock", { method: "PUT", body: { at: "2026-11-09T07:40:00-08:00" } });

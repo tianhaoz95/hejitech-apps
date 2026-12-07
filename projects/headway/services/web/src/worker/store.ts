@@ -24,6 +24,9 @@ export interface Env {
   /** Secrets for the App Review demo account (review.ts): its email and SHA-256 of its password. */
   REVIEW_EMAIL?: string;
   REVIEW_PASSWORD_SHA256?: string;
+  /** The second demo account, which never has Pro (App Review's purchase flow). */
+  REVIEW_FREE_EMAIL?: string;
+  REVIEW_FREE_PASSWORD_SHA256?: string;
   /** Secret: a 511.org Open Data token. Without it boards show the timetable only. */
   TRANSIT_511_API_KEY?: string;
   /** Minutes between realtime fetches (511 allows 60 requests an hour per token by default). */

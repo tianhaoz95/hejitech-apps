@@ -152,10 +152,12 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
     });
   }
   if (path === "/api/review-sign-in" && req.method === "POST") {
-    // App Review's demo account: a fresh commute every time it signs in (review.ts).
-    const r = await reviewSignIn(env, req, async (userId) => {
+    // App Review's demo accounts: a fresh commute every time one signs in (review.ts). The one
+    // without Pro also loses any purchase a reviewer made with it, so it is never Pro on sign-in.
+    const r = await reviewSignIn(env, req, async (userId, account) => {
       await leaveFamily(env, db, userId, now);
       for (const t of USER_TABLES) await db.from(t).delete().eq("user_id", userId);
+      if (account === "free") await db.from("purchases").delete().eq("user_id", userId);
       const settings = normalizeSettings({
         morning: { ...newLeg("mountain_view", "san_francisco", "morning"), usual: "08:00" },
         evening: { ...newLeg("san_francisco", "mountain_view", "evening"), usual: "17:30" },

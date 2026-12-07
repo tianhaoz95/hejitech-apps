@@ -3,7 +3,9 @@
 // a demo account. POST /api/review-sign-in { email, password } checks them against this Worker's
 // own secrets (REVIEW_EMAIL, REVIEW_PASSWORD_SHA256), resets that one account to the demo state
 // and mints it a normal Supabase session (admin magic link → verify; nothing is emailed). Without
-// the secrets the endpoint doesn't exist. Set up and rotate: scripts/review_account.sh (repo root).
+// the secrets the endpoint doesn't exist. A second account (REVIEW_FREE_EMAIL,
+// REVIEW_FREE_PASSWORD_SHA256) is the same but never has Pro: App Review asks for "an account with
+// an expired subscription" to go through the purchase flow, and the first one has a Pro grant. Set up and rotate: scripts/review_account.sh (repo root).
 import { sha256 } from "./store.ts";
 
 export interface ReviewEnv {
@@ -16,7 +18,13 @@ export interface ReviewEnv {
   REVIEW_EMAIL?: string;
   /** SHA-256 (hex) of its password (Worker secret; the password itself is only in App Store Connect). */
   REVIEW_PASSWORD_SHA256?: string;
+  /** Optional second demo account without Pro (Worker secrets), for App Review's purchase flow. */
+  REVIEW_FREE_EMAIL?: string;
+  REVIEW_FREE_PASSWORD_SHA256?: string;
 }
+
+/** Which demo account signed in: "pro" (REVIEW_EMAIL, granted Pro by email) or "free" (no Pro). */
+export type ReviewAccount = "pro" | "free";
 
 const FAILURES_PER_WINDOW = 10;
 const WINDOW_SEC = 600;
@@ -27,8 +35,11 @@ export type ReviewResult = { status: number; body: unknown };
  * Checks the demo credentials, runs `reset(userId)` (the project's demo state) and returns a
  * Supabase session: `{ access_token, refresh_token, expires_in, user, … }`, as `/auth/v1/token` does.
  */
-export async function reviewSignIn(env: ReviewEnv, req: Request, reset: (userId: string) => Promise<void>): Promise<ReviewResult> {
-  if (!env.REVIEW_EMAIL || !env.REVIEW_PASSWORD_SHA256) return { status: 404, body: { error: "not found" } };
+export async function reviewSignIn(env: ReviewEnv, req: Request, reset: (userId: string, account: ReviewAccount) => Promise<void>): Promise<ReviewResult> {
+  const accounts: { kind: ReviewAccount; email: string; hash: string }[] = [];
+  if (env.REVIEW_EMAIL && env.REVIEW_PASSWORD_SHA256) accounts.push({ kind: "pro", email: env.REVIEW_EMAIL, hash: env.REVIEW_PASSWORD_SHA256 });
+  if (env.REVIEW_FREE_EMAIL && env.REVIEW_FREE_PASSWORD_SHA256) accounts.push({ kind: "free", email: env.REVIEW_FREE_EMAIL, hash: env.REVIEW_FREE_PASSWORD_SHA256 });
+  if (!accounts.length) return { status: 404, body: { error: "not found" } };
   const ip = req.headers.get("CF-Connecting-IP") ?? "local";
   const key = `reviewfail:${ip}`;
   const failures = Number((await env.OAUTH_KV?.get(key)) ?? 0);
@@ -37,9 +48,10 @@ export async function reviewSignIn(env: ReviewEnv, req: Request, reset: (userId:
   const body = (await req.json().catch(() => ({}))) as { email?: unknown; password?: unknown };
   const email = String(body.email ?? "").trim().toLowerCase();
   const given = new TextEncoder().encode(await sha256(String(body.password ?? "")));
-  const want = new TextEncoder().encode(env.REVIEW_PASSWORD_SHA256.toLowerCase());
-  const ok = email === env.REVIEW_EMAIL.toLowerCase() && given.byteLength === want.byteLength && crypto.subtle.timingSafeEqual(given, want);
-  if (!ok) {
+  const match = accounts.find((a) => a.email.toLowerCase() === email);
+  const want = new TextEncoder().encode((match?.hash ?? "").toLowerCase());
+  const ok = Boolean(match) && given.byteLength === want.byteLength && crypto.subtle.timingSafeEqual(given, want);
+  if (!ok || !match) {
     await env.OAUTH_KV?.put(key, String(failures + 1), { expirationTtl: WINDOW_SEC });
     return { status: 401, body: { error: "wrong email or password" } };
   }
@@ -65,7 +77,7 @@ export async function reviewSignIn(env: ReviewEnv, req: Request, reset: (userId:
   const type = generated.verification_type ?? generated.properties?.verification_type ?? "magiclink";
   if (!generated.id || !tokenHash) return { status: 502, body: { error: "unexpected generate_link response" } };
 
-  await reset(generated.id);
+  await reset(generated.id, match.kind);
 
   const session = await auth("verify", {
     method: "POST",
