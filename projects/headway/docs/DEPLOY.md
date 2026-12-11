@@ -86,7 +86,8 @@ Locally, put the sandbox key and `node scripts/stripe_pro.mjs headway`'s price i
 Google Play: the products `pro_annual` (subscription, base plan `yearly`, offer `free-week`) and
 `pro_lifetime` (one-time) need a build with Play Billing on a track first. The Worker reads purchases
 with a service account that has this app's "View financial data" and "Manage orders and
-subscriptions" in Play Console: `PLAY_SA_EMAIL` (var) and `PLAY_SA_KEY` (secret, the JSON's private_key).
+subscriptions" in Play Console: `PLAY_SA_EMAIL` and `PLAY_SA_KEY` (both secrets, from the shared
+`~/Credentials/heji-play-publisher.json`: client_email and private_key). Granted and set 2026-12-10.
 
 ## 4. iPhone app
 

@@ -55,9 +55,12 @@ Connect Claude or another AI assistant over MCP and ask "when's my next train?"
 PRIVATE BY DESIGN
 No ads, no analytics, no tracking. Location is optional, used for one estimate at a time and never stored.
 
+HEADWAY PRO
+Headway needs Headway Pro once you sign in. Try it free for a week, then renew yearly, or unlock it once for life. One Pro covers your account everywhere: Android, Wear OS, iPhone, the web and your glasses. Manage or cancel it any time in Google Play.
+
 Caltrain times come from Caltrain's published timetable and 511.org live data. Headway is not affiliated with Caltrain.
 
-## Play Console declarations (state on 2026-11-12)
+## Play Console declarations (state on 2026-12-10)
 
 Done and saved: privacy policy, ads (none), government / financial / health (none), advertising ID
 (not used: the merged manifest has no AD_ID permission), trader status (yes, terms URL
@@ -69,29 +72,52 @@ the password; sharing them with Google's device-testing partners switched off).
   optional, app functionality); name (stored, optional, app functionality); email address and user IDs
   (stored, required, app functionality + account management); other user-generated content (stored,
   required, app functionality); device or other IDs, the FCM token (stored, optional, app functionality).
-- **Content rating (saved):** All Other App Types; users interact (family groups, invited only, the
-  owner can remove people; no reporting or chat moderation); no location shared with other users; no
-  purchases, rewards, browser or news. ESRB Everyone, ClassInd All ages, "Users Interact".
-- **Production:** United States only (Wear OS inherits it); drafts for phone 3611065 and watch 3611066
-  (1.4.3) with release notes.
+- **Content rating (redone 2026-12-10):** All Other App Types; users interact (family groups, invited
+  only; the owner can remove people, answered as "can block"; no reporting or chat moderation); no
+  location shared with other users; **digital purchases yes** (no loot boxes); no rewards, browser or
+  news. Data safety also lists Financial info › Purchase history (collected, not shared, optional, app
+  functionality + account management).
+- **Pro on Play (2026-12-10):** `pro_annual` "Headway Pro (yearly)", base plan `yearly` $4.99/yr
+  auto-renewing, 14-day grace, offer `free-week` (1-week free trial, new customers); `pro_lifetime`
+  "Headway Pro (lifetime)", purchase option `lifetime` $9.99. All active. play-publisher has this app's
+  "View financial data" and "Manage orders and subscriptions"; the Worker has `PLAY_SA_EMAIL` /
+  `PLAY_SA_KEY`.
+- **Production:** United States only. 1.11.0, phone 3644723 and Wear OS 3644724 (Wear OS opted in, 3
+  Wear screenshots in the listing, AI asset declaration "Don't label assets"). **Sent for review
+  2026-12-10** (13 changes, managed publishing off: live as soon as approved). Its release notes are the
+  generic text: a release in review can't be edited, and sending anything while it's in review cancels
+  and restarts that review. The HEADWAY PRO paragraph above is saved in the console, **not yet sent**:
+  send it from Publishing overview once 1.11.0 is approved. Release notes for the next production
+  release are below.
+- **License testing (2026-12-10):** the "HEJI owner" list is the account's license testers (every
+  app): its purchases use Play's test cards and never charge. Internal-test join link:
+  https://play.google.com/apps/internaltest/4699921094090533303 (the generic /apps/testing/ link says
+  "not eligible" for an internal track).
+- **Pro purchase tested end to end (2026-12-10):** Play build 1.11.0 from the internal track on the
+  owner's phone, signed in as jacksonzhou666@gmail.com (its Pro grant lifted for the test, then
+  restored), bought `pro_annual` with the test card: the app posted it (POST /api/play/purchases 200),
+  unlocked at once, and the Worker acknowledged it (not voided). A first attempt was voided by Google
+  after 5 minutes as unacknowledged (reason 8): Play's one-time "Require authentication for purchases?"
+  prompt held the purchase callback until it was answered. Test purchases get 5 minutes, real ones 3
+  days, and the app resends owned purchases at every launch.
+- **Video:** unlisted at https://www.youtube.com/watch?v=aElyX-qc_LA on the Chrome account's own
+  "HEJI TECH" channel (UCaTlcJuZlIzoXE0CcRCaigg, owner's choice). Location permissions (texts below)
+  and Foreground service (Background location updates › Other) declarations saved 2026-11-12.
+  - Location permissions. App purpose: "Headway shows live Caltrain departures, delays and leave-by
+    times for a rider's commute and alerts them when their train is late, cancelled or about to arrive
+    at their stop. It also tracks the train the rider is on so delay and arrival alerts follow the
+    ride." Location access: "On-train detection (Settings > On a train > 'Also with the app closed').
+    When the rider turns it on, Headway notices when they board a Caltrain train, even with the app
+    closed, and starts tracking that train so delay and arrival alerts follow the ride. A 'Watching
+    for your train' notification shows while it runs. An in-app disclosure explains this before
+    Android's location prompts; the rider can switch it off at any time. Location is only used to match
+    the train and is not stored."
 
-Still the owner's:
+## Release notes (500), next production release
 
-1. **Sign-in password:** App content › Sign in details › edit "Review account" (appreview+headway@hejitech.com),
-   add `HEADWAY_REVIEW_PASSWORD` from `~/Credentials/review-accounts.env`, save.
-2. **AI asset declaration:** Store listings › Default › Next › "Don't label assets" › Save (no Headway
-   asset is AI-made). Until then the listing is a draft and the release preview says "Add a full description".
-3. ~~Video~~ done 2026-11-12: unlisted at https://www.youtube.com/watch?v=aElyX-qc_LA on the Chrome
-   account's own "HEJI TECH" channel (UCaTlcJuZlIzoXE0CcRCaigg, not the promo channel UCCx17…; owner's
-   choice). Location permissions (texts below) and Foreground service (Background location updates ›
-   Other) declarations saved with it. App content shows nothing left.
-   - Location permissions. App purpose: "Headway shows live Caltrain departures, delays and leave-by
-     times for a rider's commute and alerts them when their train is late, cancelled or about to arrive
-     at their stop. It also tracks the train the rider is on so delay and arrival alerts follow the
-     ride." Location access: "On-train detection (Settings > On a train > 'Also with the app closed').
-     When the rider turns it on, Headway notices when they board a Caltrain train, even with the app
-     closed, and starts tracking that train so delay and arrival alerts follow the ride. A 'Watching
-     for your train' notification shows while it runs. An in-app disclosure explains this before
-     Android's location prompts; the rider can switch it off at any time. Location is only used to match
-     the train and is not stored."
-4. Publishing overview: send the production releases for review.
+Headway is on Google Play, with its Wear OS app.
+• Live Caltrain departures, delay alerts and leave-by times
+• Track your train and share a live ETA
+• Family groups that follow each other's trains
+• Your next train on the Even G2 Dashboard
+• Headway Pro: try it free for a week, then yearly or a one-time lifetime unlock
