@@ -61,7 +61,7 @@ Wee Hours records what happened. It doesn't give medical advice.
 
 ## Data safety notes (from the Android code, 2026-12-10)
 
-Encrypted in transit: yes (production is `https://jitdzllkxfhlrxxvljhp.supabase.co` and the Worker over
+Encrypted in transit: yes (production is the shared Supabase project and the Worker over
 HTTPS; `core/…/Sync.kt` `BackendConfig.production`). Nothing is shared with third parties or used for ads.
 Without an account, everything stays on the phone (SQLite in app storage, `allowBackup="false"`); the rows
 below apply once someone signs in with Google (release builds have no email sign-in).
