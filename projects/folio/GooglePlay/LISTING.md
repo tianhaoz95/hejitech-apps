@@ -135,6 +135,7 @@ Everything below is saved; nothing is sent. Publishing overview: "Submit 13 chan
   functionality, fraud prevention), other user content (required).
 - **Store settings / listing:** Productivity, info@hejitech.com, site; text, icon, feature graphic,
   6 phone, 4 + 4 tablet, 3 Wear OS screenshots; AI declaration "Don't label assets". Wear OS opted in.
-- **Staged production release:** United States only, phone 3641980 and Wear OS 3641981 (0.3.8).
-  **Before sending:** the Settings "Upgrade on the web" button (Stripe /pro/) conflicts with Play's
-  Payments policy (see the Pro note above); fix it in a new build and swap that build into the draft.
+- **Staged production release:** United States only, phone 3653220 and Wear OS 3641981 (0.3.8).
+  3653220 (built by hand 2026-12-11) drops the Settings "Upgrade" button and its "Upgrade on the web"
+  text (Play's Payments policy: no link to the Stripe /pro/ page from the Android app). Don't upload
+  through the API until it's sent (managed publishing is off: a committed edit sends the draft).

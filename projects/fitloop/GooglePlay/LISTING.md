@@ -114,7 +114,9 @@ FitLoop is on Google Play.
 ## Play Console state (2026-12-11)
 
 Everything below is saved in the console; nothing is sent for review. Publishing overview: "Submit 11
-changes for review" (managed publishing off: live as soon as Google approves).
+changes for review" (managed publishing off: live as soon as Google approves). **Don't upload through
+the API (play.mjs upload, the play-internal workflow, cut_release.sh) until it's sent:** the API sees
+the console draft, and committing an edit would send it all for review.
 
 - **Declarations:** privacy policy; sign-in details `appreview+fitloop@hejitech.com` (email sign-in,
   has Pro; **the password field is empty: the owner types it**; sharing with Google's testing partners
@@ -134,9 +136,8 @@ changes for review" (managed publishing off: live as soon as Google approves).
   (yearly)", base plan `yearly` $19.99/yr auto-renewing, 14-day grace, 175 regions; offer `free-week`
   (1-week free trial, new customers who never had this subscription); `pro_lifetime` "FitLoop Pro
   (lifetime)", purchase option `lifetime` $39.99, 174 regions. All active.
-- **Not done (blocked by the session's permission check; owner):** play-publisher's "View financial
-  data" + "Manage orders and subscriptions" on FitLoop (Users and permissions), and the Worker secrets
-  `PLAY_SA_EMAIL` / `PLAY_SA_KEY` (from `~/Credentials/heji-play-publisher.json`, like Headway). Until
-  both exist the Worker can't verify Play purchases, so an Android purchase won't unlock Pro.
+- **Play purchases verified by the Worker (2026-12-11):** play-publisher has "View financial data" +
+  "Manage orders and subscriptions" on FitLoop, and the production Worker has the secrets
+  `PLAY_SA_EMAIL` / `PLAY_SA_KEY` (from `~/Credentials/heji-play-publisher.json`, like Headway).
 - **Staged production release:** United States only, phone 3627605 (1.4.0), notes below. Phone only:
   the Wear OS app isn't on Play yet.

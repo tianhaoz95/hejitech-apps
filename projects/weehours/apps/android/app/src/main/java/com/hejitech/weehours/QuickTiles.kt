@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.hejitech.weehours.core.FieldValue
@@ -73,6 +75,9 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+/** The Feed tile's two buttons share half the screen: the default 24 dp side padding wrapped "Start". */
+private val TileButtonPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -141,18 +146,20 @@ fun QuickTilesSection(model: AppModel) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 OutlinedButton(
                                     onClick = { model.switchNursingSide(baby.id) },
+                                    contentPadding = TileButtonPadding,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Switch")
+                                    Text("Switch", maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
                                 }
                                 Button(
                                     onClick = { model.finishNursing(baby.id) },
                                     colors = ButtonDefaults.buttonColors(containerColor = WeeColors.FeedOrange),
+                                    contentPadding = TileButtonPadding,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Done")
+                                    Text("Done", maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
                                 }
                             }
                         } else {
@@ -161,9 +168,10 @@ fun QuickTilesSection(model: AppModel) {
                                     Button(
                                         onClick = { model.finishBottle(fraction = frac, babyId = baby.id) },
                                         colors = ButtonDefaults.buttonColors(containerColor = WeeColors.FeedOrange),
+                                        contentPadding = TileButtonPadding,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text(label)
+                                        Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
                                     }
                                 }
                             }
@@ -173,15 +181,17 @@ fun QuickTilesSection(model: AppModel) {
                             Button(
                                 onClick = { model.toggleFeed(baby.id) },
                                 colors = ButtonDefaults.buttonColors(containerColor = WeeColors.FeedOrange),
+                                contentPadding = TileButtonPadding,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Start")
+                                Text("Start", maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
                             }
                             OutlinedButton(
                                 onClick = { showFeedSheet = true },
+                                contentPadding = TileButtonPadding,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("More")
+                                Text("More", maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
                             }
                         }
                     }

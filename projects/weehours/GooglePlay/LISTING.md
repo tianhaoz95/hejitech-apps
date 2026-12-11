@@ -138,17 +138,24 @@ Wee Hours is on Google Play, with its Wear OS app.
 
 Everything below is saved; nothing is sent. Publishing overview: "Submit 13 changes for review".
 
-- **Declarations:** privacy policy; sign-in details "No" (no account needed: New Household → Start
-  Logging; Cloud Sign-In is optional), see the review-account follow-up; ads none; advertising ID not
+- **Declarations:** privacy policy; sign-in details still "No" (no account needed: New Household →
+  Start Logging). The reviewers' demo account exists since 2026-12-11 (`appreview+weehours@hejitech.com`,
+  password in `~/Credentials/review-accounts.env`, instructions `REVIEW_NOTES` in `review.env`): **the
+  owner switches App access to it and types the password**, once main is pushed so the Worker serves
+  `/api/review-sign-in`; ads none; advertising ID not
   used; government / financial none; health: Sleep management + Nutrition and weight management;
   trader yes with /terms/; target audience 18 and over; content rating All Other App Types, users
   interact (invited household only, can block) (ESRB Everyone, "Users Interact").
 - **Data safety:** encrypted in transit; accounts by OAuth and username/password; deletion URL
-  https://weehours.hejitech.workers.dev/account/ ("Delete account & data" on the web; the Android app
-  has no in-app deletion yet). Collected only after Cloud Sign-In, all optional, none shared: name,
+  https://weehours.hejitech.workers.dev/account/ ("Delete account & data" on the web, and in the Android app
+  since build 3653235: Settings → Data, Support & Account). Collected only after Cloud Sign-In, all optional, none shared: name,
   email, user IDs, health info (the baby's log), photos, other user content, diagnostics (bug
   reports to FeedbackKit).
 - **Store settings / listing:** Parenting, info@hejitech.com, site; title "Wee Hours: Baby Log by
   Voice"; text, icon, feature graphic, 6 phone, 4 + 4 tablet, 3 Wear OS screenshots; AI declaration
   "Don't label assets". Wear OS form factor opted in.
-- **Staged production release:** United States only, phone 3644724 and Wear OS 3644725 (1.2.0).
+- **Staged production release:** United States only, phone 3653235 and Wear OS 3644725 (1.2.0).
+  3653235 (built by hand 2026-12-11) adds "Sign in with email" for the review account, in-app account
+  deletion, the Worker URL fix (weehours.app → weehours.hejitech.workers.dev), the Today's Rhythm
+  diaper count and the Feed tile's one-line buttons. Don't upload through the API until it's sent
+  (managed publishing is off: a committed edit sends the draft).

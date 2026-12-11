@@ -162,13 +162,10 @@ fun SettingsScreen(
                             )
                             Text(
                                 if (pro?.pro == true) "Up to 1,000 artifacts, 25 MB versions, and webhooks."
-                                else "Up to 25 artifacts. Upgrade on the web for 1,000 artifacts and webhooks.",
+                                else "Up to 25 artifacts, with every agent, suggestion, comment and share.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                        TextButton(onClick = { onOpenBrowser("${vm.api.config.site.trimEnd('/')}/pro/") }) {
-                            Text(if (pro?.pro == true) "Manage" else "Upgrade")
                         }
                     }
                 }

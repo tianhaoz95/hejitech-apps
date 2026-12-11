@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -95,6 +96,8 @@ fun SettingsView(model: AppModel) {
     var showWatchSheet by remember { mutableStateOf(false) }
     var showGlassesSheet by remember { mutableStateOf(false) }
     var showFeedbackSheet by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val deletingAccount by model.deletingAccount.collectAsState()
     var showMcpSheet by remember { mutableStateOf(false) }
     var showPassSheet by remember { mutableStateOf(false) }
 
@@ -542,9 +545,61 @@ fun SettingsView(model: AppModel) {
                             Text("Sign Out")
                         }
                     }
+
+                    // Play and App Store both require deleting the account in the app (as on iPhone:
+                    // Settings → Delete account & data). Without an account it erases this phone's log.
+                    val signedIn = model.supabase.session != null
+                    HorizontalDivider()
+                    OutlinedButton(
+                        onClick = { confirmDelete = true },
+                        enabled = !deletingAccount,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = WeeColors.Crimson),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            when {
+                                deletingAccount -> "Deleting…"
+                                signedIn -> "Delete account & data"
+                                else -> "Erase this phone's log"
+                            }
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (confirmDelete) {
+        val signedIn = model.supabase.session != null
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(if (signedIn) "Delete your account?" else "Erase this phone's log?") },
+            text = {
+                Text(
+                    if (signedIn) {
+                        "This permanently removes every entry, photo, capture and access token for everyone in the household, then deletes your Wee Hours account. Other HEJI apps you sign in to with the same account aren't affected. This cannot be undone."
+                    } else {
+                        "This permanently removes every entry on this phone. This cannot be undone."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        model.deleteAccount()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = WeeColors.Crimson)
+                ) {
+                    Text(if (signedIn) "Delete account & data" else "Erase")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (addingChild) {

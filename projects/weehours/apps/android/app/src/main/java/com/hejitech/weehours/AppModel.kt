@@ -13,6 +13,7 @@ import com.hejitech.weehours.core.AccessToken
 import com.hejitech.weehours.core.AuthSession
 import com.hejitech.weehours.core.Baby
 import com.hejitech.weehours.core.BackendConfig
+import com.hejitech.weehours.core.BackendError
 import com.hejitech.weehours.core.CSVExport
 import com.hejitech.weehours.core.DerivedLog
 import com.hejitech.weehours.core.DoctorVisitPack
@@ -174,6 +175,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private val _syncInProgress = MutableStateFlow(false)
     val syncInProgress: StateFlow<Boolean> = _syncInProgress.asStateFlow()
+
+    private val _deletingAccount = MutableStateFlow(false)
+    val deletingAccount: StateFlow<Boolean> = _deletingAccount.asStateFlow()
 
     private val _showWhatsNew = MutableStateFlow(false)
     val showWhatsNew: StateFlow<Boolean> = _showWhatsNew.asStateFlow()
@@ -982,6 +986,66 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 onAuthenticated(displayName.ifBlank { email.substringBefore("@") })
             } catch (e: Exception) {
                 showToast("Sign-in failed: ${e.localizedMessage ?: "check credentials"}")
+            }
+        }
+    }
+
+    /**
+     * "Sign in with email": only for accounts Wee Hours hands out (the store reviewers' demo
+     * account), checked by the Worker's `/api/review-sign-in`. No sign-up, no reset. Returns an
+     * error to show, or null when signed in.
+     */
+    suspend fun signInWithEmailAccount(email: String, password: String): String? = try {
+        supabase.reviewSignIn(email.trim(), password)
+        persistSession(supabase.session)
+        onAuthenticated("Parent")
+        null
+    } catch (e: BackendError.Http) {
+        when (e.code) {
+            401 -> "Wrong email or password."
+            429 -> "Too many attempts. Wait ten minutes and try again."
+            else -> "Couldn't sign in (error ${e.code}). Try again."
+        }
+    } catch (e: Exception) {
+        e.localizedMessage ?: "Couldn't sign in. Check your connection and try again."
+    }
+
+    /**
+     * Settings → Delete account (as on iPhone): signed in, the household's files and rows, then the
+     * user's remaining Wee Hours rows through the Worker (`POST /api/account/delete`), which also
+     * revokes connected assistants; the shared HEJI login stays for other HEJI apps. Then (and
+     * without an account, alone) this phone's log is erased and the app starts over.
+     */
+    fun deleteAccount() {
+        if (_deletingAccount.value) return
+        viewModelScope.launch {
+            _deletingAccount.value = true
+            try {
+                if (supabase.isAuthenticated) {
+                    supabase.deleteHouseholdData()
+                    supabase.deleteAccount()
+                }
+                presence?.dispose()
+                presence = null
+                val signedIn = supabase.isAuthenticated
+                supabase.signOut()
+                persistSession(null)
+                withContext(Dispatchers.IO) {
+                    store.deleteAll()
+                    store.setValue(service.me.uuidString(), "me")
+                }
+                service.setHousehold(Household())
+                prefs.edit().remove("onboarded").apply()
+                _selectedBabyIds.value = setOf(service.household.babyId)
+                _currentTab.value = MainTab.NOW
+                _phase.value = AppPhase.ONBOARDING
+                bumpRevision()
+                refreshAllSurfaces()
+                showToast(if (signedIn) "Your account and household data were deleted" else "This phone's log was erased")
+            } catch (e: Exception) {
+                showToast("Couldn't delete your account: ${e.localizedMessage ?: "try again"}")
+            } finally {
+                _deletingAccount.value = false
             }
         }
     }

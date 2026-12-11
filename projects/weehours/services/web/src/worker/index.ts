@@ -8,6 +8,7 @@
 //   GET  /authorize          starts consent, then redirects to the consent page /oauth/consent/
 //   POST /authorize          the consent page approves or denies, with the user's Supabase session
 //   GET/DELETE /api/grants   the account page lists and revokes connected assistants
+//   POST /api/review-sign-in the store reviewers' demo account: resets it and returns a Supabase session (review.ts)
 //   POST /api/account/delete deletes the user's remaining Wee Hours rows after the client deleted the household (account.ts)
 //   /api/glasses/…           the Even G2 glasses: pairing codes, device tokens, state, events, captures (glasses.ts)
 //   everything else          static assets
@@ -19,6 +20,7 @@ import { handleAccountDelete } from "./account.ts";
 import { handleGlasses, sha256 } from "./glasses.ts";
 import { handlePurchases } from "./purchases.ts";
 import { handleMcp, type Caller, type Db } from "./mcp.ts";
+import { resetReviewAccount, reviewSignIn, storageFolderRemover } from "./review.ts";
 
 export interface Env {
   OAUTH_KV: KVNamespace;
@@ -37,6 +39,10 @@ export interface Env {
   APPLE_SIWA_KEY_ID?: string;
   /** Secret: that key's .p8 contents. */
   APPLE_SIWA_PRIVATE_KEY?: string;
+  /** Secret: the store reviewers' demo account (review.ts, scripts/review_account.sh). */
+  REVIEW_EMAIL?: string;
+  /** Secret: SHA-256 (hex) of its password. */
+  REVIEW_PASSWORD_SHA256?: string;
 }
 
 /** Stored on each OAuth grant. The household is looked up per request: a user can switch households. */
@@ -318,6 +324,12 @@ const app = {
     if (url.pathname === "/api/appstore/transactions" || url.pathname === "/appstore/notifications") {
       const r = await handlePurchases(req, url, admin(env), (q) => supabaseUser(env, q));
       if (r) return r;
+    }
+    if (url.pathname === "/api/review-sign-in" && req.method === "POST") {
+      // Google Play's and App Review's demo account: a fresh demo household on every sign-in.
+      const r = await reviewSignIn(env, req, (userId) =>
+        resetReviewAccount(admin(env), userId, storageFolderRemover(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
+      return json(r.body, r.status);
     }
     if (url.pathname === "/api/account/delete") {
       const apple = env.APPLE_TEAM_ID && env.APPLE_SIWA_KEY_ID && env.APPLE_SIWA_PRIVATE_KEY

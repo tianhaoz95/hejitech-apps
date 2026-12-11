@@ -481,15 +481,14 @@ private fun NeedsDetailsAndReviewSection(model: AppModel) {
                         text = "Fill in details · ${model.service.describe(ev)}",
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (ev.type.startsWith("diaper.")) {
+                    if (ev.type == "diaper") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("wet" to "Wet", "dirty" to "Dirty", "both" to "Both").forEach { (k, label) ->
                                 OutlinedButton(
                                     onClick = {
                                         model.fillEventDetails(
                                             original = ev,
-                                            updatedType = "diaper.$k",
-                                            extraFields = emptyMap()
+                                            extraFields = mapOf("kind" to FieldValue.Str(k))
                                         )
                                     }
                                 ) {
@@ -605,7 +604,8 @@ private fun RhythmCompareCard(model: AppModel) {
         val todayEvents = derived.counted.filter { !it.occurredAt.before(startOfToday) && !it.occurredAt.after(now) }
         val todayFeeds = todayEvents.count { it.type.startsWith("feed.") && !it.type.endsWith(".start") && !it.type.endsWith(".switch") }
         val todayMl = todayEvents.mapNotNull { model.household.milliliters(it) }.sum()
-        val todayDiapers = todayEvents.count { it.type.startsWith("diaper.") }
+        // Diapers are one type, "diaper", with `kind` in its fields (there is no "diaper.wet" type).
+        val todayDiapers = todayEvents.count { it.type == "diaper" }
         val todaySleepHrs = derived.sessions
             .filter { it.kind == com.hejitech.weehours.core.Session.Kind.SLEEP && (it.start?.after(startOfToday) == true) }
             .mapNotNull { it.duration }

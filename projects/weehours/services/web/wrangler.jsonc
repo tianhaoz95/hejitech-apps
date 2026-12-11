@@ -19,7 +19,11 @@
     "PUBLIC_URL": "http://127.0.0.1:8788",
     "SUPABASE_URL": "http://127.0.0.1:55421",
     // The demo anon key every local `supabase start` ships with.
-    "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
+    "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0",
+    // The store reviewers' demo account, local only (password weehours-review-dev); production has
+    // them as secrets (scripts/review_account.sh weehours).
+    "REVIEW_EMAIL": "review@example.com",
+    "REVIEW_PASSWORD_SHA256": "8c1639c981319a12c96dea3200243655091f449ddc8c6742aca4f598e67767c0"
   },
   // Local secrets: .dev.vars (SUPABASE_SERVICE_ROLE_KEY; scripts/test-mcp.mjs writes the local demo key).
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "weehours-oauth-local" }],
@@ -36,7 +40,8 @@
         "APPLE_TEAM_ID": "68CTFST8W2"
       },
       // Secrets (wrangler secret put --env production): SUPABASE_SERVICE_ROLE_KEY; APPLE_SIWA_KEY_ID and
-      // APPLE_SIWA_PRIVATE_KEY (a Sign in with Apple key) let account deletion revoke Apple tokens.
+      // APPLE_SIWA_PRIVATE_KEY (a Sign in with Apple key) let account deletion revoke Apple tokens;
+      // REVIEW_EMAIL and REVIEW_PASSWORD_SHA256 the store reviewers' demo account (review.ts).
       "kv_namespaces": [{ "binding": "OAUTH_KV" }]
     }
   }

@@ -49,7 +49,8 @@ data class BackendConfig(
 
         const val schema = "weehours"
         const val bucket = "weehours"
-        const val siteUrl = "https://weehours.app"
+        /** The Wee Hours Worker (site, account deletion, review sign-in, glasses pairing). */
+        const val siteUrl = "https://weehours.hejitech.workers.dev"
     }
 }
 
@@ -213,31 +214,79 @@ class SupabaseClient(
         http.newCall(req).execute().use { resp ->
             val data = resp.body?.bytes() ?: ByteArray(0)
             check(resp.code, data)
-            val text = String(data, Charsets.UTF_8)
-            val obj = try {
-                LogCoding.json.parseToJsonElement(text).jsonObject
-            } catch (_: Exception) {
-                throw BackendError.Decode(text.take(200))
-            }
-            val access = obj["access_token"]?.jsonPrimitive?.content
-            val refresh = obj["refresh_token"]?.jsonPrimitive?.content
-            val user = obj["user"] as? JsonObject
-            val idStr = user?.get("id")?.jsonPrimitive?.content
-            if (access == null || refresh == null || idStr == null) {
-                throw BackendError.Decode(text.take(200))
-            }
-            val expiresSec = obj["expires_in"]?.jsonPrimitive?.doubleOrNull?.toLong() ?: 3600L
-            val email = user["email"]?.let { if (it is JsonNull) null else it.jsonPrimitive.content }
-            val s = AuthSession(
-                accessToken = access,
-                refreshToken = refresh,
-                userId = UUID.fromString(idStr),
-                email = email,
-                expiresAt = Date(System.currentTimeMillis() + expiresSec * 1000L)
-            )
-            updateSession(s)
-            s
+            adoptSession(String(data, Charsets.UTF_8))
         }
+    }
+
+    /**
+     * Email and password for accounts Wee Hours hands out (the store reviewers' demo account),
+     * checked by the Worker (`POST /api/review-sign-in`), which answers with a normal Supabase
+     * session. Not a sign-up: people sign in with Google.
+     */
+    suspend fun reviewSignIn(email: String, password: String, siteUrl: String = BackendConfig.siteUrl): AuthSession = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            put("email", JsonPrimitive(email))
+            put("password", JsonPrimitive(password))
+        }
+        val req = Request.Builder()
+            .url("${siteUrl.trimEnd('/')}/api/review-sign-in")
+            .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val data = resp.body?.bytes() ?: ByteArray(0)
+            check(resp.code, data)
+            adoptSession(String(data, Charsets.UTF_8))
+        }
+    }
+
+    /**
+     * The last step of Settings → Delete account: after [deleteHouseholdData], the Worker
+     * (`POST /api/account/delete`) revokes the user's assistant grants and deletes their remaining
+     * Wee Hours rows. The shared HEJI login stays for the other HEJI apps.
+     */
+    suspend fun deleteAccount(siteUrl: String = BackendConfig.siteUrl) = withContext(Dispatchers.IO) {
+        val token = sessionToken()
+        val req = Request.Builder()
+            .url("${siteUrl.trimEnd('/')}/api/account/delete")
+            .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Authorization", "Bearer $token")
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val data = resp.body?.bytes() ?: ByteArray(0)
+            if (resp.code !in 200..299) {
+                val message = try {
+                    LogCoding.json.parseToJsonElement(String(data, Charsets.UTF_8)).jsonObject["error"]?.jsonPrimitive?.content
+                } catch (_: Exception) { null }
+                throw BackendError.Http(resp.code, message ?: "Your data was deleted, but your sign-in wasn't. Try again.")
+            }
+        }
+    }
+
+    /** Keeps the session from a Supabase token response (`access_token`, `refresh_token`, `user`, …). */
+    private fun adoptSession(text: String): AuthSession {
+        val obj = try {
+            LogCoding.json.parseToJsonElement(text).jsonObject
+        } catch (_: Exception) {
+            throw BackendError.Decode(text.take(200))
+        }
+        val access = obj["access_token"]?.jsonPrimitive?.content
+        val refresh = obj["refresh_token"]?.jsonPrimitive?.content
+        val user = obj["user"] as? JsonObject
+        val idStr = user?.get("id")?.jsonPrimitive?.content
+        if (access == null || refresh == null || idStr == null) {
+            throw BackendError.Decode(text.take(200))
+        }
+        val expiresSec = obj["expires_in"]?.jsonPrimitive?.doubleOrNull?.toLong() ?: 3600L
+        val email = user["email"]?.let { if (it is JsonNull) null else it.jsonPrimitive.content }
+        val s = AuthSession(
+            accessToken = access,
+            refreshToken = refresh,
+            userId = UUID.fromString(idStr),
+            email = email,
+            expiresAt = Date(System.currentTimeMillis() + expiresSec * 1000L)
+        )
+        updateSession(s)
+        return s
     }
 
     suspend fun request(
