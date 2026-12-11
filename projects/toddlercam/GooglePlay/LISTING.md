@@ -51,3 +51,26 @@ PRIVATE AND CHILD-SAFE
 • No ads, no analytics, no tracking
 • No in-app purchases
 • Photos stay on your phone. Phone and watch talk only to each other over your own Bluetooth connection.
+
+## Play Console state (2026-12-10)
+
+Every setup task is done and saved; nothing is sent for review. Content rating: All Other App Types,
+every answer No (ESRB Everyone, PEGI 3; IARC terms accepted). Target audience: 5 and under only
+(Designed for Families; the children's law certification ticked: no ads, analytics or network code),
+not in Teacher Approved. Data safety: no data collected or shared, Families Policy commitment shown.
+Advertising ID: not used. Trader: yes, terms https://tianhaoz95.github.io/hejitech-apps/toddlercam/site/terms.html.
+Store listing: AI asset declaration "Don't label assets" (the AI baby is only in iOS screenshots).
+Wear OS form factor opted in.
+
+**Staged production release, not sent:** United States only; phone 3652111 and Wear OS 3652112
+(1.2.13; the toddlercam-v1.2.13 release event never ran the Play workflow, so it was run by hand from
+the tag on 2026-12-10), release notes below. "Submit 13 changes for review" in Publishing overview
+sends them (managed publishing off: live as soon as approved).
+
+## Release notes (500), first production release
+
+ToddlerCam is on Google Play.
+• Silly face masks and sounds that keep your toddler looking at the lens
+• Toddler Safe Lock and a grown-up gate for settings and photos
+• Wear OS remote: shutter, soundboard and last photo on your wrist
+• No ads, no accounts, photos stay on your phone

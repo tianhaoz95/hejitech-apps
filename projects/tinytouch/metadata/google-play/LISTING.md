@@ -52,3 +52,24 @@ PRIVATE AND CHILD-SAFE
 • Works offline. Phone and watch sync only with each other, over your own Bluetooth connection.
 
 TinyTouch needs a Wear OS watch (Wear OS 3 or later). The phone app is the optional remote.
+
+## Play Console state (2026-12-10)
+
+Every setup task is done and saved; nothing is sent for review. Content rating: Game, every answer
+No (IARC terms accepted). Target audience: 5 and under only (Designed for Families; the children's
+law certification ticked: the app has no ads, analytics or network code), not in Teacher Approved.
+Data safety: no data collected or shared, "Committed to follow the Play Families Policy" shown.
+Advertising ID: not used. Trader: yes (no terms page: TinyTouch's site has none). Store listing: AI
+asset declaration "Don't label assets". Wear OS form factor opted in.
+
+**Staged production release, not sent:** United States only; phone 3637418 and Wear OS 3637419
+(1.5.10), release notes below. Publishing overview shows 13 changes; "Submit 13 changes for review"
+sends them (managed publishing is off, so the app goes live as soon as Google approves).
+
+## Release notes (500), first production release
+
+TinyTouch is on Google Play.
+• Five calm toddler activities on your Wear OS watch
+• Parent Shield: a 3-second hold to leave play
+• Phone remote: switch games, set a play timer, start the lullaby
+• No ads, no accounts, no data collection
