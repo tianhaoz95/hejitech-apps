@@ -41,17 +41,18 @@ val WearColors = Colors(
 @Composable
 fun WearApp(viewModel: WearViewModel) {
     MaterialTheme(colors = WearColors) {
+        val listState = rememberScalingLazyListState()
         Scaffold(
             timeText = { TimeText() },
-            vignette = { Vignette(vignettePosition = VignettePosition.TopAndBottom) }
+            vignette = { Vignette(vignettePosition = VignettePosition.TopAndBottom) },
+            // Wear App Quality: a scrollable screen shows its scrollbar (Play rejected 1.11.0 without it).
+            positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
         ) {
             val syncState by viewModel.syncState.collectAsState()
             val board = syncState?.board
             val tracked = syncState?.tracked
             val onTrain = syncState?.onTrain
             val isLoading by viewModel.isLoading.collectAsState()
-
-            val listState = rememberScalingLazyListState()
 
             ScalingLazyColumn(
                 modifier = Modifier.fillMaxSize(),

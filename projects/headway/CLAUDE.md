@@ -143,6 +143,10 @@ demo video: `GooglePlay/` (`LISTING.md` says which Play forms are still the owne
 train → Also with the app closed") is behind an in-app disclosure (`SettingsScreen.kt` `LocationDisclosure`) that
 Play's policy requires before Android's prompt; keep it if that flow changes. Upload key in `~/Credentials/headway/` and the
 `HEADWAY_ANDROID_*` GitHub secrets. `versionName` is read from `apps/ios/project.yml`'s MARKETING_VERSION; release
-builds are R8-shrunk (`app/proguard-rules.pro`) and target API 36. The Android app signs in with Google (browser
+builds are R8-shrunk (`app/proguard-rules.pro`) and target API 36. The workflow uploads with
+`changesNotSentForReview` (managed publishing is off, so a plain commit would send every console draft for review):
+production is a release made by hand in the console from the library's bundle, then sent from Publishing overview, which
+also sends the internal upload. Wear screens follow the Wear App Quality guidelines: a scrollable screen shows a
+`PositionIndicator` (1.11.0 was rejected without one, 2026-12-15). The Android app signs in with Google (browser
 PKCE to `headway://login-callback`, session kept encrypted by `SessionStore`) or the review email account; its What's New
 (`ui/screens/WhatsNew.kt`) is checked by `release_check` alongside the iPhone one. Steps: skill `heji-google-play`.

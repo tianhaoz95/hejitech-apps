@@ -20,10 +20,13 @@ struct ReleaseNotes: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.11.0"
+    static let currentVersion = "1.11.1"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     static let releases: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.11.1", date: "December 2026", items: [
+            WhatsNewItem(icon: "arrow.triangle.2.circlepath", title: "A fresh build", description: "Nothing new to try on iPhone in this one: it's a new build, in step with the Android app's watch fix."),
+        ]),
         ReleaseNotes(version: "1.11.0", date: "December 2026", items: [
             WhatsNewItem(icon: "eyeglasses", title: "Your next train on the glasses Dashboard", description: "Add Headway to your Even G2 Dashboard: when to leave for your next train, the ones after it and any delay or alert, without opening the glasses app. Open Headway on your glasses once after updating, then add the widget in the Even app."),
         ]),
