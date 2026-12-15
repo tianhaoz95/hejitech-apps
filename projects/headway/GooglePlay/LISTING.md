@@ -82,12 +82,12 @@ the password; sharing them with Google's device-testing partners switched off).
   "Headway Pro (lifetime)", purchase option `lifetime` $9.99. All active. play-publisher has this app's
   "View financial data" and "Manage orders and subscriptions"; the Worker has `PLAY_SA_EMAIL` /
   `PLAY_SA_KEY`.
-- **Production:** United States only. 1.11.0, phone 3644723 and Wear OS 3644724 (Wear OS opted in, 3
-  Wear screenshots in the listing, AI asset declaration "Don't label assets"). **Sent for review
-  2026-12-10** (13 changes, managed publishing off: live as soon as approved). Its release notes are the
-  generic text: a release in review can't be edited, and sending anything while it's in review cancels
-  and restarts that review. The HEADWAY PRO paragraph above is saved in the console, **not yet sent**:
-  send it from Publishing overview once 1.11.0 is approved. Release notes for the next production
+- **Production:** United States only. 1.11.0 (phone 3644723, Wear OS 3644724) was sent 2026-12-10 and
+  **rejected 2026-12-15**: Wear App Quality, "Missing scrollbar" (the watch board had no
+  `PositionIndicator`). Fixed in 1.11.1; phone 3658577 and Wear OS 3658578 (from `headway-play-internal.yml`,
+  added to production by hand from the bundle library, notes copied from 1.11.0) were **sent for review
+  2026-12-15** with the other changes (13 in all; managed publishing off: live as soon as approved). The
+  HEADWAY PRO paragraph of the full description went with them. Release notes for the next production
   release are below.
 - **License testing (2026-12-10):** the "HEJI owner" list is the account's license testers (every
   app): its purchases use Play's test cards and never charge. Internal-test join link:
