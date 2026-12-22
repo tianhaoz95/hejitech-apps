@@ -1,0 +1,44 @@
+name: Viceport CI
+
+# Checks pushes and PRs that touch Viceport or shared root workspace files.
+# Keep `paths` in sync with CI_PATHS in projects/viceport/release.env.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "projects/viceport/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.base.json"
+      - ".github/workflows/viceport-ci.yml"
+  pull_request:
+    paths:
+      - "projects/viceport/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.base.json"
+      - ".github/workflows/viceport-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: viceport-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web + Worker (typecheck, tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck:viceport
+      - run: npm run test:viceport
+      - run: npm run build:viceport

@@ -1,0 +1,23 @@
+// Viceport Cloudflare Worker: serves Vite-built Three.js portfolio assets (./dist) with a health
+// endpoint and clean security headers. Deploy from repo root: `npm run deploy -w @viceport/web`.
+{
+  "$schema": "../../../../node_modules/wrangler/config-schema.json",
+  "name": "viceport-dev",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-10-01",
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/api/*"]
+  },
+  "dev": { "port": 8815, "ip": "127.0.0.1" },
+  "env": {
+    "production": {
+      "name": "viceport",
+      "workers_dev": true
+    }
+  }
+}

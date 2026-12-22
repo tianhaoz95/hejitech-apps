@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>VICEPORT — Tianhao Zhou · Interactive 3D Portfolio</title>
+    <meta
+      name="description"
+      content="Drive around a Vice City-inspired Three.js island to explore Tianhao Zhou's apps, engineering craft, and HEJI TECH products — or switch to Classic View in one click."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <div id="canvas-root" aria-label="Viceport 3D interactive portfolio world"></div>
+
+    <!-- Title Screen floating over live 3D orbiting island -->
+    <div id="title-screen" class="title-screen">
+      <div class="title-card">
+        <div class="title-eyebrow">HEJI TECH LLC · SAN FRANCISCO BAY AREA</div>
+        <h1 class="title-logo">VICEPORT</h1>
+        <p class="title-sub">
+          Interactive Three.js Portfolio of <strong>Tianhao Zhou</strong> — cruise the neon island,
+          hit stunt ramps, and explore 20+ offline-first &amp; AI-native apps.
+        </p>
+        <div class="title-cta-row">
+          <button type="button" id="btn-enter-3d" class="btn primary lg">ENTER VICEPORT (3D)</button>
+          <button type="button" id="btn-open-classic-splash" class="btn lg">CLASSIC PORTFOLIO (2D)</button>
+        </div>
+        <div class="controls-strip">
+          <span><kbd>WASD</kbd> Drive / Walk</span>
+          <span><kbd>Shift</kbd> Nitro</span>
+          <span><kbd>Space</kbd> Drift</span>
+          <span><kbd>F</kbd> Exit / Enter Car</span>
+          <span><kbd>E</kbd> Inspect Spot</span>
+          <span><kbd>P</kbd> Phone</span>
+          <span><kbd>T</kbd> Sky</span>
+          <span><kbd>R</kbd> Radio</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live GTA-style HUD (visible after entering 3D world) -->
+    <div id="hud" class="hud hidden">
+      <!-- Top Left: District & Quick Nav -->
+      <div class="hud-top-left">
+        <div class="district-pill">
+          <span class="pulse-dot"></span>
+          <span id="hud-district">Ocean Drive Beachfront</span>
+        </div>
+        <nav class="quick-nav" aria-label="Quick portfolio navigation">
+          <button type="button" class="nav-pill" data-quick="about-pavilion">About</button>
+          <button type="button" class="nav-pill" data-quick="proj-folio">Projects</button>
+          <button type="button" class="nav-pill" data-quick="skills-tower">Stack</button>
+          <button type="button" class="nav-pill" data-quick="contact-payphone">Contact</button>
+          <button type="button" class="nav-pill accent" id="btn-hud-classic">Classic View</button>
+        </nav>
+      </div>
+
+      <!-- Top Right: GTA Cash, Wanted Stars, Controls -->
+      <div class="hud-top-right">
+        <div class="gta-stats">
+          <div id="hud-cash" class="gta-cash">$000,000</div>
+          <div id="hud-stars" class="gta-stars" aria-label="Wanted level"></div>
+          <div id="hud-chips" class="gta-chips">CHIPS 0/8 · SPOTS 0/12</div>
+        </div>
+        <div class="hud-icon-row">
+          <button type="button" class="hud-btn" id="btn-hud-phone" title="Open Phone (P)">📱 Phone</button>
+          <button type="button" class="hud-btn" id="btn-hud-time" title="Cycle Time of Day (T)">🌅 Sky</button>
+          <button type="button" class="hud-btn" id="btn-hud-radio" title="Switch Radio (R)">📻 Radio</button>
+          <button type="button" class="hud-btn" id="btn-hud-mute" title="Mute Audio (M)">🔊</button>
+        </div>
+      </div>
+
+      <!-- Center Top Banner (Stunts, Collectibles, Radio) -->
+      <div id="hud-banner" class="hud-banner" aria-live="polite"></div>
+
+      <!-- Bottom Left: Live Canvas Minimap -->
+      <div class="minimap-wrap">
+        <canvas id="minimap-canvas" width="188" height="188"></canvas>
+        <div class="minimap-label">VICEPORT MAP · PRESS P TO FAST TRAVEL</div>
+      </div>
+
+      <!-- Bottom Center: Contextual Action Prompt -->
+      <div id="hud-prompt" class="hud-prompt" role="status"></div>
+
+      <!-- Bottom Right: Speedometer & Nitro -->
+      <div class="speedo-wrap">
+        <div class="speedo-top">
+          <span id="hud-speed-num" class="speedo-num">0</span>
+          <span class="speedo-unit">MPH</span>
+        </div>
+        <div class="nitro-bar">
+          <div id="hud-nitro-fill" class="nitro-fill" style="width:100%"></div>
+        </div>
+        <div class="speedo-meta">
+          <span id="hud-mode-tag">VICE COUPE</span>
+          <span>[F] EXIT · [SHIFT] NITRO</span>
+        </div>
+      </div>
+
+      <!-- Mobile Touch Controls (auto-shown on coarse pointer devices) -->
+      <div id="touch-controls" class="touch-controls">
+        <div class="touch-group">
+          <button type="button" class="touch-btn" data-touch="left">◀</button>
+          <button type="button" class="touch-btn" data-touch="right">▶</button>
+        </div>
+        <div class="touch-group">
+          <button type="button" class="touch-btn" data-touch="backward">REV</button>
+          <button type="button" class="touch-btn primary" data-touch="forward">GAS</button>
+          <button type="button" class="touch-btn accent" data-touch="boost">NOS</button>
+          <button type="button" class="touch-btn" id="btn-touch-action">ACT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-Game Smartphone -->
+    <aside id="phone-panel" class="phone-panel" aria-label="In-game smartphone"></aside>
+
+    <!-- Landmark Inspection Modal -->
+    <div id="landmark-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div id="landmark-card" class="modal-card"></div>
+    </div>
+
+    <!-- Full-Page Classic 2D Portfolio Overlay (Recruiter Mode) -->
+    <div id="classic-overlay" class="classic-overlay" role="dialog" aria-modal="true" aria-label="Classic Portfolio View"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

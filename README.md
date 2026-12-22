@@ -26,6 +26,7 @@ one npm workspace and the CI plumbing.
 | Polymath | Agent-native interactive course player & extensible learning runtime: desktop app (Tauri v2), course component SDK, managed agent workspace authoring, and MCP server | [`projects/polymath`](projects/polymath/README.md) |
 | Icecap | Real estate deal analysis as you browse: Chrome extension (Redfin, Zillow, Realtor.com) with on-device AI, web dashboard for saved deals, Pro through Stripe. One Worker (TypeScript, React). Moved off Firebase onto the shared Supabase project (schema `icecap`) | [`projects/icecap`](projects/icecap/README.md) |
 | HQ | The repo's autopilot "CEO": scheduled agents propose maintenance, reliability and performance work as evidence-backed cards; the owner approves in a web portal or iPhone app; executors build, a second agent reviews. Portable to any repo with `.hq/` folders. One Worker (D1) + the `hq` CLI/runner (TypeScript) + SwiftUI app | [`projects/hq`](projects/hq/README.md) |
+| Viceport | GTA6 / Vice City-inspired Three.js 3D interactive personal portfolio for Tianhao Zhou: drivable neon island, on-foot mode, stunt ramps, AI traffic, procedural synthwave radio, fast-travel phone, and 1-click Classic View. Static Worker (`BACKEND=none`) | [`projects/viceport`](projects/viceport/README.md) |
 
 ## Layout
 ```

@@ -1,0 +1,28 @@
+{
+  "name": "@viceport/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Viceport — GTA6 / Vice City-inspired Three.js 3D interactive personal portfolio for Tianhao Zhou (HEJI TECH)",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 3015",
+    "dev:worker": "vite build --mode development && wrangler dev",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
+    "deploy": "vite build && wrangler deploy --env production",
+    "upload-version": "vite build && wrangler versions upload --env production",
+    "test": "vitest run test"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260930.2",
+    "@types/node": "^22.20.5",
+    "@types/three": "^0.174.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.2",
+    "vitest": "^5.0.3",
+    "wrangler": "^4.147.0"
+  }
+}
