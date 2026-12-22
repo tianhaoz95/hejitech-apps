@@ -41,7 +41,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (C
   app/…/ui              the agent shell (Compose)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md)
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
-scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulator.sh
+scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulator.sh, grow_super.py
 ```
 
 ## Commands
@@ -102,11 +102,14 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - A bundled system app's native libraries are not extracted by the package manager: phase 2
   installs them next to the APK (`kiln.mk` PRODUCT_COPY_FILES), and node as the executable
   `/system/bin/kiln-node` (copied files are 0644: exec fails with EACCES). The runtime prefers it.
-- Phase 2: llama.cpp's server is the binary module `/system/bin/kiln-llama-server`; the emulator
-  check leaves the model out (it doesn't fit the overlay), so the phone model shows as missing there.
-- Phase 2 emulator: default permissions only apply to a newly set-up user (the check creates
-  one); the writable overlay is ~300 MB (release APK only); stop the framework before replacing
-  the APK. Local Ollama models need `num_ctx` ≥ 16K (Ollama's 4K default silently truncates).
+- Phase 2: llama.cpp's server is the binary module `/system/bin/kiln-llama-server`, and the model
+  sits next to the APK, not in it: the system APK is built with `-PkilnSystem` (a presigned APK
+  can't be stripped later), so the image carries the 1.1 GB model once.
+- Phase 2 emulator: `adb remount` puts the writable /system layer in `super`'s spare space, ~300 MB
+  in the stock image. The check boots a copy with super grown by 5 GiB (`scripts/grow_super.py`
+  rewrites only the GPT and liblp tables; `~/.android/kiln-sysimg`, an APFS clone) and 4 GB of
+  RAM. Default permissions only apply to a newly set-up user (the check creates one); stop the
+  framework before replacing the APK. Local Ollama models need `num_ctx` ≥ 16K (Ollama's 4K default silently truncates).
 
 ## Releasing
 

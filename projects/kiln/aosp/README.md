@@ -44,18 +44,26 @@ Settings: a DeepSeek key, or an OpenAI-compatible server reachable from the devi
 `scripts/aosp_emulator.sh` lays out exactly what this product installs on the stock AOSP arm64
 emulator image (`system-images;android-36;default;arm64-v8a`, test-keys, writable system): the
 priv-app with its libraries, both permission files, and the overridden apps removed. Then it
-reboots and checks (16 checks, all passing on 2026-12-22): Kiln is a privileged persistent system
+reboots and checks (17 checks, all passing on 2026-12-22): Kiln is a privileged persistent system
 app; `/system/bin/kiln-node` runs with its libraries; the privapp permission is granted; the
 default permissions are granted to a newly created user (`GRANTED_BY_DEFAULT`, what a real first
-boot does); Kiln is the only HOME; no launcher or stock app is left; it runs at boot; the system
-restarts it after `kill -9`. With a model set in Kiln's Settings, Kiln started dsh through
+boot does); Kiln is the only HOME; no launcher or stock app is left; it runs at boot; the bundled
+model starts from `/system/bin/kiln-llama-server` and answers; the system restarts Kiln after
+`kill -9`. With a model set in Kiln's Settings, Kiln started dsh through
 `kiln-node` as `priv_app` with SELinux enforcing and no denials, and the session came up.
 
 Found on the emulator, now in the product: files copied next to the APK are installed 0644, so
 node there can't be exec'd (EACCES); hence the binary module. Default permissions apply when a
-user's data is first set up, not on a later reboot. The writable-system overlay is ~300 MB, so the
-emulator check uses the release APK, and the framework has to be stopped to replace the APK
-(the persistent process keeps the old one mapped).
+user's data is first set up, not on a later reboot. The framework has to be stopped to replace
+the APK (the persistent process keeps the old one mapped).
+
+`adb remount` keeps the writable /system layer in the spare space of the image's `super`
+partition: ~300 MB in the stock image, too little for the 1.1 GB model. So the check boots a copy
+of the image (`~/.android/kiln-sysimg`, an APFS clone of the SDK's) whose super is 5 GiB bigger:
+`scripts/grow_super.py` rewrites the GPT entry and the dynamic-partition (liblp) tables and
+nothing else, so Google's signed partitions and their verified-boot hashes are untouched. The
+system APK is built without the model inside (`aosp_prebuilt.sh` passes `-PkilnSystem`); the model
+is installed next to it like the other libraries.
 
 What that does **not** cover: the `m` build itself (Soong parsing `Android.bp`, the
 `PRODUCT_COPY_FILES` wildcard, the `overrides` list against the packages that AOSP release

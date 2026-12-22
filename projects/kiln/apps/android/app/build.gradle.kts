@@ -45,6 +45,9 @@ android {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += "**/libkilnmodel.so"
+            // The system image (phase 2) installs the model next to the APK; a presigned APK
+            // can't be stripped afterwards, so `-PkilnSystem` builds it without the model inside.
+            if (project.hasProperty("kilnSystem")) excludes += "**/libkilnmodel.so"
         }
     }
 

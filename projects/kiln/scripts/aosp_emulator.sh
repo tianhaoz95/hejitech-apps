@@ -2,7 +2,10 @@
 # Phase 2 check without an AOSP build host: boots the stock AOSP arm64 emulator image (test-keys,
 # writable system), lays Kiln out exactly as aosp/device/heji/kiln installs it (persistent
 # priv-app with its libraries, privapp and default permissions, launcher and stock apps removed),
-# reboots and checks the result.
+# reboots and checks the result. The stock image's `super` partition has only ~300 MB to spare,
+# which is where `adb remount` puts the writable /system layer, so the check boots a copy of the
+# image with super grown by 5 GiB (scripts/grow_super.py, ~/.android/kiln-sysimg; an APFS clone, so
+# it costs only what changes) to fit the on-phone model.
 #   scripts/aosp_emulator.sh            # create/boot the AVD, install, verify
 #   scripts/aosp_emulator.sh verify     # verify only (already installed and booted)
 set -euo pipefail
@@ -13,6 +16,20 @@ AVD=kiln-aosp
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
 PRE=aosp/device/heji/kiln/prebuilt
 EMU="$SDK/emulator/emulator"
+STOCK="$SDK/$(tr ';' '/' <<<"$IMAGE")"
+SYSDIR="$HOME/.android/kiln-sysimg/$(tr ';' '-' <<<"${IMAGE#system-images;}")"
+GROW_MIB=5120
+
+# The stock image with a bigger super partition (made once).
+sysimg() {
+  [[ -f "$SYSDIR/.grown-$GROW_MIB" ]] && return
+  rm -rf "$SYSDIR"; mkdir -p "$SYSDIR"
+  cp -c -R "$STOCK/" "$SYSDIR/" 2>/dev/null || cp -R "$STOCK/" "$SYSDIR/"
+  python3 scripts/grow_super.py "$SYSDIR/system.img" $GROW_MIB
+  touch "$SYSDIR/.grown-$GROW_MIB"
+  # The AVD's disks were made on top of the old image: start it again.
+  "$SDK/cmdline-tools/latest/bin/avdmanager" delete avd -n $AVD >/dev/null 2>&1 || true
+}
 
 # The emulator's serial. While it reboots it can drop out of `adb devices` for a moment: wait.
 serial() {
@@ -32,11 +49,13 @@ wait_boot() {
 
 install() {
   [[ -f $PRE/Kiln.apk ]] || scripts/aosp_prebuilt.sh debug
+  sysimg
   if ! "$SDK/cmdline-tools/latest/bin/avdmanager" list avd -c | grep -qx $AVD; then
     echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd -n $AVD -k "$IMAGE" -d pixel_7 >/dev/null
   fi
   if [[ -z "$(adb devices | awk '/^emulator-/{print $1; exit}')" ]]; then
-    "$EMU" -avd $AVD -writable-system -no-snapshot -no-audio -no-boot-anim -no-window -gpu swiftshader_indirect >/tmp/kiln-emulator.log 2>&1 &
+    # 4 GB of RAM: the model is mapped into memory, and the default 2 GB leaves too little.
+    "$EMU" -avd $AVD -sysdir "$SYSDIR" -memory 4096 -writable-system -no-snapshot -no-audio -no-boot-anim -no-window -gpu swiftshader_indirect >/tmp/kiln-emulator.log 2>&1 &
     sleep 5
   fi
   wait_boot
@@ -57,8 +76,7 @@ install() {
   adb -s "$S" shell mkdir -p /system/priv-app/Kiln/lib/arm64
   adb -s "$S" push $PRE/Kiln.apk /system/priv-app/Kiln/Kiln.apk >/dev/null
   for f in $PRE/lib/arm64/*.so; do
-    # The on-phone model (1.1 GB) doesn't fit the emulator's ~300 MB overlay; the server does.
-    case "$(basename "$f")" in libnode.so|libllama-server.so|libkilnmodel.so) continue ;; esac
+    case "$(basename "$f")" in libnode.so|libllama-server.so) continue ;; esac
     adb -s "$S" push "$f" /system/priv-app/Kiln/lib/arm64/ >/dev/null
   done
   # The kiln-node module: /system/bin/kiln-node, 0755 (Soong installs binaries executable).
@@ -108,11 +126,32 @@ verify() {
   [[ -z "$left" ]] && ok "no launcher or stock apps" || bad "still installed: $(tr '\n' ' ' <<<"$left")"
   pid=$(adb -s "$S" shell pidof com.hejitech.kiln | tr -d '\r')
   [[ -n "$pid" ]] && ok "running at boot (pid $pid)" || bad "not running after boot"
+  model
+
   adb -s "$S" shell kill -9 "$pid"
   sleep 8
   pid2=$(adb -s "$S" shell pidof com.hejitech.kiln | tr -d '\r')
   [[ -n "$pid2" ]] && ok "restarted by the system after being killed (pid $pid2)" || bad "not restarted"
   return $fail
+}
+
+# The bundled model: Kiln starts /system/bin/kiln-llama-server on it at boot; ask it something.
+model() {
+  local log=/data/user/0/com.hejitech.kiln/files/logs/phone-model.log port="" ready="" r
+  for _ in $(seq 1 90); do
+    ready=$(adb -s "$S" logcat -d 2>/dev/null | grep -o 'phone model ready.*' | tail -1 | tr -d '\r')
+    [[ -n "$ready" ]] && break
+    sleep 2
+  done
+  port=$(adb -s "$S" shell "grep -o 'listening on http://localhost:[0-9]*' $log | tail -1" | tr -d '\r' | grep -o '[0-9]*$' || true)
+  if [[ -z "$ready" || -z "$port" ]]; then bad "the on-phone model didn't start: $(adb -s "$S" shell tail -3 $log 2>&1 | tr -d '\r' | tr '\n' ' ')"; return; fi
+  ok "$ready, from /system/priv-app/Kiln/lib/arm64/libkilnmodel.so"
+  adb -s "$S" forward tcp:11650 tcp:"$port" >/dev/null
+  r=$(curl -s -m 120 localhost:11650/v1/chat/completions -H 'content-type: application/json' \
+    -d '{"messages":[{"role":"user","content":"Reply with the single word: ready"}],"max_tokens":8,"temperature":0}' \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["choices"][0]["message"]["content"].strip())' 2>&1 || true)
+  adb -s "$S" forward --remove tcp:11650 >/dev/null 2>&1 || true
+  grep -qi ready <<<"$r" && ok "the bundled model answers (\"$r\")" || bad "no answer from the model: $r"
 }
 
 [[ "${1:-}" == verify ]] || install

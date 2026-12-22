@@ -84,7 +84,9 @@ class PhoneModel(private val context: Context) {
                     "-t", (cores / 2).coerceIn(2, 4).toString(), "-tb", cores.coerceAtMost(8).toString(),
                     "-b", "1024", "-ub", "1024",
                 )
-                val pb = ProcessBuilder(cmd).directory(context.filesDir)
+                // ggml finds its CPU backends (libggml-cpu-*.so) next to the executable or in the
+                // working directory. /system/bin/kiln-llama-server (phase 2) has them in neither.
+                val pb = ProcessBuilder(cmd).directory(File(libDir))
                 pb.environment()["LD_LIBRARY_PATH"] = libDir
                 pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
                 val p = runCatching { pb.start() }.getOrElse {

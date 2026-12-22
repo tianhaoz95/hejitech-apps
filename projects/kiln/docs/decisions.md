@@ -61,9 +61,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
     the emulator showed a copied 0644 file next to the APK can't be exec'd.
 17. **No AOSP build here.** AOSP doesn't build on macOS and the Linux box (DGX Spark) was offline,
     so phase 2 was checked by laying out exactly what the product installs on the stock AOSP
-    arm64 emulator image (test-keys, writable system) with `scripts/aosp_emulator.sh` (16/16, and
-    dsh ran as `priv_app` under enforcing SELinux). The full `m` build and Cuttlefish boot are the
-    next step on a Linux host; see `aosp/README.md`.
+    arm64 emulator image (test-keys, writable system) with `scripts/aosp_emulator.sh` (17/17
+    since #22, and dsh ran as `priv_app` under enforcing SELinux). The full `m` build and Cuttlefish
+    boot are the next step on a Linux host (the owner will provide an x86-64 one); see
+    `aosp/README.md`.
 
 ## On-phone model (2026-12-22)
 
@@ -90,3 +91,12 @@ phone) and phase 2 (an AOSP build) autonomously.*
     snapshot state (`ui/Theme.kt`), system bars follow it, and plugin/presented WebViews are
     created with a light or dark context theme so a page's `prefers-color-scheme` matches;
     AGENTS.md tells the agent to style plugins for both.
+22. **The model in the phase 2 check (2026-12-22).** The stock emulator image leaves `adb remount`
+    ~300 MB for the writable /system layer, too little for the model. Rather than rebuild Google's
+    filesystems, `scripts/grow_super.py` grows the image's `super` partition by 5 GiB and rewrites
+    only its partition tables (GPT, liblp), so Android gives the layer 2.6 GB and the signed
+    partitions stay as they are. The system APK no longer carries the model (`-PkilnSystem`; a
+    presigned APK can't be stripped later): the model sits next to it with the other libraries,
+    so the image holds it once. Found there: llama.cpp loads its CPU backends from the
+    executable's folder or the working directory, and `/system/bin/kiln-llama-server` has them in
+    neither, so Kiln starts the server in its library folder.
