@@ -1,0 +1,196 @@
+package com.hejitech.kiln.mcp
+
+import com.hejitech.kiln.core.mcp.obj
+import kotlinx.serialization.json.JsonPrimitive
+import com.hejitech.kiln.broker.Approvals
+import com.hejitech.kiln.broker.Broker
+import com.hejitech.kiln.broker.Choice
+import com.hejitech.kiln.core.caps.Caller
+import com.hejitech.kiln.core.caps.Capabilities
+import com.hejitech.kiln.core.caps.Manifests
+import com.hejitech.kiln.core.mcp.McpTool
+import com.hejitech.kiln.core.mcp.Schema
+import com.hejitech.kiln.core.mcp.ToolResult
+import com.hejitech.kiln.core.mcp.str
+import com.hejitech.kiln.core.plugins.PluginException
+import com.hejitech.kiln.core.plugins.PluginStore
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+
+/** What the tools need from the running app. */
+interface AgentHost {
+    fun currentSessionId(): String
+    /** Adds a web surface card to the conversation. */
+    fun showSurface(title: String, url: String, pluginId: String?)
+    /** Opens a plugin full screen. */
+    fun openPlugin(id: String)
+    /** Loads a plugin version off screen with mocked capabilities; returns problems found (empty = passed). */
+    suspend fun testPlugin(id: String, version: Int): PluginTestResult
+}
+
+data class PluginTestResult(val errors: List<String>, val actions: List<String>, val logs: List<String>) {
+    fun summary() = buildString {
+        if (errors.isEmpty()) append("passed") else append("failed:\n" + errors.joinToString("\n") { "  - $it" })
+        if (actions.isNotEmpty()) append("\nactions it called while loading: ${actions.distinct().joinToString()}")
+        if (logs.isNotEmpty()) append("\nconsole:\n" + logs.take(20).joinToString("\n") { "  $it" })
+    }
+}
+
+/**
+ * The tools the agent gets through Kiln's MCP server: one per broker action (`phone_*`, same
+ * policy and approvals as plugins get, but for the agent), plus the plugin lifecycle and `present`.
+ */
+class KilnTools(
+    private val broker: Broker,
+    private val store: PluginStore,
+    private val approvals: Approvals,
+    private val workspace: File,
+    private val presentDir: File,
+    private val host: AgentHost,
+) {
+    fun all(): List<McpTool> = phoneTools() + pluginTools() + present()
+
+    private fun phoneTools() = broker.actions().map { a ->
+        McpTool("phone_" + a.name.replace('.', '_'), a.doc, a.schema) { args ->
+            val r = broker.invoke(Caller.Agent(host.currentSessionId()), a.name, args)
+            ToolResult.ok(r.toString())
+        }
+    }
+
+    /** Writes [files] (relative path → text; a JSON value is written as JSON) into the plugin's source folder. */
+    private fun writeSource(id: String, files: JsonObject) {
+        if (files.size > 200) throw PluginException("a plugin may have at most 200 files")
+        val dir = pluginSource(id)
+        files.forEach { (path, value) ->
+            if (!SAFE_PATH.matches(path) || path.split('/').any { it == ".." || it == "." }) throw PluginException("bad file path \"$path\"")
+            val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: value.toString()
+            if (text.length > 4_000_000) throw PluginException("$path is too large")
+            File(dir, path).apply { parentFile?.mkdirs() }.writeText(text)
+        }
+    }
+
+    private fun pluginSource(id: String): File {
+        if (!Manifests.ID.matches(id)) throw PluginException("plugin ids are lowercase letters, digits and dashes")
+        return File(workspace, "plugins/$id")
+    }
+
+    private fun pluginTools() = listOf(
+        McpTool(
+            "plugin_install",
+            "Install or update a plugin from its source folder plugins/<id>/ in the workspace (kiln.json + files; see AGENTS.md). " +
+                "Pass `files` ({\"kiln.json\": \"…\", \"index.html\": \"…\"}) to write or replace those files in the folder first, in the same call. " +
+                "Kiln snapshots it as a new version, loads it off screen to test it (console errors, undeclared capabilities, a failing kiln.selfTest), " +
+                "then asks the person to approve its capabilities. Only an approved version runs. Fix what a failed test reports and call this again.",
+            Schema.obj(
+                listOf("id"),
+                mapOf(
+                    "id" to Schema.str("The plugin id (its folder name)"),
+                    "files" to Schema.any("Optional: files to write into plugins/<id>/ first, as an object of relative path → file text"),
+                ),
+            ),
+        ) { a ->
+            val id = a.str("id") ?: return@McpTool ToolResult.error("missing id")
+            a.obj("files")?.let { files ->
+                try { writeSource(id, files) } catch (e: PluginException) { return@McpTool ToolResult.error(e.message ?: "invalid files") }
+            }
+            val v = try { store.snapshot(pluginSource(id)) } catch (e: PluginException) { return@McpTool ToolResult.error(e.message ?: "invalid plugin") }
+            val test = host.testPlugin(id, v.version)
+            store.recordTest(id, v.version, test.summary())
+            if (test.errors.isNotEmpty()) {
+                store.prune(id)
+                return@McpTool ToolResult.error("version ${v.version} of $id was not installed: the test ${test.summary()}")
+            }
+            val m = v.manifest
+            val old = store.state(id)?.currentVersion
+            val newGrants = m.capabilities.filterNot { it in old?.approved.orEmpty() }
+            val details = if (m.capabilities.isEmpty()) listOf("Needs no access to your phone or data")
+            else m.capabilities.map { (if (it in newGrants && old != null) "New: " else "") + Capabilities.describe(it) }
+            val answer = approvals.ask(
+                who = "Kiln agent",
+                title = if (old == null) "Install ${m.icon} ${m.name}?" else "Update ${m.icon} ${m.name} to version ${v.version}?",
+                details = listOfNotNull(m.description.takeIf { it.isNotBlank() }) + details,
+                choices = listOf(Choice("install", if (old == null) "Install" else "Update", primary = true), Choice("no", "Not now", destructive = true)),
+            )
+            if (answer != "install") {
+                store.prune(id)
+                return@McpTool ToolResult.error("the person did not approve ${m.name} version ${v.version}")
+            }
+            store.approve(id, v.version, m.capabilities)
+            store.prune(id)
+            ToolResult.ok("installed ${m.name} ($id) version ${v.version}; test ${test.summary()}. Open it with plugin_open.")
+        },
+        McpTool(
+            "plugin_open",
+            "Open an installed plugin full screen for the person (and add it to the conversation).",
+            Schema.obj(listOf("id"), mapOf("id" to Schema.str("Plugin id"))),
+        ) { a ->
+            val id = a.str("id") ?: return@McpTool ToolResult.error("missing id")
+            val s = store.state(id)?.takeIf { it.currentVersion != null } ?: return@McpTool ToolResult.error("$id is not installed")
+            val v = s.currentVersion!!
+            host.showSurface("${v.manifest.icon} ${v.manifest.name}", "https://$id.p.kiln.local/v${v.version}/${v.manifest.entry}", id)
+            host.openPlugin(id)
+            ToolResult.ok("opened ${v.manifest.name}")
+        },
+        McpTool(
+            "plugin_list",
+            "The installed plugins: id, name, current version, approved capabilities, all versions.",
+            Schema.obj(props = emptyMap()),
+        ) { _ ->
+            val list = store.list()
+            if (list.isEmpty()) ToolResult.ok("no plugins installed")
+            else ToolResult.ok(list.joinToString("\n") { s ->
+                val cur = s.currentVersion
+                "${s.id}: ${cur?.manifest?.name ?: "(not installed)"} v${s.current ?: "-"} " +
+                    "caps=${cur?.approved.orEmpty()} versions=${s.versions.map { it.version }}"
+            })
+        },
+        McpTool(
+            "plugin_rollback",
+            "Make an earlier approved version of a plugin the current one.",
+            Schema.obj(listOf("id", "version"), mapOf("id" to Schema.str("Plugin id"), "version" to Schema.int("Version to run"))),
+        ) { a ->
+            val id = a.str("id") ?: return@McpTool ToolResult.error("missing id")
+            val ver = a["version"]?.jsonPrimitive?.intOrNull ?: return@McpTool ToolResult.error("missing version")
+            try { store.rollback(id, ver); ToolResult.ok("$id now runs version $ver") } catch (e: PluginException) { ToolResult.error(e.message ?: "failed") }
+        },
+        McpTool(
+            "plugin_remove",
+            "Remove a plugin and all its versions (the person confirms). Its data collections stay.",
+            Schema.obj(listOf("id"), mapOf("id" to Schema.str("Plugin id"))),
+        ) { a ->
+            val id = a.str("id") ?: return@McpTool ToolResult.error("missing id")
+            val s = store.state(id) ?: return@McpTool ToolResult.error("$id is not installed")
+            val name = s.currentVersion?.manifest?.name ?: id
+            val ok = approvals.ask("Kiln agent", "Remove $name?", listOf("Its data stays in your data collections."),
+                listOf(Choice("remove", "Remove", destructive = true), Choice("keep", "Keep", primary = true)))
+            if (ok != "remove") ToolResult.error("the person kept $name") else { store.remove(id); ToolResult.ok("removed $name") }
+        },
+    )
+
+    private var presented = 0
+
+    private fun present() = listOf(
+        McpTool(
+            "present",
+            "Show the person a one-off view in the conversation: a self-contained HTML document (inline CSS/JS, dark background #0E0F11, " +
+                "mobile width) for an answer that reads better as UI: a chart, a comparison, a summary card, a form preview. " +
+                "It has no access to the phone or the network. For something the person will come back to, build a plugin instead.",
+            Schema.obj(listOf("title", "html"), mapOf("title" to Schema.str("Short title"), "html" to Schema.str("Complete HTML document"))),
+        ) { a ->
+            val html = a.str("html") ?: return@McpTool ToolResult.error("missing html")
+            if (html.length > 500_000) return@McpTool ToolResult.error("keep presented views under 500 KB")
+            presentDir.mkdirs()
+            val name = "view-${System.currentTimeMillis()}-${++presented}.html"
+            File(presentDir, name).writeText(html)
+            host.showSurface(a.str("title") ?: "View", "https://present.kiln.local/$name", null)
+            ToolResult.ok("shown to the person in the conversation")
+        },
+    )
+
+    @Suppress("unused")
+    private fun JsonObject.has(k: String) = containsKey(k)
+}
+
+private val SAFE_PATH = Regex("^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")

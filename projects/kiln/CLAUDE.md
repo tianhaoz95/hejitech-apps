@@ -1,0 +1,97 @@
+# Kiln
+
+An agent-native phone OS. There are no apps: you talk to an agent (DeepSeek Harness, `dsh`) that
+uses the phone's hardware and your data through a capability broker, and builds anything you'll
+want again as a **plugin**: a small web surface it writes, tests and installs with your approval.
+The shell is an agent console (conversation, tool calls, approvals), not a browser; the browser
+only presents what the agent made. Decisions and why: `docs/decisions.md`.
+
+- **Phase 1** (`apps/android`): Kiln is a launcher app (default HOME) on a stock Android phone.
+- **Phase 2** (`aosp/`): Kiln as the system: an AOSP product (Cuttlefish arm64) where it's a
+  persistent privileged system app with pre-granted permissions, and the launcher and stock apps
+  are gone. Checked on the AOSP emulator image (`scripts/aosp_emulator.sh`); a full AOSP build
+  needs a Linux host (see `aosp/README.md`).
+
+No backend (`BACKEND=none`). Version: `package.json` (the app's versionName reads it).
+
+## Layout
+
+```
+runtime/                 dsh for android-arm64, packaged into the app
+  scripts/build_runtime.sh   Termux Node (node.lock, SHA-256) → jniLibs/libnode.so + libs (sonames
+                             renamed), dsh npm install for android-arm64, shims, flock addon (NDK),
+                             → app assets runtime.zip + runtime.version (all git-ignored output)
+  profile/                   the "kiln" dsh profile: ACP app, persona, providers, disabled tools
+  shims/ patches/ kiln-preload.mjs   what makes dsh run on Android (see Pitfalls)
+apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (Compose)
+  core/…/acp            ACP client (JSON-RPC over stdio to dsh)
+  core/…/timeline       conversation model folded from session/update
+  core/…/mcp            MCP server core (initialize, tools/list, tools/call)
+  core/…/caps           capabilities + risk, plugin manifest (kiln.json), Policy (who may do what)
+  core/…/plugins        PluginStore: versions, test reports, approvals, rollback
+  core/…/data           DataStore: the person's collections, shared by plugins with grants
+  app/…/runtime         AgentRuntime (installs runtime.zip, spawns node+dsh, ACP session), Settings
+  app/…/broker          Broker (policy → approval sheet → action → audit), PhoneActions, Approvals
+  app/…/mcp             McpHttpServer (127.0.0.1, random port, bearer token), KilnTools
+  app/…/surface         Surfaces: WebViews for plugins/presented UI, kiln.js bridge, CSP, origins
+  app/…/ui              the agent shell (Compose)
+  app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md)
+aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
+scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulator.sh
+```
+
+## Commands
+
+```sh
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+runtime/scripts/build_runtime.sh                 # once, and after node.lock / dsh / profile changes (~4 min)
+cd apps/android && ./gradlew :core:test :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+node scripts/test-device.mjs                     # 19 checks on the attached phone, no model needed
+KILN_LOCAL=qwen3:14b scripts/ask.sh --new "Build me a tea timer"   # drive the agent (Ollama on this Mac)
+scripts/aosp_prebuilt.sh [debug]                 # fill aosp/…/prebuilt from a build
+scripts/aosp_emulator.sh                         # phase 2 layout on the AOSP emulator + checks
+```
+
+Debug builds only: launch extras `provider`, `localModel`, `localUrl`, `model`, `newConversation`,
+`prompt64` (base64; `am start` splits plain strings), and `files/debug-mcp.json` (MCP port + token).
+The model is set in Settings: a DeepSeek API key (the person adds it; never type keys for them) or
+an OpenAI-compatible endpoint. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama on the Mac.
+
+## How it fits together
+
+- `AgentRuntime` spawns `libnode.so --use-bundled-ca --expose-internals --import kiln-preload.mjs
+  dsh/lib/bin.js --profile kiln` (cwd = `files/workspace`, `DSH_HOME=files/dsh-home`) and speaks
+  ACP. `session/new` passes Kiln's MCP server as an HTTP server named `kiln` with the bearer token.
+- Tools: `phone_*` (one per broker action), `plugin_install/open/list/rollback/remove`, `present`.
+- **Policy** (`core/caps/Policy.kt`): agent → LOW runs, MEDIUM asks once per conversation, HIGH asks
+  every time; plugin → only the capabilities the person approved at install, HIGH still asks every
+  time. The approval sheet is drawn by Kiln above all surfaces; every call lands in the audit log
+  (Activity tab), and medium/high use shows live in the system strip.
+- **Plugins**: the agent writes `workspace/plugins/<id>/` (kiln.json + files). `plugin_install`
+  snapshots a new version, runs it headless with mocked capabilities (`kilnSelfTest`, undeclared
+  capability use fails), asks the person to approve its capabilities, then makes it current.
+  Each plugin has its own origin `https://<id>.p.kiln.local`, a CSP, and no network except
+  `kiln.fetch` through `net:<host>` grants. Presented views: `https://present.kiln.local`.
+
+## Pitfalls
+
+- Android can't exec from app data: node and its libraries ship as `jniLibs/arm64-v8a/lib*.so`
+  with `useLegacyPackaging` (extracted). Versioned sonames are renamed (`rename-sonames.mjs`).
+- dsh on Android needs: `node-addon-require-builtin` → JS shim + `--expose-internals`; the flock
+  addon compiled with the NDK and its loader patched for `android`; hard links (SELinux denies)
+  → `kiln-preload.mjs` copy fallback; `--use-bundled-ca` for TLS.
+- Small local models wander: the profile disables bash, jobs, subagents, teams, workflow and goal
+  tools. qwen3:4b still loops on tools; use DeepSeek or a ≥14B local model for real runs.
+- OnePlus refuses `pm grant`: the app asks for runtime permissions itself (AndroidPermissions).
+- A bundled system app's native libraries are not extracted by the package manager: phase 2
+  installs them next to the APK (`kiln.mk` PRODUCT_COPY_FILES), and node as the executable
+  `/system/bin/kiln-node` (copied files are 0644: exec fails with EACCES). The runtime prefers it.
+- Phase 2 emulator: default permissions only apply to a newly set-up user (the check creates
+  one); the writable overlay is ~300 MB (release APK only); stop the framework before replacing
+  the APK. Local Ollama models need `num_ctx` ≥ 16K (Ollama's 4K default silently truncates).
+
+## Releasing
+
+`scripts/cut_release.sh kiln --dry-run`, then without `--dry-run`: bumps `package.json`, tags
+`kiln-v<version>`. No store workflow yet.

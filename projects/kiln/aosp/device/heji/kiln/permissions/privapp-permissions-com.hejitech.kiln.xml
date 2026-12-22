@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Privileged permissions Kiln may hold as /system/priv-app/Kiln. Every privileged permission in
+     its manifest must be listed here, or the system refuses to boot (enforced allowlist). -->
+<permissions>
+    <privapp-permissions package="com.hejitech.kiln">
+        <!-- Kiln's approval sheet comes up over whatever is on screen, not as a notification. -->
+        <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    </privapp-permissions>
+</permissions>

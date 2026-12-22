@@ -1,0 +1,242 @@
+package com.hejitech.kiln.surface
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.net.Uri
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.hejitech.kiln.broker.Broker
+import com.hejitech.kiln.core.caps.Caller
+import com.hejitech.kiln.core.caps.Capabilities
+import com.hejitech.kiln.core.plugins.PluginStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.Locale
+
+/**
+ * What a web surface is showing: a plugin version, or one-off UI the agent presented.
+ * Every surface has its own origin (`https://<id>.p.kiln.local`, `https://present.kiln.local`), so
+ * plugins never share storage or cookies.
+ */
+sealed interface SurfaceTarget {
+    val url: String
+
+    data class Plugin(val id: String, val version: Int, val entry: String, val testMode: Boolean = false) : SurfaceTarget {
+        override val url get() = "https://$id.p.kiln.local/v$version/$entry"
+    }
+
+    data class Presented(val file: String) : SurfaceTarget {
+        override val url get() = "https://present.kiln.local/$file"
+    }
+
+    companion object {
+        /** Parses a URL stored in the timeline back into a target. */
+        fun parse(url: String): SurfaceTarget? {
+            val u = Uri.parse(url)
+            val host = u.host ?: return null
+            return when {
+                host == "present.kiln.local" -> Presented(u.lastPathSegment ?: return null)
+                host.endsWith(".p.kiln.local") -> {
+                    val segs = u.pathSegments
+                    val v = segs.firstOrNull()?.removePrefix("v")?.toIntOrNull() ?: return null
+                    Plugin(host.removeSuffix(".p.kiln.local"), v, segs.drop(1).joinToString("/"))
+                }
+                else -> null
+            }
+        }
+    }
+}
+
+/** Builds web surfaces. Serves Kiln's own files, blocks every other network request. */
+class Surfaces(
+    private val context: Context,
+    private val store: PluginStore,
+    private val broker: Broker,
+    private val presentDir: File,
+    private val mediaDir: File,
+    /** A plugin asked the agent for something (kiln.agent). */
+    private val onAgentRequest: (pluginName: String, text: String) -> Unit,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val bridgeJs by lazy { context.assets.open("kiln.js").readBytes().decodeToString() }
+
+    /** For tests: what a surface reported (console errors, actions it used, denials). */
+    class Report {
+        val errors = mutableListOf<String>()
+        val actions = mutableListOf<String>()
+        val logs = mutableListOf<String>()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun create(target: SurfaceTarget, onClose: () -> Unit = {}, report: Report? = null): WebView {
+        val caller: Caller = when (target) {
+            is SurfaceTarget.Plugin -> {
+                val state = store.state(target.id)
+                val v = state?.versions?.firstOrNull { it.version == target.version }
+                val grants = if (target.testMode) v?.manifest?.capabilities.orEmpty() else v?.approved.orEmpty()
+                Caller.Plugin(target.id, v?.manifest?.name ?: target.id, target.version, grants.toSet())
+            }
+            is SurfaceTarget.Presented -> Caller.Plugin("present", "Presented view", 0, emptySet())
+        }
+        val web = WebView(context)
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mediaPlaybackRequiresUserGesture = true
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+        }
+        web.setBackgroundColor(0xFF0E0F11.toInt())
+        web.addJavascriptInterface(Bridge(web, target, caller, onClose, report), "KilnNative")
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                val line = "${m.messageLevel().name.lowercase(Locale.ROOT)}: ${m.message()} (${m.sourceId().substringAfterLast('/')}:${m.lineNumber()})"
+                report?.logs?.add(line)
+                if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) report?.errors?.add(line)
+                return true
+            }
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse = serve(req.url, target)
+            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                // Navigation stays inside the surface's own origin.
+                return Uri.parse(target.url).host != req.url.host
+            }
+        }
+        web.loadUrl(target.url)
+        return web
+    }
+
+    private fun serve(url: Uri, target: SurfaceTarget): WebResourceResponse {
+        val host = url.host ?: return deny()
+        val path = url.path.orEmpty().trimStart('/')
+        if (path.contains("..")) return deny()
+        if (path.startsWith("media/")) return file(File(mediaDir, path.removePrefix("media/")), url)
+        return when {
+            target is SurfaceTarget.Presented && host == "present.kiln.local" -> file(File(presentDir, path), url)
+            target is SurfaceTarget.Plugin && host == "${target.id}.p.kiln.local" -> {
+                val v = path.substringBefore('/').removePrefix("v").toIntOrNull() ?: return deny()
+                file(File(store.versionDir(target.id, v), path.substringAfter('/')), url)
+            }
+            else -> deny()
+        }
+    }
+
+    private fun file(f: File, url: Uri): WebResourceResponse {
+        if (!f.isFile) return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        val ext = f.extension.lowercase(Locale.ROOT)
+        val mime = MIME[ext] ?: "application/octet-stream"
+        var bytes = f.readBytes()
+        if (ext == "html" || ext == "htm") bytes = inject(bytes.decodeToString(), url).toByteArray()
+        return WebResourceResponse(mime, "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(bytes))
+    }
+
+    /** Puts the content security policy and the bridge first in every page. */
+    private fun inject(html: String, url: Uri): String {
+        val origin = "https://${url.host}"
+        val csp = "default-src $origin https://*.kiln.local 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src $origin; form-action 'none'"
+        val head = "<meta http-equiv=\"Content-Security-Policy\" content=\"$csp\"><script>$bridgeJs</script>"
+        val i = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(html)
+        return if (i != null) html.substring(0, i.range.last + 1) + head + html.substring(i.range.last + 1)
+        else "<!doctype html><head>$head</head>$html"
+    }
+
+    private fun deny() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    private inner class Bridge(
+        private val web: WebView,
+        private val target: SurfaceTarget,
+        private val caller: Caller,
+        private val onClose: () -> Unit,
+        private val report: Report?,
+    ) {
+        @JavascriptInterface
+        fun info(): String = buildJsonObject {
+            val p = caller as Caller.Plugin
+            put("id", p.id); put("name", p.name); put("version", p.version)
+            putJsonArray("capabilities") { p.grants.forEach { add(JsonPrimitive(it)) } }
+        }.toString()
+
+        @JavascriptInterface
+        fun call(id: Int, action: String, argsJson: String) {
+            scope.launch {
+                val args = runCatching { com.hejitech.kiln.core.acp.KilnJson.parseToJsonElement(argsJson) as JsonObject }.getOrDefault(JsonObject(emptyMap()))
+                if (target is SurfaceTarget.Plugin && target.testMode) {
+                    // Tests exercise the plugin without touching the phone: check grants, return nothing.
+                    report?.actions?.add(action)
+                    val action0 = broker.actions().firstOrNull { it.name == action }
+                    val grant = action0?.let { runCatching { it.grant(args) }.getOrNull() }
+                    val p = caller as Caller.Plugin
+                    if (action0 == null) report?.errors?.add("called unknown action $action")
+                    else if (grant == null || Capabilities.of(grant) == null || grant !in p.grants) report?.errors?.add("used $action ($grant) without declaring it in kiln.json")
+                    settle(id, true, TEST_RESULTS[action] ?: "null")
+                    return@launch
+                }
+                runCatching { broker.invoke(caller, action, args) }
+                    .onSuccess { settle(id, true, it.toString()) }
+                    .onFailure { settle(id, false, JsonPrimitive(it.message ?: "failed").toString()) }
+            }
+        }
+
+        private fun settle(id: Int, ok: Boolean, json: String) {
+            web.evaluateJavascript("window.__kilnSettle($id, $ok, ${JsonPrimitive(json)})", null)
+        }
+
+        @JavascriptInterface
+        fun agent(text: String) {
+            if (target is SurfaceTarget.Plugin && target.testMode) { report?.actions?.add("agent"); return }
+            scope.launch { onAgentRequest((caller as Caller.Plugin).name, text.take(2000)) }
+        }
+
+        @JavascriptInterface
+        fun close() { scope.launch { onClose() } }
+
+        @JavascriptInterface
+        fun log(level: String, message: String) {
+            val line = "$level: $message"
+            report?.logs?.add(line)
+            if (level == "error") report?.errors?.add(line)
+        }
+    }
+
+    companion object {
+        /** Plausible empty answers for test runs, so plugin code that reads results doesn't trip on null. */
+        val TEST_RESULTS = mapOf(
+            "data.list" to "{}",
+            "alarm.list" to "[]",
+            "contacts.search" to "[]",
+            "sms.read" to "[]",
+            "device.status" to """{"batteryPercent":80,"charging":false,"network":"wifi","localTime":"2026-01-01T09:00","timeZone":"UTC","model":"test","android":"16"}""",
+            "location.get" to """{"latitude":0,"longitude":0,"accuracyMeters":10,"at":"2026-01-01T09:00:00Z"}""",
+            "camera.photo" to """{"path":"","url":"","bytes":0}""",
+            "net.fetch" to """{"status":200,"contentType":"application/json","body":"{}"}""",
+            "sensors.read" to """{"sensor":"light","values":[0]}""",
+            "alarm.set" to """{"id":1,"ringsAt":"2026-01-01T09:00"}""",
+            "notify" to """{"id":1}""",
+            "clipboard.read" to """{"text":""}""",
+        )
+
+        val MIME = mapOf(
+            "html" to "text/html", "htm" to "text/html", "js" to "text/javascript", "mjs" to "text/javascript",
+            "css" to "text/css", "json" to "application/json", "svg" to "image/svg+xml", "png" to "image/png",
+            "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "webp" to "image/webp", "gif" to "image/gif",
+            "woff2" to "font/woff2", "txt" to "text/plain", "mp3" to "audio/mpeg", "wav" to "audio/wav",
+        )
+    }
+}

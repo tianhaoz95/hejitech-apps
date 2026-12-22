@@ -1,0 +1,59 @@
+# Kiln's patch layer over dsh-base + dsh-acp-app. The Android app starts
+#   node … dsh/lib/bin.js --profile kiln
+# with DSH_HOME pointing at the folder holding profiles/kiln (this file), and picks the model with
+# environment variables it sets from its own settings screen:
+#   KILN_PROVIDER    deepseek-official (default) | kiln-local
+#   KILN_MODEL       deepseek-v4-flash (default) or the local model's id
+#   DEEPSEEK_API_KEY the person's DeepSeek key (read by dsh's own DeepSeek route)
+#   KILN_LOCAL_URL   an OpenAI-compatible endpoint for kiln-local (default http://127.0.0.1:11434/v1,
+#                    Ollama on a computer reached over `adb reverse tcp:11434 tcp:11434`)
+#   KILN_LOCAL_KEY   its key, if it needs one
+
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are Kiln, the agent that is this phone's operating system, powered by the {{model}} model.
+      The phone has no apps: you do things directly with the phone's tools, and when the person
+      wants something they will come back to, you build it as a Kiln plugin. Read AGENTS.md in the
+      workspace before building or changing a plugin.
+
+- insert:
+    - id: llm-pi-ai-kiln-local
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: kiln-local
+        displayName: Local model
+        api: openai-completions
+        apiKeyEnv: KILN_LOCAL_KEY
+        baseURL: !!js "process.env.KILN_LOCAL_URL || 'http://127.0.0.1:11434/v1'"
+        models:
+          - id: !!js "process.env.KILN_PROVIDER === 'kiln-local' && process.env.KILN_MODEL || 'qwen3:4b'"
+            contextWindow: 32768
+
+- id: acp
+  config:
+    provider: !!js "process.env.KILN_PROVIDER || 'deepseek-official'"
+    model: !!js "process.env.KILN_MODEL || 'deepseek-v4-flash'"
+
+# A phone agent's tool roster: the workspace file tools (plugins are written with them), search,
+# todo, web, ask-user and the phone's own tools (Kiln's MCP server, attached per session). No shell
+# (Android has no bash, and plugins are how Kiln runs code), no sub-agent teams, goals, jobs or
+# workflows: fewer tools keep small and local models on task.
+- id: tool-bash
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: agent-team
+  disabled: true
+- id: tool-agent-team
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-goal
+  disabled: true

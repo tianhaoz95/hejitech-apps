@@ -1,0 +1,44 @@
+// Kiln plugin bridge, injected at the top of every page Kiln serves. A plugin reaches the phone
+// only through kiln.call(action, args), which the capability broker checks against the plugin's
+// approved kiln.json. There is no other network or device access from a surface.
+(() => {
+  if (window.kiln) return;
+  const pending = new Map();
+  let seq = 0;
+  window.__kilnSettle = (id, ok, json) => {
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    const value = JSON.parse(json);
+    ok ? p.resolve(value) : p.reject(new Error(value));
+  };
+  const call = (action, args) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    KilnNative.call(id, String(action), JSON.stringify(args || {}));
+  });
+  const info = JSON.parse(KilnNative.info());
+  window.kiln = Object.freeze({
+    info,
+    call,
+    /** Ask the agent to do something; the request appears in the person's conversation. */
+    agent: (text) => KilnNative.agent(String(text)),
+    close: () => KilnNative.close(),
+    data: Object.freeze({
+      get: (collection, key) => call('data.get', { collection, key }),
+      put: (collection, key, value) => call('data.put', { collection, key, value }),
+      list: (collection) => call('data.list', { collection }),
+      delete: (collection, key) => call('data.delete', { collection, key }),
+    }),
+    vibrate: (ms) => call('vibrate', { ms }),
+    notify: (title, text) => call('notify', { title, text }),
+    speak: (text) => call('speak', { text }),
+    torch: (on) => call('torch', { on }),
+    location: (precise) => call('location.get', { precise: !!precise }),
+    photo: (front) => call('camera.photo', { front: !!front }),
+    alarm: (label, when) => call('alarm.set', Object.assign({ label }, when)),
+    fetch: (url, options) => call('net.fetch', Object.assign({ url }, options || {})),
+  });
+  window.addEventListener('error', (e) => KilnNative.log('error', `${e.message} (${e.filename}:${e.lineno})`));
+  window.addEventListener('unhandledrejection', (e) => KilnNative.log('error', `unhandled rejection: ${(e.reason && e.reason.message) || e.reason}`));
+})();

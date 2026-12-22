@@ -1,0 +1,95 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// One version for every Kiln surface, bumped by scripts/cut_release.sh kiln.
+val kilnVersion: String = Regex(""""version"\s*:\s*"([^"]+)"""")
+    .find(rootProject.file("../../package.json").readText())?.groupValues?.get(1)
+    ?: error("version not found in projects/kiln/package.json")
+
+// Phase 2 (aosp/): the system image build signs Kiln with the platform key; this switch makes a
+// sideloadable build that requests the same privileged permissions (they are simply not granted).
+android {
+    namespace = "com.hejitech.kiln"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.hejitech.kiln"
+        minSdk = 30
+        targetSdk = 36
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionName = kilnVersion
+        // Termux's Node build is aarch64 only.
+        ndk { abiFilters += "arm64-v8a" }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // No upload key yet: release builds are signed with the debug key for sideloading.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    // libnode.so is an executable: it must be extracted to nativeLibraryDir (the only place an app
+    // may execute code from), so native libraries are stored the legacy, extracted way.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
+    // runtime.zip is already compressed; don't spend time deflating it again.
+    androidResources { noCompress += "zip" }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+}
+
+// The agent runtime (runtime/scripts/build_runtime.sh) must exist before packaging.
+val checkRuntime by tasks.registering {
+    doLast {
+        val zip = file("src/main/assets/runtime.zip")
+        val node = file("src/main/jniLibs/arm64-v8a/libnode.so")
+        if (!zip.exists() || !node.exists()) {
+            throw GradleException("The agent runtime is missing: run projects/kiln/runtime/scripts/build_runtime.sh first")
+        }
+    }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach { dependsOn(checkRuntime) }
+
+dependencies {
+    implementation(project(":core"))
+    implementation(libs.core.ktx)
+    implementation(libs.lifecycle.runtime.ktx)
+    implementation(libs.lifecycle.process)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.activity.compose)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.graphics)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons.extended)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    testImplementation(libs.junit)
+}

@@ -1,0 +1,62 @@
+// Kiln's system app. The APK is the same one that runs as a launcher on stock phones (phase 1),
+// built by projects/kiln and copied here with scripts/aosp_prebuilt.sh.
+android_app_import {
+    name: "Kiln",
+    apk: "prebuilt/Kiln.apk",
+    presigned: true,
+    privileged: true,
+    dex_preopt: {
+        enabled: false,
+    },
+    required: [
+        "kiln-node",
+        "privapp-permissions-com.hejitech.kiln.xml",
+        "default-permissions-com.hejitech.kiln.xml",
+    ],
+    // No apps: these stop being installed when Kiln is. Kept on purpose: SystemUI, Settings,
+    // PermissionController, the Dialer (emergency calls never depend on a generated plugin),
+    // WebView (plugins render in it), and every provider (contacts, telephony, media).
+    overrides: [
+        "Launcher3",
+        "Launcher3QuickStep",
+        "Calendar",
+        "Camera2",
+        "Contacts",
+        "DeskClock",
+        "Gallery2",
+        "Music",
+        "QuickSearchBox",
+        "messaging",
+        "Browser2",
+        "Email",
+        "ExactCalculator",
+        "Etar",
+        "WallpaperPicker",
+    ],
+}
+
+prebuilt_etc {
+    name: "privapp-permissions-com.hejitech.kiln.xml",
+    src: "permissions/privapp-permissions-com.hejitech.kiln.xml",
+    sub_dir: "permissions",
+}
+
+prebuilt_etc {
+    name: "default-permissions-com.hejitech.kiln.xml",
+    src: "permissions/default-permissions-com.hejitech.kiln.xml",
+    sub_dir: "default-permissions",
+}
+
+// Node (Termux's build), which runs dsh. A binary module so it is installed executable (0755) as
+// /system/bin/kiln-node: files copied next to the APK get 0644 and Kiln couldn't exec them (found
+// on the emulator). Its libraries are next to the APK (kiln.mk); Kiln points LD_LIBRARY_PATH there.
+cc_prebuilt_binary {
+    name: "kiln-node",
+    srcs: ["prebuilt/lib/arm64/libnode.so"],
+    stem: "kiln-node",
+    compile_multilib: "64",
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+}

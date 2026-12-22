@@ -1,0 +1,8 @@
+{
+  "name": "kiln-runtime",
+  "private": true,
+  "description": "The agent runtime Kiln carries inside its Android app: DeepSeek Harness (dsh), installed for android-arm64 by scripts/build_runtime.sh. Not an npm workspace: it is installed on its own.",
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.3.0-rc.4"
+  }
+}

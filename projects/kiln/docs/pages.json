@@ -1,0 +1,12 @@
+{
+  "name": "Kiln",
+  "sidebar": [
+    {
+      "text": "Kiln",
+      "items": [
+        { "text": "Overview", "link": "" },
+        { "text": "Decisions", "link": "decisions" }
+      ]
+    }
+  ]
+}

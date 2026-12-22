@@ -218,6 +218,18 @@ export const APPS: App[] = [
     synonyms: ["caffeinate", "amphetamine", "keep awake", "insomnia", "sleep", "clamshell", "lid closed", "pmset"],
   },
   {
+    id: "kiln",
+    name: "Kiln",
+    tagline: "A phone with no apps.",
+    desc: "Talk to the agent that is your phone's operating system. It uses the camera, location, alarms and texts after asking you, and builds what you'll want again as a small plugin it tests and installs with your approval.",
+    icon: "/kiln/icon.svg",
+    platforms: ["Android (home screen)", "AOSP system image"],
+    docs: "/kiln/",
+    backend: "None: everything stays on the phone",
+    ai: "DeepSeek Harness on the phone, with DeepSeek or your own model",
+    synonyms: ["agent os", "ai phone", "launcher", "aosp", "deepseek", "dsh", "no apps", "generative ui"],
+  },
+  {
     id: "polymath",
     name: "Polymath",
     tagline: "Agent-native deep systems learning engine.",

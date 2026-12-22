@@ -1,0 +1,235 @@
+package com.hejitech.kiln.ui
+
+import android.webkit.WebView
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.hejitech.kiln.Kiln
+import com.hejitech.kiln.broker.Approval
+import com.hejitech.kiln.core.caps.Capabilities
+import com.hejitech.kiln.core.caps.Risk
+import com.hejitech.kiln.runtime.RuntimeStatus
+import com.hejitech.kiln.surface.SurfaceTarget
+import kotlinx.coroutines.delay
+
+/**
+ * Kiln's system strip: always on top, drawn natively. Status, model, the tabs, and live
+ * indicators for medium/high-risk capability use in the last 20 seconds (who used what).
+ */
+@Composable
+fun SystemStrip(kiln: Kiln, tab: Tab, onTab: (Tab) -> Unit) {
+    val status by kiln.runtime.status.collectAsState()
+    val model by kiln.runtime.model.collectAsState()
+    val audit by kiln.audit.entries.collectAsState()
+    val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(1000); now.longValue = System.currentTimeMillis() } }
+    val live = audit.takeWhile { now.longValue - it.at < 20_000 }
+        .filter { it.outcome.contains("allowed") && (Capabilities.of(it.grant)?.risk ?: Risk.LOW) != Risk.LOW }
+        .distinctBy { it.grant.substringBefore(':') + it.caller }
+        .take(3)
+
+    Column(Modifier.fillMaxWidth().background(K.bg)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusDot(status)
+            Spacer(Modifier.width(8.dp))
+            Text("kiln", color = K.text, fontFamily = K.mono, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(model ?: statusText(status), style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            live.forEach { e ->
+                val who = if (e.caller == "agent") "agent" else e.caller.removePrefix("plugin:").substringBefore('@')
+                Text(
+                    "● ${e.grant.substringBefore(':')} · $who",
+                    color = if (Capabilities.of(e.grant)?.risk == Risk.HIGH) K.bad else K.warn,
+                    fontFamily = K.mono, fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 6.dp).border(1.dp, K.line, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Tab.entries.forEach { t ->
+                val sel = t == tab
+                Text(
+                    t.label, fontFamily = K.mono, fontSize = 13.sp,
+                    color = if (sel) K.text else K.faint,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onTab(t) }
+                        .background(if (sel) K.panel2 else Color.Transparent).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(1.dp).background(K.line))
+    }
+}
+
+fun statusText(s: RuntimeStatus) = when (s) {
+    RuntimeStatus.Stopped -> "stopped"
+    is RuntimeStatus.Installing -> "setting up ${s.done * 100 / maxOf(s.total, 1)}%"
+    RuntimeStatus.Starting -> "starting…"
+    RuntimeStatus.NeedsModel -> "no model set"
+    RuntimeStatus.Ready -> "ready"
+    RuntimeStatus.Working -> "working"
+    is RuntimeStatus.Failed -> "stopped: error"
+}
+
+@Composable
+fun StatusDot(s: RuntimeStatus) {
+    val color = when (s) {
+        RuntimeStatus.Ready -> K.ok
+        RuntimeStatus.Working, RuntimeStatus.Starting, is RuntimeStatus.Installing -> K.ember
+        is RuntimeStatus.Failed -> K.bad
+        else -> K.faint
+    }
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val a by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
+    val busy = s == RuntimeStatus.Working || s == RuntimeStatus.Starting || s is RuntimeStatus.Installing
+    Box(Modifier.size(9.dp).alpha(if (busy) a else 1f).clip(CircleShape).background(color))
+}
+
+/** The system approval sheet: Kiln asks the person, outside any web surface. */
+@Composable
+fun ApprovalSheet(a: Approval, onAnswer: (String?) -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(enabled = false) {}, contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel)
+                .border(1.dp, K.ember.copy(alpha = 0.6f), RoundedCornerShape(18.dp)).padding(18.dp),
+        ) {
+            Text("KILN · ${a.who.uppercase()}", color = K.ember, fontFamily = K.mono, fontSize = 11.sp, letterSpacing = 1.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(a.title, color = K.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            a.details.forEach { d ->
+                Spacer(Modifier.height(6.dp))
+                Row { Text("·  ", color = K.dim); Text(d, color = K.dim, fontSize = 14.sp) }
+            }
+            Spacer(Modifier.height(16.dp))
+            a.choices.forEach { c ->
+                Text(
+                    c.label,
+                    color = when { c.primary -> Color.Black; c.destructive -> K.bad; else -> K.text },
+                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (c.primary) K.ember else K.panel2).clickable { onAnswer(c.id) }.padding(14.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A web surface embedded in Compose. The WebView lives as long as this composable. */
+@Composable
+fun SurfaceView(kiln: Kiln, url: String, modifier: Modifier, onClose: () -> Unit = {}) {
+    val target = remember(url) { SurfaceTarget.parse(url) }
+    if (target == null) { Text("can't show $url", color = K.bad); return }
+    val holder = remember(url) { arrayOfNulls<WebView>(1) }
+    androidx.compose.runtime.key(url) {
+        AndroidView(
+            factory = { kiln.surfaces.create(target, onClose).also { holder[0] = it } },
+            modifier = modifier,
+        )
+    }
+    DisposableEffect(url) { onDispose { holder[0]?.destroy() } }
+}
+
+/** A plugin, full screen, under a native bar that says what it is and what it may use. */
+@Composable
+fun PluginSurface(kiln: Kiln, id: String, onClose: () -> Unit) {
+    val state = remember(id) { kiln.store.state(id) }
+    val v = state?.currentVersion
+    Column(Modifier.fillMaxSize().background(K.bg).padding(top = 0.dp)) {
+        Row(Modifier.fillMaxWidth().background(K.panel).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(v?.manifest?.icon ?: "◻️", fontSize = 18.sp)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(v?.manifest?.name ?: id, color = K.text, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "v${v?.version ?: "-"} · " + (v?.approved?.joinToString(" ").takeUnless { it.isNullOrBlank() } ?: "no access"),
+                    style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text("✕", color = K.dim, fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onClose).padding(8.dp))
+        }
+        if (v == null) Text("This plugin isn't installed.", color = K.dim, modifier = Modifier.padding(20.dp))
+        else SurfaceView(kiln, "https://$id.p.kiln.local/v${v.version}/${v.manifest.entry}", Modifier.fillMaxSize(), onClose)
+    }
+}
+
+/** Just enough Markdown for agent replies: **bold**, `code`, fenced code, bullets. */
+@Composable
+fun MarkdownText(text: String, color: Color = K.text) {
+    val blocks = text.split("```")
+    Column {
+        blocks.forEachIndexed { i, block ->
+            if (i % 2 == 1) {
+                val code = block.substringAfter('\n', block).trimEnd()
+                Text(
+                    code, fontFamily = K.mono, fontSize = 12.sp, color = K.text,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(8.dp)).background(K.panel2).padding(10.dp),
+                )
+            } else if (block.isNotBlank()) {
+                Text(inline(block.trim('\n')), color = color, fontSize = 15.sp, lineHeight = 21.sp)
+            }
+        }
+    }
+}
+
+private fun inline(s: String): AnnotatedString = buildAnnotatedString {
+    val lines = s.lines()
+    lines.forEachIndexed { li, raw ->
+        val line = if (raw.trimStart().startsWith("- ") || raw.trimStart().startsWith("* ")) "• " + raw.trimStart().drop(2) else raw
+        var i = 0
+        while (i < line.length) {
+            when {
+                line.startsWith("**", i) && line.indexOf("**", i + 2) > 0 -> {
+                    val end = line.indexOf("**", i + 2)
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(line.substring(i + 2, end)) }
+                    i = end + 2
+                }
+                line[i] == '`' && line.indexOf('`', i + 1) > 0 -> {
+                    val end = line.indexOf('`', i + 1)
+                    withStyle(SpanStyle(fontFamily = K.mono, background = K.panel2, color = K.ember)) { append(line.substring(i + 1, end)) }
+                    i = end + 1
+                }
+                else -> { append(line[i]); i++ }
+            }
+        }
+        if (li < lines.lastIndex) append('\n')
+    }
+}

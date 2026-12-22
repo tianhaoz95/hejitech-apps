@@ -1,0 +1,10 @@
+{
+  "name": "kiln-profile",
+  "private": true,
+  "description": "The dsh profile Kiln boots on the phone: the base bundle and the ACP stdio app, with Kiln's patch layer (cordis.patch.yml).",
+  "dsh": {
+    "profile": {
+      "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-acp-app"]
+    }
+  }
+}

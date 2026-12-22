@@ -1,0 +1,594 @@
+package com.hejitech.kiln.broker
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.location.LocationManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.StatFs
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.provider.ContactsContract
+import android.provider.Telephony
+import android.speech.tts.TextToSpeech
+import android.telephony.SmsManager
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.core.app.NotificationCompat
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.hejitech.kiln.R
+import com.hejitech.kiln.core.acp.KilnJson
+import com.hejitech.kiln.core.data.DataStore
+import com.hejitech.kiln.core.mcp.Schema
+import com.hejitech.kiln.core.mcp.str
+import com.hejitech.kiln.ui.MainActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.DateFormat
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+private fun JsonObject.int(k: String) = this[k]?.jsonPrimitive?.intOrNull
+private fun JsonObject.long(k: String) = this[k]?.jsonPrimitive?.longOrNull
+private fun JsonObject.bool(k: String) = this[k]?.jsonPrimitive?.booleanOrNull
+private fun JsonObject.need(k: String) = str(k)?.takeIf { it.isNotBlank() } ?: throw BrokerException("missing \"$k\"")
+private fun obj(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject {
+    pairs.forEach { (k, v) ->
+        when (v) {
+            null -> put(k, JsonNull)
+            is JsonElement -> put(k, v)
+            is Number -> put(k, v)
+            is Boolean -> put(k, v)
+            else -> put(k, v.toString())
+        }
+    }
+}
+
+@Serializable
+data class AlarmEntry(val id: Int, val at: Long, val label: String, val by: String)
+
+/**
+ * Everything the phone can do, as broker [Action]s. Each one is small and direct: Kiln has no
+ * apps to delegate to, so the clock, camera, messages and contacts live here.
+ */
+class PhoneActions(
+    private val context: Context,
+    private val perms: AndroidPermissions,
+    private val data: DataStore,
+    private val mediaDir: File,
+) {
+    private val io = Dispatchers.IO
+
+    fun all(): Map<String, Action> = listOf(
+        device(), vibrate(), torch(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
+        alarmSet(), alarmList(), alarmCancel(), location(), camera(), contacts(), smsSend(), smsRead(),
+        call(), dataGet(), dataList(), dataPut(), dataDelete(), netFetch(),
+    ).associateBy { it.name }
+
+    // --- low risk ---
+
+    private fun device() = Action(
+        "device.status", "The battery, network, storage, time and phone model.",
+        Schema.obj(props = emptyMap()), { "device" }, { "Read device status" },
+    ) {
+        val bm = context.getSystemService(BatteryManager::class.java)
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        val net = when {
+            caps == null -> "offline"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+            else -> "other"
+        }
+        val stat = StatFs(context.filesDir.path)
+        obj(
+            "batteryPercent" to bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
+            "charging" to bm.isCharging,
+            "network" to net,
+            "freeStorageMb" to stat.availableBytes / 1_000_000,
+            "localTime" to LocalDateTime.now().toString(),
+            "timeZone" to ZoneId.systemDefault().id,
+            "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
+            "android" to Build.VERSION.RELEASE,
+        )
+    }
+
+    private fun vibrate() = Action(
+        "vibrate", "Vibrate the phone.",
+        Schema.obj(props = mapOf("ms" to Schema.int("How long, 10-3000 ms (default 300)"))),
+        { "vibrate" }, { "Vibrate" },
+    ) { a ->
+        val ms = (a.int("ms") ?: 300).coerceIn(10, 3000).toLong()
+        context.getSystemService(VibratorManager::class.java).defaultVibrator
+            .vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+        obj("ok" to true)
+    }
+
+    private fun torch() = Action(
+        "torch", "Turn the flashlight on or off.",
+        Schema.obj(listOf("on"), mapOf("on" to Schema.bool("true for on"))),
+        { "torch" }, { a -> if (a.bool("on") == true) "Turn the flashlight on" else "Turn the flashlight off" },
+    ) { a ->
+        val cm = context.getSystemService(CameraManager::class.java)
+        val id = cm.cameraIdList.firstOrNull {
+            cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        } ?: throw BrokerException("this phone has no flashlight")
+        cm.setTorchMode(id, a.bool("on") == true)
+        obj("on" to (a.bool("on") == true))
+    }
+
+    private var tts: TextToSpeech? = null
+    private suspend fun ttsReady(): TextToSpeech = tts ?: suspendCancellableCoroutine { c ->
+        var engine: TextToSpeech? = null
+        engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) { tts = engine; c.resume(engine!!) }
+            else c.resumeWithException(BrokerException("text to speech is not available"))
+        }
+    }
+
+    private fun speak() = Action(
+        "speak", "Read text aloud.",
+        Schema.obj(listOf("text"), mapOf("text" to Schema.str("What to say (up to 2,000 characters)"))),
+        { "speak" }, { a -> "Say \"${a.str("text")?.take(60)}\"" },
+    ) { a ->
+        val t = ttsReady()
+        t.speak(a.need("text").take(2000), TextToSpeech.QUEUE_ADD, null, "kiln-${System.nanoTime()}")
+        obj("ok" to true)
+    }
+
+    private fun sensors() = Action(
+        "sensors.read", "One reading of a sensor: motion (accelerometer, m/s²), light (lux) or pressure (hPa).",
+        Schema.obj(listOf("sensor"), mapOf("sensor" to Schema.enum("Which sensor", listOf("motion", "light", "pressure")))),
+        { "sensors" }, { a -> "Read the ${a.str("sensor")} sensor" },
+    ) { a ->
+        val type = when (a.need("sensor")) {
+            "motion" -> Sensor.TYPE_ACCELEROMETER
+            "light" -> Sensor.TYPE_LIGHT
+            "pressure" -> Sensor.TYPE_PRESSURE
+            else -> throw BrokerException("unknown sensor")
+        }
+        val sm = context.getSystemService(SensorManager::class.java)
+        val sensor = sm.getDefaultSensor(type) ?: throw BrokerException("this phone has no ${a.str("sensor")} sensor")
+        val values = withTimeout(5000) {
+            suspendCancellableCoroutine { c ->
+                val l = object : SensorEventListener {
+                    override fun onSensorChanged(e: SensorEvent) { sm.unregisterListener(this); if (c.isActive) c.resume(e.values.toList()) }
+                    override fun onAccuracyChanged(s: Sensor?, acc: Int) {}
+                }
+                sm.registerListener(l, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+                c.invokeOnCancellation { sm.unregisterListener(l) }
+            }
+        }
+        obj("sensor" to a.str("sensor"), "values" to buildJsonArray { values.forEach { add(JsonPrimitive(it)) } })
+    }
+
+    private fun clipboardWrite() = Action(
+        "clipboard.write", "Put text on the clipboard.",
+        Schema.obj(listOf("text"), mapOf("text" to Schema.str("Text to copy"))),
+        { "clipboard.write" }, { "Copy text to the clipboard" },
+    ) { a ->
+        withContext(Dispatchers.Main) {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Kiln", a.need("text")))
+        }
+        obj("ok" to true)
+    }
+
+    private fun clipboardRead() = Action(
+        "clipboard.read", "Read the text on the clipboard (only works while Kiln is on screen).",
+        Schema.obj(props = emptyMap()), { "clipboard.read" }, { "Read the clipboard" },
+    ) {
+        val text = withContext(Dispatchers.Main) {
+            context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+        }
+        obj("text" to text)
+    }
+
+    // --- medium risk ---
+
+    private fun notify() = Action(
+        "notify", "Show a notification.",
+        Schema.obj(listOf("title"), mapOf("title" to Schema.str("Title"), "text" to Schema.str("Body"))),
+        { "notify" }, { a -> "Show a notification: \"${a.str("title")}\"" },
+    ) { a ->
+        if (!perms.ensure(Manifest.permission.POST_NOTIFICATIONS)) throw BrokerException("notifications are turned off for Kiln")
+        val nm = context.getSystemService(NotificationManager::class.java)
+        ensureChannels(context)
+        val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+        nm.notify(
+            id,
+            NotificationCompat.Builder(context, CHANNEL_KILN)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(a.need("title").take(100))
+                .setContentText(a.str("text")?.take(500))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(a.str("text")?.take(500)))
+                .setContentIntent(openKiln(context))
+                .setAutoCancel(true)
+                .build(),
+        )
+        obj("id" to id)
+    }
+
+    private val alarmPrefs get() = context.getSharedPreferences("kiln-alarms", Context.MODE_PRIVATE)
+    private fun loadAlarms(): List<AlarmEntry> = runCatching {
+        KilnJson.decodeFromString(ListSerializer(AlarmEntry.serializer()), alarmPrefs.getString("alarms", "[]")!!)
+    }.getOrDefault(emptyList())
+    private fun saveAlarms(list: List<AlarmEntry>) =
+        alarmPrefs.edit().putString("alarms", KilnJson.encodeToString(ListSerializer(AlarmEntry.serializer()), list)).apply()
+
+    private fun parseWhen(a: JsonObject): Long {
+        a.long("inMinutes")?.let { return System.currentTimeMillis() + it * 60_000 }
+        a.int("inSeconds")?.let { return System.currentTimeMillis() + it * 1000L }
+        val at = a.need("at")
+        return runCatching { Instant.parse(at).toEpochMilli() }.getOrElse {
+            runCatching { LocalDateTime.parse(at).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+                .getOrElse { throw BrokerException("\"at\" must be an ISO time like 2026-12-22T07:30") }
+        }
+    }
+
+    private fun alarmSet() = Action(
+        "alarm.set", "Set an alarm or reminder that rings and notifies at a time, even if the phone sleeps. Give \"at\" (local ISO time like 2026-12-22T07:30), \"inMinutes\" or \"inSeconds\".",
+        Schema.obj(
+            listOf("label"),
+            mapOf(
+                "label" to Schema.str("What it is for"),
+                "at" to Schema.str("Local time, ISO 8601"),
+                "inMinutes" to Schema.int("Minutes from now"),
+                "inSeconds" to Schema.int("Seconds from now"),
+            ),
+        ),
+        { "alarm" },
+        { a -> "Set an alarm \"${a.str("label")}\" for ${runCatching { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(parseWhen(a))) }.getOrDefault("?")}" },
+    ) { a ->
+        val at = parseWhen(a)
+        if (at < System.currentTimeMillis() - 60_000) throw BrokerException("that time is in the past")
+        val list = loadAlarms()
+        val entry = AlarmEntry((list.maxOfOrNull { it.id } ?: 0) + 1, at, a.need("label").take(100), "kiln")
+        saveAlarms(list + entry)
+        schedule(context, entry)
+        obj("id" to entry.id, "ringsAt" to Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime().toString())
+    }
+
+    private fun alarmList() = Action(
+        "alarm.list", "The alarms that are set.", Schema.obj(props = emptyMap()), { "alarm" }, { "List alarms" },
+    ) {
+        val now = System.currentTimeMillis()
+        val live = loadAlarms().filter { it.at > now - 60_000 }
+        saveAlarms(live)
+        buildJsonArray {
+            live.forEach { add(obj("id" to it.id, "label" to it.label, "at" to Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDateTime().toString())) }
+        }
+    }
+
+    private fun alarmCancel() = Action(
+        "alarm.cancel", "Cancel an alarm by id.",
+        Schema.obj(listOf("id"), mapOf("id" to Schema.int("Alarm id from alarm.set or alarm.list"))),
+        { "alarm" }, { a -> "Cancel alarm ${a.int("id")}" },
+    ) { a ->
+        val id = a.int("id") ?: throw BrokerException("missing \"id\"")
+        val list = loadAlarms()
+        val entry = list.firstOrNull { it.id == id } ?: throw BrokerException("no alarm $id")
+        context.getSystemService(AlarmManager::class.java).cancel(alarmIntent(context, entry))
+        saveAlarms(list - entry)
+        obj("cancelled" to id)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun location() = Action(
+        "location.get", "Where the phone is now (latitude, longitude, accuracy in meters).",
+        Schema.obj(props = mapOf("precise" to Schema.bool("Precise (GPS) instead of approximate"))),
+        { "location" }, { a -> if (a.bool("precise") == true) "Get your precise location" else "Get your approximate location" },
+    ) { a ->
+        val precise = a.bool("precise") == true
+        val perm = if (precise) Manifest.permission.ACCESS_FINE_LOCATION else Manifest.permission.ACCESS_COARSE_LOCATION
+        if (!perms.ensure(perm)) throw BrokerException("location permission is off for Kiln")
+        val lm = context.getSystemService(LocationManager::class.java)
+        val provider = when {
+            Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+            precise && lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            else -> LocationManager.NETWORK_PROVIDER
+        }
+        val loc = withTimeout(20_000) {
+            suspendCancellableCoroutine { c ->
+                val cancel = CancellationSignal()
+                lm.getCurrentLocation(provider, cancel, Executors.newSingleThreadExecutor()) { l -> if (c.isActive) c.resume(l) }
+                c.invokeOnCancellation { cancel.cancel() }
+            }
+        } ?: lm.getLastKnownLocation(provider) ?: throw BrokerException("no location fix")
+        obj(
+            "latitude" to loc.latitude, "longitude" to loc.longitude, "accuracyMeters" to loc.accuracy,
+            "at" to Instant.ofEpochMilli(loc.time).toString(),
+        )
+    }
+
+    private fun camera() = Action(
+        "camera.photo", "Take a photo with the back (or front) camera. Returns its file path and the URL a plugin can show it at. Kiln must be on screen.",
+        Schema.obj(props = mapOf("front" to Schema.bool("Use the front camera"))),
+        { "camera" }, { a -> if (a.bool("front") == true) "Take a photo with the front camera" else "Take a photo" },
+    ) { a ->
+        if (!perms.ensure(Manifest.permission.CAMERA)) throw BrokerException("camera permission is off for Kiln")
+        mediaDir.mkdirs()
+        val file = File(mediaDir, "photo-${System.currentTimeMillis()}.jpg")
+        val provider = suspendCancellableCoroutine<ProcessCameraProvider> { c ->
+            val f = ProcessCameraProvider.getInstance(context)
+            f.addListener({ runCatching { f.get() }.onSuccess { c.resume(it) }.onFailure { c.resumeWithException(it) } }, Executors.newSingleThreadExecutor())
+        }
+        val capture = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+        val selector = if (a.bool("front") == true) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        withContext(Dispatchers.Main) {
+            provider.unbindAll()
+            provider.bindToLifecycle(ProcessLifecycleOwner.get(), selector, capture)
+        }
+        try {
+            withTimeout(15_000) {
+                suspendCancellableCoroutine { c ->
+                    capture.takePicture(
+                        ImageCapture.OutputFileOptions.Builder(file).build(), Executors.newSingleThreadExecutor(),
+                        object : ImageCapture.OnImageSavedCallback {
+                            override fun onImageSaved(r: ImageCapture.OutputFileResults) { c.resume(Unit) }
+                            override fun onError(e: ImageCaptureException) { c.resumeWithException(BrokerException("camera: ${e.message}")) }
+                        },
+                    )
+                }
+            }
+        } finally {
+            withContext(Dispatchers.Main) { provider.unbindAll() }
+        }
+        obj("path" to file.absolutePath, "url" to "https://kiln.local/media/${file.name}", "bytes" to file.length())
+    }
+
+    private fun contacts() = Action(
+        "contacts.search", "Find contacts by name; returns names and phone numbers.",
+        Schema.obj(listOf("query"), mapOf("query" to Schema.str("Part of a name"), "limit" to Schema.int("At most this many (default 10)"))),
+        { "contacts" }, { a -> "Look up \"${a.str("query")}\" in your contacts" },
+    ) { a ->
+        if (!perms.ensure(Manifest.permission.READ_CONTACTS)) throw BrokerException("contacts permission is off for Kiln")
+        val limit = (a.int("limit") ?: 10).coerceIn(1, 50)
+        withContext(io) {
+            buildJsonArray {
+                context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.TYPE),
+                    "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?", arrayOf("%${a.need("query")}%"),
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                )?.use { c ->
+                    var n = 0
+                    while (c.moveToNext() && n++ < limit) {
+                        add(obj("name" to c.getString(0), "number" to c.getString(1),
+                            "type" to ContactsContract.CommonDataKinds.Phone.getTypeLabel(context.resources, c.getInt(2), "").toString()))
+                    }
+                }
+            }
+        }
+    }
+
+    // --- high risk: the person confirms every call ---
+
+    private fun smsSend() = Action(
+        "sms.send", "Send a text message. The person confirms every message on the system sheet.",
+        Schema.obj(listOf("to", "text"), mapOf("to" to Schema.str("Phone number"), "text" to Schema.str("Message"))),
+        { "sms.send" }, { a -> "Text ${a.str("to")}: \"${a.str("text")?.take(160)}\"" },
+    ) { a ->
+        if (!perms.ensure(Manifest.permission.SEND_SMS)) throw BrokerException("SMS permission is off for Kiln")
+        val sms = context.getSystemService(SmsManager::class.java)
+        val parts = sms.divideMessage(a.need("text"))
+        sms.sendMultipartTextMessage(a.need("to"), null, parts, null, null)
+        obj("sent" to true, "parts" to parts.size)
+    }
+
+    private fun smsRead() = Action(
+        "sms.read", "Read recent text messages (newest first). The person confirms every time: texts hold sign-in codes.",
+        Schema.obj(props = mapOf("from" to Schema.str("Only from this number or name"), "limit" to Schema.int("At most this many (default 10)"))),
+        { "sms.read" }, { a -> "Read your ${a.int("limit") ?: 10} latest texts" + (a.str("from")?.let { " from $it" } ?: "") },
+    ) { a ->
+        if (!perms.ensure(Manifest.permission.READ_SMS)) throw BrokerException("SMS permission is off for Kiln")
+        val limit = (a.int("limit") ?: 10).coerceIn(1, 50)
+        val from = a.str("from")
+        withContext(io) {
+            buildJsonArray {
+                context.contentResolver.query(
+                    Telephony.Sms.Inbox.CONTENT_URI, arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+                    from?.let { "${Telephony.Sms.ADDRESS} LIKE ?" }, from?.let { arrayOf("%$it%") }, "${Telephony.Sms.DATE} DESC",
+                )?.use { c ->
+                    var n = 0
+                    while (c.moveToNext() && n++ < limit) {
+                        add(obj("from" to c.getString(0), "text" to c.getString(1), "at" to Instant.ofEpochMilli(c.getLong(2)).toString()))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun call() = Action(
+        "phone.call", "Place a phone call. The person confirms every call.",
+        Schema.obj(listOf("number"), mapOf("number" to Schema.str("Phone number"))),
+        { "phone.call" }, { a -> "Call ${a.str("number")}" },
+    ) { a ->
+        val number = a.need("number")
+        if (!Regex("^[+0-9 ()*#.-]{2,32}$").matches(number)) throw BrokerException("not a phone number")
+        if (!perms.ensure(Manifest.permission.CALL_PHONE)) throw BrokerException("phone permission is off for Kiln")
+        context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        obj("calling" to number)
+    }
+
+    // --- the person's data ---
+
+    private fun coll(a: JsonObject) = a.need("collection")
+
+    private fun dataGet() = Action(
+        "data.get", "One record from a collection of the person's data.",
+        Schema.obj(listOf("collection", "key"), mapOf("collection" to Schema.str("Collection name"), "key" to Schema.str("Record key"))),
+        { a -> "data:${coll(a)}" }, { a -> "Read ${a.str("key")} in ${a.str("collection")}" },
+    ) { a -> data.get(coll(a), a.need("key")) ?: JsonNull }
+
+    private fun dataList() = Action(
+        "data.list", "Every record in a collection (an object of key → value). Without a collection: the collection names.",
+        Schema.obj(props = mapOf("collection" to Schema.str("Collection name"))),
+        { a -> a.str("collection")?.let { "data:$it" } ?: "device" }, { a -> a.str("collection")?.let { "Read $it" } ?: "List your data collections" },
+    ) { a ->
+        val c = a.str("collection")
+        if (c == null) buildJsonArray { data.collections().forEach { add(JsonPrimitive(it)) } } else JsonObject(data.list(c))
+    }
+
+    private fun dataPut() = Action(
+        "data.put", "Create or replace a record (any JSON value) in a collection of the person's data.",
+        Schema.obj(listOf("collection", "key", "value"), mapOf("collection" to Schema.str("Collection name"), "key" to Schema.str("Record key"), "value" to Schema.any("Any JSON value"))),
+        { a -> "data:${coll(a)}" }, { a -> "Save ${a.str("key")} in ${a.str("collection")}" },
+    ) { a ->
+        data.put(coll(a), a.need("key"), a["value"] ?: JsonNull)
+        obj("ok" to true)
+    }
+
+    private fun dataDelete() = Action(
+        "data.delete", "Delete a record.",
+        Schema.obj(listOf("collection", "key"), mapOf("collection" to Schema.str("Collection name"), "key" to Schema.str("Record key"))),
+        { a -> "data:${coll(a)}" }, { a -> "Delete ${a.str("key")} from ${a.str("collection")}" },
+    ) { a -> obj("deleted" to data.delete(coll(a), a.need("key"))) }
+
+    private fun netFetch() = Action(
+        "net.fetch", "Fetch an https URL (for plugins; the agent has its own web tools). Responses are cut at 1 MB.",
+        Schema.obj(
+            listOf("url"),
+            mapOf("url" to Schema.str("https URL"), "method" to Schema.enum("HTTP method", listOf("GET", "POST", "PUT", "DELETE")),
+                "body" to Schema.str("Request body"), "contentType" to Schema.str("Request content type")),
+        ),
+        { a -> "net:" + hostOf(a.need("url")) }, { a -> "Fetch ${a.str("url")?.take(120)}" },
+    ) { a ->
+        val url = URL(a.need("url"))
+        if (url.protocol != "https") throw BrokerException("only https URLs")
+        withContext(io) {
+            val conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = a.str("method") ?: "GET"
+            conn.connectTimeout = 15_000; conn.readTimeout = 30_000
+            conn.setRequestProperty("User-Agent", "Kiln/0.1")
+            a.str("body")?.let { body ->
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", a.str("contentType") ?: "application/json")
+                conn.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val status = conn.responseCode
+            val stream = if (status >= 400) conn.errorStream else conn.inputStream
+            val bytes = stream?.use { s -> s.readNBytes(1_000_000) } ?: ByteArray(0)
+            obj("status" to status, "contentType" to conn.contentType, "body" to String(bytes))
+        }
+    }
+
+    private fun hostOf(u: String): String = runCatching { URL(u).host.lowercase(Locale.ROOT) }.getOrElse { throw BrokerException("bad URL") }
+
+    companion object {
+        const val CHANNEL_KILN = "kiln"
+        const val CHANNEL_ALARM = "alarms"
+        const val CHANNEL_ASK = "approvals"
+
+        fun ensureChannels(context: Context) {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_KILN, "From the agent and plugins", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_ASK, "Questions that need you", NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_ALARM, "Alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+                    setSound(
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
+                    )
+                    enableVibration(true)
+                },
+            )
+        }
+
+        fun openKiln(context: Context): PendingIntent = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        fun alarmIntent(context: Context, e: AlarmEntry): PendingIntent = PendingIntent.getBroadcast(
+            context, e.id,
+            Intent(context, AlarmReceiver::class.java).putExtra("id", e.id).putExtra("label", e.label),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        fun schedule(context: Context, e: AlarmEntry) {
+            val am = context.getSystemService(AlarmManager::class.java)
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(e.at, openKiln(context)), alarmIntent(context, e))
+        }
+
+        fun rescheduleAll(context: Context) {
+            val prefs = context.getSharedPreferences("kiln-alarms", Context.MODE_PRIVATE)
+            val list = runCatching {
+                KilnJson.decodeFromString(ListSerializer(AlarmEntry.serializer()), prefs.getString("alarms", "[]")!!)
+            }.getOrDefault(emptyList())
+            list.filter { it.at > System.currentTimeMillis() }.forEach { schedule(context, it) }
+        }
+    }
+}
+
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        PhoneActions.ensureChannels(context)
+        val label = intent.getStringExtra("label") ?: "Alarm"
+        context.getSystemService(NotificationManager::class.java).notify(
+            10_000 + intent.getIntExtra("id", 0),
+            NotificationCompat.Builder(context, PhoneActions.CHANNEL_ALARM)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(label)
+                .setContentText("Kiln alarm")
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setContentIntent(PhoneActions.openKiln(context))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) PhoneActions.rescheduleAll(context)
+    }
+}

@@ -1,0 +1,66 @@
+# Decisions
+
+Started 2026-12-22 from the owner's brief: *no apps; everything is a DeepSeek Harness plugin built
+on the fly that uses the phone's hardware, plus a browser for presentation; the UI is an AI agent
+system like the dsh desktop app or Claude Code, not a browser. Build phase 1 (a launcher on a stock
+phone) and phase 2 (an AOSP build) autonomously.*
+
+## Product
+
+1. **Name: Kiln** (`com.hejitech.kiln`). Things are made in it, on demand. No backend
+   (`BACKEND=none`), no account.
+2. **The shell is an agent console.** Conversation, collapsible thinking, one row per tool call
+   (status, tool, gist; tap for input/output), a context meter, stop. Presented views and plugins
+   appear *inside* the conversation as cards; a plugin can also go full screen under a native bar
+   that names it and lists what it may use. Tabs: agent, plugins (what was built), activity (the
+   audit log), settings.
+3. **Do it now, or build it.** One-off requests use `phone_*` tools directly; anything the person
+   will come back to becomes a plugin. Throwaway visuals use `present` (no phone access, no network).
+4. **Generate once, test, pin.** A plugin isn't regenerated on each use: `plugin_install` snapshots
+   a version, tests it, and the person approves it; later changes are new versions, with rollback.
+5. **Some things are never generated.** Approvals, the audit log, settings and emergency calling are
+   Kiln's own (in phase 2 the Dialer stays for emergency calls).
+6. **One data store.** Plugins don't own data; the person does. Collections (`data:<name>`) are
+   shared by every plugin granted them, so a new grocery plugin sees the old list.
+
+## Security model
+
+7. **Capability broker, not direct hardware access.** Everything (agent and plugins) goes through
+   one broker: capability → risk → policy → Kiln's approval sheet → action → audit.
+8. **Policy table.** Agent: LOW (device status, vibrate, torch, speak, sensors, clipboard write)
+   runs; MEDIUM (notifications, alarms, location, camera, contacts, clipboard read, data, net) asks
+   once per conversation; HIGH (send/read texts, calls) asks every time. Plugin: only capabilities
+   approved at install; HIGH still asks every time.
+9. **The approval sheet is native.** Drawn by Kiln above every web surface, so a plugin can't
+   draw or fake it. In phase 2 Kiln holds `START_ACTIVITIES_FROM_BACKGROUND` and the sheet comes up
+   over anything; as an app it posts a high-priority notification.
+10. **Plugins are web surfaces, not dsh plugins.** In-process cordis plugins would run with the
+    agent's full power; WebViews give each plugin an origin (`https://<id>.p.kiln.local`), a CSP,
+    no file access, and no network except `kiln.fetch` through `net:<host>` grants.
+11. **The install test is real.** The plugin runs headless with mocked capabilities; console
+    errors, unhandled rejections and any undeclared capability fail it before the person is asked.
+
+## Runtime
+
+12. **dsh on the phone, over ACP.** dsh's `acp` app speaks the Agent Client Protocol on stdio; the
+    native shell is an ACP client. Kiln's phone tools reach dsh as an HTTP MCP server on 127.0.0.1
+    (random port, bearer token) passed in `session/new`.
+13. **Node from Termux.** `nodejs-lts` 24 and its libraries, pinned by SHA-256 (`runtime/node.lock`),
+    shipped as `lib*.so` in jniLibs because apps can't exec from their data directory.
+14. **Profile `kiln`.** dsh-base + dsh-acp-app, Kiln's persona, DeepSeek route plus a `kiln-local`
+    OpenAI-compatible route, and no bash/jobs/subagent/team/workflow/goal tools (a phone has no
+    shell for the agent, and small models wander into them).
+15. **Model is the person's choice.** DeepSeek with their API key (stored encrypted with an Android
+    Keystore key), or their own server. Development uses Ollama on the Mac over `adb reverse`.
+
+## Phase 2
+
+16. **Cuttlefish arm64** (`kiln_cf_arm64`): the same APK as phase 1, installed as a persistent
+    priv-app with pre-granted runtime permissions and a privapp allowlist; the Kiln module
+    `overrides` the launcher and stock apps. Node is a system binary (`/system/bin/kiln-node`):
+    the emulator showed a copied 0644 file next to the APK can't be exec'd.
+17. **No AOSP build here.** AOSP doesn't build on macOS and the Linux box (DGX Spark) was offline,
+    so phase 2 was checked by laying out exactly what the product installs on the stock AOSP
+    arm64 emulator image (test-keys, writable system) with `scripts/aosp_emulator.sh` (16/16, and
+    dsh ran as `priv_app` under enforcing SELinux). The full `m` build and Cuttlefish boot are the
+    next step on a Linux host; see `aosp/README.md`.

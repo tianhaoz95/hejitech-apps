@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+# Built by runtime/scripts/build_runtime.sh
+app/src/main/jniLibs/
+app/src/main/assets/runtime.zip
+app/src/main/assets/runtime.version
