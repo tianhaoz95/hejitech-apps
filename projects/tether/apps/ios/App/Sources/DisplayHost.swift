@@ -53,13 +53,16 @@ public final class DisplayHost: NSObject {
     }
 
     /// Asks iOS 27+ to give the external display to Tether's workspace instead of mirroring.
+    /// Compiled only with the iOS 27 SDK (Xcode 27, Swift 6.4): CI builds with Xcode 26, releases with 27.
     private func registerExternalAccessory(on controller: UIViewController) {
+        #if compiler(>=6.4)
         guard #available(iOS 27.0, *), externalAccessory == nil else { return }
         let config = UISceneConfiguration(name: "External Display", sessionRole: .windowExternalDisplayNonInteractive)
         config.delegateClass = TetherSceneDelegate.self
         let registration = controller.registerSceneAccessory(.externalNonInteractive(sceneConfiguration: config))
         registration.isEnabled = true
         externalAccessory = registration
+        #endif
     }
 
     @discardableResult
