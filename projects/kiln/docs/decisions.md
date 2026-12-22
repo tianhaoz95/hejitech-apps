@@ -100,3 +100,25 @@ phone) and phase 2 (an AOSP build) autonomously.*
     so the image holds it once. Found there: llama.cpp loads its CPU backends from the
     executable's folder or the working directory, and `/system/bin/kiln-llama-server` has them in
     neither, so Kiln starts the server in its library folder.
+
+## Home (2026-12-22)
+
+23. **Home first, the conversation as a sheet.** The owner picked candidate 10, "Carousel", in the
+    shell review (`reports/2026-12-22-kiln-shell-ui`, round 2: "combined Home and Canvas, a fixed set
+    of widgets showing common useful information and then agent made ones"). Home is the first
+    screen: clock (and the next alarm), the phone's own widgets, then "Made by Kiln": the plugin used
+    last runs live (one WebView), the others are glance cards in a swipeable row, a dock of the four
+    most recent, and the ask bar (mic = Android speech input). The ask bar opens the conversation as
+    a sheet; Plugins, Activity and Settings are a tap away. The tabs are gone.
+24. **The fixed widgets are Kiln's own, not broker calls.** Next event (calendar), Weather, Messages
+    (unread texts) and Battery are read by the shell, shown only on Home and never handed to the
+    agent or plugins, which still go through the broker for the same data. Weather is the one network
+    call: the last known location rounded to ~1 km, to api.open-meteo.com (no key), at most hourly,
+    logged in Activity as caller `kiln`. Each widget asks for its Android permission when tapped.
+    The person turns each on or off in Edit Home.
+25. **Plugin glances, drawn natively.** A plugin publishes `kiln.glance({ value, text, rows,
+    progress, until, doneText })`; the shell stores it (`<plugin>/glance.json`) and draws it as plain
+    text under the plugin's own icon and name, so nothing plugin-made runs on Home except the one
+    live card, and a glance can't pass for Kiln. Limits: value 16, text and ≤ 3 rows 48 characters,
+    `until` within 7 days (Home counts down itself), at most every 2 s. No capability needed. A bad
+    glance is a page error, so it fails the install test. The install sheet has "Show on Home" (on).

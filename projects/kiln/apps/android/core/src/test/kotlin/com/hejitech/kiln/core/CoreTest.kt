@@ -14,6 +14,7 @@ import com.hejitech.kiln.core.mcp.McpTool
 import com.hejitech.kiln.core.mcp.Schema
 import com.hejitech.kiln.core.mcp.ToolResult
 import com.hejitech.kiln.core.mcp.str
+import com.hejitech.kiln.core.plugins.Glances
 import com.hejitech.kiln.core.plugins.PluginException
 import com.hejitech.kiln.core.plugins.PluginStore
 import com.hejitech.kiln.core.timeline.Item
@@ -151,6 +152,43 @@ class CoreTest {
         store.rollback("timer", 1)
         assertEquals(1, store.state("timer")!!.current)
         try { store.approve("timer", 2, listOf("contacts")); fail() } catch (_: PluginException) {}
+    }
+
+    @Test fun glanceIsPlainShortText() {
+        val now = 1_000_000L
+        val g = Glances.parse("""{"value":"4 to buy\nnow","text":"since\u0007 Saturday","rows":["Oat milk","Lemons"],"progress":62}""", now)!!
+        assertEquals("4 to buy now", g.value) // line breaks and control characters become spaces
+        assertEquals("since Saturday", g.text)
+        assertEquals(listOf("Oat milk", "Lemons"), g.rows)
+        assertEquals(62, g.progress)
+        assertEquals(16, Glances.parse("""{"value":"${"x".repeat(40)}"}""", now)!!.value.length)
+        assertNull(Glances.parse("null", now)) // cleared
+        assertNull(Glances.parse("""{"value":"  "}""", now))
+        for (bad in listOf("""{"value":"a","rows":["1","2","3","4"]}""", """{"value":"a","progress":140}""", """{"value":"a","html":"<b>"}""",
+            """{"value":"a","until":${now + 8L * 24 * 3600 * 1000}}""", "[1]")) {
+            try { Glances.parse(bad, now); fail(bad) } catch (_: IllegalArgumentException) {}
+        }
+    }
+
+    @Test fun glanceCountsDown() {
+        val now = 1_000_000L
+        val g = Glances.parse("""{"value":"4:00","until":${now + 240_000},"doneText":"Tea ready"}""", now)!!
+        assertEquals("4:00", Glances.display(g, now))
+        assertEquals("3:12", Glances.display(g, now + 48_000))
+        assertEquals("Tea ready", Glances.display(g, now + 240_000))
+        assertEquals("2 h 0 min", Glances.display(Glances.parse("""{"value":"x","until":${now + 7_200_000}}""", now)!!, now))
+    }
+
+    @Test fun storeKeepsGlances() {
+        val ws = tmp(); val store = PluginStore(File(tmp(), "plugins"))
+        store.snapshot(writePlugin(ws, "list", """{"id":"list","name":"List"}"""))
+        val before = store.changes.value
+        store.setGlance("list", Glances.parse("""{"value":"4 to buy"}""", 1))
+        assertEquals("4 to buy", store.glance("list")!!.value)
+        assertTrue(store.changes.value > before)
+        store.setGlance("list", null)
+        assertNull(store.glance("list"))
+        try { store.setGlance("nope", null); fail() } catch (_: PluginException) {}
     }
 
     @Test fun storeRejectsBadPlugins() {

@@ -75,7 +75,7 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
         }
         val phone by kiln.phoneModel.status.collectAsState()
         val model by kiln.runtime.model.collectAsState()
-        StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model), onNew = { kiln.runtime.newConversation() })
+        StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model))
         Composer(
             busy = status == RuntimeStatus.Working,
             enabled = status == RuntimeStatus.Ready || status == RuntimeStatus.Working,
@@ -183,7 +183,7 @@ private fun phoneLabel(p: PhoneModelStatus, model: String?) = when (p) {
 }
 
 @Composable
-private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: String, onNew: () -> Unit) {
+private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusDot(status)
         Spacer(Modifier.width(6.dp))
@@ -191,7 +191,6 @@ private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: Strin
             statusText(status) + (if (size > 0) " · ${"%.1f".format(used / 1000f)}k/${size / 1000}k" else "") + phone,
             style = K.monoSmall, modifier = Modifier.weight(1f),
         )
-        Text("+ new", style = K.monoSmall.copy(color = K.dim), modifier = Modifier.clickable(onClick = onNew).padding(4.dp))
     }
 }
 

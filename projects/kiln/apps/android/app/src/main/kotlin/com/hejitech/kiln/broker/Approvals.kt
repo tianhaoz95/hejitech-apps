@@ -11,6 +11,11 @@ import java.util.concurrent.atomic.AtomicLong
 /** One answer the person can give on an approval sheet. */
 data class Choice(val id: String, val label: String, val primary: Boolean = false, val destructive: Boolean = false)
 
+/** An optional switch on the sheet ("Show on Home"); its [value] is read once the person answers. */
+class Toggle(val label: String, initial: Boolean) {
+    @Volatile var value: Boolean = initial
+}
+
 /**
  * A question for the person, shown on the system approval sheet: drawn by Kiln itself, outside
  * every web surface, so a plugin can never draw a fake one.
@@ -23,6 +28,7 @@ data class Approval(
     val details: List<String>,
     val choices: List<Choice>,
     val deferred: CompletableDeferred<String?>,
+    val toggle: Toggle? = null,
 )
 
 /** Queue of pending approvals. The broker suspends in [ask] until the person answers (or 10 minutes pass). */
@@ -31,8 +37,8 @@ class Approvals {
     private val _pending = MutableStateFlow<List<Approval>>(emptyList())
     val pending: StateFlow<List<Approval>> = _pending.asStateFlow()
 
-    suspend fun ask(who: String, title: String, details: List<String>, choices: List<Choice>): String? {
-        val a = Approval(seq.getAndIncrement(), who, title, details, choices, CompletableDeferred())
+    suspend fun ask(who: String, title: String, details: List<String>, choices: List<Choice>, toggle: Toggle? = null): String? {
+        val a = Approval(seq.getAndIncrement(), who, title, details, choices, CompletableDeferred(), toggle)
         _pending.update { it + a }
         onAsk?.invoke(a)
         return try {

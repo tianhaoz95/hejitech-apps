@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import com.hejitech.kiln.broker.Approvals
 import com.hejitech.kiln.broker.Broker
 import com.hejitech.kiln.broker.Choice
+import com.hejitech.kiln.broker.Toggle
 import com.hejitech.kiln.core.caps.Caller
 import com.hejitech.kiln.core.caps.Capabilities
 import com.hejitech.kiln.core.caps.Manifests
@@ -26,6 +27,8 @@ interface AgentHost {
     fun showSurface(title: String, url: String, pluginId: String?)
     /** Opens a plugin full screen. */
     fun openPlugin(id: String)
+    /** The person's "Show on Home" answer when installing a plugin. */
+    fun showOnHome(id: String, shown: Boolean) {}
     /** Loads a plugin version off screen with mocked capabilities; returns problems found (empty = passed). */
     suspend fun testPlugin(id: String, version: Int): PluginTestResult
 }
@@ -107,16 +110,19 @@ class KilnTools(
             val newGrants = m.capabilities.filterNot { it in old?.approved.orEmpty() }
             val details = if (m.capabilities.isEmpty()) listOf("Needs no access to your phone or data")
             else m.capabilities.map { (if (it in newGrants && old != null) "New: " else "") + Capabilities.describe(it) }
+            val onHome = if (old == null) Toggle("Show on Home", true) else null
             val answer = approvals.ask(
                 who = "Kiln agent",
                 title = if (old == null) "Install ${m.icon} ${m.name}?" else "Update ${m.icon} ${m.name} to version ${v.version}?",
                 details = listOfNotNull(m.description.takeIf { it.isNotBlank() }) + details,
                 choices = listOf(Choice("install", if (old == null) "Install" else "Update", primary = true), Choice("no", "Not now", destructive = true)),
+                toggle = onHome,
             )
             if (answer != "install") {
                 store.prune(id)
                 return@McpTool ToolResult.error("the person did not approve ${m.name} version ${v.version}")
             }
+            onHome?.let { host.showOnHome(id, it.value) }
             store.approve(id, v.version, m.capabilities)
             store.prune(id)
             ToolResult.ok("installed ${m.name} ($id) version ${v.version}; test ${test.summary()}. Open it with plugin_open.")

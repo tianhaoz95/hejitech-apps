@@ -86,7 +86,7 @@ fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit) {
         }
         details?.let { p ->
             PluginDetails(p, onClose = { details = null }, onRollback = { v -> kiln.store.rollback(p.id, v); details = null; refresh++ },
-                onRemove = { kiln.store.remove(p.id); details = null; refresh++ })
+                onRemove = { kiln.store.remove(p.id); kiln.home.forget(p.id); details = null; refresh++ })
         }
     }
 }

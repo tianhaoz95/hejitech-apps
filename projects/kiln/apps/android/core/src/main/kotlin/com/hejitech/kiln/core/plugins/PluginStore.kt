@@ -3,6 +3,9 @@ package com.hejitech.kiln.core.plugins
 import com.hejitech.kiln.core.acp.KilnJson
 import com.hejitech.kiln.core.caps.Manifests
 import com.hejitech.kiln.core.caps.PluginManifest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -41,6 +44,25 @@ class PluginStore(private val root: File, private val now: () -> Long = System::
     private val maxBytes = 8L * 1024 * 1024
 
     init { root.mkdirs() }
+
+    private val _changes = MutableStateFlow(0)
+    /** Bumps on every install, approval, rollback, removal and glance: Home redraws from it. */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+    private fun changed() { _changes.value += 1 }
+
+    /** The plugin's glance for Home (see [Glance]), kept across restarts; null when it has none. */
+    fun glance(id: String): Glance? {
+        if (!Manifests.ID.matches(id)) return null
+        val f = File(root, "$id/glance.json")
+        return if (f.isFile) runCatching { KilnJson.decodeFromString<Glance>(f.readText()) }.getOrNull() else null
+    }
+
+    fun setGlance(id: String, g: Glance?) {
+        if (state(id) == null) throw PluginException("no plugin named $id")
+        val f = File(root, "$id/glance.json")
+        if (g == null) f.delete() else File(root, "$id/glance.json.tmp").apply { writeText(KilnJson.encodeToString(g)) }.renameTo(f)
+        changed()
+    }
 
     fun list(): List<PluginState> = root.listFiles { f -> f.isDirectory }.orEmpty()
         .mapNotNull { state(it.name) }
@@ -107,6 +129,7 @@ class PluginStore(private val root: File, private val now: () -> Long = System::
     fun remove(id: String) {
         if (!Manifests.ID.matches(id)) throw PluginException("bad id")
         File(root, id).deleteRecursively()
+        changed()
     }
 
     /** Drops unapproved versions older than the newest one, so failed attempts don't pile up. */
@@ -119,6 +142,6 @@ class PluginStore(private val root: File, private val now: () -> Long = System::
 
     private fun update(id: String, f: (PluginState) -> PluginState): PluginState {
         val s = state(id) ?: throw PluginException("no plugin named $id")
-        return f(s).also(::save)
+        return f(s).also(::save).also { changed() }
     }
 }

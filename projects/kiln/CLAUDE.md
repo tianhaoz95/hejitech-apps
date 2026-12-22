@@ -38,7 +38,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (C
   app/…/broker          Broker (policy → approval sheet → action → audit), PhoneActions, Approvals
   app/…/mcp             McpHttpServer (127.0.0.1, random port, bearer token), KilnTools
   app/…/surface         Surfaces: WebViews for plugins/presented UI, kiln.js bridge, CSP, origins
-  app/…/ui              the agent shell (Compose)
+  app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
+  app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet, Edit Home
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md)
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
 scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulator.sh, grow_super.py
@@ -51,7 +52,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 runtime/scripts/build_runtime.sh                 # once, and after node.lock / dsh / profile changes (~4 min)
 cd apps/android && ./gradlew :core:test :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-node scripts/test-device.mjs                     # 19 checks on the attached phone, no model needed
+node scripts/test-device.mjs                     # 22 checks on the attached phone, no model needed
 KILN_LOCAL=qwen3:14b scripts/ask.sh --new "Build me a tea timer"   # drive the agent (Ollama on this Mac)
 scripts/aosp_prebuilt.sh [debug]                 # fill aosp/…/prebuilt from a build
 scripts/aosp_emulator.sh                         # phase 2 layout on the AOSP emulator + checks
@@ -78,7 +79,12 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - **Policy** (`core/caps/Policy.kt`): agent → LOW runs, MEDIUM asks once per conversation, HIGH asks
   every time; plugin → only the capabilities the person approved at install, HIGH still asks every
   time. The approval sheet is drawn by Kiln above all surfaces; every call lands in the audit log
-  (Activity tab), and medium/high use shows live in the system strip.
+  (Activity), and medium/high use shows live as chips on Home, the conversation and every screen.
+- **Home** (`ui/HomeScreen.kt`): the first screen. The phone's own widgets (`home/PhoneFacts`, read
+  by Kiln, not through the broker; weather asks open-meteo.com hourly, logged as `kiln`), then
+  "Made by Kiln": the last-used plugin live, the others as **glances** (`kiln.glance(…)` →
+  `PluginStore.setGlance`, drawn natively, `core/plugins/Glance.kt`), a dock and the ask bar, which
+  opens the conversation as a sheet. Debug extra `screen`: home|agent|plugins|activity|settings|edithome.
 - **Plugins**: the agent writes `workspace/plugins/<id>/` (kiln.json + files). `plugin_install`
   snapshots a new version, runs it headless with mocked capabilities (`kilnSelfTest`, undeclared
   capability use fails), asks the person to approve its capabilities, then makes it current.

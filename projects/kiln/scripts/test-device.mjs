@@ -122,6 +122,27 @@ adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 const pr = await call('present', { title: 'Check card', html: '<!doctype html><html><head></head><body style="background:#0E0F11;color:#E8743B;font:28px system-ui;padding:20px">Presented by the test</body></html>' })
 check(!pr.isError, 'present', pr.text)
 
+// 8. Home: a plugin's glance shows as a card, drawn by Kiln. (A malformed glance fails the install test, like any page error.)
+const gl = { id: 'kiln-glance', name: 'Glance check', icon: '🧪', description: 'Publishes a glance for Home', capabilities: [] }
+writeFile(`files/workspace/plugins/${gl.id}/kiln.json`, JSON.stringify(gl))
+writeFile(`files/workspace/plugins/${gl.id}/index.html`, `<!doctype html><html><head></head><body style="font:18px system-ui;padding:20px">Glance check
+<script>
+kiln.glance({ value: '7 to go', text: 'from the device test', rows: ['first row'] })
+window.kilnSelfTest = async () => {}
+</script></body></html>`)
+const glP = call('plugin_install', { id: gl.id })
+check(await answer(['Install', 'Update'], 40_000), 'install sheet for the glance plugin (Show on Home is on by default)')
+const glI = await glP
+check(!glI.isError, 'plugin_install (glance plugin)', glI.text.slice(0, 300))
+adb('shell', 'am', 'start', '-n', `${PKG}/.ui.MainActivity`, '--es', 'screen', 'home')
+await sleep(4000) // it runs live on Home (installed last), which publishes its glance
+await call('plugin_open', { id: good.id }) // now kiln-check runs live and the glance plugin is a card
+await sleep(1500)
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+await sleep(2000)
+const onHome = () => spawnSync('python3', [TAP, '--list'], { encoding: 'utf8' }).stdout
+check(/7 to go/.test(onHome()) && /Made by Kiln/.test(onHome()), 'Home shows the plugin\'s glance under "Made by Kiln"')
+
 adb('forward', '--remove', `tcp:${local}`)
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed')
 process.exit(failures ? 1 : 0)

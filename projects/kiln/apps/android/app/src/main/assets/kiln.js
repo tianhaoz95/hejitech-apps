@@ -24,6 +24,12 @@
     /** Ask the agent to do something; the request appears in the person's conversation. */
     agent: (text) => KilnNative.agent(String(text)),
     close: () => KilnNative.close(),
+    /**
+     * What this plugin shows on the phone's Home while it isn't open: { value, text, rows, progress,
+     * until, doneText }, plain text (value ≤ 16, text and each of ≤ 3 rows ≤ 48 characters). `until`
+     * (ms, e.g. Date.now() + 240000) makes Home count down by itself. null clears it. At most every 2 s.
+     */
+    glance: (g) => { const r = KilnNative.glance(JSON.stringify(g === undefined ? null : g)); if (r) throw new Error(r); },
     data: Object.freeze({
       get: (collection, key) => call('data.get', { collection, key }),
       put: (collection, key, value) => call('data.put', { collection, key, value }),

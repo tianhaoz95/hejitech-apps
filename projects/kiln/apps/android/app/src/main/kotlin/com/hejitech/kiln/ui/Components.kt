@@ -30,6 +30,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -52,51 +54,48 @@ import com.hejitech.kiln.runtime.RuntimeStatus
 import com.hejitech.kiln.surface.SurfaceTarget
 import kotlinx.coroutines.delay
 
-/**
- * Kiln's system strip: always on top, drawn natively. Status, model, the tabs, and live
- * indicators for medium/high-risk capability use in the last 20 seconds (who used what).
- */
+/** The bar over Plugins, Activity and Settings: back to Home, where you are, the agent's state, live use. */
 @Composable
-fun SystemStrip(kiln: Kiln, tab: Tab, onTab: (Tab) -> Unit) {
+fun SystemStrip(kiln: Kiln, title: String, onBack: () -> Unit) {
     val status by kiln.runtime.status.collectAsState()
     val model by kiln.runtime.model.collectAsState()
+    Column(Modifier.fillMaxWidth().background(K.bg)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", color = K.text, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onBack).padding(horizontal = 12.dp, vertical = 2.dp))
+            Text(title, color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
+            Spacer(Modifier.width(10.dp))
+            StatusDot(status)
+            Spacer(Modifier.width(6.dp))
+            Text(model ?: statusText(status), style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        LiveUse(kiln, Modifier.padding(start = 14.dp, bottom = 6.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(K.line))
+    }
+}
+
+/**
+ * Live indicators for medium/high-risk capability use in the last 20 seconds (who used what),
+ * drawn by Kiln on every screen: Home, the conversation, plugins.
+ */
+@Composable
+fun LiveUse(kiln: Kiln, modifier: Modifier = Modifier) {
     val audit by kiln.audit.entries.collectAsState()
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now.longValue = System.currentTimeMillis() } }
     val live = audit.takeWhile { now.longValue - it.at < 20_000 }
         .filter { it.outcome.contains("allowed") && (Capabilities.of(it.grant)?.risk ?: Risk.LOW) != Risk.LOW }
-        .distinctBy { it.grant.substringBefore(':') + it.caller }
+        .distinctBy { chip(it) }
         .take(3)
-
-    Column(Modifier.fillMaxWidth().background(K.bg)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(status)
-            Spacer(Modifier.width(8.dp))
-            Text("kiln", color = K.text, fontFamily = K.mono, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Spacer(Modifier.width(8.dp))
-            Text(model ?: statusText(status), style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            live.forEach { e ->
-                val who = if (e.caller == "agent") "agent" else e.caller.removePrefix("plugin:").substringBefore('@')
-                Text(
-                    "● ${e.grant.substringBefore(':')} · $who",
-                    color = if (Capabilities.of(e.grant)?.risk == Risk.HIGH) K.bad else K.warn,
-                    fontFamily = K.mono, fontSize = 11.sp,
-                    modifier = Modifier.padding(start = 6.dp).border(1.dp, K.line, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
+    if (live.isEmpty()) return
+    Row(modifier) {
+        live.forEach { e ->
+            Text(
+                chip(e),
+                color = if (Capabilities.of(e.grant)?.risk == Risk.HIGH) K.bad else K.warn,
+                fontFamily = K.mono, fontSize = 11.sp,
+                modifier = Modifier.padding(end = 6.dp).border(1.dp, K.line, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Tab.entries.forEach { t ->
-                val sel = t == tab
-                Text(
-                    t.label, fontFamily = K.mono, fontSize = 13.sp,
-                    color = if (sel) K.text else K.faint,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onTab(t) }
-                        .background(if (sel) K.panel2 else Color.Transparent).padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-        }
-        Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(1.dp).background(K.line))
     }
 }
 
@@ -139,6 +138,17 @@ fun ApprovalSheet(a: Approval, onAnswer: (String?) -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Row { Text("·  ", color = K.dim); Text(d, color = K.dim, fontSize = 14.sp) }
             }
+            a.toggle?.let { t ->
+                var on by remember(a.id) { mutableStateOf(t.value) }
+                Row(
+                    Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(K.panel2)
+                        .clickable { on = !on; t.value = on }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t.label, color = K.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Switch(on)
+                }
+            }
             Spacer(Modifier.height(16.dp))
             a.choices.forEach { c ->
                 Text(
@@ -150,6 +160,19 @@ fun ApprovalSheet(a: Approval, onAnswer: (String?) -> Unit) {
                 )
             }
         }
+    }
+}
+
+private fun chip(e: com.hejitech.kiln.broker.AuditEntry): String {
+    val who = when (e.caller) { "agent" -> "agent"; "kiln" -> "kiln"; else -> e.caller.removePrefix("plugin:").substringBefore('@') }
+    return "● ${e.grant.substringBefore(':')} · $who"
+}
+
+/** A plain on/off switch, drawn by Kiln (Material's needs a theme the shell doesn't use). */
+@Composable
+fun Switch(on: Boolean) {
+    Box(Modifier.size(width = 42.dp, height = 25.dp).clip(CircleShape).background(if (on) K.ember else K.line), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.padding(3.dp).size(19.dp).clip(CircleShape).background(Color.White))
     }
 }
 

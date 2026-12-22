@@ -277,6 +277,12 @@ class AgentRuntime(
 
     override fun openPlugin(id: String) { _openPlugin.tryEmit(id) }
 
+    override fun showOnHome(id: String, shown: Boolean) {
+        val home = com.hejitech.kiln.Kiln.get(context).home
+        home.setShown(id, shown)
+        if (shown) home.opened(id)
+    }
+
     override suspend fun testPlugin(id: String, version: Int): PluginTestResult = withContext(Dispatchers.Main) {
         val store = com.hejitech.kiln.Kiln.get(context).store
         val entry = store.state(id)?.versions?.firstOrNull { it.version == version }?.manifest?.entry ?: "index.html"

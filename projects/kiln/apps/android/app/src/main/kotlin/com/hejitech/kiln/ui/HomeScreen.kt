@@ -1,0 +1,321 @@
+package com.hejitech.kiln.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BatteryStd
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.outlined.WbCloudy
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hejitech.kiln.Kiln
+import com.hejitech.kiln.core.plugins.Glance
+import com.hejitech.kiln.core.plugins.Glances
+import com.hejitech.kiln.core.plugins.PluginState
+import com.hejitech.kiln.home.Fact
+import com.hejitech.kiln.home.Fixed
+import com.hejitech.kiln.runtime.RuntimeStatus
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
+
+/** Home's background: warm at the top, cool at the bottom (the review's candidate 10, "Carousel"). */
+val homeBrush: Brush
+    get() = if (K.palette.dark) Brush.verticalGradient(listOf(Color(0xFF26190F), Color(0xFF131315), Color(0xFF0C1215)))
+    else Brush.verticalGradient(listOf(Color(0xFFF1E6DA), Color(0xFFECE7E1), Color(0xFFDFE5E8)))
+
+/** The frosted panel the widgets sit on. */
+val glass: Color get() = if (K.palette.dark) Color(0x13FFFFFF) else Color(0xBDFFFFFF)
+
+/** Plugins have no colour of their own yet: one from a fixed set, stable per id. */
+fun pluginTint(id: String): Color {
+    val set = listOf(0xFFE8743B, 0xFF5BA36B, 0xFF4C86D8, 0xFFC9A227, 0xFF3BA7C9, 0xFFC95A8D, 0xFF8A6BD1)
+    return Color(set[Math.floorMod(id.hashCode(), set.size)])
+}
+
+/** A plugin on Home: its state, its glance, and when it was last opened or installed. */
+data class HomePlugin(val state: PluginState, val glance: Glance?, val recent: Long) {
+    val id get() = state.id
+    val manifest get() = state.currentVersion!!.manifest
+}
+
+fun homePlugins(kiln: Kiln, opened: Map<String, Long>): List<HomePlugin> = kiln.store.list()
+    .filter { it.currentVersion != null }
+    .map { HomePlugin(it, kiln.store.glance(it.id), maxOf(opened[it.id] ?: 0, it.currentVersion!!.createdAt)) }
+    .sortedByDescending { it.recent }
+
+/**
+ * Kiln's first screen. The phone's own widgets (drawn by Kiln: next event, weather, messages,
+ * battery), then "Made by Kiln": the plugin used last running live, the others as glance cards you
+ * swipe through, a dock, and the ask bar that opens the conversation.
+ */
+@Composable
+fun HomeScreen(
+    kiln: Kiln,
+    onAsk: () -> Unit,
+    onMic: () -> Unit,
+    onOpenPlugin: (String) -> Unit,
+    onAll: () -> Unit,
+    onActivity: () -> Unit,
+    onSettings: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    val facts by kiln.facts.facts.collectAsState()
+    val choices by kiln.home.choices.collectAsState()
+    val changes by kiln.store.changes.collectAsState()
+    val status by kiln.runtime.status.collectAsState()
+    val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(choices.fixed) { while (true) { kiln.facts.refresh(); delay(60_000) } }
+    LaunchedEffect(Unit) { while (true) { delay(1000); now.longValue = System.currentTimeMillis() } }
+    val plugins = remember(changes, choices) { homePlugins(kiln, choices.opened) }
+    val shown = plugins.filter { it.id !in choices.hidden }
+
+    Column(Modifier.fillMaxSize().background(homeBrush)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 60.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp, lineHeight = 62.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), color = K.dim, fontSize = 15.sp)
+                        facts.alarm?.let {
+                            Spacer(Modifier.width(8.dp)); Icon(Icons.Outlined.Alarm, null, tint = K.dim, modifier = Modifier.size(14.dp))
+                            Text(" $it", color = K.dim, fontSize = 14.sp)
+                        }
+                    }
+                }
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot(status)
+                    RoundIcon(Icons.Outlined.ShowChart, "Activity", onActivity)
+                    RoundIcon(Icons.Outlined.Settings, "Settings", onSettings)
+                }
+            }
+            LiveUse(kiln, Modifier.padding(start = 4.dp, top = 6.dp))
+            Spacer(Modifier.height(14.dp))
+            FixedWidgets(kiln, facts, choices.fixed)
+
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.AutoAwesome, null, tint = K.ember, modifier = Modifier.size(14.dp))
+                Text(" Made by Kiln", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("Edit", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onEdit).padding(6.dp))
+            }
+            if (shown.isEmpty()) NothingMade(status, onAsk)
+            else Carousel(kiln, shown, now.longValue, onOpenPlugin)
+            if (plugins.isNotEmpty()) Dock(plugins.take(4), onOpenPlugin, onAll)
+            Spacer(Modifier.height(16.dp))
+        }
+        AskBar(status, onAsk, onMic)
+    }
+}
+
+@Composable
+private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.padding(start = 6.dp).size(38.dp).clip(CircleShape).background(glass).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = K.dim, modifier = Modifier.size(19.dp))
+    }
+}
+
+@Composable
+private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Set<Fixed>) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tap: (Fact) -> Unit = { f ->
+        when (f) {
+            is Fact.NeedsPermission -> scope.launch { kiln.permissions.ensure(f.permission); kiln.facts.refresh() }
+            is Fact.Shown -> f.tap?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            else -> {}
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (Fixed.Event in on) facts.event?.let { WidgetCard(it, Icons.Outlined.Event, wide = true, modifier = Modifier.fillMaxWidth()) { tap(it) } }
+        val small = listOfNotNull(
+            facts.weather?.takeIf { Fixed.Weather in on }?.let { it to Icons.Outlined.WbCloudy },
+            facts.messages?.takeIf { Fixed.Messages in on }?.let { it to Icons.Outlined.ChatBubbleOutline },
+            facts.battery?.takeIf { Fixed.Battery in on }?.let { it to Icons.Outlined.BatteryStd },
+        )
+        if (small.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            small.forEach { (f, icon) -> WidgetCard(f, icon, wide = false, modifier = Modifier.weight(1f)) { tap(f) } }
+        }
+    }
+}
+
+@Composable
+private fun WidgetCard(f: Fact, icon: ImageVector, wide: Boolean, modifier: Modifier, onTap: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(20.dp)).background(glass).clickable(onClick = onTap).padding(horizontal = 13.dp, vertical = 11.dp)) {
+        val label = when (f) { is Fact.Shown -> f.label; is Fact.NeedsPermission -> f.label; is Fact.Empty -> f.label }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = K.dim, modifier = Modifier.size(13.dp))
+            Text(" $label", color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        when (f) {
+            is Fact.Shown -> {
+                if (wide) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+                    Text(f.value, color = K.text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text("  ${f.sub}", color = K.dim, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+                } else {
+                    Text(f.value, color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Text(f.sub, color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (wide && f.more.isNotEmpty()) Text(f.more, color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!wide && f.more.isNotEmpty()) Text(f.more, color = K.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            is Fact.NeedsPermission -> Text(f.ask, color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+            is Fact.Empty -> Text(f.text, color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp), maxLines = 2)
+        }
+    }
+}
+
+/** The plugin used last runs live; the rest are glance cards. Swipe sideways. */
+@Composable
+private fun Carousel(kiln: Kiln, shown: List<HomePlugin>, now: Long, onOpenPlugin: (String) -> Unit) {
+    val pager = rememberPagerState { shown.size }
+    LaunchedEffect(shown.first().id) { pager.scrollToPage(0) }
+    HorizontalPager(
+        state = pager,
+        pageSize = PageSize.Fill,
+        contentPadding = PaddingValues(end = if (shown.size > 1) 44.dp else 0.dp),
+        pageSpacing = 10.dp,
+        beyondViewportPageCount = 1,
+        modifier = Modifier.fillMaxWidth().height(250.dp),
+    ) { i ->
+        val p = shown[i]
+        if (i == 0) LiveCard(kiln, p, onOpenPlugin) else GlanceCard(p, now, Modifier.fillMaxSize()) { onOpenPlugin(p.id) }
+    }
+    if (shown.size > 1) Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
+        repeat(shown.size) { i ->
+            val on = i == pager.currentPage
+            Box(Modifier.padding(horizontal = 2.5.dp).height(6.dp).width(if (on) 16.dp else 6.dp).clip(CircleShape).background(if (on) K.ember else K.dim.copy(alpha = 0.35f)))
+        }
+    } else Spacer(Modifier.height(12.dp))
+}
+
+@Composable
+private fun LiveCard(kiln: Kiln, p: HomePlugin, onOpenPlugin: (String) -> Unit) {
+    val v = p.state.currentVersion!!
+    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(K.panel)) {
+        SurfaceView(kiln, "https://${p.id}.p.kiln.local/v${v.version}/${v.manifest.entry}", Modifier.fillMaxWidth().weight(1f))
+        Row(Modifier.fillMaxWidth().clickable { onOpenPlugin(p.id) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${p.manifest.icon} ${p.manifest.name}", color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("live · open ↗", color = K.dim, fontSize = 12.sp)
+        }
+    }
+}
+
+/** A plugin's glance, drawn by Kiln: plain text under the plugin's own icon and name. */
+@Composable
+fun GlanceCard(p: HomePlugin, now: Long, modifier: Modifier, onClick: () -> Unit) {
+    val tint = pluginTint(p.id)
+    val g = p.glance
+    Column(modifier.clip(RoundedCornerShape(24.dp)).background(glass).clickable(onClick = onClick).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(p.manifest.icon, fontSize = 18.sp)
+            Text("  ${p.manifest.name}", color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (g == null) {
+            Text("Open", color = tint, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+            Text(p.manifest.description, color = K.dim, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text(Glances.display(g, now), color = tint, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+            if (g.text.isNotEmpty()) Text(g.text, color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (g.rows.isNotEmpty()) {
+                Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(1.dp).background(K.line.copy(alpha = 0.6f)))
+                g.rows.forEach { Text(it, color = K.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 1.dp)) }
+            }
+            g.progress?.let {
+                Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(K.line)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(it / 100f).clip(CircleShape).background(tint))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NothingMade(status: RuntimeStatus, onAsk: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(glass).clickable(onClick = onAsk).padding(18.dp)) {
+        Text("Nothing made yet", color = K.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            if (status == RuntimeStatus.NeedsModel) "Set up a model in Settings, then ask Kiln for something you'll come back to."
+            else "Ask Kiln for something you'll come back to: a timer, a list, a tracker. It shows up here.",
+            color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAll: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        plugins.forEach { p ->
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(glass).clickable { onOpenPlugin(p.id) }, contentAlignment = Alignment.Center) {
+                Text(p.manifest.icon, fontSize = 26.sp)
+            }
+        }
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(glass).clickable(onClick = onAll), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Apps, "All plugins", tint = K.dim, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun AskBar(status: RuntimeStatus, onAsk: () -> Unit, onMic: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).clip(RoundedCornerShape(30.dp))
+            .background(if (K.palette.dark) Color(0x1AFFFFFF) else Color(0xE6FFFFFF)).clickable(onClick = onAsk)
+            .padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.AutoAwesome, null, tint = K.dim, modifier = Modifier.size(18.dp))
+        Text(
+            when (status) { RuntimeStatus.Working -> "  Working…"; RuntimeStatus.NeedsModel -> "  Set up a model to start"; else -> "  Ask or build anything" },
+            color = K.dim, fontSize = 16.sp, modifier = Modifier.weight(1f),
+        )
+        Box(Modifier.size(42.dp).clip(CircleShape).background(K.ember).clickable(onClick = onMic), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Mic, "Speak", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    }
+}

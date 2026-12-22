@@ -29,7 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.hejitech.kiln.Kiln
 
-enum class Tab(val label: String) { Agent("agent"), Plugins("plugins"), Activity("activity"), Settings("settings") }
+/** Where the shell is. Home is the start; the conversation is a sheet over it, not a screen. */
+enum class Screen(val title: String) { Home("Home"), Plugins("Plugins"), Activity("Activity"), Settings("Settings"), EditHome("Edit Home") }
 
 /**
  * The only activity, and the home screen: the agent shell. Everything else on Kiln (plugins,
@@ -41,6 +42,23 @@ class MainActivity : ComponentActivity() {
     }
     private var pendingPermission: ((Boolean) -> Unit)? = null
     private val roleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    private var onSpeech: ((String) -> Unit)? = null
+    private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { onSpeech?.invoke(it) }
+        onSpeech = null
+    }
+
+    /** The ask bar's mic: Android's own speech input, then the words go to the agent. */
+    private fun listen(onText: (String) -> Unit) {
+        onSpeech = onText
+        runCatching {
+            speechLauncher.launch(
+                Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Ask or build anything"),
+            )
+        }.onFailure { onSpeech = null }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +70,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mode by kiln.settings.theme.collectAsState()
             KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System, onPalette = ::applyPalette) {
-                Shell(kiln, initialTab = Tab.entries.firstOrNull { it.name.equals(screen, true) } ?: Tab.Agent, requestHomeRole = ::requestHomeRole)
+                Shell(
+                    kiln,
+                    initial = Screen.entries.firstOrNull { it.name.equals(screen, true) } ?: Screen.Home,
+                    initialSheet = screen.equals("agent", true),
+                    requestHomeRole = ::requestHomeRole,
+                    listen = ::listen,
+                )
             }
         }
     }
@@ -115,28 +139,53 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Shell(kiln: Kiln, initialTab: Tab, requestHomeRole: () -> Unit) {
-    var tab by rememberSaveable { mutableStateOf(initialTab) }
+fun Shell(kiln: Kiln, initial: Screen, initialSheet: Boolean, requestHomeRole: () -> Unit, listen: ((String) -> Unit) -> Unit) {
+    var screen by rememberSaveable { mutableStateOf(initial) }
+    var sheet by rememberSaveable { mutableStateOf(initialSheet) }
     var openPlugin by rememberSaveable { mutableStateOf<String?>(null) }
     val pending by kiln.approvals.pending.collectAsState()
+    val open: (String) -> Unit = { kiln.home.opened(it); openPlugin = it }
 
-    LaunchedEffect(Unit) { kiln.runtime.openPluginRequests.collect { openPlugin = it } }
-    BackHandler(enabled = openPlugin != null || tab != Tab.Agent) {
-        if (openPlugin != null) openPlugin = null else tab = Tab.Agent
+    // The agent opened a plugin (plugin_open): show it over whatever is on screen.
+    LaunchedEffect(Unit) { kiln.runtime.openPluginRequests.collect { kiln.home.opened(it); openPlugin = it } }
+    BackHandler(enabled = openPlugin != null || sheet || screen != Screen.Home) {
+        when {
+            openPlugin != null -> openPlugin = null
+            sheet -> sheet = false
+            screen == Screen.EditHome -> screen = Screen.Home
+            else -> screen = Screen.Home
+        }
     }
 
-    Box(Modifier.fillMaxSize().background(K.bg).systemBarsPadding().imePadding()) {
-        Column(Modifier.fillMaxSize()) {
-            SystemStrip(kiln, tab, onTab = { tab = it; openPlugin = null })
-            when (tab) {
-                Tab.Agent -> AgentScreen(kiln, onOpenPlugin = { openPlugin = it }, onSettings = { tab = Tab.Settings })
-                Tab.Plugins -> PluginsScreen(kiln, onOpen = { openPlugin = it })
-                Tab.Activity -> ActivityScreen(kiln)
-                Tab.Settings -> SettingsScreen(kiln, requestHomeRole)
+    Box(Modifier.fillMaxSize().background(K.bg)) {
+        if (screen == Screen.Home) {
+            Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding()) {
+                HomeScreen(
+                    kiln,
+                    onAsk = { sheet = true },
+                    onMic = { listen { text -> kiln.runtime.prompt(text); sheet = true } },
+                    onOpenPlugin = open,
+                    onAll = { screen = Screen.Plugins },
+                    onActivity = { screen = Screen.Activity },
+                    onSettings = { screen = Screen.Settings },
+                    onEdit = { screen = Screen.EditHome },
+                )
+            }
+        } else {
+            Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                SystemStrip(kiln, screen.title, onBack = { screen = Screen.Home })
+                when (screen) {
+                    Screen.Plugins -> PluginsScreen(kiln, onOpen = open)
+                    Screen.Activity -> ActivityScreen(kiln)
+                    Screen.Settings -> SettingsScreen(kiln, requestHomeRole)
+                    Screen.EditHome -> EditHomeScreen(kiln)
+                    Screen.Home -> {}
+                }
             }
         }
-        openPlugin?.let { id -> PluginSurface(kiln, id, onClose = { openPlugin = null }) }
+        if (sheet) ConversationSheet(kiln, onOpenPlugin = open, onSettings = { sheet = false; screen = Screen.Settings }, onClose = { sheet = false })
+        openPlugin?.let { id -> Box(Modifier.fillMaxSize().systemBarsPadding()) { PluginSurface(kiln, id, onClose = { openPlugin = null }) } }
         // Drawn by Kiln above every surface: a plugin can't draw over or imitate it.
-        pending.firstOrNull()?.let { ApprovalSheet(it) { choice -> kiln.approvals.answer(it.id, choice) } }
+        pending.firstOrNull()?.let { Box(Modifier.fillMaxSize().systemBarsPadding()) { ApprovalSheet(it) { choice -> kiln.approvals.answer(it.id, choice) } } }
     }
 }

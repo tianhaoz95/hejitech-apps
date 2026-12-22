@@ -34,6 +34,8 @@ class Kiln(val app: Context) {
     val store = PluginStore(File(files, "plugins"))
     val mediaDir = File(files, "workspace/media")
     val presentDir = File(files, "present")
+    val home = com.hejitech.kiln.home.HomeSettings(app)
+    val facts = com.hejitech.kiln.home.PhoneFacts(app, home, audit)
     val broker = Broker(PhoneActions(app, permissions, data, mediaDir).all(), approvals, audit)
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)

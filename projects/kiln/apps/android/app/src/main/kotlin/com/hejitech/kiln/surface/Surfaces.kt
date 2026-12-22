@@ -75,6 +75,7 @@ class Surfaces(
     private val onAgentRequest: (pluginName: String, text: String) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val lastGlance = HashMap<String, Long>()
     private val bridgeJs by lazy { context.assets.open("kiln.js").readBytes().decodeToString() }
 
     /** For tests: what a surface reported (console errors, actions it used, denials). */
@@ -207,6 +208,24 @@ class Surfaces(
         fun agent(text: String) {
             if (target is SurfaceTarget.Plugin && target.testMode) { report?.actions?.add("agent"); return }
             scope.launch { onAgentRequest((caller as Caller.Plugin).name, text.take(2000)) }
+        }
+
+        /** kiln.glance(): returns "" or the problem, which kiln.js throws in the page. */
+        @JavascriptInterface
+        fun glance(json: String): String {
+            val p = caller as Caller.Plugin
+            if (target !is SurfaceTarget.Plugin) return "kiln.glance is for installed plugins"
+            val now = System.currentTimeMillis()
+            val g = try { com.hejitech.kiln.core.plugins.Glances.parse(json.take(4000), now) } catch (e: IllegalArgumentException) {
+                report?.errors?.add(e.message ?: "bad glance"); return e.message ?: "bad glance"
+            }
+            if (target.testMode) { report?.actions?.add("glance"); return "" }
+            synchronized(lastGlance) {
+                if (now - (lastGlance[p.id] ?: 0) < 2000) return "kiln.glance: at most once every 2 seconds"
+                lastGlance[p.id] = now
+            }
+            runCatching { store.setGlance(p.id, g) }.onFailure { return it.message ?: "failed" }
+            return ""
         }
 
         @JavascriptInterface

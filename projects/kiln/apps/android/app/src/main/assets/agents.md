@@ -76,6 +76,21 @@ net:<host>.
 plugin and a grocery plugin can share `groceries`. Pick plain collection names and reuse existing
 ones (`phone_data_list` with no collection lists them).
 
+**Show it on Home.** The phone's Home shows each plugin as a card in a row the person swipes through.
+If the plugin has a status worth seeing at a glance (time left, items to buy, next bus, today's count),
+publish it with `kiln.glance(…)` whenever it changes; Home draws it natively under the plugin's icon
+and name, and keeps it while the plugin is closed. Plain text, short:
+
+```js
+kiln.glance({ value: '4 to buy', text: 'since Saturday', rows: ['Oat milk', 'Lemons', 'Rice · Eggs'] });
+kiln.glance({ value: '4:00', text: 'Green tea', until: Date.now() + 240000, doneText: 'Tea ready' }); // Home counts down itself
+kiln.glance({ value: '5 of 8', text: 'glasses today', progress: 62 });
+kiln.glance(null);                                                   // nothing to show
+```
+
+`value` ≤ 16 characters, `text` and up to 3 `rows` ≤ 48, `progress` 0–100, `until` within 7 days.
+No capability needed. Publish one on first load too, so the card isn't empty.
+
 Optionally define `window.kilnSelfTest = async () => { … }`: Kiln runs it during the install test
 (with mocked capabilities); throw to fail the install.
 
