@@ -774,9 +774,13 @@ await step("Pro: free limits with a 402 and a link; a grant lifts them; one answ
     const r = await call("/api/artifacts", { method: "POST", auth: free, body: { title: `Note ${i}`, files: [{ path: "index.html", content: `<p>${i}</p>` }] } });
     assert.equal(r.status, 201, r.text);
   }
+  // The free retention preset keeps the newest 25 (decisions #17): a 26th replaces the oldest.
   const over = await call("/api/artifacts", { method: "POST", auth: free, body: { title: "One more", files: [{ path: "index.html", content: "<p>26</p>" }] } });
-  assert.equal(over.status, 402);
-  assert.match(over.body.error, /free plan/);
+  assert.equal(over.status, 201, over.text);
+  const kept = (await call("/api/artifacts", { auth: free })).body;
+  assert.equal(kept.length, 25);
+  assert.ok(!kept.some((a) => a.title === "Note 0"), "the oldest artifact was pruned");
+  assert.ok(kept.some((a) => a.title === "One more"));
   assert.equal((await grantPro(email)).status, 201);
   const pro1 = await call("/api/pro", { auth: free });
   assert.equal(pro1.body.pro, true);

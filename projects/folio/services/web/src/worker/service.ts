@@ -387,7 +387,12 @@ async function applyRebased(
     throw new FolioError(400, "base_version", `base_version is required: the version your edit is based on (the artifact is at ${a.head_version}).`, { head_version: a.head_version });
   }
   if (base > a.head_version) throw new FolioError(400, "base_version", `There's no version ${base} yet; the artifact is at ${a.head_version}.`, { head_version: a.head_version });
-  const baseV = await loadVersion(db, a, base);
+  // A base that retention already pruned (free plans keep the last versions only) can't be
+  // rebased from: it is still a stale edit (409), not a missing version (404).
+  const baseV = await loadVersion(db, a, base).catch(async (e) => {
+    if (base < a.head_version && e instanceof FolioError && e.status === 404) throw await staleError(db, a, base, touchedPaths(ops));
+    throw e;
+  });
   let manifest = baseV.manifest;
   let rebased = false;
   if (base !== a.head_version) {
