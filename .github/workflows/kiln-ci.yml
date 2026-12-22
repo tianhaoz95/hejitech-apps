@@ -36,6 +36,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # Caches Gradle's dependencies between runs (Maven Central rate-limits runners: HTTP 429).
+      - uses: gradle/actions/setup-gradle@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
