@@ -1,8 +1,8 @@
 name: Kiln CI
 
 # Kiln's core tests (ACP client, timeline, MCP server, capabilities, policy, plugin store, data
-# store), the dsh runtime build (Termux Node + dsh for android-arm64, verified by SHA-256) and the
-# Android app built with it. scripts/cut_release.sh kiln requires it green. Keep `paths` in sync
+# store, lane router), the dsh runtime build (Termux Node + dsh for android-arm64 and the bundled
+# on-phone model with llama.cpp's server, all verified by SHA-256) and the Android app built with it. scripts/cut_release.sh kiln requires it green. Keep `paths` in sync
 # with CI_PATHS in projects/kiln/release.env.
 on:
   push:
@@ -58,6 +58,12 @@ jobs:
       - name: Core tests
         working-directory: projects/kiln/apps/android
         run: ./gradlew :core:test --no-daemon
+
+      # The bundled on-phone model (1.1 GB, runtime/phone-model.lock) is fetched once and cached.
+      - uses: actions/cache@v4
+        with:
+          path: projects/kiln/runtime/.cache/model
+          key: kiln-phone-model-${{ hashFiles('projects/kiln/runtime/phone-model.lock') }}
 
       - name: Build the dsh runtime
         working-directory: projects/kiln

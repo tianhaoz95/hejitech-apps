@@ -3,7 +3,9 @@
 #   apps/android/app/src/main/jniLibs/arm64-v8a/   libnode.so (Termux's Node 24) + its libraries
 #   apps/android/app/src/main/assets/runtime.zip   dsh for android-arm64, Kiln's shims, preload, profile
 #   apps/android/app/src/main/assets/runtime.version
-# All three are git-ignored build output. Needs: node/npm, curl, shasum, zip, the Android NDK
+#   jniLibs/…/libllama-server.so + llama.cpp's libraries, libkilnmodel.so (the on-phone model,
+#   LFM3 Omni 2B, 1.1 GB; phone-model.lock) and assets/phone-model/ (its licenses)
+# All of it is git-ignored build output. Needs: node/npm, curl, shasum, zip, the Android NDK
 # (ANDROID_NDK_HOME, or the newest under ~/Library/Android/sdk/ndk). Cached downloads live in
 # runtime/.cache (git-ignored).
 #
@@ -29,6 +31,12 @@ grep -v '^#' node.lock | while read -r name file sha; do
   [[ -f "$deb" ]] || curl -sfL --retry 3 -o "$deb" "https://packages.termux.dev/apt/termux-main/$file"
   echo "$sha  $deb" | shasum -a 256 -c - >/dev/null || { echo "!! checksum mismatch: $deb" >&2; rm -f "$deb"; exit 1; }
 done
+grep -v '^#' phone-model.lock | while read -r kind name file sha _; do
+  [[ "$kind" == deb ]] || continue
+  deb=$CACHE/debs/$(basename "$file")
+  [[ -f "$deb" ]] || curl -sfL --retry 3 -o "$deb" "https://packages.termux.dev/apt/termux-main/$file"
+  echo "$sha  $deb" | shasum -a 256 -c - >/dev/null || { echo "!! checksum mismatch: $deb" >&2; rm -f "$deb"; exit 1; }
+done
 X=$CACHE/termux; rm -rf "$X"; mkdir -p "$X"
 # A .deb is an ar archive: macOS's bsdtar reads it, GNU tar doesn't; GNU ar reads it, macOS's ar doesn't.
 unpack_deb() { if tar -tf "$1" >/dev/null 2>&1; then tar -xf "$1"; else ar x "$1"; fi; }
@@ -41,6 +49,32 @@ for f in libz.so.1 libcares.so libsqlite3.so libcrypto.so.4 libssl.so.4 libicui1
   cp -L "$U/lib/$f" "$LIBS/$f"
 done
 node scripts/rename-sonames.mjs "$LIBS"
+
+echo "== On-phone model (phone-model.lock)"
+# llama.cpp's server is an executable, so like node it ships as a lib*.so; its CPU backends
+# (one per Arm generation) are loaded from the folder it runs from.
+cp "$U/lib/ollama/llama-server" "$LIBS/libllama-server.so"
+for f in libllama-server-impl.so libllama.so libllama-common.so libmtmd.so libggml.so libggml-base.so "$U"/lib/ollama/libggml-cpu-android_*.so; do
+  cp "$U/lib/ollama/$(basename "$f")" "$LIBS/"
+done
+mkdir -p "$CACHE/model" "$APP/assets/phone-model"
+grep -v '^#' phone-model.lock | while read -r kind name repo sha size; do
+  [[ "$kind" == blob ]] || continue
+  out=$CACHE/model/$name-$sha
+  if [[ ! -f "$out" ]]; then
+    echo "   downloading $name ($((size / 1000000)) MB)"
+    curl -sfL --retry 3 -o "$out.part" "https://registry.ollama.ai/v2/$repo/blobs/sha256:$sha"
+    echo "$sha  $out.part" | shasum -a 256 -c - >/dev/null || { echo "!! checksum mismatch: $name" >&2; rm -f "$out.part"; exit 1; }
+    mv "$out.part" "$out"
+  fi
+  case "$name" in
+    # Packaged as a native library so Android extracts it at install time: the server opens it
+    # in place, with no copy on first run. (APFS/btrfs clone it here instead of copying 1.1 GB.)
+    model) rm -f "$LIBS/libkilnmodel.so"; { cp -c "$out" "$LIBS/libkilnmodel.so" 2>/dev/null || cp --reflink=auto "$out" "$LIBS/libkilnmodel.so" 2>/dev/null || cp "$out" "$LIBS/libkilnmodel.so"; } ;;
+    license) cp "$out" "$APP/assets/phone-model/LFM-LICENSE.txt" ;;
+  esac
+done
+cp "$U/lib/ollama/LLAMA_CPP_LICENSE" "$APP/assets/phone-model/LLAMA_CPP_LICENSE.txt"
 
 echo "== dsh for android-arm64"
 STAGE=$CACHE/stage; rm -rf "$STAGE"; mkdir -p "$STAGE"

@@ -20,7 +20,9 @@ No backend (`BACKEND=none`). Version: `package.json` (the app's versionName read
 runtime/                 dsh for android-arm64, packaged into the app
   scripts/build_runtime.sh   Termux Node (node.lock, SHA-256) → jniLibs/libnode.so + libs (sonames
                              renamed), dsh npm install for android-arm64, shims, flock addon (NDK),
-                             → app assets runtime.zip + runtime.version (all git-ignored output)
+                             → app assets runtime.zip + runtime.version; the on-phone model and
+                             llama.cpp's server (phone-model.lock) → jniLibs/libkilnmodel.so,
+                             libllama-server.so + libs (all git-ignored output)
   profile/                   the "kiln" dsh profile: ACP app, persona, providers, disabled tools
   shims/ patches/ kiln-preload.mjs   what makes dsh run on Android (see Pitfalls)
 apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (Compose)
@@ -30,7 +32,9 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (C
   core/…/caps           capabilities + risk, plugin manifest (kiln.json), Policy (who may do what)
   core/…/plugins        PluginStore: versions, test reports, approvals, rollback
   core/…/data           DataStore: the person's collections, shared by plugins with grants
-  app/…/runtime         AgentRuntime (installs runtime.zip, spawns node+dsh, ACP session), Settings
+  core/…/route          Router: quick lane (on-phone model) or main model (dsh)
+  app/…/runtime         AgentRuntime (installs runtime.zip, spawns node+dsh, ACP session), Settings,
+                        PhoneModel (llama.cpp server on the bundled model), QuickLane
   app/…/broker          Broker (policy → approval sheet → action → audit), PhoneActions, Approvals
   app/…/mcp             McpHttpServer (127.0.0.1, random port, bearer token), KilnTools
   app/…/surface         Surfaces: WebViews for plugins/presented UI, kiln.js bridge, CSP, origins
@@ -55,8 +59,10 @@ scripts/aosp_emulator.sh                         # phase 2 layout on the AOSP em
 
 Debug builds only: launch extras `provider`, `localModel`, `localUrl`, `model`, `newConversation`,
 `prompt64` (base64; `am start` splits plain strings), and `files/debug-mcp.json` (MCP port + token).
-The model is set in Settings: a DeepSeek API key (the person adds it; never type keys for them) or
-an OpenAI-compatible endpoint. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama on the Mac.
+Debug extras also take `phoneModel` (bool) and `theme` (System|Light|Dark).
+The main model is set in Settings: a DeepSeek API key (the person adds it; never type keys for them)
+or an OpenAI-compatible endpoint. The on-phone model (LFM3 Omni 2B, bundled) is on by default and
+works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama on the Mac.
 
 ## How it fits together
 
@@ -64,6 +70,11 @@ an OpenAI-compatible endpoint. Over USB, `adb reverse tcp:11434 tcp:11434` reach
   dsh/lib/bin.js --profile kiln` (cwd = `files/workspace`, `DSH_HOME=files/dsh-home`) and speaks
   ACP. `session/new` passes Kiln's MCP server as an HTTP server named `kiln` with the bearer token.
 - Tools: `phone_*` (one per broker action), `plugin_install/open/list/rollback/remove`, `present`.
+- **Two lanes** (`core/route/Router`): quick requests go to `QuickLane`, which calls the bundled
+  model (`PhoneModel`: `libllama-server.so --model libkilnmodel.so --jinja` on 127.0.0.1) with only
+  the phone tools (same handlers, so same broker and approvals) and a `hand_off` tool; building
+  and everything it hands off goes to dsh. dsh's own prompt is far too long for the phone's CPU
+  (~90 tokens/s), hence the separate lane.
 - **Policy** (`core/caps/Policy.kt`): agent → LOW runs, MEDIUM asks once per conversation, HIGH asks
   every time; plugin → only the capabilities the person approved at install, HIGH still asks every
   time. The approval sheet is drawn by Kiln above all surfaces; every call lands in the audit log
@@ -83,10 +94,16 @@ an OpenAI-compatible endpoint. Over USB, `adb reverse tcp:11434 tcp:11434` reach
   → `kiln-preload.mjs` copy fallback; `--use-bundled-ca` for TLS.
 - Small local models wander: the profile disables bash, jobs, subagents, teams, workflow and goal
   tools. qwen3:4b still loops on tools; use DeepSeek or a ≥14B local model for real runs.
+- The debug APK is ~1.3 GB (the model); a 1.1 GB native "library" is extracted at install, so
+  installs take longer. The APK's `rename-sonames` step must run before the model is copied in.
+- Ollama's Android build can't be used as the model server: it only finds its runner next to its
+  own binary. llama.cpp's server reads the model's own chat template (`--jinja`) for tool calls.
 - OnePlus refuses `pm grant`: the app asks for runtime permissions itself (AndroidPermissions).
 - A bundled system app's native libraries are not extracted by the package manager: phase 2
   installs them next to the APK (`kiln.mk` PRODUCT_COPY_FILES), and node as the executable
   `/system/bin/kiln-node` (copied files are 0644: exec fails with EACCES). The runtime prefers it.
+- Phase 2: llama.cpp's server is the binary module `/system/bin/kiln-llama-server`; the emulator
+  check leaves the model out (it doesn't fit the overlay), so the phone model shows as missing there.
 - Phase 2 emulator: default permissions only apply to a newly set-up user (the check creates
   one); the writable overlay is ~300 MB (release APK only); stop the framework before replacing
   the APK. Local Ollama models need `num_ctx` ≥ 16K (Ollama's 4K default silently truncates).

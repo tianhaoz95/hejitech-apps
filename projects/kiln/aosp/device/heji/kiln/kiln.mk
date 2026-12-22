@@ -19,7 +19,7 @@ PRODUCT_PACKAGES += \
 # prebuilt ELF files, not Soong modules, hence the broken-ELF flag.
 BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
 PRODUCT_COPY_FILES += \
-    $(foreach f,$(filter-out %/libnode.so,$(wildcard device/heji/kiln/prebuilt/lib/arm64/*.so)),\
+    $(foreach f,$(filter-out %/libnode.so %/libllama-server.so,$(wildcard device/heji/kiln/prebuilt/lib/arm64/*.so)),\
         $(f):$(TARGET_COPY_OUT_SYSTEM)/priv-app/Kiln/lib/arm64/$(notdir $(f)))
 
 # The agent shell is the product; keep the system honest about it.

@@ -81,7 +81,9 @@ Optionally define `window.kilnSelfTest = async () => { … }`: Kiln runs it duri
 
 ### Design
 
-Phone-first: full-height layout, 16px+ text, large touch targets, dark background `#0E0F11` with
-light text, the ember accent `#E8743B`, system fonts. The surface fills the screen below Kiln's
+Phone-first: full-height layout, 16px+ text, large touch targets, system fonts. Kiln has a light
+and a dark theme and the surface's `prefers-color-scheme` follows it: support both with CSS
+variables and `@media (prefers-color-scheme: light)`. Dark: background `#0E0F11`, text `#E7E5E1`,
+accent `#E8743B`. Light: background `#F6F4F0`, text `#1B1C1E`, accent `#C9581F`. The surface fills the screen below Kiln's
 system strip; include your own back/close control that calls `kiln.close()`. Make it work offline
 (no network unless it's the point).

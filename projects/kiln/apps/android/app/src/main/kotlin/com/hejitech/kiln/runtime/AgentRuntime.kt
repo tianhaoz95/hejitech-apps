@@ -9,6 +9,9 @@ import com.hejitech.kiln.core.acp.AcpUpdate
 import com.hejitech.kiln.core.acp.HttpMcpServer
 import com.hejitech.kiln.core.acp.KilnJson
 import com.hejitech.kiln.core.acp.PermissionRequest
+import com.hejitech.kiln.core.mcp.McpTool
+import com.hejitech.kiln.core.route.Lane
+import com.hejitech.kiln.core.route.Router
 import com.hejitech.kiln.core.timeline.Timeline
 import com.hejitech.kiln.mcp.AgentHost
 import com.hejitech.kiln.mcp.McpHttpServer
@@ -65,7 +68,13 @@ class AgentRuntime(
     private val approvals: Approvals,
     private val mcp: () -> McpHttpServer,
     private val surfaces: () -> Surfaces,
+    /** The model bundled on the phone and the tools its quick lane may use (Kiln's MCP tools). */
+    val phone: PhoneModel,
+    quickTools: () -> List<McpTool>,
 ) : AgentHost {
+    private val quick = QuickLane(phone, quickTools)
+    /** What the quick lane did since the main agent's last turn; told to it on that turn. */
+    private val quickNotes = mutableListOf<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val files = context.filesDir
     val runtimeDir = File(files, "runtime")
@@ -109,7 +118,17 @@ class AgentRuntime(
     private suspend fun startLocked() {
         if (process?.isAlive == true) return
         val model = settings.load()
+        if (model.phoneModel) phone.start(warm = quick::warm) else phone.stop()
         if (!model.ready) { _status.value = RuntimeStatus.NeedsModel; return }
+        if (!model.mainReady) {
+            // Only the phone's model: no dsh, the quick lane answers everything it can.
+            val sid = settings.lastSessionId?.takeIf { it.startsWith(PHONE_SESSION) } ?: newPhoneSession()
+            sessionId = sid
+            _model.value = "${PhoneModel.LABEL} · on this phone"
+            _timeline.value = loadConversation(sid) ?: Timeline()
+            _status.value = RuntimeStatus.Ready
+            return
+        }
         try {
             install()
             _status.value = RuntimeStatus.Starting
@@ -144,6 +163,8 @@ class AgentRuntime(
         _timeline.value = loadConversation(s.sessionId) ?: Timeline()
     }
 
+    private fun newPhoneSession() = "$PHONE_SESSION${System.currentTimeMillis()}".also { settings.lastSessionId = it }
+
     private fun stopLocked() {
         acp?.close(); acp = null
         process?.destroy(); process = null
@@ -160,14 +181,35 @@ class AgentRuntime(
     // --- conversation ---
 
     fun prompt(text: String) {
-        val client = acp ?: return
         val sid = sessionId ?: return
         _timeline.update { it.withUser(text) }
         save()
         _status.value = RuntimeStatus.Working
+        val phoneUp = phone.status.value.let { it == PhoneModelStatus.Ready || it == PhoneModelStatus.Warming }
+        val lane = Router.lane(text, phoneModel = phoneUp, mainModel = acp != null)
         promptJob = scope.launch {
             try {
-                val stop = client.prompt(sid, text)
+                if (lane == Lane.Phone) {
+                    val t0 = System.currentTimeMillis()
+                    when (val r = quick.run(text, ::onUpdate)) {
+                        is QuickLane.Outcome.Done -> {
+                            quickNotes += "\"$text\" → ${r.summary}"
+                            _timeline.update { it.withNotice("on this phone · ${PhoneModel.LABEL} · ${"%.1f".format((System.currentTimeMillis() - t0) / 1000f)} s") }
+                            return@launch
+                        }
+                        is QuickLane.Outcome.HandOff -> if (acp != null) _timeline.update { it.withNotice("→ main model" + r.reason.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()) }
+                        is QuickLane.Outcome.Failed -> _timeline.update { it.withNotice(r.message, error = acp == null) }
+                    }
+                }
+                val client = acp
+                if (client == null) {
+                    _timeline.update { it.withNotice("That needs the main model, which can build plugins: add a DeepSeek API key or a local endpoint in Settings.") }
+                    return@launch
+                }
+                val notes = quickNotes.toList().also { quickNotes.clear() }
+                val sent = if (notes.isEmpty()) text else
+                    "(Since your last turn, Kiln's on-phone model handled: ${notes.joinToString("; ")})\n\n$text"
+                val stop = client.prompt(sid, sent)
                 if (stop == "max_tokens") _timeline.update { it.withNotice("Stopped: the reply hit the model's length limit.") }
                 if (stop == "refusal") _timeline.update { it.withNotice("The model declined to answer.") }
             } catch (t: Throwable) {
@@ -181,13 +223,19 @@ class AgentRuntime(
 
     fun cancel() {
         val sid = sessionId ?: return
+        if (acp == null) { promptJob?.cancel(); return }
         scope.launch { runCatching { acp?.cancel(sid) } }
     }
 
     fun newConversation() {
         scope.launch {
             lifecycle.withLock {
-                val client = acp ?: return@withLock
+                quick.reset(); quickNotes.clear()
+                val client = acp
+                if (client == null) {
+                    if (sessionId?.startsWith(PHONE_SESSION) == true) { sessionId = newPhoneSession(); _timeline.value = Timeline() }
+                    return@withLock
+                }
                 sessionId?.let { client.closeSession(it) }
                 settings.lastSessionId = null
                 openSession(client, resume = null)
@@ -336,3 +384,5 @@ class AgentRuntime(
 }
 
 private const val SYSTEM_NODE = "/system/bin/kiln-node"
+/** Conversations held only by Kiln (no dsh session): the phone's model alone. */
+private const val PHONE_SESSION = "phone-"

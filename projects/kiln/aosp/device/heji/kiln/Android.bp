@@ -10,6 +10,7 @@ android_app_import {
     },
     required: [
         "kiln-node",
+        "kiln-llama-server",
         "privapp-permissions-com.hejitech.kiln.xml",
         "default-permissions-com.hejitech.kiln.xml",
     ],
@@ -54,6 +55,20 @@ cc_prebuilt_binary {
     name: "kiln-node",
     srcs: ["prebuilt/lib/arm64/libnode.so"],
     stem: "kiln-node",
+    compile_multilib: "64",
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+}
+
+// llama.cpp's server, which runs Kiln's bundled on-phone model (the app's PhoneModel), installed
+// executable as /system/bin/kiln-llama-server for the same reason as kiln-node. The model itself
+// (libkilnmodel.so, 1.1 GB) and the server's libraries go next to the APK (kiln.mk).
+cc_prebuilt_binary {
+    name: "kiln-llama-server",
+    srcs: ["prebuilt/lib/arm64/libllama-server.so"],
+    stem: "kiln-llama-server",
     compile_multilib: "64",
     check_elf_files: false,
     strip: {

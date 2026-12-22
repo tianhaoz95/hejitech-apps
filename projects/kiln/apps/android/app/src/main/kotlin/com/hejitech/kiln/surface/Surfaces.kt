@@ -1,5 +1,8 @@
 package com.hejitech.kiln.surface
 
+import com.hejitech.kiln.R
+import androidx.compose.ui.graphics.toArgb
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -92,7 +95,9 @@ class Surfaces(
             }
             is SurfaceTarget.Presented -> Caller.Plugin("present", "Presented view", 0, emptySet())
         }
-        val web = WebView(context)
+        // A page's prefers-color-scheme follows the theme of the WebView's context: match Kiln's.
+        val dark = com.hejitech.kiln.ui.K.palette.dark
+        val web = WebView(android.view.ContextThemeWrapper(context, if (dark) R.style.Theme_Kiln_WebDark else R.style.Theme_Kiln_WebLight))
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -102,7 +107,7 @@ class Surfaces(
             setSupportMultipleWindows(false)
             javaScriptCanOpenWindowsAutomatically = false
         }
-        web.setBackgroundColor(0xFF0E0F11.toInt())
+        web.setBackgroundColor(com.hejitech.kiln.ui.K.bg.toArgb())
         web.addJavascriptInterface(Bridge(web, target, caller, onClose, report), "KilnNative")
         web.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {

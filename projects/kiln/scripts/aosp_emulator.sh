@@ -53,16 +53,19 @@ install() {
   # Kiln is persistent: stop the framework so the old APK isn't held open (its space on the small
   # overlay is only freed once nothing maps it). The reboot below starts everything again.
   adb -s "$S" shell stop
-  adb -s "$S" shell rm -rf /system/priv-app/Kiln /system/bin/kiln-node
+  adb -s "$S" shell rm -rf /system/priv-app/Kiln /system/bin/kiln-node /system/bin/kiln-llama-server
   adb -s "$S" shell mkdir -p /system/priv-app/Kiln/lib/arm64
   adb -s "$S" push $PRE/Kiln.apk /system/priv-app/Kiln/Kiln.apk >/dev/null
   for f in $PRE/lib/arm64/*.so; do
-    [[ "$(basename "$f")" == libnode.so ]] && continue
+    # The on-phone model (1.1 GB) doesn't fit the emulator's ~300 MB overlay; the server does.
+    case "$(basename "$f")" in libnode.so|libllama-server.so|libkilnmodel.so) continue ;; esac
     adb -s "$S" push "$f" /system/priv-app/Kiln/lib/arm64/ >/dev/null
   done
   # The kiln-node module: /system/bin/kiln-node, 0755 (Soong installs binaries executable).
   adb -s "$S" push $PRE/lib/arm64/libnode.so /system/bin/kiln-node >/dev/null
   adb -s "$S" shell chmod 755 /system/bin/kiln-node
+  adb -s "$S" push $PRE/lib/arm64/libllama-server.so /system/bin/kiln-llama-server >/dev/null
+  adb -s "$S" shell chmod 755 /system/bin/kiln-llama-server
   adb -s "$S" push aosp/device/heji/kiln/permissions/privapp-permissions-com.hejitech.kiln.xml /system/etc/permissions/ >/dev/null
   adb -s "$S" shell mkdir -p /system/etc/default-permissions
   adb -s "$S" push aosp/device/heji/kiln/permissions/default-permissions-com.hejitech.kiln.xml /system/etc/default-permissions/ >/dev/null

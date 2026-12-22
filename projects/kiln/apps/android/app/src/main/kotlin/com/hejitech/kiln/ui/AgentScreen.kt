@@ -44,6 +44,7 @@ import com.hejitech.kiln.Kiln
 import com.hejitech.kiln.core.acp.KilnJson
 import com.hejitech.kiln.core.timeline.Item
 import com.hejitech.kiln.runtime.RuntimeStatus
+import com.hejitech.kiln.runtime.PhoneModelStatus
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -72,7 +73,9 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
                 }
             }
         }
-        StatusLine(status, timeline.usedTokens, timeline.contextSize, onNew = { kiln.runtime.newConversation() })
+        val phone by kiln.phoneModel.status.collectAsState()
+        val model by kiln.runtime.model.collectAsState()
+        StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model), onNew = { kiln.runtime.newConversation() })
         Composer(
             busy = status == RuntimeStatus.Working,
             enabled = status == RuntimeStatus.Ready || status == RuntimeStatus.Working,
@@ -172,13 +175,20 @@ private fun SurfaceCard(kiln: Kiln, s: Item.Surface, onOpenPlugin: (String) -> U
     }
 }
 
+private fun phoneLabel(p: PhoneModelStatus, model: String?) = when (p) {
+    PhoneModelStatus.Ready -> if (model?.contains("on this phone") == true) " · on-phone model" else " · ⚡ on-phone"
+    PhoneModelStatus.Starting, PhoneModelStatus.Warming -> " · on-phone model loading"
+    is PhoneModelStatus.Failed -> " · on-phone model failed"
+    else -> ""
+}
+
 @Composable
-private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, onNew: () -> Unit) {
+private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: String, onNew: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusDot(status)
         Spacer(Modifier.width(6.dp))
         Text(
-            statusText(status) + if (size > 0) " · ${"%.1f".format(used / 1000f)}k/${size / 1000}k" else "",
+            statusText(status) + (if (size > 0) " · ${"%.1f".format(used / 1000f)}k/${size / 1000}k" else "") + phone,
             style = K.monoSmall, modifier = Modifier.weight(1f),
         )
         Text("+ new", style = K.monoSmall.copy(color = K.dim), modifier = Modifier.clickable(onClick = onNew).padding(4.dp))
@@ -204,7 +214,7 @@ private fun Composer(busy: Boolean, enabled: Boolean, onSend: (String) -> Unit, 
         val canSend = enabled && !busy && text.isNotBlank()
         Text(
             if (busy) "■" else "↑",
-            color = if (busy || canSend) Color.Black else K.faint, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+            color = if (busy || canSend) K.onEmber else K.faint, fontWeight = FontWeight.Bold, fontSize = 16.sp,
             modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (busy || canSend) K.ember else K.panel2)
                 .clickable(enabled = busy || canSend) { if (busy) onStop() else { onSend(text.trim()); text = "" } }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -242,11 +252,11 @@ private fun NeedsModel(onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("Kiln needs a model", color = K.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            "Add a DeepSeek API key, or point Kiln at an OpenAI-compatible server (Ollama on a computer works over adb reverse).",
+            "Turn on the on-phone model, add a DeepSeek API key, or point Kiln at an OpenAI-compatible server (Ollama on a computer works over adb reverse).",
             color = K.dim, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp),
         )
         Text(
-            "Open settings", color = Color.Black, fontWeight = FontWeight.SemiBold,
+            "Open settings", color = K.onEmber, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 18.dp).clip(RoundedCornerShape(12.dp)).background(K.ember).clickable(onClick = onSettings).padding(horizontal = 18.dp, vertical = 12.dp),
         )
     }
@@ -262,7 +272,7 @@ private fun Failed(f: RuntimeStatus.Failed, onRestart: () -> Unit) {
             modifier = Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(8.dp)).background(K.panel).padding(8.dp),
         )
         Text(
-            "Restart", color = Color.Black, fontWeight = FontWeight.SemiBold,
+            "Restart", color = K.onEmber, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(12.dp)).background(K.ember).clickable(onClick = onRestart).padding(horizontal = 18.dp, vertical = 12.dp),
         )
     }

@@ -9,6 +9,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Which model the agent runs on. */
 data class ModelSettings(
@@ -19,8 +20,12 @@ data class ModelSettings(
     val localUrl: String = "http://127.0.0.1:11434/v1",
     val localModel: String = "qwen3:4b",
     val localKey: String = "",
+    /** Quick actions on the model bundled with Kiln (PhoneModel), with or without a main model. */
+    val phoneModel: Boolean = true,
 ) {
-    val ready get() = if (provider == "kiln-local") localUrl.isNotBlank() && localModel.isNotBlank() else deepseekKey.isNotBlank()
+    /** The main model (dsh's) is configured. */
+    val mainReady get() = if (provider == "kiln-local") localUrl.isNotBlank() && localModel.isNotBlank() else deepseekKey.isNotBlank()
+    val ready get() = mainReady || phoneModel
     val label get() = if (provider == "kiln-local") localModel else model
 
     /** The environment the dsh profile reads (runtime/profile/cordis.patch.yml). */
@@ -48,6 +53,7 @@ class SettingsStore(context: Context) {
         localUrl = prefs.getString("localUrl", null) ?: "http://127.0.0.1:11434/v1",
         localModel = prefs.getString("localModel", null) ?: "qwen3:4b",
         localKey = decrypt(prefs.getString("localKey", null)),
+        phoneModel = prefs.getBoolean("phoneModel", true),
     )
 
     fun save(s: ModelSettings) {
@@ -58,7 +64,16 @@ class SettingsStore(context: Context) {
             .putString("localUrl", s.localUrl)
             .putString("localModel", s.localModel)
             .putString("localKey", encrypt(s.localKey))
+            .putBoolean("phoneModel", s.phoneModel)
             .apply()
+    }
+
+    /** Appearance: "System", "Light" or "Dark" (ui.ThemeMode), observed by the shell. */
+    val theme = MutableStateFlow(prefs.getString("theme", null) ?: "System")
+
+    fun setTheme(mode: String) {
+        prefs.edit().putString("theme", mode).apply()
+        theme.value = mode
     }
 
     var lastSessionId: String?

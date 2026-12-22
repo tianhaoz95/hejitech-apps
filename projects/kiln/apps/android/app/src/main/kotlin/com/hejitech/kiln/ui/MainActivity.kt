@@ -7,6 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -46,10 +50,21 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleDebugExtras(intent)
         val screen = intent.getStringExtra("screen")
         setContent {
-            KilnTheme {
+            val mode by kiln.settings.theme.collectAsState()
+            KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System, onPalette = ::applyPalette) {
                 Shell(kiln, initialTab = Tab.entries.firstOrNull { it.name.equals(screen, true) } ?: Tab.Agent, requestHomeRole = ::requestHomeRole)
             }
         }
+    }
+
+    /** System bars and the window behind the shell follow the palette (Settings → Appearance). */
+    private fun applyPalette(p: Palette) {
+        val clear = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(
+            statusBarStyle = if (p.dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
+            navigationBarStyle = if (p.dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
+        )
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(p.bg.toArgb()))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -59,7 +74,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Debug builds only (scripts/ask.sh): `am start -n com.hejitech.kiln/.ui.MainActivity --es provider
-     * kiln-local --es localModel qwen3:14b [--es localUrl …] [--ez newConversation true] [--es prompt64 <base64>]`
+     * kiln-local --es localModel qwen3:14b [--es localUrl …] [--ez newConversation true] [--ez phoneModel false] [--es theme Light|Dark|System] [--es prompt64 <base64>]`
      * configures and drives the agent. Prompts are base64: `adb shell am start` splits strings at spaces.
      */
     private fun handleDebugExtras(i: Intent) {
@@ -74,10 +89,12 @@ class MainActivity : ComponentActivity() {
                     localModel = i.getStringExtra("localModel") ?: s.localModel,
                     localUrl = i.getStringExtra("localUrl") ?: s.localUrl,
                     model = i.getStringExtra("model") ?: s.model,
+                    phoneModel = if (i.hasExtra("phoneModel")) i.getBooleanExtra("phoneModel", true) else s.phoneModel,
                 ),
             )
             restart = kiln.runtime.restart(fresh = i.getBooleanExtra("newConversation", false))
         }
+        i.getStringExtra("theme")?.let { kiln.settings.setTheme(it) }
         i.getStringExtra("prompt64")?.let { b64 ->
             val p = String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT))
             kiln.runtime.whenReady(after = restart) { kiln.runtime.prompt(p) }

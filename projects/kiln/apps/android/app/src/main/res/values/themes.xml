@@ -5,4 +5,7 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+    <!-- Plugin and presented WebViews: a page's prefers-color-scheme follows isLightTheme. -->
+    <style name="Theme.Kiln.WebLight" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Kiln.WebDark" parent="android:Theme.Material.NoActionBar" />
 </resources>

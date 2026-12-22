@@ -50,6 +50,8 @@ import com.hejitech.kiln.Kiln
 import com.hejitech.kiln.core.caps.Capabilities
 import com.hejitech.kiln.core.plugins.PluginState
 import com.hejitech.kiln.runtime.ModelSettings
+import com.hejitech.kiln.runtime.PhoneModel
+import com.hejitech.kiln.runtime.PhoneModelStatus
 import java.text.DateFormat
 import java.util.Date
 
@@ -92,7 +94,7 @@ fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit) {
 @Composable
 private fun PluginDetails(p: PluginState, onClose: () -> Unit, onRollback: (Int) -> Unit, onRemove: () -> Unit) {
     val cur = p.currentVersion!!
-    Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(K.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel).clickable(enabled = false) {}.padding(18.dp)) {
             Text("${cur.manifest.icon}  ${cur.manifest.name}", color = K.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             if (cur.manifest.description.isNotBlank()) Text(cur.manifest.description, color = K.dim, modifier = Modifier.padding(top = 4.dp))
@@ -153,8 +155,30 @@ fun SettingsScreen(kiln: Kiln, requestHomeRole: () -> Unit) {
     var s by remember { mutableStateOf(kiln.settings.load()) }
     var saved by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
+    val theme by kiln.settings.theme.collectAsState()
+    val phoneStatus by kiln.phoneModel.status.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Section("MODEL")
+        Section("APPEARANCE")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeMode.entries.forEach { m -> Choice(m.label, theme == m.name) { kiln.settings.setTheme(m.name) } }
+        }
+
+        Section("ON THIS PHONE")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Quick actions on the phone's own model", color = K.text, fontSize = 15.sp)
+                Text(
+                    "${PhoneModel.LABEL}, bundled with Kiln. Torch, alarms, messages, battery and other phone actions in a second or two, " +
+                        "offline. Building plugins goes to the main model below.",
+                    color = K.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Choice(if (s.phoneModel) "On" else "Off", s.phoneModel) { s = s.copy(phoneModel = !s.phoneModel); saved = false }
+        }
+        Text(phoneStatusText(phoneStatus), style = K.monoSmall, modifier = Modifier.padding(top = 6.dp))
+
+        Section("MAIN MODEL")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Choice("DeepSeek", s.provider == "deepseek-official") { s = s.copy(provider = "deepseek-official"); saved = false }
             Choice("Local / OpenAI-compatible", s.provider == "kiln-local") { s = s.copy(provider = "kiln-local"); saved = false }
@@ -181,16 +205,25 @@ fun SettingsScreen(kiln: Kiln, requestHomeRole: () -> Unit) {
             style = K.monoSmall,
         )
         Button(if (showLog) "Hide log" else "Show runtime log", primary = false) { showLog = !showLog }
-        if (showLog) Text(kiln.runtime.tail(80), fontFamily = K.mono, fontSize = 10.sp, color = K.dim, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.panel).padding(8.dp))
+        if (showLog) Text(kiln.runtime.tail(60) + "\n\n— on-phone model —\n" + kiln.phoneModel.tail(20), fontFamily = K.mono, fontSize = 10.sp, color = K.dim, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.panel).padding(8.dp))
         Spacer(Modifier.height(40.dp))
     }
+}
+
+private fun phoneStatusText(st: PhoneModelStatus) = when (st) {
+    PhoneModelStatus.Off -> "off"
+    PhoneModelStatus.Missing -> "not in this build (runtime/scripts/build_runtime.sh bundles it)"
+    PhoneModelStatus.Starting -> "loading the model…"
+    PhoneModelStatus.Warming -> "reading its tools into memory…"
+    PhoneModelStatus.Ready -> "ready"
+    is PhoneModelStatus.Failed -> "failed: ${st.message}"
 }
 
 @Composable private fun Section(t: String) = Text(t, style = K.monoSmall, modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
 
 @Composable
 private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) = Text(
-    label, color = if (selected) Color.Black else K.text, fontSize = 13.sp,
+    label, color = if (selected) K.onEmber else K.text, fontSize = 13.sp,
     modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (selected) K.ember else K.panel2).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
 )
 
@@ -207,7 +240,7 @@ private fun Field(label: String, value: String, secret: Boolean = false, onChang
 
 @Composable
 private fun Button(label: String, primary: Boolean = true, onClick: () -> Unit) = Text(
-    label, color = if (primary) Color.Black else K.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+    label, color = if (primary) K.onEmber else K.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
     modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).background(if (primary) K.ember else K.panel2).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp),
 )
 

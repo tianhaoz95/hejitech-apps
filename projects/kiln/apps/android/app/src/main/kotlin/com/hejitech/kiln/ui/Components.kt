@@ -127,7 +127,7 @@ fun StatusDot(s: RuntimeStatus) {
 /** The system approval sheet: Kiln asks the person, outside any web surface. */
 @Composable
 fun ApprovalSheet(a: Approval, onAnswer: (String?) -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(enabled = false) {}, contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(K.scrim).clickable(enabled = false) {}, contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel)
                 .border(1.dp, K.ember.copy(alpha = 0.6f), RoundedCornerShape(18.dp)).padding(18.dp),
@@ -143,7 +143,7 @@ fun ApprovalSheet(a: Approval, onAnswer: (String?) -> Unit) {
             a.choices.forEach { c ->
                 Text(
                     c.label,
-                    color = when { c.primary -> Color.Black; c.destructive -> K.bad; else -> K.text },
+                    color = when { c.primary -> K.onEmber; c.destructive -> K.bad; else -> K.text },
                     fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
                         .background(if (c.primary) K.ember else K.panel2).clickable { onAnswer(c.id) }.padding(14.dp),

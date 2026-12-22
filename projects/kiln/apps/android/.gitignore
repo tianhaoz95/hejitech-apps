@@ -7,3 +7,4 @@ local.properties
 app/src/main/jniLibs/
 app/src/main/assets/runtime.zip
 app/src/main/assets/runtime.version
+app/src/main/assets/phone-model/

@@ -64,3 +64,29 @@ phone) and phase 2 (an AOSP build) autonomously.*
     arm64 emulator image (test-keys, writable system) with `scripts/aosp_emulator.sh` (16/16, and
     dsh ran as `priv_app` under enforcing SELinux). The full `m` build and Cuttlefish boot are the
     next step on a Linux host; see `aosp/README.md`.
+
+## On-phone model (2026-12-22)
+
+18. **A model bundled in the app, for quick actions.** The owner asked for Liquid AI's LFM3 Omni 2B
+    on the phone, bundled rather than downloaded. Kiln ships its text weights (Q4_K_M, 1.1 GB; the
+    0.95 GB vision/audio projector is left out until Kiln sends images or audio) and llama.cpp's
+    server from Termux's `ollama` package, pinned in `runtime/phone-model.lock`. Both are native
+    libraries (`libkilnmodel.so`, `libllama-server.so`) so Android extracts them at install and
+    the server opens the model in place. Ollama itself isn't used: it only looks for its runner
+    next to its own binary, which Android's native-library folder can't hold. License: LFM Open
+    License v1.0 (free below US$10M annual revenue; its text ships in `assets/phone-model/`).
+19. **A quick lane beside dsh, not through it.** The phone's CPU reads ~90 prompt tokens/s, so
+    dsh's ~7K-token prompt would take over a minute per request (measured on the OnePlus Open:
+    14.7K tokens in 175 s; a cached follow-up still 16 s). The quick lane (`QuickLane`) calls the
+    model directly with a short prompt and only the `phone_*` and plugin-opening tools (~2K
+    tokens, warmed into the server's cache at start), through the same tool handlers, broker,
+    approvals and audit log; requests took 0.6–3 s. It has a `hand_off` tool for anything more.
+20. **Routing.** `core/route/Router` sends obvious build/change requests, long requests and
+    requests from plugins to the main model; everything else tries the quick lane first, which
+    hands off when needed. The main agent is told what the quick lane did on its next turn.
+    With no main model configured Kiln still works: the quick lane alone, in a conversation
+    Kiln keeps itself (`phone-…`), and building plugins asks for a main model.
+21. **Light and dark.** Settings → Appearance (System, Light, Dark). The shell's palette is
+    snapshot state (`ui/Theme.kt`), system bars follow it, and plugin/presented WebViews are
+    created with a light or dark context theme so a page's `prefers-color-scheme` matches;
+    AGENTS.md tells the agent to style plugins for both.

@@ -19,5 +19,5 @@ features:
   - title: You approve, Kiln remembers
     details: Location, camera and your data ask once per conversation. Texts and calls ask every time. Every use is in the Activity log.
   - title: Your model, your phone
-    details: DeepSeek with your key, or your own OpenAI-compatible server. No account and no backend.
+    details: Quick actions run on a small model inside Kiln, offline. Building uses DeepSeek with your key, or your own OpenAI-compatible server. No account and no backend.
 ---

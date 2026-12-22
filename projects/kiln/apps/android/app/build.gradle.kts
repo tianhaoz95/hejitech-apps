@@ -39,8 +39,13 @@ android {
 
     // libnode.so is an executable: it must be extracted to nativeLibraryDir (the only place an app
     // may execute code from), so native libraries are stored the legacy, extracted way.
+    // The on-phone model (libkilnmodel.so, a GGUF file, not ELF) rides along the same way so the
+    // model server can open it in place; there is nothing in it to strip.
     packaging {
-        jniLibs { useLegacyPackaging = true }
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libkilnmodel.so"
+        }
     }
 
     // runtime.zip is already compressed; don't spend time deflating it again.
