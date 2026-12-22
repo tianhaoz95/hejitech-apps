@@ -21,6 +21,13 @@ apps/ios/App/Resources/     Sounds/*.m4a + CREDITS.txt (built by tools/build_sou
                             (Qwen3-0.6B-4bit is downloaded on demand via HubApi, not bundled)
 apps/ios/LiveActivity/      Lock Screen & Dynamic Island Live Activity extension (+ LiveActivityShared/)
 apps/ios/Watch/Sources/     WatchModel (remote + speaker), WatchViews
+apps/android/               Gradle project (Kotlin + Jetpack Compose + Wear Compose):
+                            core/ (RoarlyKit port: SoundCatalog, TextNormalizer, Lexicon, CueMatcher,
+                            ContextJudge, StoryEngine, WatchLink + JUnit story eval tests),
+                            app/ (Android phone app: AudioHub, SpeechListener, StoryListeningService,
+                            PhoneWatchBridge, Compose storybook UI),
+                            wear/ (Wear OS companion app: WatchAudioHub, WatchBridge, Wear Compose UI).
+                            Sounds and Lexicons are synced from apps/ios/ at build time (no duplication).
 tools/                      build_sounds.py, classify_sound.swift (Apple's sound classifier as a
                             judge), make_icon.swift
 evals/                      director_cases.json + director_eval.py (mlx-lm, bundled model),
@@ -39,6 +46,11 @@ cd apps/ios/RoarlyKit && swift test           # engine, matcher, story eval, cat
 scripts/fetch_model.sh                        # once per checkout (335 MB)
 cd apps/ios && xcodegen generate
 xcodebuild -project Roarly.xcodeproj -scheme Roarly -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+# Android + Wear OS (Gradle 8.11 needs JDK 17)
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+cd apps/android && ./gradlew :core:test :app:assembleDebug :wear:assembleDebug -q
+cd apps/android && ./gradlew :app:lintVitalRelease :wear:lintVitalRelease :app:assembleDebug :wear:assembleDebug -PminifyDebug -q
 ```
 
 On the attached iPhone (preferred): build `-destination generic/platform=iOS` with the ASC key flags
