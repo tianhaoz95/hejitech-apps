@@ -94,8 +94,22 @@ fun SettingsScreen(
             // Retention
             item(key = "retention") {
                 SettingsCard(title = "Automatic retention") {
+                  if (state.accountSettings?.retentionLocked == true) {
                     Text(
-                        "Optionally keep only the most recent artifacts and versions. Favorite artifacts are never pruned.",
+                        "The free plan keeps your newest artifacts and the latest versions of each, and removes older ones automatically. Favorites are never deleted, but their old versions are trimmed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text("Keep most recent artifacts: ${retention?.maxArtifacts ?: "all"}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Keep versions per artifact: ${retention?.maxVersions ?: "all"}", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Folio Pro lets you change these or keep everything.",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                  } else {
+                    Text(
+                        "Optionally keep only the most recent artifacts and versions. Favorites count toward the artifact limit but are never deleted; their old versions are trimmed.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -142,6 +156,7 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.align(Alignment.End)
                     ) { Text("Save retention") }
+                  }
                 }
             }
 

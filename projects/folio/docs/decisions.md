@@ -81,8 +81,14 @@
 17. **Folio Pro raises limits; it doesn't gate features people already use.** Free: 25 artifacts,
     10 MB per version, no webhooks. Pro: 1,000 artifacts, 25 MB per version, 10 webhooks. Everything
     else (agents, history, review, search, live data, sharing, previews) stays free. The artifact
-    owner's plan counts, whoever edits; a 402 `pro_required` says what and links to `/pro/`. A lapsed
-    plan deletes nothing: past the limit you just can't add more. Sold as yearly ($19.99, a free week
+    owner's plan counts, whoever edits; a 402 `pro_required` says what and links to `/pro/`. Free accounts
+    also keep a fixed retention preset (2026-12-22, owner's pick): the newest 25 artifacts and the
+    last 10 versions of each, applied on every new artifact and version (`FREE_RETENTION` in
+    `plan.ts`, `effectiveRetention` in `retention.ts`). Changing it, or an artifact's own
+    `max_versions`, is Pro (402 `pro_required`; web and iPhone link to the purchase, Android only says
+    so while it has no Play Billing). Favorites count toward the artifact limit and are never
+    deleted, but their old versions are trimmed like any other's. So a lapsed plan is pruned back to
+    the preset on its next save (this replaced "a lapsed plan deletes nothing"). Sold as yearly ($19.99, a free week
     the first time, once per account across stores) or lifetime ($49.99), in the iPhone app with
     StoreKit (the user id as appAccountToken; the Worker verifies Apple's JWS itself, `appstore.ts`)
     and on the web with Stripe Checkout (`billing.ts`), one answer in GET /api/pro, grants by email

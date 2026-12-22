@@ -49,6 +49,7 @@ class ModelsTest {
         val raw = """
             {
               "retention": { "max_artifacts": 25, "max_versions": null },
+              "retention_locked": true,
               "usage": {
                 "period": "2026-12",
                 "period_start": "2026-12-01T00:00:00Z",
@@ -69,6 +70,7 @@ class ModelsTest {
         val s = json.decodeFromString<AccountSettings>(raw)
         assertEquals(25, s.retention.maxArtifacts)
         assertNull(s.retention.maxVersions)
+        assertTrue(s.retentionLocked)
         assertEquals(0.05f, s.usage.storageRatio, 0.001f)
         assertEquals(0.2f, s.usage.artifactsRatio, 0.001f)
     }

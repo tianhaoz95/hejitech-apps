@@ -145,6 +145,8 @@ data class PrunedCounts(
 @Serializable
 data class AccountSettings(
     val retention: RetentionSettings = RetentionSettings(),
+    /** Free plan: [retention] is a fixed preset that only Folio Pro can change. */
+    @SerialName("retention_locked") val retentionLocked: Boolean = false,
     val usage: UsageSummary = UsageSummary(),
     val pruned: PrunedCounts? = null
 )

@@ -23,7 +23,7 @@ describe("retention helpers", () => {
     expect(() => parseRetentionLimit(99_999, "max_versions")).toThrow();
   });
 
-  it("prunes oldest non-favorite artifacts while never deleting favorites", async () => {
+  it("counts favorites toward the limit but deletes only the oldest non-favorites", async () => {
     const owned = [{ id: "a1" }, { id: "a2-fav" }, { id: "a3" }, { id: "a4-fav" }, { id: "a5" }];
     const favs = [{ artifact_id: "a2-fav" }, { artifact_id: "a4-fav" }];
     const db = {
@@ -38,28 +38,16 @@ describe("retention helpers", () => {
     } as unknown as Db;
 
     const deleted: string[] = [];
-    const n = await pruneUserArtifacts(db, "u1", 2, async (id) => {
+    const n = await pruneUserArtifacts(db, "u1", 4, async (id) => {
       deleted.push(id);
     });
     expect(n).toBe(1);
     expect(deleted).toEqual(["a5"]);
-  });
 
-  it("skips version pruning for favorite artifacts", async () => {
-    const db = {
-      from: (table: string) => ({
-        select: () => ({
-          eq: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({ data: table === "favorites" ? { artifact_id: "a1" } : null }),
-            }),
-          }),
-        }),
-      }),
-    } as unknown as Db;
-
-    const pruned = await pruneArtifactVersions(db, "a1", "u1", 2);
-    expect(pruned).toBe(0);
+    // More favorites than the limit: every favorite stays, every other artifact goes.
+    const all: string[] = [];
+    expect(await pruneUserArtifacts(db, "u1", 1, async (id) => void all.push(id))).toBe(3);
+    expect(all).toEqual(["a1", "a3", "a5"]);
   });
 
   it("prunes older versions and deletes only unreferenced blobs", async () => {
@@ -84,9 +72,6 @@ describe("retention helpers", () => {
       from: (table: string) => ({
         select: () => ({
           eq: (_col: string, _val: string) => {
-            if (table === "favorites") {
-              return { eq: () => ({ maybeSingle: async () => ({ data: null }) }) };
-            }
             if (table === "versions") {
               return { order: async () => ({ data: versions }) };
             }
@@ -116,7 +101,7 @@ describe("retention helpers", () => {
       },
     } as unknown as Db;
 
-    const pruned = await pruneArtifactVersions(db, "a1", "u1", 2);
+    const pruned = await pruneArtifactVersions(db, "a1", 2);
     expect(pruned).toBe(1);
     expect(deletedVersions).toEqual([1]);
     expect(deletedBlobs).toEqual(["h1", "hbin"]);

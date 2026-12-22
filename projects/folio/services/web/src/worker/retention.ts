@@ -1,8 +1,9 @@
 // Per-user retention policies (max recent artifacts, max recent versions per artifact) and
 // monthly usage accounting (storage bytes + API/MCP requests).
-// Favorite artifacts (starred by their owner) are always exempt from automatic deletion and pruning.
+// Favorite artifacts (starred by their owner) are never deleted automatically, but their old versions
+// are trimmed like any other's. Free accounts get the fixed FREE_RETENTION preset; Pro sets its own.
 import type { Manifest } from "@folio/core";
-import { planFor } from "./plan.ts";
+import { FREE_RETENTION, planFor } from "./plan.ts";
 import { BUCKET, type Db } from "./store.ts";
 
 export interface RetentionSettings {
@@ -57,8 +58,23 @@ export async function getUserSettings(db: Db, userId: string): Promise<Retention
 }
 
 /**
- * Deletes the oldest non-favorite artifacts owned by `userId` beyond `keepCount`.
- * Favorite artifacts (starred by `userId`) are never counted toward `keepCount` and never deleted.
+ * The retention that applies to `userId`'s artifacts: the fixed free preset (locked) or, with Pro,
+ * what they saved (null = unlimited) and each artifact's own max_versions.
+ */
+export async function effectiveRetention(
+  db: Db,
+  userId: string,
+  email?: string
+): Promise<{ retention: RetentionSettings; locked: boolean }> {
+  const { status } = await planFor(db, userId, email);
+  if (!status.pro) return { retention: { ...FREE_RETENTION }, locked: true };
+  return { retention: await getUserSettings(db, userId), locked: false };
+}
+
+/**
+ * Deletes the oldest artifacts owned by `userId` until at most `keepCount` remain.
+ * Favorites (starred by `userId`) count toward `keepCount` but are never deleted, so a person with
+ * more favorites than `keepCount` keeps them all and loses every other artifact.
  */
 export async function pruneUserArtifacts(
   db: Db,
@@ -72,8 +88,10 @@ export async function pruneUserArtifacts(
     db.from("favorites").select("artifact_id").eq("user_id", userId),
   ]);
   const favIds = new Set((favs ?? []).map((r) => r.artifact_id as string));
-  const nonFav = (owned ?? []).filter((r) => !favIds.has(r.id as string));
-  const toDelete = nonFav.slice(keepCount);
+  const all = owned ?? [];
+  const favCount = all.filter((r) => favIds.has(r.id as string)).length;
+  const nonFav = all.filter((r) => !favIds.has(r.id as string));
+  const toDelete = nonFav.slice(Math.max(0, keepCount - favCount));
   for (const r of toDelete) {
     await deleteArtifactById(r.id as string);
   }
@@ -81,19 +99,11 @@ export async function pruneUserArtifacts(
 }
 
 /**
- * Keeps only the most recent `maxVersions` versions of `artifactId` and garbage-collects
- * any blobs no longer referenced by remaining versions. Skips artifacts favorited by `ownerId`.
+ * Keeps only the most recent `maxVersions` versions of `artifactId` (favorite or not) and
+ * garbage-collects any blobs no longer referenced by remaining versions.
  */
-export async function pruneArtifactVersions(db: Db, artifactId: string, ownerId: string, maxVersions: number): Promise<number> {
+export async function pruneArtifactVersions(db: Db, artifactId: string, maxVersions: number): Promise<number> {
   if (maxVersions < 1) return 0;
-  const { data: fav } = await db
-    .from("favorites")
-    .select("artifact_id")
-    .eq("user_id", ownerId)
-    .eq("artifact_id", artifactId)
-    .maybeSingle();
-  if (fav) return 0;
-
   const { data: versions } = await db
     .from("versions")
     .select("number, manifest")
@@ -105,7 +115,8 @@ export async function pruneArtifactVersions(db: Db, artifactId: string, ownerId:
   const dropped = versions.slice(maxVersions);
   const dropNumbers = dropped.map((v) => v.number as number);
 
-  await db.from("versions").delete().eq("artifact_id", artifactId).in("number", dropNumbers);
+  const { error: delError } = await db.from("versions").delete().eq("artifact_id", artifactId).in("number", dropNumbers);
+  if (delError) throw new Error(`couldn't prune versions: ${delError.message}`);
 
   // Collect every blob hash still referenced by any kept version.
   const referenced = new Set<string>();
@@ -138,14 +149,17 @@ export async function pruneArtifactVersions(db: Db, artifactId: string, ownerId:
   return dropNumbers.length;
 }
 
-/** Enforces version retention across all non-favorite artifacts owned by `userId`. */
-export async function pruneAllUserVersions(db: Db, userId: string, defaultMaxVersions: number | null): Promise<number> {
+/**
+ * Enforces version retention across every artifact owned by `userId`. With `useOverrides` (Pro) an
+ * artifact's own max_versions wins over `defaultMaxVersions`; the free preset ignores overrides.
+ */
+export async function pruneAllUserVersions(db: Db, userId: string, defaultMaxVersions: number | null, useOverrides = true): Promise<number> {
   const { data: owned } = await db.from("artifacts").select("id, max_versions").eq("owner_id", userId);
   let total = 0;
   for (const row of owned ?? []) {
-    const limit = (row.max_versions as number | null | undefined) ?? defaultMaxVersions;
+    const limit = (useOverrides ? (row.max_versions as number | null | undefined) : null) ?? defaultMaxVersions;
     if (limit !== null && limit >= 1) {
-      total += await pruneArtifactVersions(db, row.id as string, userId, limit);
+      total += await pruneArtifactVersions(db, row.id as string, limit);
     }
   }
   return total;

@@ -80,6 +80,19 @@ struct SettingsView: View {
                     }
                 }
 
+                if model.accountSettings?.retention_locked == true, let r = model.accountSettings?.retention {
+                    Section {
+                        LabeledContent("Keep most recent artifacts", value: r.max_artifacts.map { "\($0)" } ?? "All")
+                        LabeledContent("Keep versions per artifact", value: r.max_versions.map { "\($0)" } ?? "All")
+                        NavigationLink { ProView() } label: {
+                            Label("Change with Folio Pro", systemImage: "lock.open")
+                        }
+                    } header: {
+                        Text("Storage & retention")
+                    } footer: {
+                        Text("The free plan keeps your newest artifacts and the latest versions of each, and removes older ones automatically. Favorites are never deleted, but their old versions are trimmed.")
+                    }
+                } else {
                 Section {
                     Toggle("Limit kept artifacts", isOn: $limitArtifacts)
                     if limitArtifacts {
@@ -104,7 +117,8 @@ struct SettingsView: View {
                 } header: {
                     Text("Storage & retention")
                 } footer: {
-                    Text("Automatically removes older artifacts and versions to save space. Favorite artifacts are never deleted or pruned.")
+                    Text("Automatically removes older artifacts and versions to save space. Favorites count toward the artifact limit but are never deleted; their old versions are trimmed.")
+                }
                 }
 
                 Section {

@@ -23,6 +23,12 @@ export const FREE: Limits = {
   storageBytes: 100 * 1024 * 1024,
   monthlyRequests: 5_000,
 };
+/**
+ * Free accounts keep a fixed retention preset (decisions #17): the newest 25 artifacts (favorites
+ * count toward it but are never deleted) and the newest 10 versions of each. Only Pro may change it.
+ */
+export const FREE_RETENTION = { max_artifacts: 25, max_versions: 10 } as const;
+
 export const PRO_LIMITS: Limits = {
   artifacts: LIMITS.artifacts,
   versionBytes: LIMITS.versionBytes,

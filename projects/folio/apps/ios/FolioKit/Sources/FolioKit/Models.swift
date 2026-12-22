@@ -143,6 +143,8 @@ public struct PrunedCounts: Codable, Hashable, Sendable {
 
 public struct AccountSettings: Codable, Hashable, Sendable {
     public var retention: RetentionSettings
+    /// Free plan: `retention` is a fixed preset that only Folio Pro can change.
+    public var retention_locked: Bool?
     public var usage: UsageSummary
     public var pruned: PrunedCounts?
 }

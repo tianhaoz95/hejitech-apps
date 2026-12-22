@@ -968,7 +968,10 @@ async function openShare() {
       body.replaceChildren(el("h2", {}, "Link"), el("p", { class: "muted small" }, d.artifact.visibility === "link" ? "Anyone with this link can view it." : "Only people the owner invited can open this link."), linkRow, el("hr", {}), leave || "");
       return;
     }
-    const s = await api<{ owner: { email: string | null }; members: { user_id: string; role: string; email: string | null }[]; invites: { id: string; role: string; uses: number; expires_at: string | null; created_at: string }[]; visibility: string }>(`${base()}/sharing`);
+    const [s, plan] = await Promise.all([
+      api<{ owner: { email: string | null }; members: { user_id: string; role: string; email: string | null }[]; invites: { id: string; role: string; uses: number; expires_at: string | null; created_at: string }[]; visibility: string }>(`${base()}/sharing`),
+      api<{ pro: boolean }>("/api/pro").catch(() => ({ pro: true })),
+    ]);
     const vis = el("select", {}, el("option", { value: "private", selected: s.visibility === "private" }, "Private: only people invited"), el("option", { value: "link", selected: s.visibility === "link" }, "Anyone with the link can view"));
     vis.addEventListener("change", async () => {
       await api(base(), { method: "PATCH", json: { visibility: vis.value } });
@@ -1041,9 +1044,12 @@ async function openShare() {
       max: "10000",
       step: "1",
       value: d.artifact.max_versions != null ? String(d.artifact.max_versions) : "",
-      placeholder: "Account default (unlimited if unset)",
+      placeholder: plan.pro ? "Account default (unlimited if unset)" : "10 (free plan)",
+      disabled: !plan.pro,
     }) as HTMLInputElement;
     const saveMaxVer = el("button", { class: "btn secondary", type: "button" }, "Save");
+    // Free plan: every artifact keeps its last 10 versions; only Pro chooses.
+    const maxVerAction = plan.pro ? saveMaxVer : el("a", { class: "btn secondary", href: "/pro/" }, "Change with Pro");
     saveMaxVer.addEventListener("click", async () => {
       saveMaxVer.disabled = true;
       try {
@@ -1074,8 +1080,14 @@ async function openShare() {
       el("p", { class: "muted tiny", style: "margin: 6px 0 0" }, "Comma-separated labels for filtering on the home screen and in agents."),
       el("hr", {}),
       el("h3", {}, "Version history limit"),
-      el("div", { class: "row", style: "flex-wrap: nowrap" }, maxVerInput, saveMaxVer),
-      el("p", { class: "muted tiny", style: "margin: 6px 0 0" }, "Keep only the most recent N versions of this artifact to save space. Ignored while favorited."),
+      el("div", { class: "row", style: "flex-wrap: nowrap" }, maxVerInput, maxVerAction),
+      el(
+        "p",
+        { class: "muted tiny", style: "margin: 6px 0 0" },
+        plan.pro
+          ? "Keep only the most recent N versions of this artifact to save space. Applies to favorites too."
+          : "The free plan keeps the last 10 versions of every artifact. Folio Pro lets you choose."
+      ),
       el("hr", {}),
       el("h3", {}, "Invite people"),
       el("div", { class: "row", style: "flex-wrap: nowrap" }, role, mk),

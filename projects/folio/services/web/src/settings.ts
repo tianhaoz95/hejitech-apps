@@ -28,6 +28,8 @@ interface UsageSummary {
 
 interface AccountSettingsResponse {
   retention: RetentionSettings;
+  /** Free plan: the retention is a fixed preset and only Pro can change it. */
+  retention_locked?: boolean;
   usage: UsageSummary;
   pruned?: { artifacts: number; versions: number };
 }
@@ -158,7 +160,13 @@ async function render() {
     value: acct.retention.max_versions != null ? String(acct.retention.max_versions) : "",
     "aria-label": "Keep most recent versions per artifact",
   }) as HTMLInputElement;
+  const locked = acct.retention_locked === true;
+  if (locked) {
+    maxArtifactsInput.disabled = true;
+    maxVersionsInput.disabled = true;
+  }
   const saveRetention = el("button", { class: "btn primary small", type: "button" }, "Save retention");
+  const retentionAction = locked ? el("a", { class: "btn primary small", href: "/pro/" }, "Change with Folio Pro") : saveRetention;
   const retentionErr = el("p", { class: "error small", hidden: true });
   saveRetention.addEventListener("click", async () => {
     retentionErr.hidden = true;
@@ -190,7 +198,13 @@ async function render() {
     "section",
     { class: "section" },
     el("h2", {}, "Storage & retention"),
-    el("p", { class: "muted small" }, "Automatically trim older artifacts and versions to save space. Leave blank to keep everything. Favorite artifacts are never deleted or pruned."),
+    el(
+      "p",
+      { class: "muted small" },
+      locked
+        ? "The free plan keeps your newest artifacts and the latest versions of each, and removes older ones automatically. Favorites are never deleted, but their old versions are trimmed. Folio Pro lets you choose, or keep everything."
+        : "Automatically trim older artifacts and versions to save space. Leave blank to keep everything. Favorites are never deleted, but their old versions are trimmed."
+    ),
     el(
       "div",
       { class: "list" },
@@ -201,7 +215,7 @@ async function render() {
           "div",
           { style: "flex: 1; min-width: 220px" },
           el("strong", {}, "Keep most recent artifacts"),
-          el("div", { class: "muted small" }, "Deletes the oldest non-favorite artifacts beyond this count.")
+          el("div", { class: "muted small" }, "Favorites count toward this but are never deleted; the oldest others go first.")
         ),
         maxArtifactsInput
       ),
@@ -212,12 +226,12 @@ async function render() {
           "div",
           { style: "flex: 1; min-width: 220px" },
           el("strong", {}, "Keep most recent versions per artifact"),
-          el("div", { class: "muted small" }, "Prunes older versions and their unused files on non-favorite artifacts.")
+          el("div", { class: "muted small" }, "Prunes older versions and their unused files on every artifact, favorites included.")
         ),
         maxVersionsInput
       )
     ),
-    el("div", { class: "row", style: "margin-top: 10px" }, saveRetention),
+    el("div", { class: "row", style: "margin-top: 10px" }, retentionAction),
     retentionErr
   );
 

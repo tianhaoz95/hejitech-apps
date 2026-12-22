@@ -29,10 +29,11 @@ import {
   type Visibility,
   type WorkingFile,
 } from "@folio/core";
-import { FREE, planFor, proUrl } from "./plan.ts";
+import { FREE, FREE_RETENTION, planFor, proUrl } from "./plan.ts";
 import { PRO } from "./pro-config.ts";
 import type { PushEvent } from "./push.ts";
 import {
+  effectiveRetention,
   getUsageSummary,
   getUserSettings,
   parseRetentionLimit,
@@ -308,9 +309,10 @@ async function commit(
   }
   a.head_version = Number(data);
   if (a.head_version > 1) {
-    const limit = a.max_versions ?? (await getUserSettings(db, a.owner_id)).max_versions;
+    const { retention, locked } = await effectiveRetention(db, a.owner_id);
+    const limit = locked ? retention.max_versions : (a.max_versions ?? retention.max_versions);
     if (limit !== null && limit >= 1) {
-      await pruneArtifactVersions(db, a.id, a.owner_id, limit).catch(() => undefined);
+      await pruneArtifactVersions(db, a.id, limit).catch((e) => console.error("retention", a.id, (e as Error).message));
     }
   }
   return Number(data);
@@ -445,7 +447,7 @@ export async function createArtifact(
     throw new FolioError(400, "files", "files is required: a list of { path, content } (or { path, base64 } for images and other binary files).");
   }
   const ops = parseOpsOrThrow((input.files as Record<string, unknown>[]).map((f) => ({ ...f, op: "write" })));
-  const settings = await getUserSettings(db, actor.userId);
+  const { retention: settings } = await effectiveRetention(db, actor.userId);
   if (settings.max_artifacts !== null && settings.max_artifacts >= 1) {
     await pruneUserArtifacts(db, actor.userId, Math.max(0, settings.max_artifacts - 1), (id) => deleteArtifactRow(db, id));
   }
@@ -570,6 +572,9 @@ export async function updateArtifact(
     } catch (e) {
       throw new FolioError(400, "max_versions", (e as Error).message);
     }
+    if (!(await planFor(db, a.owner_id)).status.pro) {
+      throw proNeeded(`The free plan keeps the last ${FREE_RETENTION.max_versions} versions of every artifact.`);
+    }
     patch.max_versions = nextMaxVersions;
     changes.push(nextMaxVersions === null ? "version retention set to account default" : `keep last ${nextMaxVersions} versions`);
   }
@@ -577,7 +582,7 @@ export async function updateArtifact(
   const { data, error } = await db.from("artifacts").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", a.id).select(ARTIFACT_COLS).single();
   fail(error, "update the artifact");
   if (nextMaxVersions !== undefined && nextMaxVersions !== null) {
-    await pruneArtifactVersions(db, a.id, a.owner_id, nextMaxVersions).catch(() => undefined);
+    await pruneArtifactVersions(db, a.id, nextMaxVersions).catch((e) => console.error("retention", a.id, (e as Error).message));
   }
   await logEvent(db, a.id, actor, "settings", changes.join("; "));
   return data as ArtifactRow;
@@ -1460,9 +1465,9 @@ export async function getAccountSettings(
   db: Db,
   userId: string,
   email?: string
-): Promise<{ retention: RetentionSettings; usage: UsageSummary }> {
-  const [retention, usage] = await Promise.all([getUserSettings(db, userId), getUsageSummary(db, userId, email)]);
-  return { retention, usage };
+): Promise<{ retention: RetentionSettings; retention_locked: boolean; usage: UsageSummary }> {
+  const [{ retention, locked }, usage] = await Promise.all([effectiveRetention(db, userId, email), getUsageSummary(db, userId, email)]);
+  return { retention, retention_locked: locked, usage };
 }
 
 export async function updateAccountSettings(
@@ -1470,7 +1475,12 @@ export async function updateAccountSettings(
   userId: string,
   email: string | undefined,
   input: { max_artifacts?: unknown; max_versions?: unknown }
-): Promise<{ retention: RetentionSettings; usage: UsageSummary; pruned: { artifacts: number; versions: number } }> {
+): Promise<{ retention: RetentionSettings; retention_locked: boolean; usage: UsageSummary; pruned: { artifacts: number; versions: number } }> {
+  if (!(await planFor(db, userId, email)).status.pro) {
+    throw proNeeded(
+      `The free plan keeps your newest ${FREE_RETENTION.max_artifacts} artifacts and the last ${FREE_RETENTION.max_versions} versions of each.`
+    );
+  }
   const current = await getUserSettings(db, userId);
   let maxArtifacts = current.max_artifacts;
   let maxVersions = current.max_versions;
@@ -1497,6 +1507,7 @@ export async function updateAccountSettings(
   const usage = await getUsageSummary(db, userId, email);
   return {
     retention: { max_artifacts: maxArtifacts, max_versions: maxVersions },
+    retention_locked: false,
     usage,
     pruned: { artifacts: prunedArtifacts, versions: prunedVersions },
   };
