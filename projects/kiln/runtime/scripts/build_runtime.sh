@@ -30,7 +30,9 @@ grep -v '^#' node.lock | while read -r name file sha; do
   echo "$sha  $deb" | shasum -a 256 -c - >/dev/null || { echo "!! checksum mismatch: $deb" >&2; rm -f "$deb"; exit 1; }
 done
 X=$CACHE/termux; rm -rf "$X"; mkdir -p "$X"
-for deb in "$CACHE"/debs/*.deb; do (cd "$X" && tar -xf "$deb" && tar -xf data.tar.* && rm -f data.tar.* control.tar.* debian-binary); done
+# A .deb is an ar archive: macOS's bsdtar reads it, GNU tar doesn't; GNU ar reads it, macOS's ar doesn't.
+unpack_deb() { if tar -tf "$1" >/dev/null 2>&1; then tar -xf "$1"; else ar x "$1"; fi; }
+for deb in "$CACHE"/debs/*.deb; do (cd "$X" && unpack_deb "$deb" && tar -xf data.tar.* && rm -f data.tar.* control.tar.* debian-binary); done
 U=$X/data/data/com.termux/files/usr
 LIBS=$APP/jniLibs/arm64-v8a
 rm -f "$LIBS"/*.so
