@@ -43,7 +43,14 @@ jobs:
       # The runner's preinstalled Android SDK (ANDROID_HOME), like the repo's other Android CI.
       # android-actions/setup-android@v3 fails: it installs the removed `tools` package.
       - name: Install the NDK (compiles the flock addon for android-arm64)
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
+        # Google's NDK zip sometimes arrives corrupt ("Error reading Zip content"): retry.
+        run: |
+          for i in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null && \
+              [ -x "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ] && exit 0
+            echo "NDK install failed (attempt $i), retrying"; sleep 10
+          done
+          exit 1
 
       - name: Core tests
         working-directory: projects/kiln/apps/android
