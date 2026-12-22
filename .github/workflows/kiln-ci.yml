@@ -40,10 +40,10 @@ jobs:
         with:
           node-version: "24"
 
-      - uses: android-actions/setup-android@v3
-
+      # The runner's preinstalled Android SDK (ANDROID_HOME), like the repo's other Android CI.
+      # android-actions/setup-android@v3 fails: it installs the removed `tools` package.
       - name: Install the NDK (compiles the flock addon for android-arm64)
-        run: sdkmanager "ndk;28.2.13676358"
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
 
       - name: Core tests
         working-directory: projects/kiln/apps/android
@@ -52,7 +52,7 @@ jobs:
       - name: Build the dsh runtime
         working-directory: projects/kiln
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
         run: runtime/scripts/build_runtime.sh
 
       - name: Build the app
