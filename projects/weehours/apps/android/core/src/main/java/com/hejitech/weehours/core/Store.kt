@@ -22,6 +22,7 @@ interface LogStore {
 
     fun value(key: String): String?
     fun setValue(value: String?, key: String)
+    fun deleteBaby(babyId: UUID, reassignHouseholdEventsTo: UUID?)
     fun deleteAll()
 
     fun rehome(household: UUID, baby: (UUID) -> UUID, caregiver: Pair<UUID, UUID>)
@@ -121,6 +122,24 @@ class InMemoryLogStore : LogStore {
                 )
             }
         }
+    }
+
+    override fun deleteBaby(babyId: UUID, reassignHouseholdEventsTo: UUID?) = synchronized(lock) {
+        val toRemove = mutableListOf<UUID>()
+        for ((id, row) in eventMap) {
+            if (row.event.babyId != babyId) continue
+            val e = row.event
+            val isHouseholdWide = e.type == SystemType.DUTY || e.type == SystemType.RESOLVE || e.type == "settings" ||
+                (e.type == SystemType.NOTE && e.fields["shift_note"] == FieldValue.Bool(true))
+            if (isHouseholdWide && reassignHouseholdEventsTo != null) {
+                row.event = e.copy(babyId = reassignHouseholdEventsTo)
+            } else {
+                toRemove.add(id)
+            }
+        }
+        toRemove.forEach { eventMap.remove(it) }
+        val capsToRemove = captureMap.entries.filter { it.value.capture.babyId == babyId }.map { it.key }
+        capsToRemove.forEach { captureMap.remove(it) }
     }
 
     override fun deleteAll() = synchronized(lock) {
@@ -299,6 +318,35 @@ class SQLiteLogStore(context: Context, dbFile: File) :
                     processedBy = c.processedBy?.let(::swap)
                 )
                 saveCapture(updated, synced = false)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override fun deleteBaby(babyId: UUID, reassignHouseholdEventsTo: UUID?) = synchronized(lock) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (ev in events()) {
+                if (ev.babyId != babyId) continue
+                val isHouseholdWide = ev.type == SystemType.DUTY || ev.type == SystemType.RESOLVE || ev.type == "settings" ||
+                    (ev.type == SystemType.NOTE && ev.fields["shift_note"] == FieldValue.Bool(true))
+                if (isHouseholdWide && reassignHouseholdEventsTo != null) {
+                    val updated = ev.copy(babyId = reassignHouseholdEventsTo)
+                    db.execSQL(
+                        "UPDATE events SET json = ? WHERE id = ?",
+                        arrayOf<Any>(LogCoding.json.encodeToString(LogEvent.serializer(), updated), updated.id.uuidString())
+                    )
+                } else {
+                    db.execSQL("DELETE FROM events WHERE id = ?", arrayOf<Any>(ev.id.uuidString()))
+                }
+            }
+            for (c in captures()) {
+                if (c.babyId == babyId) {
+                    db.execSQL("DELETE FROM captures WHERE id = ?", arrayOf<Any>(c.id.uuidString()))
+                }
             }
             db.setTransactionSuccessful()
         } finally {

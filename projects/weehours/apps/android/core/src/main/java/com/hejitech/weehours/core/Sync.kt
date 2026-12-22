@@ -450,6 +450,10 @@ class SupabaseClient(
         rpc("save_babies", buildJsonObject { put("p_babies", rows) })
     }
 
+    suspend fun deleteBaby(babyId: UUID) {
+        rpc("delete_baby", buildJsonObject { put("p_id", JsonPrimitive(babyId.uuidString())) })
+    }
+
     suspend fun myHousehold(): Household? {
         val bytes = rpc("my_household")
         val text = String(bytes, Charsets.UTF_8).trim()

@@ -85,5 +85,12 @@ final class BackendIntegrationTests: XCTestCase {
         XCTAssertFalse(archived.active.contains { $0.id == leo })
         XCTAssertEqual(archived.babyName, "Mia")
         XCTAssertTrue(try XCTUnwrap(archived.baby(leo)).archived)
+
+        // permanently delete the child and their captures/events
+        try await client.deleteBaby(leo)
+        let fetchedAfterDelete = try await client.myHousehold()
+        let afterDelete = try XCTUnwrap(fetchedAfterDelete)
+        XCTAssertNil(afterDelete.baby(leo))
+        XCTAssertEqual(afterDelete.babyName, "Mia")
     }
 }

@@ -584,6 +584,63 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Permanently deletes a child profile and all of their entries, captures and photos.
+    /// Returns true on success so Settings can dismiss the editor without re-saving.
+    func deleteBaby(_ id: UUID) async -> Bool {
+        guard household.canDeleteBaby(id),
+              let fallback = household.active.first(where: { $0.id != id })?.id else {
+            self.error = "At least one active child must remain in the household."
+            return false
+        }
+        let deletedName = household.baby(id)?.name ?? "Child"
+        let photoEvents = (try? service?.store.events().filter { $0.babyId == id && $0.type == SystemType.photo }) ?? []
+        let householdPrefix = household.id.uuidString.lowercased()
+        let storageKeys: [String] = photoEvents.compactMap { e in
+            guard let path = e.string("path") else { return nil }
+            return "\(householdPrefix)/\(path)"
+        }
+        if !localOnly {
+            do {
+                try await backend.deleteBaby(id)
+            } catch {
+                self.error = error.localizedDescription
+                return false
+            }
+            for key in storageKeys {
+                try? await backend.deletePhoto(key: key)
+            }
+        }
+        purgeLocalBabyData(id, reassignHouseholdEventsTo: fallback, photoIds: photoEvents.map(\.id), storageKeys: storageKeys)
+        var next = household
+        next.babies.removeAll { $0.id == id }
+        household = next
+        SharedStore.household = next
+        hidden.remove(id)
+        await service?.setHousehold(next)
+        await refresh()
+        if !localOnly { announceChange() }
+        toast = Toast(text: "Deleted \(deletedName)", undo: nil)
+        return true
+    }
+
+    private func purgeLocalBabyData(_ id: UUID, reassignHouseholdEventsTo fallback: UUID?, photoIds: [UUID]? = nil, storageKeys: [String] = []) {
+        let ids = photoIds ?? ((try? service?.store.events().filter { $0.babyId == id && $0.type == SystemType.photo }.map(\.id)) ?? [])
+        for pid in ids {
+            try? FileManager.default.removeItem(at: PhotoFiles.url(pid))
+            inFlightPhotoDownloads[pid]?.cancel()
+            inFlightPhotoDownloads[pid] = nil
+        }
+        if !ids.isEmpty {
+            let removed = Set(ids)
+            PhotoFiles.pendingUploads.removeAll { removed.contains($0) }
+        }
+        if !storageKeys.isEmpty {
+            let removedKeys = Set(storageKeys)
+            PhotoFiles.pendingDeletes.removeAll { removedKeys.contains($0) }
+        }
+        try? service?.store.deleteBaby(id, reassignHouseholdEventsTo: fallback)
+    }
+
     /// Re-homes the local log into an authenticated household session.
     private func attachSession(_ session: AuthSession, inviteCode: String?) async throws {
         guard localOnly, let service else { return }
@@ -756,6 +813,13 @@ final class AppModel: ObservableObject {
                 SharedStore.defaults.set(false, forKey: "settingsPending")
             }
         } else if settingsSyncTask == nil, let remote = try? await backend.myHousehold(), remote != household {
+            let old = household
+            let remoteIds = Set(remote.babies.map(\.id))
+            let fallback = remote.active.first?.id
+            for removed in old.babies where !remoteIds.contains(removed.id) {
+                purgeLocalBabyData(removed.id, reassignHouseholdEventsTo: fallback)
+                hidden.remove(removed.id)
+            }
             household = remote
             SharedStore.household = remote
             await service.setHousehold(remote)

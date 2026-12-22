@@ -611,7 +611,31 @@ final class ChildrenTests: XCTestCase {
         let h = Household(babies: [Baby(id: MIA, name: "Mia", archived: true), Baby(id: LEO, name: "Leo", position: 1)])
         XCTAssertEqual(h.active.map(\.id), [LEO])
         XCTAssertEqual(h.babyId, LEO)
+        XCTAssertTrue(h.canDeleteBaby(MIA))
+        XCTAssertFalse(h.canDeleteBaby(LEO))
         XCTAssertEqual(Household.names([Baby(name: "Mia"), Baby(name: "Leo"), Baby(name: "Ava")]), "Mia, Leo & Ava")
+    }
+
+    func testDeleteBabyRemovesChildDataAndPreservesHouseholdSystemEvents() async throws {
+        let s = try twins()
+        let h = await s.household
+        XCTAssertTrue(h.canDeleteBaby(MIA))
+        XCTAssertTrue(h.canDeleteBaby(LEO))
+        try await s.log(type: "diaper", fields: ["kind": .string("wet")], provenance: Provenance(surface: .phone, input: .tap), baby: MIA)
+        try await s.log(type: "diaper", fields: ["kind": .string("dirty")], provenance: Provenance(surface: .phone, input: .tap), baby: LEO)
+        try await s.setOnDuty(A)
+        try await s.log(type: SystemType.note, fields: ["transcript": .string("bottle in fridge"), "shift_note": .bool(true)],
+                        provenance: Provenance(surface: .phone, input: .tap), baby: MIA)
+        let cap = Capture(householdId: H, surface: .phone, capturedAt: Date(), loggedBy: A, transcript: "mia ate", babyId: MIA)
+        try s.store.saveCapture(cap, synced: false)
+
+        try s.store.deleteBaby(MIA, reassignHouseholdEventsTo: LEO)
+        let remaining = try s.store.events()
+        XCTAssertFalse(remaining.contains { $0.babyId == MIA })
+        XCTAssertEqual(remaining.filter { $0.type == "diaper" }.map(\.babyId), [LEO])
+        XCTAssertEqual(remaining.filter { $0.type == SystemType.duty }.map(\.babyId), [LEO])
+        XCTAssertEqual(remaining.filter { $0.type == SystemType.note }.map(\.babyId), [LEO])
+        XCTAssertTrue(try s.store.captures().isEmpty)
     }
 
     func testNamesInASentence() {

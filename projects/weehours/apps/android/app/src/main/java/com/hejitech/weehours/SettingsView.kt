@@ -614,7 +614,7 @@ fun SettingsView(model: AppModel) {
     editingChild?.let { child ->
         ChildEditorSheet(
             initial = child,
-            canDelete = household.babies.size > 1,
+            canDelete = household.canDeleteBaby(child.id),
             onDismiss = { editingChild = null },
             onSave = { model.saveBaby(it) },
             onDelete = { model.deleteBaby(it) }

@@ -38,6 +38,7 @@ import com.hejitech.weehours.core.StatusSnapshot
 import com.hejitech.weehours.core.SupabaseClient
 import com.hejitech.weehours.core.Surface
 import com.hejitech.weehours.core.SystemOneHTTPModel
+import com.hejitech.weehours.core.SystemType
 import com.hejitech.weehours.core.TiltCompass
 import com.hejitech.weehours.core.VoiceInterpreter
 import com.hejitech.weehours.core.uuidString
@@ -956,11 +957,52 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteBaby(babyId: UUID) {
         val current = household
-        if (current.babies.size <= 1) return
-        val nextBabies = current.babies.filter { it.id != babyId }
-        val next = current.copy(babies = nextBabies)
-        saveHousehold(next)
-        _selectedBabyIds.value = setOf(next.babyId)
+        if (!current.canDeleteBaby(babyId)) {
+            showToast("At least one active child must remain in the household")
+            return
+        }
+        val fallback = current.active.firstOrNull { it.id != babyId }?.id ?: return
+        val deletedName = current.baby(babyId)?.name ?: "Child"
+        viewModelScope.launch {
+            val photoEvents = withContext(Dispatchers.IO) {
+                store.events().filter { it.babyId == babyId && it.type == SystemType.PHOTO }
+            }
+            val householdPrefix = current.id.toString().lowercase(Locale.US)
+            val storageKeys = photoEvents.mapNotNull { ev ->
+                ev.string("path")?.let { "$householdPrefix/$it" }
+            }
+            if (supabase.isAuthenticated) {
+                try {
+                    supabase.deleteBaby(babyId)
+                } catch (e: Exception) {
+                    showToast("Could not delete $deletedName: ${e.localizedMessage ?: "try again"}")
+                    return@launch
+                }
+                withContext(Dispatchers.IO) {
+                    for (key in storageKeys) {
+                        runCatching { supabase.deletePhoto(key) }
+                    }
+                }
+            }
+            withContext(Dispatchers.IO) {
+                purgeLocalBabyData(babyId, fallback, photoEvents.map { it.id })
+            }
+            val next = household.copy(babies = household.babies.filter { it.id != babyId })
+            service.persistHousehold(next)
+            val keptSelected = _selectedBabyIds.value.filter { it != babyId }.toSet()
+            _selectedBabyIds.value = keptSelected.ifEmpty { setOf(next.babyId) }
+            bumpRevision()
+            showToast("Deleted $deletedName")
+        }
+    }
+
+    private fun purgeLocalBabyData(babyId: UUID, fallback: UUID?, photoIds: List<UUID>? = null) {
+        val ids = photoIds ?: store.events().filter { it.babyId == babyId && it.type == SystemType.PHOTO }.map { it.id }
+        val photosDir = File(appContext.filesDir, "entry-photos")
+        for (pid in ids) {
+            runCatching { File(photosDir, "${pid.uuidString()}.jpg").delete() }
+        }
+        store.deleteBaby(babyId, reassignHouseholdEventsTo = fallback)
     }
 
     // ---- Auth, Sync, Caregiver Pass, Glasses, MCP ----
@@ -1250,6 +1292,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                         try {
                             val remote = supabase.myHousehold()
                             if (remote != null && remote != household) {
+                                val old = household
+                                val remoteIds = remote.babies.map { it.id }.toSet()
+                                val fallback = remote.active.firstOrNull()?.id
+                                val removed = old.babies.filter { it.id !in remoteIds }
+                                if (removed.isNotEmpty()) {
+                                    withContext(Dispatchers.IO) {
+                                        for (b in removed) purgeLocalBabyData(b.id, fallback)
+                                    }
+                                    val keptSelected = _selectedBabyIds.value.filter { it in remoteIds }.toSet()
+                                    _selectedBabyIds.value = keptSelected.ifEmpty { setOf(remote.babyId) }
+                                }
                                 service.persistHousehold(remote)
                             }
                         } catch (_: Exception) {

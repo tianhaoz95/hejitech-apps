@@ -219,6 +219,11 @@ public struct Household: Codable, Hashable, Sendable {
         return list.isEmpty ? Array(babies.prefix(1)) : list
     }
 
+    /// A child can be deleted whenever at least one other active (non-archived) child remains.
+    public func canDeleteBaby(_ id: UUID) -> Bool {
+        babies.contains { $0.id != id && !$0.archived }
+    }
+
     /// The first child: what older surfaces and a log entry without a child default to.
     public var firstBaby: Baby { active.first ?? Baby(id: id, name: "Baby") }
     public var babyId: UUID { firstBaby.id }

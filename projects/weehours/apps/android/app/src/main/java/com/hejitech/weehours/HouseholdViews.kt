@@ -34,7 +34,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightlightRound
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -543,6 +545,7 @@ fun ChildEditorSheet(
     var defaultFeed by remember { mutableStateOf(existing.defaultFeed ?: "bottle") }
     var bottleMlText by remember { mutableStateOf((existing.bottleMl ?: 120.0).roundToInt().toString()) }
     var archived by remember { mutableStateOf(existing.archived) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -667,10 +670,7 @@ fun ChildEditorSheet(
             ) {
                 if (initial != null && canDelete && onDelete != null) {
                     TextButton(
-                        onClick = {
-                            onDelete(existing.id)
-                            onDismiss()
-                        },
+                        onClick = { confirmDelete = true },
                         colors = ButtonDefaults.textButtonColors(contentColor = WeeColors.Crimson)
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null)
@@ -707,5 +707,31 @@ fun ChildEditorSheet(
             }
             Spacer(modifier = Modifier.height(18.dp))
         }
+    }
+
+    if (confirmDelete && initial != null && onDelete != null) {
+        val displayName = existing.name.ifBlank { "this child" }
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete $displayName?") },
+            text = {
+                Text("This permanently removes this child's profile and all of their logged entries and photos for everyone in the household. This cannot be undone.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete(existing.id)
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = WeeColors.Crimson)
+                ) {
+                    Text("Delete child")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            }
+        )
     }
 }

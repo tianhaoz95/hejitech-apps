@@ -263,7 +263,13 @@ struct SettingsView: View {
                 // bound by id, not position: the list can change while the editor is on screen
                 ChildEditor(baby: Binding(get: { draft.baby(id) ?? Baby(id: id, name: "") },
                                           set: { b in if let i = draft.babies.firstIndex(where: { $0.id == id }) { draft.babies[i] = b } }),
-                            household: draft)
+                            household: draft,
+                            onDelete: {
+                                if await model.deleteBaby(id) {
+                                    draft = model.household
+                                    editingChild = nil
+                                }
+                            })
             }
             .sheet(item: $newChild) { child in
                 AddChildSheet(child: child, household: draft) { added in
@@ -479,6 +485,9 @@ struct ChildEditor: View {
     @Binding var baby: Baby
     let household: Household
     var isNew = false
+    var onDelete: (() async -> Void)? = nil
+    @State private var confirmDelete = false
+    @State private var deleting = false
 
     var body: some View {
         Form {
@@ -539,14 +548,38 @@ struct ChildEditor: View {
                 Text("Hidden children stay in the log and on your partner's phone; Now, widgets and the watch here leave them out.")
             }
             if !isNew {
-                Section {
-                    if baby.archived {
-                        Button("Restore") { baby.archived = false }
-                    } else if household.babies.filter({ !$0.archived }).count > 1 {
-                        Button("Archive", role: .destructive) { baby.archived = true }
+                if baby.archived || household.canDeleteBaby(baby.id) {
+                    Section {
+                        if baby.archived {
+                            Button("Restore") { baby.archived = false }
+                        } else if household.babies.filter({ !$0.archived }).count > 1 {
+                            Button("Archive", role: .destructive) { baby.archived = true }
+                        }
+                    } footer: {
+                        Text("Archiving keeps the child's log and export, and removes them from every phone's Now.")
                     }
-                } footer: {
-                    Text("Archiving keeps the child's log and export, and removes them from every phone's Now.")
+                }
+                if household.canDeleteBaby(baby.id), let onDelete {
+                    Section {
+                        Button(deleting ? "Deleting…" : "Delete child", role: .destructive) { confirmDelete = true }
+                            .disabled(deleting)
+                            .accessibilityIdentifier("deleteChild")
+                    } footer: {
+                        Text("Permanently removes this child's profile, logged entries and photos for everyone in the household. This cannot be undone.")
+                    }
+                    .confirmationDialog(
+                        "Delete \(baby.name.isEmpty ? "this child" : baby.name)? This permanently removes this child's profile and all of their logged entries and photos for everyone in the household. This cannot be undone.",
+                        isPresented: $confirmDelete,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Delete child", role: .destructive) {
+                            deleting = true
+                            Task {
+                                await onDelete()
+                                deleting = false
+                            }
+                        }
+                    }
                 }
             }
         }

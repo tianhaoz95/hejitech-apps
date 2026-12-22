@@ -417,7 +417,7 @@ public final class SupabaseClient: @unchecked Sendable {
         try await saveBabies(h)
     }
 
-    /// Adds and updates the household's children (`save_babies`); none are ever deleted.
+    /// Adds and updates the household's children (`save_babies`); use `deleteBaby(_:)` to remove one.
     public func saveBabies(_ h: Household) async throws {
         let rows: [[String: Any]] = h.babies.map { b in
             var row: [String: Any] = ["id": b.id.uuidString, "name": b.name, "birth_date": b.birthDate.map(Self.day) ?? NSNull(),
@@ -429,6 +429,11 @@ public final class SupabaseClient: @unchecked Sendable {
             return row
         }
         _ = try await rpc("save_babies", ["p_babies": rows])
+    }
+
+    /// Permanently deletes a child and their events/captures on the server (`delete_baby`).
+    public func deleteBaby(_ id: UUID) async throws {
+        _ = try await rpc("delete_baby", ["p_id": id.uuidString])
     }
 
     public func myHousehold() async throws -> Household? {

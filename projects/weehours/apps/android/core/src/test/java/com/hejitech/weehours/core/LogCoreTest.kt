@@ -608,6 +608,8 @@ class LogCoreTest {
         val hArch = Household(babies = listOf(Baby(id = MIA, name = "Mia", archived = true), Baby(id = LEO, name = "Leo", position = 1)))
         assertEquals(listOf(LEO), hArch.active.map { it.id })
         assertEquals(LEO, hArch.babyId)
+        assertTrue(hArch.canDeleteBaby(MIA))
+        assertFalse(hArch.canDeleteBaby(LEO))
         assertEquals("Mia, Leo & Ava", Household.names(listOf(Baby(name = "Mia"), Baby(name = "Leo"), Baby(name = "Ava"))))
 
         val kids = listOf(Baby(id = MIA, name = "Mia"), Baby(id = LEO, name = "Leo"))
@@ -639,6 +641,17 @@ class LogCoreTest {
         s.undoGroup(events[0].id)
         assertNull(s.status(baby = MIA).sleepingSince)
         assertNull(s.status(baby = LEO).sleepingSince)
+
+        // Delete baby removes their entries/captures while preserving household-wide duty/shift notes
+        s.setOnDuty(A)
+        s.log(type = SystemType.NOTE, fields = mapOf("transcript" to FieldValue.Str("hand off"), "shift_note" to FieldValue.Bool(true)), provenance = Provenance(surface = Surface.PHONE, input = InputKind.TAP), baby = MIA)
+        s.store.saveCapture(Capture(householdId = H, surface = Surface.PHONE, capturedAt = Date(), loggedBy = A, transcript = "mia", babyId = MIA), synced = false)
+        s.store.deleteBaby(MIA, reassignHouseholdEventsTo = LEO)
+        val remaining = s.store.events()
+        assertFalse(remaining.any { it.babyId == MIA })
+        assertTrue(remaining.any { it.type == SystemType.DUTY && it.babyId == LEO })
+        assertTrue(remaining.any { it.type == SystemType.NOTE && it.babyId == LEO })
+        assertTrue(s.store.captures().none { it.babyId == MIA })
     }
 
     @Test

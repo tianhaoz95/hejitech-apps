@@ -136,6 +136,9 @@ data class Household(
             return if (list.isEmpty()) babies.take(1) else list
         }
 
+    fun canDeleteBaby(id: UUID): Boolean =
+        babies.any { it.id != id && !it.archived }
+
     val firstBaby: Baby get() = active.firstOrNull() ?: babies.firstOrNull() ?: Baby(name = "Baby")
     val babyId: UUID get() = firstBaby.id
     val babyName: String get() = firstBaby.name

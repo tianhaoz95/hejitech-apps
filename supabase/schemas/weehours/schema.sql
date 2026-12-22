@@ -176,7 +176,7 @@ begin
 end $$;
 
 -- Adds or updates the household's children (the app's `Baby` JSON: id, name, birth_date, position,
--- archived, plus per-child settings). Children left out are kept; they are archived, never deleted.
+-- archived, plus per-child settings). Children left out are kept; use `delete_baby` to remove one.
 create or replace function weehours.save_babies(p_babies jsonb) returns void
 language plpgsql security definer set search_path = weehours, extensions as $$
 declare v_household uuid := my_household_id(); b jsonb;
@@ -192,6 +192,35 @@ begin
       archived_at = case when excluded.archived_at is null then null else coalesce(x.archived_at, excluded.archived_at) end
     where x.household_id = v_household;
   end loop;
+end $$;
+
+-- Permanently deletes a child and their entries and captures from the household. Refuses to delete
+-- the household's last active child so at least one active child always remains.
+create or replace function weehours.delete_baby(p_id uuid) returns void
+language plpgsql security definer set search_path = weehours, extensions as $$
+declare
+  v_household uuid := my_household_id();
+  v_fallback uuid;
+begin
+  if v_household is null then raise exception 'no household'; end if;
+  if not exists (select 1 from babies where id = p_id and household_id = v_household) then
+    return;
+  end if;
+  select id into v_fallback from babies
+  where household_id = v_household and id <> p_id and archived_at is null
+  order by position, created_at limit 1;
+  if v_fallback is null then
+    raise exception 'cannot delete the last active child';
+  end if;
+  -- Household-wide system entries (duty, shift notes, duplicate resolutions) carry the first child's
+  -- baby_id only because the column is non-null: move them to a remaining child instead of dropping them.
+  update events set baby_id = v_fallback
+  where household_id = v_household and baby_id = p_id
+    and (type in ('duty', 'resolve', 'settings')
+         or (type = 'note' and coalesce((fields->>'shift_note')::boolean, false)));
+  delete from events where household_id = v_household and baby_id = p_id;
+  delete from captures where household_id = v_household and baby_id = p_id;
+  delete from babies where household_id = v_household and id = p_id;
 end $$;
 
 -- The household as the app's `Household` JSON: saved settings plus live members and children.

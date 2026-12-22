@@ -17,6 +17,7 @@ public protocol LogStore: Sendable {
 
     func value(_ key: String) throws -> String?
     func setValue(_ value: String?, for key: String) throws
+    func deleteBaby(_ id: UUID, reassignHouseholdEventsTo fallback: UUID?) throws
     func deleteAll() throws
 
     /// Moves a local-only log into a real household before its first upload: rewrites the
@@ -179,6 +180,24 @@ public final class SQLiteLogStore: LogStore, @unchecked Sendable {
                 c.loggedBy = swap(c.loggedBy)
                 if let p = c.processedBy { c.processedBy = swap(p) }
                 try saveCapture(c, synced: false)
+            }
+        }
+    }
+
+    public func deleteBaby(_ id: UUID, reassignHouseholdEventsTo fallback: UUID?) throws {
+        try transaction {
+            for var e in try events() where e.babyId == id {
+                let isHouseholdWide = e.type == SystemType.duty || e.type == SystemType.resolve || e.type == "settings"
+                    || (e.type == SystemType.note && e.fields["shift_note"] == .bool(true))
+                if isHouseholdWide, let fallback {
+                    e.babyId = fallback
+                    try run("UPDATE events SET json = ? WHERE id = ?", [try json(e), e.id.uuidString])
+                } else {
+                    try run("DELETE FROM events WHERE id = ?", [e.id.uuidString])
+                }
+            }
+            for c in try captures() where c.babyId == id {
+                try run("DELETE FROM captures WHERE id = ?", [c.id.uuidString])
             }
         }
     }
