@@ -102,6 +102,8 @@ final class AppModel: ObservableObject {
     private var completedPreviewTranscript: String = ""
     private let presence = PresenceChannel()
     private var changedSync: Task<Void, Never>?
+    private var settingsSyncTask: Task<Void, Never>?
+    private var settingsSyncGen: UInt64 = 0
     var photoSyncTask: Task<Void, Never>?
     var inFlightPhotoDownloads: [UUID: Task<URL?, Never>] = [:]
     private struct PendingWatchAudio {
@@ -341,6 +343,9 @@ final class AppModel: ObservableObject {
         presence.disconnect()
         changedSync?.cancel()
         changedSync = nil
+        settingsSyncGen &+= 1
+        settingsSyncTask?.cancel()
+        settingsSyncTask = nil
         photoSyncTask?.cancel()
         photoSyncTask = nil
         for (_, task) in inFlightPhotoDownloads { task.cancel() }
@@ -545,7 +550,8 @@ final class AppModel: ObservableObject {
         do { return try await backend.createInvite() } catch { self.error = error.localizedDescription; return nil }
     }
 
-    /// Saved on the phone first; the server copy is retried on the next sync when offline.
+    /// Saved on the phone first; the server copy is coalesced so rapid toggles never race, and
+    /// retried on the next sync when offline.
     func save(_ h: Household) async {
         var h = h
         h.trackMovementsIfExpecting()
@@ -554,12 +560,27 @@ final class AppModel: ObservableObject {
         await service?.setHousehold(h)
         await refresh()
         guard !localOnly else { return }
-        do {
-            try await backend.saveSettings(h)
-            SharedStore.defaults.set(false, forKey: "settingsPending")
-        } catch {
-            SharedStore.defaults.set(true, forKey: "settingsPending")
-            syncError = "Settings saved on this phone; they'll sync when you're online."
+        SharedStore.defaults.set(true, forKey: "settingsPending")
+        settingsSyncGen &+= 1
+        let gen = settingsSyncGen
+        settingsSyncTask?.cancel()
+        settingsSyncTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let self, self.settingsSyncGen == gen else { return }
+            defer { if self.settingsSyncGen == gen { self.settingsSyncTask = nil } }
+            let latest = self.household
+            do {
+                try await self.backend.saveSettings(latest)
+                if self.settingsSyncGen == gen, self.household == latest {
+                    SharedStore.defaults.set(false, forKey: "settingsPending")
+                }
+                self.announceChange()
+            } catch {
+                if self.settingsSyncGen == gen {
+                    SharedStore.defaults.set(true, forKey: "settingsPending")
+                    self.syncError = "Settings saved on this phone; they'll sync when you're online."
+                }
+            }
         }
     }
 
@@ -729,8 +750,15 @@ final class AppModel: ObservableObject {
 
     func syncNow() async {
         guard let service, !localOnly else { await refresh(); return }
-        if SharedStore.defaults.bool(forKey: "settingsPending"), (try? await backend.saveSettings(household)) != nil {
-            SharedStore.defaults.set(false, forKey: "settingsPending")
+        if SharedStore.defaults.bool(forKey: "settingsPending") {
+            let latest = household
+            if (try? await backend.saveSettings(latest)) != nil, household == latest {
+                SharedStore.defaults.set(false, forKey: "settingsPending")
+            }
+        } else if settingsSyncTask == nil, let remote = try? await backend.myHousehold(), remote != household {
+            household = remote
+            SharedStore.household = remote
+            await service.setHousehold(remote)
         }
         do {
             try await service.sync()

@@ -55,6 +55,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.hejitech.weehours.core.EventRegistry
 import com.hejitech.weehours.core.FieldValue
 import com.hejitech.weehours.core.LogService
 import com.hejitech.weehours.core.Session
@@ -95,13 +97,21 @@ fun QuickTilesSection(model: AppModel) {
     var showPumpSheet by remember { mutableStateOf(false) }
     var showSolidsSheet by remember { mutableStateOf(false) }
 
+    val enabled = remember(revision) { model.household.enabled }
+    if (baby.isExpected) return
+    val showFeed = "bottle" in enabled || "breast" in enabled
+    val showSleep = "sleep" in enabled
+    val showDiaper = "diaper" in enabled
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Row 1: Feed & Sleep
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Feed Tile
+        if (showFeed || showSleep) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (showFeed) {
+                // Feed Tile
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = if (openFeed != null) WeeColors.FeedOrange.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface
@@ -197,8 +207,10 @@ fun QuickTilesSection(model: AppModel) {
                     }
                 }
             }
+                }
 
-            // Sleep Tile
+                if (showSleep) {
+                // Sleep Tile
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = if (openSleep != null) WeeColors.SleepBlue.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface
@@ -249,9 +261,12 @@ fun QuickTilesSection(model: AppModel) {
                     }
                 }
             }
+                }
+            }
         }
 
         // Row 2: Diaper Quick Bar (Wet / Dirty / Both / Details)
+        if (showDiaper) {
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(18.dp),
@@ -314,9 +329,9 @@ fun QuickTilesSection(model: AppModel) {
                 }
             }
         }
+        }
 
         // Row 3: Pumping & Solids (if enabled)
-        val enabled = model.household.enabled
         if ("pumping" in enabled || "solids" in enabled) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -869,19 +884,54 @@ fun CareActivitySheet(
     onDismiss: () -> Unit
 ) {
     val baby = model.primaryBaby
-    var category by remember { mutableStateOf(initialCategory) }
-    var celsiusText by remember { mutableStateOf("37.0") }
-    var medName by remember { mutableStateOf("Acetaminophen") }
-    var medDose by remember { mutableStateOf("2.5 ml") }
-    var durationMin by remember { mutableStateOf("15") }
-    var milestoneTitle by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    val spec = remember(initialCategory) {
+        val id = if (initialCategory == "medicine") "medication" else initialCategory
+        EventRegistry.shared.type(id)
+            ?: EventRegistry.shared.types.firstOrNull { it.category == id && it.fields != null }
+    }
+    if (spec == null) {
+        onDismiss()
+        return
+    }
+    val specFields = spec.fields.orEmpty()
+    val values = remember(spec.id) {
+        mutableStateMapOf<String, String>().apply {
+            for (f in specFields) {
+                val opts = f.options
+                val presets = f.presets
+                when {
+                    f.unit == "celsius" -> put(f.key, "37.0")
+                    f.kind == "choice" && !opts.isNullOrEmpty() -> put(f.key, opts.first().key)
+                    !presets.isNullOrEmpty() -> put(f.key, presets.first().roundToInt().toString())
+                }
+            }
+        }
+    }
+    val accent = when (EventRegistry.shared.category(spec.category)?.group) {
+        "care" -> WeeColors.PumpTeal
+        "health" -> WeeColors.HealthRose
+        "activity" -> WeeColors.SolidsSage
+        else -> WeeColors.CareCoral
+    }
 
-    val lastMedEvent = remember(category, medName) {
-        if (category == "medicine") {
+    val medName = values["medicine"] ?: ""
+    val lastMedEvent = remember(spec.id, medName) {
+        if (spec.id == "medication" && medName.isNotBlank()) {
             model.derived(baby.id).lastMedicine(name = medName)
         } else null
     }
+
+    val enteredFields: Map<String, FieldValue> = buildMap {
+        for (f in specFields) {
+            val raw = (values[f.key] ?: "").trim()
+            if (raw.isEmpty()) continue
+            when (f.kind) {
+                "number" -> raw.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { put(f.key, FieldValue.Num(it)) }
+                else -> put(f.key, FieldValue.Str(raw))
+            }
+        }
+    }
+    val complete = specFields.all { !it.isRequired || enteredFields.containsKey(it.key) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -891,151 +941,125 @@ fun CareActivitySheet(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Care & Health · ${baby.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("${spec.label} · ${baby.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf(
-                    "temperature" to "Temperature",
-                    "medicine" to "Medicine",
-                    "vitamin_d" to "Vitamin D",
-                    "bath" to "Bath",
-                    "tummy_time" to "Tummy Time",
-                    "skin_to_skin" to "Skin-to-Skin",
-                    "crying" to "Crying",
-                    "milestone" to "Milestone",
-                    "custom" to "Note"
-                ).forEach { (k, label) ->
-                    FilterChip(
-                        selected = category == k,
-                        onClick = { category = k },
-                        label = { Text(label) }
-                    )
+            if (spec.isTimed) {
+                Button(
+                    onClick = {
+                        model.startTimedActivity(spec.id, baby.id)
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Start Live Timer Now")
                 }
+                HorizontalDivider()
+                Text("Or log already completed:", style = MaterialTheme.typography.labelLarge)
             }
 
-            when (category) {
-                "temperature" -> {
-                    OutlinedTextField(
-                        value = celsiusText,
-                        onValueChange = { celsiusText = it },
-                        label = { Text("Temperature (°C)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    val c = celsiusText.toDoubleOrNull() ?: 37.0
-                    if (c >= 38.0) {
-                        Text(
-                            text = "⚠️ Fever threshold (≥ 38.0°C / 100.4°F). For infants under 3 months, contact your pediatrician promptly.",
-                            color = WeeColors.Crimson,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-                "medicine" -> {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Acetaminophen", "Ibuprofen", "Gas Drops", "Saline Drops").forEach { preset ->
-                            FilterChip(
-                                selected = medName == preset,
-                                onClick = { medName = preset },
-                                label = { Text(preset) }
-                            )
-                        }
-                    }
-                    if (lastMedEvent != null) {
-                        val hoursAgo = ((System.currentTimeMillis() - lastMedEvent.occurredAt.time) / 3600_000.0)
-                        Text(
-                            text = String.format(Locale.US, "Last %s dose: %.1f hours ago", medName, hoursAgo),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (hoursAgo < 4.0) WeeColors.Crimson else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    OutlinedTextField(
-                        value = medName,
-                        onValueChange = { medName = it },
-                        label = { Text("Medication Name") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = medDose,
-                        onValueChange = { medDose = it },
-                        label = { Text("Dose (e.g. 2.5 ml)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                }
-                "tummy_time", "skin_to_skin", "crying", "bath" -> {
-                    OutlinedTextField(
-                        value = durationMin,
-                        onValueChange = { durationMin = it },
-                        label = { Text("Duration (minutes)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    if (CoreBridge.isTimedActivity(category)) {
-                        OutlinedButton(
-                            onClick = {
-                                model.startTimedActivity(category, baby.id)
-                                onDismiss()
-                            },
-                            modifier = Modifier.fillMaxWidth()
+            specFields.forEach { field ->
+                val fieldLabel = field.label ?: field.key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                when (field.kind) {
+                    "choice" -> {
+                        Text(fieldLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Start Live Timer Instead")
+                            field.options.orEmpty().forEach { opt ->
+                                FilterChip(
+                                    selected = values[field.key] == opt.key,
+                                    onClick = { values[field.key] = opt.key },
+                                    label = { Text(opt.label) }
+                                )
+                            }
                         }
                     }
-                }
-                "milestone" -> {
-                    OutlinedTextField(
-                        value = milestoneTitle,
-                        onValueChange = { milestoneTitle = it },
-                        label = { Text("Milestone (e.g. First smile, Rolled over)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+                    "number" -> {
+                        val presets = field.presets
+                        if (!presets.isNullOrEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                presets.forEach { preset ->
+                                    val label = if (field.unit == "minutes") "${preset.roundToInt()} min" else "${preset.roundToInt()}"
+                                    FilterChip(
+                                        selected = values[field.key] == preset.roundToInt().toString(),
+                                        onClick = { values[field.key] = preset.roundToInt().toString() },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                        }
+                        val unitSuffix = when (field.unit) {
+                            "celsius" -> " (°C)"
+                            "minutes" -> " (minutes)"
+                            else -> ""
+                        }
+                        OutlinedTextField(
+                            value = values[field.key] ?: "",
+                            onValueChange = { values[field.key] = it },
+                            label = { Text("$fieldLabel$unitSuffix") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        if (field.unit == "celsius") {
+                            val c = (values[field.key] ?: "").toDoubleOrNull() ?: 37.0
+                            if (c >= 38.0) {
+                                Text(
+                                    text = "⚠️ Fever threshold (≥ 38.0°C / 100.4°F). For infants under 3 months, contact your pediatrician promptly.",
+                                    color = WeeColors.Crimson,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        if (spec.id == "medication" && field.key == "medicine") {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Acetaminophen", "Ibuprofen", "Vitamin D", "Gas Drops", "Saline Drops").forEach { preset ->
+                                    FilterChip(
+                                        selected = values["medicine"] == preset,
+                                        onClick = { values["medicine"] = preset },
+                                        label = { Text(preset) }
+                                    )
+                                }
+                            }
+                            if (lastMedEvent != null) {
+                                val hoursAgo = ((System.currentTimeMillis() - lastMedEvent.occurredAt.time) / 3600_000.0)
+                                Text(
+                                    text = String.format(Locale.US, "Last %s dose: %.1f hours ago", medName, hoursAgo),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (hoursAgo < 4.0) WeeColors.Crimson else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = values[field.key] ?: "",
+                            onValueChange = { values[field.key] = it },
+                            label = { Text(if (field.isRequired) fieldLabel else "$fieldLabel (optional)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
                 }
             }
-
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Note (optional)") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
 
             Button(
                 onClick = {
-                    val fields = mutableMapOf<String, FieldValue>()
-                    if (note.isNotBlank()) fields["note"] = FieldValue.Str(note.trim())
-                    when (category) {
-                        "temperature" -> {
-                            celsiusText.toDoubleOrNull()?.let { fields["celsius"] = FieldValue.Num(it) }
-                        }
-                        "medicine" -> {
-                            fields["name"] = FieldValue.Str(medName.trim())
-                            if (medDose.isNotBlank()) fields["dose"] = FieldValue.Str(medDose.trim())
-                        }
-                        "tummy_time", "skin_to_skin", "crying", "bath" -> {
-                            durationMin.toDoubleOrNull()?.let { fields["duration_min"] = FieldValue.Num(it) }
-                        }
-                        "milestone" -> {
-                            if (milestoneTitle.isNotBlank()) fields["title"] = FieldValue.Str(milestoneTitle.trim())
-                        }
-                    }
-                    model.logCare(category = category, fields = fields, babyId = baby.id)
+                    model.logCare(category = spec.id, fields = enteredFields, babyId = baby.id)
                     onDismiss()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = WeeColors.CareCoral),
+                enabled = complete,
+                colors = ButtonDefaults.buttonColors(containerColor = accent),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Log ${category.replace('_', ' ').replaceFirstChar { it.uppercase() }}")
+                Text("Log ${spec.label}")
             }
             Spacer(modifier = Modifier.height(16.dp))
         }

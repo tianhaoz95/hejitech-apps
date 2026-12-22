@@ -68,7 +68,9 @@ object CoreBridge {
     @Volatile
     private var sharedStore: SQLiteLogStore? = null
 
-    fun isTimedActivity(category: String): Boolean = category in timedCategories
+    fun isTimedActivity(category: String): Boolean =
+        EventRegistry.shared.type(category)?.isTimed == true ||
+            EventRegistry.shared.types.any { it.category == category && it.isTimed }
 
     fun getStore(context: Context): SQLiteLogStore {
         return sharedStore ?: synchronized(this) {
@@ -385,12 +387,13 @@ fun LogService.logCare(
     at: Date = Date()
 ): LogEvent {
     val targetBaby = baby ?: household.babyId
-    val normalizedType = when (category) {
-        "medicine" -> "medication"
-        "custom" -> SystemType.NOTE
-        else -> if (EventRegistry.shared.type(category) != null) category else SystemType.NOTE
+    val spec = when (category) {
+        "medicine" -> EventRegistry.shared.type("medication")
+        "custom" -> null
+        else -> EventRegistry.shared.type(category)
+            ?: EventRegistry.shared.types.firstOrNull { it.category == category && it.fields != null }
     }
-    if (normalizedType == SystemType.NOTE) {
+    if (spec == null) {
         val text = fields["note"]?.string ?: fields["title"]?.string ?: category
         return log(
             type = SystemType.NOTE,
@@ -400,43 +403,35 @@ fun LogService.logCare(
             baby = targetBaby
         )
     }
-    val spec = EventRegistry.shared.type(normalizedType)
-        ?: return log(
-            type = SystemType.NOTE,
-            fields = mapOf("transcript" to FieldValue.Str(fields["note"]?.string ?: fields["title"]?.string ?: category)),
-            occurredAt = at,
-            provenance = Provenance(surface = surface, input = InputKind.TAP),
-            baby = targetBaby
-        )
     ensureCategoryEnabled(spec.category)
     val validFields = mutableMapOf<String, FieldValue>()
-    when (normalizedType) {
-        "temperature" -> {
-            val c = fields["celsius"]?.number ?: 37.0
-            validFields["celsius"] = FieldValue.Num(c)
+    val specFields = spec.fields.orEmpty()
+    for (f in specFields) {
+        val rawValue = fields[f.key] ?: when (f.key) {
+            "temp_c" -> fields["celsius"]
+            "medicine" -> fields["name"]
+            "minutes" -> fields["duration_min"]
+            "reason" -> fields["note"]
+            else -> null
         }
-        "medication" -> {
-            val med = fields["name"]?.string?.lowercase(Locale.US)?.let {
-                when {
-                    it.contains("ibuprofen") -> "ibuprofen"
-                    it.contains("acetaminophen") || it.contains("tylenol") || it.contains("paracetamol") -> "acetaminophen"
-                    it.contains("gas") || it.contains("simethicone") -> "simethicone"
-                    it.contains("vitamin") -> "vitamin_d"
-                    else -> "other"
-                }
-            } ?: "acetaminophen"
-            validFields["medicine"] = FieldValue.Str(med)
-            fields["dose"]?.string?.let { validFields["dose"] = FieldValue.Str(it) }
-        }
-        "tummy_time", "skin_to_skin", "crying", "bath" -> {
-            fields["duration_min"]?.number?.let { validFields["minutes"] = FieldValue.Num(it) }
-        }
-        "milestone" -> {
-            validFields["milestone"] = FieldValue.Str(fields["title"]?.string ?: fields["note"]?.string ?: "Milestone")
+        if (rawValue != null) {
+            validFields[f.key] = rawValue
         }
     }
+    fields["note"]?.string?.trim()?.takeIf { it.isNotEmpty() }?.let { noteText ->
+        if (!validFields.containsKey("note")) {
+            validFields["note"] = FieldValue.Str(noteText)
+        }
+    }
+    // Fallbacks for required fields when called with legacy/minimal arguments
+    if (spec.id == "temperature" && !validFields.containsKey("temp_c")) {
+        validFields["temp_c"] = FieldValue.Num(37.0)
+    }
+    if (spec.id == "medication" && !validFields.containsKey("medicine")) {
+        validFields["medicine"] = FieldValue.Str("Medication")
+    }
     return log(
-        type = normalizedType,
+        type = spec.id,
         fields = validFields,
         occurredAt = at,
         provenance = Provenance(surface = surface, input = InputKind.TAP),
@@ -450,7 +445,9 @@ fun LogService.startTimedActivity(
     surface: Surface = Surface.PHONE,
     at: Date = Date()
 ): LogEvent {
-    val type = if (EventRegistry.shared.type(category) != null) category else "tummy_time"
+    val spec = EventRegistry.shared.type(category)
+        ?: EventRegistry.shared.types.firstOrNull { it.category == category && it.isTimed }
+    val type = spec?.id ?: "tummy_time"
     EventRegistry.shared.type(type)?.let { ensureCategoryEnabled(it.category) }
     return startTimed(type = type, at = at, baby = baby ?: household.babyId, surface = surface)
 }

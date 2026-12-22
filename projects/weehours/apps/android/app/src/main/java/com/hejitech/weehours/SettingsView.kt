@@ -930,6 +930,7 @@ fun WhatsNewSheet(onDismiss: () -> Unit) {
         ) {
             Text("What's New in Wee Hours ${AppModel.CURRENT_VERSION}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             listOf(
+                "Enabled Trackers Appear Right on Now" to "Turning on any tracker in Settings (such as Tummy time, Play time, Bath, or Medication) now shows its card right on Now for one-tap and timed tracking without voice.",
                 "Wear OS Companion & 4-Way Tilt Compass" to "Log feeds, diapers, and sleep eyes-free on your wrist with a 1-second tilt gesture or 1-tap buttons.",
                 "Bilingual Voice Capture (English & Chinese)" to "Speak naturally in English or Mandarin — Wee Hours parses relative times, volumes, sides, and multi-child names.",
                 "Customizable Now Screen & Rhythm Compare" to "Compare today's feeds, sleep, and diapers with your 7-day rhythm and arrange sections in any order.",

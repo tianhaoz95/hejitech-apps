@@ -136,10 +136,6 @@ struct SettingsView: View {
                 } header: { Text("Timeline") } footer: {
                     Text("Grouping shows a finished feed or sleep as one entry with its length; search and the Audit view always show every entry. Today vs yesterday puts today's and yesterday's feeds, diapers and sleep side by side at the top of Now.")
                 }
-                Section {
-                    Button("Save changes") { save() }
-                        .disabled(draft == model.household)
-                }
                 Section("Household") {
                     ForEach(model.household.caregivers) { c in
                         if c.id == model.me {
@@ -274,16 +270,17 @@ struct SettingsView: View {
                     // Add saves right away (with any other edits on this screen)
                     var h = draft
                     h.babies.append(added)
+                    draft = h
                     Task { await model.save(h) }
                 }
             }
-            // the draft keeps unsaved edits across the child editor and tab switches; a save (or
-            // a change from another phone) brings it back in line
+            // household settings apply right away (child edits save when returning from ChildEditor)
             .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
             // picking Español or 中文 asks iOS for its translation (the system's own download sheet)
             .translationTask(translationRequest) { session in try? await session.prepareTranslation() }
             .onAppear { if !loaded { draft = model.household; loaded = true } }
-            .onChange(of: model.household) { _, h in draft = h }
+            .onChange(of: draft) { _, _ in if loaded, editingChild == nil { save() } }
+            .onChange(of: model.household) { _, h in if editingChild == nil, draft != h { draft = h } }
             .confirmationDialog(model.localOnly
                                 ? "Erase this phone's log? This permanently removes every entry and photo on this iPhone. This cannot be undone."
                                 : "Delete your account and all household data? This permanently removes every entry, photo, capture and access token for everyone in the household, then deletes your Wee Hours account. Other HEJI apps you sign in to with the same account aren't affected. This cannot be undone.",
@@ -372,15 +369,17 @@ struct SettingsView: View {
     }
 
     private func save() {
-        for i in draft.babies.indices {
-            draft.babies[i].name = draft.babies[i].name.trimmingCharacters(in: .whitespacesAndNewlines)
-            if draft.babies[i].name.isEmpty { draft.babies[i].name = "Baby" }
+        var next = draft
+        for i in next.babies.indices {
+            next.babies[i].name = next.babies[i].name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if next.babies[i].name.isEmpty { next.babies[i].name = "Baby" }
         }
-        guard draft != model.household else { return }
-        Task { await model.save(draft) }
+        if next != draft { draft = next }
+        guard next != model.household else { return }
+        Task { await model.save(next) }
     }
 
-    /// One toggle per category in a Settings → Tracking group (household-wide, Save to apply).
+    /// One toggle per category in a Settings → Tracking group (household-wide, saved right away).
     @ViewBuilder private func categoryToggles(group: String?) -> some View {
         ForEach(EventRegistry.shared.categories.filter { $0.group == group }, id: \.id) { c in
             Toggle(isOn: Binding(get: { draft.categories.contains(c.id) }, set: { on in

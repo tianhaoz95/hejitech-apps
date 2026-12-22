@@ -183,9 +183,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     val showWhatsNew: StateFlow<Boolean> = _showWhatsNew.asStateFlow()
 
     private var timerJob: Job? = null
+    private var settingsSaveJob: Job? = null
 
     companion object {
-        const val CURRENT_VERSION = "0.13.2"
+        const val CURRENT_VERSION = "1.2.1"
     }
 
     init {
@@ -922,9 +923,16 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         service.persistHousehold(updated)
         bumpRevision()
         if (supabase.isAuthenticated) {
-            viewModelScope.launch {
+            prefs.edit().putBoolean("settings_pending", true).apply()
+            settingsSaveJob?.cancel()
+            settingsSaveJob = viewModelScope.launch {
+                delay(300L)
+                val latest = household
                 try {
-                    supabase.saveSettings(updated)
+                    supabase.saveSettings(latest)
+                    if (household == latest) {
+                        prefs.edit().putBoolean("settings_pending", false).apply()
+                    }
                 } catch (_: Exception) {
                 }
             }
@@ -1229,6 +1237,24 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             _syncInProgress.value = true
             try {
                 if (supabase.isAuthenticated) {
+                    if (prefs.getBoolean("settings_pending", false)) {
+                        val latest = household
+                        try {
+                            supabase.saveSettings(latest)
+                            if (household == latest) {
+                                prefs.edit().putBoolean("settings_pending", false).apply()
+                            }
+                        } catch (_: Exception) {
+                        }
+                    } else if (settingsSaveJob?.isActive != true) {
+                        try {
+                            val remote = supabase.myHousehold()
+                            if (remote != null && remote != household) {
+                                service.persistHousehold(remote)
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
                     service.sync()
                     try {
                         _entitlement.value = supabase.fetchEntitlement()

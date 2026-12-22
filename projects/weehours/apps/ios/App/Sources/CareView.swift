@@ -56,6 +56,7 @@ struct CareTile: View {
                             }
                         }
                     }
+                    Button("Other…") { entering = true }
                 } label: { tile }
             } else if fields.isEmpty {
                 Button { model.log(type.id) } label: { tile }
@@ -124,7 +125,7 @@ struct CareTile: View {
         }
         if type.id == "temperature" {
             let temps = log.effective.filter { $0.type == "temperature" }
-            guard let last = temps.last, let c = last.number("celsius") else { return "tap to log" }
+            guard let last = temps.last, let c = last.number("temp_c") ?? last.number("celsius") else { return "tap to log" }
             let ago = StatusSnapshot.duration(Date().timeIntervalSince(last.occurredAt))
             let prev = temps.dropLast().last?.number("celsius")
             let delta = prev.map { d -> String in

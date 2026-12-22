@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.0"
+    static let currentVersion = "1.2.1"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.1",
+            date: "December 2026",
+            tagline: "Trackers show up right away on Now",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "square.grid.2x2.fill",
+                    tint: Theme.accent,
+                    title: "Enabled trackers appear on Now right away",
+                    description: "Turning on a tracker in Settings — like Tummy time, Play time, Walk outside, Bath or Medication — now saves automatically and puts its card on Now right away so you can log by tap without voice, with no Save button to hunt for. Changes also sync across your household's phones.",
+                    kind: .fix
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.0",
             date: "December 2026",

@@ -84,10 +84,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import android.graphics.BitmapFactory
+import com.hejitech.weehours.core.Baby
+import com.hejitech.weehours.core.EventRegistry
 import com.hejitech.weehours.core.FieldValue
 import com.hejitech.weehours.core.LogEvent
 import com.hejitech.weehours.core.LogService
 import com.hejitech.weehours.core.MilkStash
+import com.hejitech.weehours.core.StatusSnapshot
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -200,10 +203,14 @@ fun HomeView(model: AppModel) {
                         MilkStashSectionCard(model = model)
                     }
                 }
-                NowSection.GROWTH -> GrowthSummaryCard(
-                    model = model,
-                    onOpenGrowthSheet = { showGrowthSheet = true }
-                )
+                NowSection.GROWTH -> {
+                    if (!primaryBaby.isExpected && "growth" in model.household.enabled) {
+                        GrowthSummaryCard(
+                            model = model,
+                            onOpenGrowthSheet = { showGrowthSheet = true }
+                        )
+                    }
+                }
                 NowSection.PHOTOS -> OngoingPhotosSectionCard(
                     model = model,
                     onPickPhoto = {
@@ -759,62 +766,147 @@ private fun PregnancySectionCard(model: AppModel) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CareActivitiesSectionCard(
     model: AppModel,
     onOpenCareSheet: (String) -> Unit
 ) {
-    val baby = model.primaryBaby
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.MedicalServices, contentDescription = null, tint = WeeColors.CareCoral)
-                Text("Care, Health & Timed Activities", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
+    val revision by model.revision.collectAsState()
+    val now by model.nowTick.collectAsState()
+    val baby = remember(revision) { model.primaryBaby }
+    if (baby.isExpected) return
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+    val enabledTypes = remember(revision) {
+        val enabled = model.household.enabled
+        EventRegistry.shared.types.filter {
+            it.fields != null && it.category != Baby.MOVEMENT_CATEGORY && it.category in enabled
+        }
+    }
+    if (enabledTypes.isEmpty()) return
+
+    val derived = remember(revision, baby) { model.derived(baby.id) }
+    val openTimed = remember(revision, baby) { model.service.openTimedActivities(baby.id) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        enabledTypes.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AssistChip(
-                    onClick = { model.logCare("vitamin_d", babyId = baby.id) },
-                    label = { Text("☀️ Vitamin D (1-tap)") }
-                )
-                AssistChip(
-                    onClick = { model.startTimedActivity("tummy_time", baby.id) },
-                    label = { Text("⏱️ Start Tummy Time") }
-                )
-                AssistChip(
-                    onClick = { model.startTimedActivity("skin_to_skin", baby.id) },
-                    label = { Text("🤱 Start Skin-to-Skin") }
-                )
-                AssistChip(
-                    onClick = { onOpenCareSheet("temperature") },
-                    label = { Text("🌡️ Temperature") }
-                )
-                AssistChip(
-                    onClick = { onOpenCareSheet("medicine") },
-                    label = { Text("💊 Medicine") }
-                )
-                AssistChip(
-                    onClick = { onOpenCareSheet("bath") },
-                    label = { Text("🛁 Bath") }
-                )
-                AssistChip(
-                    onClick = { onOpenCareSheet("milestone") },
-                    label = { Text("⭐ Milestone") }
-                )
+                pair.forEach { type ->
+                    val running = openTimed[type.id]
+                    val group = EventRegistry.shared.category(type.category)?.group
+                    val accent = when (group) {
+                        "care" -> WeeColors.PumpTeal
+                        "health" -> WeeColors.HealthRose
+                        "activity" -> WeeColors.SolidsSage
+                        else -> WeeColors.CareCoral
+                    }
+                    val lastAt = remember(revision, type.id, baby.id) {
+                        derived.effective.lastOrNull { it.type == type.id && it.fields["ongoing"] != FieldValue.Bool(true) }?.occurredAt
+                    }
+                    val subtitle = when {
+                        running != null -> {
+                            val elapsedMin = max(0L, (now.time - running.occurredAt.time) / 60_000L)
+                            val elapsedSec = max(0L, ((now.time - running.occurredAt.time) / 1_000L) % 60L)
+                            "Running · ${elapsedMin}m ${elapsedSec}s"
+                        }
+                        lastAt != null -> StatusSnapshot.ago((now.time - lastAt.time) / 1000.0)
+                        type.isTimed -> "Start or log"
+                        type.fields.isNullOrEmpty() -> "Tap to log"
+                        else -> "Tap to enter"
+                    }
+                    val onCardClick: () -> Unit = {
+                        when {
+                            running != null -> model.stopTimedActivity(type.id, babyId = baby.id)
+                            type.fields.isNullOrEmpty() && !type.isTimed -> model.logCare(type.id, babyId = baby.id)
+                            else -> onOpenCareSheet(type.id)
+                        }
+                    }
+
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (running != null) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onCardClick)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(accent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (running != null) Icons.Default.Stop else if (type.isTimed) Icons.Default.PlayArrow else Icons.Default.MedicalServices,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = if (running != null) "Stop ${type.label.lowercase(Locale.US)}" else type.label,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (running != null) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            if (type.isTimed) {
+                                if (running != null) {
+                                    Button(
+                                        onClick = { model.stopTimedActivity(type.id, babyId = baby.id) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Stop")
+                                    }
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Button(
+                                            onClick = { model.startTimedActivity(type.id, baby.id) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Start", maxLines = 1)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onOpenCareSheet(type.id) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Log", maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }
