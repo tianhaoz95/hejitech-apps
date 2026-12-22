@@ -51,9 +51,8 @@ jobs:
 
       - name: Build the dsh runtime
         working-directory: projects/kiln
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
-        run: runtime/scripts/build_runtime.sh
+        # ANDROID_HOME is the runner's shell variable (empty in ${{ env.* }} expressions).
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" runtime/scripts/build_runtime.sh
 
       - name: Build the app
         working-directory: projects/kiln/apps/android
