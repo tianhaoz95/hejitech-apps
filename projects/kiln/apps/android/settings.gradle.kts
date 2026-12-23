@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "kiln"
 include(":core")
 include(":app")
+include(":terminal")

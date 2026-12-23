@@ -70,6 +70,10 @@ jobs:
         # ANDROID_HOME is the runner's shell variable (empty in ${{ env.* }} expressions).
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" runtime/scripts/build_runtime.sh
 
-      - name: Build the app
+      - name: Build the terminal's Linux (proot + Alpine, runtime/terminal.lock)
+        working-directory: projects/kiln
+        run: runtime/scripts/build_terminal.sh
+
+      - name: Build the app and Origami Terminal
         working-directory: projects/kiln/apps/android
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug :terminal:assembleDebug --no-daemon

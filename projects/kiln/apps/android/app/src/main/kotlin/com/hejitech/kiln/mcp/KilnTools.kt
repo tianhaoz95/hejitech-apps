@@ -52,8 +52,84 @@ class KilnTools(
     private val workspace: File,
     private val presentDir: File,
     private val host: AgentHost,
+    private val terminal: com.hejitech.kiln.term.Terminal? = null,
+    /** Settings → Terminal is on and Origami Terminal is installed. */
+    private val terminalOn: () -> Boolean = { false },
+    private val audit: com.hejitech.kiln.broker.Audit? = null,
 ) {
-    fun all(): List<McpTool> = phoneTools() + pluginTools() + present()
+    fun all(): List<McpTool> = phoneTools() + pluginTools() + present() + (if (terminalOn()) terminalTools() else emptyList())
+
+    private fun pathsSchema(desc: String) = kotlinx.serialization.json.buildJsonObject {
+        put("type", JsonPrimitive("array"))
+        put("items", kotlinx.serialization.json.buildJsonObject { put("type", JsonPrimitive("string")) })
+        put("description", JsonPrimitive(desc))
+    }
+
+    private fun JsonObject.paths(): List<String>? = (this["paths"] as? kotlinx.serialization.json.JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.takeIf { it.isNotEmpty() }
+
+    private fun log(action: String, ok: Boolean, summary: String) = audit?.record(
+        com.hejitech.kiln.broker.AuditEntry(System.currentTimeMillis(), "agent", action, "terminal", if (ok) "allowed" else "failed", summary.take(160)),
+    )
+
+    /**
+     * The terminal (decision #30): Alpine Linux in Origami Terminal, another app with its own Linux
+     * user, so commands can't reach the person's texts, contacts, calls, camera or Origami's files.
+     * It has the network. Its `/workspace` is separate: files move with copy_in / copy_out.
+     */
+    private fun terminalTools(): List<McpTool> {
+        val t = terminal ?: return emptyList()
+        return listOf(
+            McpTool(
+                "terminal_run",
+                "Run a shell command in your Linux terminal: Alpine Linux (busybox sh, apk) in its own sandbox, working directory " +
+                    "/workspace, with network access but no access to the phone's data or hardware (use phone_* tools for those). " +
+                    "Install what you need with `apk add` (python3, py3-pip, nodejs, git, …); installs persist. Its /workspace is " +
+                    "separate from your own workspace: use terminal_copy_in / terminal_copy_out to move files. Output is cut at 60K characters.",
+                Schema.obj(listOf("command"), mapOf(
+                    "command" to Schema.str("Shell command, run with sh -c"),
+                    "timeout_seconds" to Schema.int("Stop it after this many seconds (default 120, at most 1800)"),
+                )),
+            ) { a ->
+                val cmd = a.str("command") ?: return@McpTool ToolResult.error("missing command")
+                val secs = (a["timeout_seconds"]?.jsonPrimitive?.intOrNull ?: 120).coerceIn(1, 1800)
+                val r = runCatching { t.run(cmd, secs * 1000L) }.getOrElse { log("terminal.run", false, cmd); return@McpTool ToolResult.error(it.message ?: "terminal failed") }
+                log("terminal.run", r.ok && r.value == 0, cmd)
+                if (!r.ok) ToolResult.error(r.text) else ToolResult.ok("exit ${r.value}\n${r.text}")
+            },
+            McpTool(
+                "terminal_copy_in",
+                "Copy files or folders from your workspace (e.g. plugins/tea-timer) into the terminal's /workspace, same relative paths.",
+                Schema.obj(listOf("paths"), mapOf("paths" to pathsSchema("Paths relative to your workspace"))),
+            ) { a ->
+                val paths = a.paths() ?: return@McpTool ToolResult.error("missing paths")
+                val r = runCatching { t.copyIn(workspace, paths) }.getOrElse { return@McpTool ToolResult.error(it.message ?: "copy failed") }
+                log("terminal.copy_in", r.ok, paths.joinToString())
+                if (r.ok) ToolResult.ok("copied ${r.text} into /workspace") else ToolResult.error(r.text)
+            },
+            McpTool(
+                "terminal_copy_out",
+                "Copy files or folders from the terminal's /workspace into your workspace, same relative paths (overwrites).",
+                Schema.obj(listOf("paths"), mapOf("paths" to pathsSchema("Paths relative to /workspace"))),
+            ) { a ->
+                val paths = a.paths() ?: return@McpTool ToolResult.error("missing paths")
+                val (r, files) = runCatching { t.copyOut(workspace, paths) }.getOrElse { return@McpTool ToolResult.error(it.message ?: "copy failed") }
+                log("terminal.copy_out", r.ok, paths.joinToString())
+                if (r.ok) ToolResult.ok("copied ${files.size} files: " + files.take(50).joinToString()) else ToolResult.error(r.text)
+            },
+            McpTool(
+                "terminal_reset",
+                "Wipe the terminal (installed packages and /workspace) and start from a fresh Alpine. The person confirms.",
+                Schema.obj(props = emptyMap()),
+            ) { _ ->
+                val ok = approvals.ask("Origami agent", "Reset the terminal?", listOf("Installed packages and the terminal's files are deleted."),
+                    listOf(Choice("reset", "Reset", destructive = true), Choice("keep", "Keep", primary = true)))
+                if (ok != "reset") return@McpTool ToolResult.error("the person kept the terminal as it is")
+                val r = t.reset(); log("terminal.reset", r.ok, "")
+                if (r.ok) ToolResult.ok("the terminal is fresh") else ToolResult.error(r.text)
+            },
+        )
+    }
 
     private fun phoneTools() = broker.actions().map { a ->
         McpTool("phone_" + a.name.replace('.', '_'), a.doc, a.schema) { args ->

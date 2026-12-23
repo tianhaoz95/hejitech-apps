@@ -31,6 +31,12 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
 
+    <!-- Origami Terminal (the terminal module): the agent's commands run there, as another app. -->
+    <uses-permission android:name="com.hejitech.kiln.permission.TERMINAL" />
+    <queries>
+        <package android:name="com.hejitech.kiln.terminal" />
+    </queries>
+
     <application
         android:name=".KilnApp"
         android:allowBackup="false"

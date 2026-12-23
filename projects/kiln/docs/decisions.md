@@ -149,3 +149,29 @@ phone) and phase 2 (an AOSP build) autonomously.*
     and a coral accent (`#D9543E` light, `#F2735A` dark) in place of ember. Plugins are told the same
     palette so what the agent builds matches. Not yet renamed: the phase 2 image's product name and
     boot animation, the docs site, and the folder.
+29. **Subagents with any cloud model, behind a switch.** The owner asked why the desktop dsh's
+    subagents weren't on the phone. They were switched off in the profile (#14) for small local
+    models, not for a technical reason: dsh's subagents run in its own process (`dsh-subagent-spawn-
+    in-process`), need no shell, and the ACP app already waits for and tears down child agents. Now
+    `tool-subagent`, `tool-subagent-fork` and `tool-subagent-control` follow `KILN_SUBAGENTS`, which
+    the app sets to 1 when Settings → Subagents is on (the default) and the main model is a cloud
+    one: DeepSeek, or an OpenAI-compatible endpoint that isn't loopback, the LAN, the tailnet or
+    `.local` (`isLocalHost`). With a local main model the switch is greyed out. Teams, workflows,
+    goals, jobs and the shell stay off. Open: whether a child agent gets the phone's tools (the MCP
+    server is mounted on the session's agent), and the conversation shows only the subagent call
+    and its result, not the child's own steps.
+30. **The agent's terminal is a second app.** The owner asked why the phone had no terminal when
+    Termux does, then for a sandboxed one. A shell inside Origami runs with Origami's permissions
+    (texts, contacts, calls, camera as the default SMS/phone/home app) and could rewrite Origami's
+    files, such as which capabilities each plugin was approved for. An isolated process was tried on
+    the OnePlus: texts, contacts, network and storage were all refused, but it has no writable place
+    at all and can't be handed a folder, so nothing could be saved. Seccomp could block binder, but
+    the kernel has no Landlock to fence Origami's files. So the terminal is **Origami Terminal**
+    (`apps/android/terminal`, `com.hejitech.kiln.terminal`): its own Linux user, no permission but
+    INTERNET, Alpine Linux (minirootfs, `runtime/terminal.lock`) under Termux's proot, targeting
+    Android 9 like Termux so `apk add` can install and run programs (Origami is a sideloaded hacker
+    preview, never on a store; Play Protect warns on the first install). Only apps signed with the
+    same key may bind to it (signature permission). Files move as a FileBundle over a pipe:
+    `terminal_copy_in/copy_out`, no shared folder; plugins are still installed from Origami's
+    workspace with the usual test and approval. Settings → Terminal turns the tools on or off. Phase
+    2 can build the same thing into the image, where the security policy is ours.

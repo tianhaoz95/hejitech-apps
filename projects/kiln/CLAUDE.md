@@ -26,7 +26,9 @@ runtime/                 dsh for android-arm64, packaged into the app
                              build_voice_model.sh) → jniLibs/libkilnstt-*.so (all git-ignored output)
   profile/                   the "kiln" dsh profile: ACP app, persona, providers, disabled tools
   shims/ patches/ kiln-preload.mjs   what makes dsh run on Android (see Pitfalls)
-apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (Compose)
+runtime/terminal.lock + scripts/build_terminal.sh   Origami Terminal's Linux: Termux's proot (+ libtalloc,
+                             libandroid-shmem) as lib*.so, Alpine's aarch64 minirootfs as an asset
+apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Compose) and :terminal
   core/…/acp            ACP client (JSON-RPC over stdio to dsh)
   core/…/timeline       conversation model folded from session/update
   core/…/mcp            MCP server core (initialize, tools/list, tools/call)
@@ -34,6 +36,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (C
   core/…/plugins        PluginStore: versions, test reports, approvals, rollback
   core/…/data           DataStore: the person's collections, shared by plugins with grants
   core/…/route          Router: quick lane (on-phone model) or main model (dsh)
+  core/…/term           FileBundle: how files move between Origami and the terminal (a pipe)
   app/…/runtime         AgentRuntime (installs runtime.zip, spawns node+dsh, ACP session), Settings,
                         PhoneModel (llama.cpp server on the bundled model), QuickLane
   app/…/broker          Broker (policy → approval sheet → action → audit), PhoneActions, Approvals
@@ -44,7 +47,10 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (C
   app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet, Edit Home,
                         SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
                         ask bar and the conversation's text box)
+  app/…/term            Terminal: Origami's client for Origami Terminal (binder, copy in/out)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md)
+  terminal/             Origami Terminal (com.hejitech.kiln.terminal): a second app, targetSdk 28,
+                        only INTERNET; TerminalService runs commands in Alpine under proot
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
 scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulator.sh, grow_super.py
 ```
@@ -54,8 +60,11 @@ scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulato
 ```sh
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 runtime/scripts/build_runtime.sh                 # once, and after node.lock / dsh / profile changes (~4 min)
-cd apps/android && ./gradlew :core:test :app:assembleDebug
+runtime/scripts/build_terminal.sh                # once, and after terminal.lock changes
+cd apps/android && ./gradlew :core:test :app:assembleDebug :terminal:assembleDebug
+adb install -r terminal/build/outputs/apk/debug/terminal-debug.apk   # first: it defines the permission
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+node scripts/test-terminal.mjs                   # 13 checks: Alpine, apk add, copy in/out, isolation
 node scripts/test-device.mjs                     # 22 checks on the attached phone, no model needed
 KILN_LOCAL=qwen3:14b scripts/ask.sh --new "Build me a tea timer"   # drive the agent (Ollama on this Mac)
 scripts/aosp_prebuilt.sh [debug]                 # fill aosp/…/prebuilt from a build
@@ -76,7 +85,10 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - `AgentRuntime` spawns `libnode.so --use-bundled-ca --expose-internals --import kiln-preload.mjs
   dsh/lib/bin.js --profile kiln` (cwd = `files/workspace`, `DSH_HOME=files/dsh-home`) and speaks
   ACP. `session/new` passes Kiln's MCP server as an HTTP server named `kiln` with the bearer token.
-- Tools: `phone_*` (one per broker action), `plugin_install/open/list/rollback/remove`, `present`.
+- Tools: `phone_*` (one per broker action), `plugin_install/open/list/rollback/remove`, `present`,
+  and `terminal_run/copy_in/copy_out/reset` when Origami Terminal is installed and Settings →
+  Terminal is on (decision #30). Commands run as the terminal app's own Linux user (no permissions
+  but INTERNET, no access to Origami's files); every call is in the audit log.
 - **Two lanes** (`core/route/Router`): quick requests go to `QuickLane`, which calls the bundled
   model (`PhoneModel`: `libllama-server.so --model libkilnmodel.so --jinja` on 127.0.0.1) with only
   the phone tools (same handlers, so same broker and approvals) and a `hand_off` tool; building
@@ -110,8 +122,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - dsh on Android needs: `node-addon-require-builtin` → JS shim + `--expose-internals`; the flock
   addon compiled with the NDK and its loader patched for `android`; hard links (SELinux denies)
   → `kiln-preload.mjs` copy fallback; `--use-bundled-ca` for TLS.
-- Small local models wander: the profile disables bash, jobs, subagents, teams, workflow and goal
-  tools. qwen3:4b still loops on tools; use DeepSeek or a ≥14B local model for real runs.
+- Small local models wander: the profile disables bash, jobs, teams, workflow and goal tools, and
+  subagents unless `KILN_SUBAGENTS=1` (Settings → Subagents on and a cloud main model, decision #29). qwen3:4b still loops on tools; use DeepSeek or a ≥14B local model for real runs.
 - The debug APK is ~1.37 GB (the models); a 1.1 GB native "library" is extracted at install, so
   installs take longer. The APK's `rename-sonames` step must run before the model is copied in.
 - The speech model's files ship as `libkilnstt-<name>.so` (jniLibs, like the LFM3 model) and are
@@ -131,6 +143,14 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   rewrites only the GPT and liblp tables; `~/.android/kiln-sysimg`, an APFS clone) and 4 GB of
   RAM. Default permissions only apply to a newly set-up user (the check creates one); stop the
   framework before replacing the APK. Local Ollama models need `num_ctx` ≥ 16K (Ollama's 4K default silently truncates).
+- Origami Terminal targets Android 9 (API 28) so programs `apk add` installs can run from its data
+  folder (newer targets forbid exec there). Google Play Protect blocks its first install ("built for
+  an older version of Android"); More details → Install anyway is the owner's call. Updates install
+  without the prompt. Install it before Origami: it defines the signature permission Origami uses.
+- An isolated process (`android:isolatedProcess`) was tried first and dropped: it has no writable
+  place at all and can't be handed a folder. The OnePlus kernel has no Landlock, so a filtered shell
+  inside Origami could still rewrite Origami's files (decision #30).
+- The Android packager stores `.gz` assets decompressed: `alpine.tar.gz` ships as `alpine.tar`.
 
 ## Releasing
 

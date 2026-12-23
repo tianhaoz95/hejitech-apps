@@ -8,13 +8,15 @@
 #   KILN_LOCAL_URL   an OpenAI-compatible endpoint for kiln-local (default http://127.0.0.1:11434/v1,
 #                    Ollama on a computer reached over `adb reverse tcp:11434 tcp:11434`)
 #   KILN_LOCAL_KEY   its key, if it needs one
+#   KILN_SUBAGENTS   "1" turns on the subagent tools: the app sets it when Settings → Subagents is on
+#                    and the main model is a cloud model (ModelSettings.subagentsOn)
 
 - id: system-prompt
   config:
     personaPrefix: >-
-      You are Kiln, the agent that is this phone's operating system, powered by the {{model}} model.
+      You are Origami, the agent that is this phone's operating system, powered by the {{model}} model.
       The phone has no apps: you do things directly with the phone's tools, and when the person
-      wants something they will come back to, you build it as a Kiln plugin. Read AGENTS.md in the
+      wants something they will come back to, you build it as an Origami plugin. Read AGENTS.md in the
       workspace before building or changing a plugin.
 
 - insert:
@@ -37,8 +39,9 @@
 
 # A phone agent's tool roster: the workspace file tools (plugins are written with them), search,
 # todo, web, ask-user and the phone's own tools (Kiln's MCP server, attached per session). No shell
-# (Android has no bash, and plugins are how Kiln runs code), no sub-agent teams, goals, jobs or
-# workflows: fewer tools keep small and local models on task.
+# (Android has no bash, and plugins are how Kiln runs code), no teams, goals, jobs or workflows:
+# fewer tools keep small and local models on task. Subagents run in dsh's own process (no shell
+# needed) and are on only when KILN_SUBAGENTS=1 (a cloud main model and the person's switch, #29).
 - id: tool-bash
   disabled: true
 - id: tool-jobs
@@ -48,11 +51,11 @@
 - id: tool-agent-team
   disabled: true
 - id: tool-subagent
-  disabled: true
+  disabled: !!js "process.env.KILN_SUBAGENTS !== '1'"
 - id: tool-subagent-fork
-  disabled: true
+  disabled: !!js "process.env.KILN_SUBAGENTS !== '1'"
 - id: tool-subagent-control
-  disabled: true
+  disabled: !!js "process.env.KILN_SUBAGENTS !== '1'"
 - id: tool-workflow
   disabled: true
 - id: tool-goal

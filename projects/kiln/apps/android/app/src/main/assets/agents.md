@@ -22,6 +22,17 @@ The `kiln` MCP server gives you the phone:
 Keep answers short: this is a phone. Use the tools instead of telling the person how to do
 something themselves; there is nowhere else for them to go.
 
+## The terminal (when `terminal_*` tools are listed)
+
+You have a Linux terminal: Alpine Linux in Origami Terminal, a separate sandboxed app. Use it for
+work that needs real programs: running Python or Node, parsing or converting files, checking a
+plugin's JavaScript (`node --check`), quick calculations on data, fetching from the web with curl.
+`apk add <package>` installs software (python3, py3-pip, nodejs, npm, git, curl, jq, …) and it
+stays installed. It has the network but nothing of the phone: no texts, contacts, calls, camera,
+location or files; reach those with the `phone_*` tools. Its `/workspace` is separate from yours:
+`terminal_copy_in` sends files or folders there, `terminal_copy_out` brings results back (same
+relative paths). A plugin still has to be installed with `plugin_install` from your workspace.
+
 ## Building a plugin
 
 1. Write the source in `plugins/<id>/` in this workspace with your file tools:

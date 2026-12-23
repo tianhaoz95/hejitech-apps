@@ -30,6 +30,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Check
@@ -51,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -116,9 +119,15 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                 ) { Switch(s.phoneModel) }
                 ModelCard(
                     Icons.Outlined.AutoAwesome, "Main model", if (s.mainReady) s.label else "Not set up",
-                    dot = mainDot(status, s.mainReady), state = if (s.provider == "kiln-local") "local" else "DeepSeek", modifier = Modifier.weight(1f),
+                    dot = mainDot(status, s.mainReady), state = if (s.provider != "kiln-local") "DeepSeek" else if (s.cloud) "cloud" else "local", modifier = Modifier.weight(1f),
                     onClick = { sheet = "model" },
                 ) { Text(if (s.mainReady) "Change" else "Set up", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            }
+
+            Glass(Modifier.padding(top = 14.dp)) {
+                SubagentsRow(s) { apply(s.copy(subagents = !s.subagents)) }
+                Divider()
+                TerminalRow(s, kiln.terminal.installed) { apply(s.copy(terminal = !s.terminal)) }
             }
 
             Glass(Modifier.padding(top = 14.dp)) {
@@ -241,6 +250,52 @@ private fun ListRow(icon: ImageVector, title: String, onClick: (() -> Unit)?, en
         Icon(icon, null, tint = K.ember, modifier = Modifier.size(19.dp))
         Text(title, color = K.text, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 12.dp))
         end()
+    }
+}
+
+/**
+ * Subagents: the agent may hand parts of a task to helper agents (dsh's subagent tools, decision #29).
+ * Only with a cloud main model: small local models loop on these tools, so the switch is greyed out.
+ */
+@Composable
+private fun SubagentsRow(s: ModelSettings, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().then(if (s.cloud) Modifier.clickable(onClick = onToggle) else Modifier).padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.AccountTree, null, tint = if (s.cloud) K.ember else K.faint, modifier = Modifier.size(19.dp))
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 10.dp)) {
+            Text("Subagents", color = if (s.cloud) K.text else K.dim, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+            Text(
+                if (s.cloud) "The agent can hand parts of a task to helper agents that work at the same time. Uses more of your model's tokens."
+                else "Needs a cloud main model: small local models get lost in them.",
+                color = K.dim, fontSize = 12.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Box(Modifier.alpha(if (s.cloud) 1f else 0.4f)) { Switch(s.subagentsOn) }
+    }
+}
+
+/**
+ * Terminal: the agent's Alpine Linux in Origami Terminal, a separate app with its own Linux user
+ * (decision #30). Greyed out until that app is installed.
+ */
+@Composable
+private fun TerminalRow(s: ModelSettings, installed: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().then(if (installed) Modifier.clickable(onClick = onToggle) else Modifier).padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Terminal, null, tint = if (installed) K.ember else K.faint, modifier = Modifier.size(19.dp))
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 10.dp)) {
+            Text("Terminal", color = if (installed) K.text else K.dim, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+            Text(
+                if (installed) "Linux for the agent, in its own sandbox app: it can install and run programs, but can't reach your texts, contacts, calls, camera or Origami's files."
+                else "Install Origami Terminal, a separate app, to give the agent a Linux terminal.",
+                color = K.dim, fontSize = 12.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Box(Modifier.alpha(if (installed) 1f else 0.4f)) { Switch(installed && s.terminal) }
     }
 }
 

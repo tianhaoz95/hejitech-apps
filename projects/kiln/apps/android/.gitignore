@@ -9,3 +9,7 @@ app/src/main/assets/runtime.zip
 app/src/main/assets/runtime.version
 app/src/main/assets/phone-model/
 app/src/main/assets/voice-model/
+# Built by runtime/scripts/build_terminal.sh
+terminal/src/main/jniLibs/
+terminal/src/main/assets/alpine.tar.gz
+terminal/src/main/assets/alpine.version

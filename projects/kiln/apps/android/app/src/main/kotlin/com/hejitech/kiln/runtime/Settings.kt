@@ -22,11 +22,25 @@ data class ModelSettings(
     val localKey: String = "",
     /** Quick actions on the model bundled with Kiln (PhoneModel), with or without a main model. */
     val phoneModel: Boolean = true,
+    /** The person's Subagents switch. They run only with a cloud main model ([subagentsOn]). */
+    val subagents: Boolean = true,
+    /** The agent may use Origami Terminal (if it's installed): a sandboxed Alpine Linux, decision #30. */
+    val terminal: Boolean = true,
 ) {
     /** The main model (dsh's) is configured. */
     val mainReady get() = if (provider == "kiln-local") localUrl.isNotBlank() && localModel.isNotBlank() else deepseekKey.isNotBlank()
     val ready get() = mainReady || phoneModel
     val label get() = if (provider == "kiln-local") localModel else model
+
+    /**
+     * The main model runs in the cloud: DeepSeek's API, or an OpenAI-compatible endpoint that isn't
+     * on this phone, a computer over adb, the LAN or the tailnet. Small local models loop on
+     * subagent tools, so those stay off for them.
+     */
+    val cloud: Boolean get() = provider != "kiln-local" || !isLocalHost(localUrl)
+
+    /** Subagent tools are on in dsh: the switch is on and the main model is a cloud one. */
+    val subagentsOn get() = subagents && cloud
 
     /** The environment the dsh profile reads (runtime/profile/cordis.patch.yml). */
     fun env(): Map<String, String> = buildMap {
@@ -36,7 +50,19 @@ data class ModelSettings(
         put("KILN_LOCAL_URL", localUrl)
         // dsh refuses a route whose key reference resolves to nothing; local servers ignore it.
         put("KILN_LOCAL_KEY", localKey.ifBlank { "local" })
+        put("KILN_SUBAGENTS", if (subagentsOn) "1" else "0")
     }
+}
+
+/** A host on this phone, a computer next to it or a private network (not a cloud service). */
+fun isLocalHost(url: String): Boolean {
+    val host = runCatching { java.net.URI(url.trim()).host }.getOrNull()?.lowercase()?.trim('[', ']') ?: return true
+    if (host == "localhost" || host.endsWith(".local") || host.endsWith(".localhost") || host.endsWith(".lan") ||
+        host.endsWith(".internal") || host.endsWith(".ts.net") || host == "::1") return true
+    val p = host.split('.').mapNotNull { it.toIntOrNull() }
+    if (p.size != 4) return !host.contains('.')
+    return p[0] == 127 || p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31) ||
+        (p[0] == 100 && p[1] in 64..127) || (p[0] == 169 && p[1] == 254)
 }
 
 /**
@@ -54,6 +80,8 @@ class SettingsStore(context: Context) {
         localModel = prefs.getString("localModel", null) ?: "qwen3:4b",
         localKey = decrypt(prefs.getString("localKey", null)),
         phoneModel = prefs.getBoolean("phoneModel", true),
+        subagents = prefs.getBoolean("subagents", true),
+        terminal = prefs.getBoolean("terminal", true),
     )
 
     fun save(s: ModelSettings) {
@@ -65,6 +93,8 @@ class SettingsStore(context: Context) {
             .putString("localModel", s.localModel)
             .putString("localKey", encrypt(s.localKey))
             .putBoolean("phoneModel", s.phoneModel)
+            .putBoolean("subagents", s.subagents)
+            .putBoolean("terminal", s.terminal)
             .apply()
     }
 

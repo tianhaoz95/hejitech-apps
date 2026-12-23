@@ -15,6 +15,7 @@ export const RENAMES = {
   'libicui18n.so.79': 'libicui18n79.so',
   'libicuuc.so.79': 'libicuuc79.so',
   'libicudata.so.79': 'libicudata79.so',
+  'libtalloc.so.2': 'libtalloc2.so',
 }
 
 function patch(buf) {

@@ -44,7 +44,11 @@ class Kiln(val app: Context) {
 
     val surfaces = Surfaces(app, store, broker, presentDir, mediaDir) { plugin, text -> runtime.requestFromPlugin(plugin, text) }
 
-    private val tools = KilnTools(broker, store, approvals, runtime.workspace, presentDir, runtime)
+    /** Origami Terminal, the agent's Linux (another app, its own Linux user; decision #30). */
+    val terminal = com.hejitech.kiln.term.Terminal(app)
+
+    private val tools = KilnTools(broker, store, approvals, runtime.workspace, presentDir, runtime,
+        terminal, { settings.load().terminal && terminal.installed }, audit)
 
     val mcpHttp: McpHttpServer = McpHttpServer(
         McpServer(
