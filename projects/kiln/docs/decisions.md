@@ -122,3 +122,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     live card, and a glance can't pass for Kiln. Limits: value 16, text and ≤ 3 rows 48 characters,
     `until` within 7 days (Home counts down itself), at most every 2 s. No capability needed. A bad
     glance is a page error, so it fails the install test. The install sheet has "Show on Home" (on).
+26. **Settings in Home's look.** The owner picked candidate 06, "Home glass", from the Settings
+    review (`reports/2026-12-22-kiln-settings`): Settings draws on Home's gradient and glass cards
+    (`ui/SettingsScreen.kt`). The two models sit side by side: the on-phone switch saves and restarts
+    at once, the main model's provider and fields open in a sheet with Save and restart. The theme is
+    picked from three previews, and the runtime log opens in a sheet. Pressing the Home button while
+    Kiln is in front goes back to Home, as a launcher should.

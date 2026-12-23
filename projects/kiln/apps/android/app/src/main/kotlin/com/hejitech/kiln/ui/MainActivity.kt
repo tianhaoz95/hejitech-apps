@@ -60,6 +60,8 @@ class MainActivity : ComponentActivity() {
         }.onFailure { onSpeech = null }
     }
 
+    private val navRequests = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -76,6 +78,7 @@ class MainActivity : ComponentActivity() {
                     initialSheet = screen.equals("agent", true),
                     requestHomeRole = ::requestHomeRole,
                     listen = ::listen,
+                    navigate = navRequests,
                 )
             }
         }
@@ -94,6 +97,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleDebugExtras(intent)
+        // A launcher goes back to Home when Home is pressed while it's in front; `screen` picks another.
+        val target = intent.getStringExtra("screen") ?: if (intent.hasCategory(Intent.CATEGORY_HOME)) "home" else null
+        target?.let { navRequests.tryEmit(it) }
     }
 
     /**
@@ -139,13 +145,24 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Shell(kiln: Kiln, initial: Screen, initialSheet: Boolean, requestHomeRole: () -> Unit, listen: ((String) -> Unit) -> Unit) {
+fun Shell(
+    kiln: Kiln, initial: Screen, initialSheet: Boolean, requestHomeRole: () -> Unit, listen: ((String) -> Unit) -> Unit,
+    navigate: kotlinx.coroutines.flow.Flow<String>,
+) {
     var screen by rememberSaveable { mutableStateOf(initial) }
     var sheet by rememberSaveable { mutableStateOf(initialSheet) }
     var openPlugin by rememberSaveable { mutableStateOf<String?>(null) }
     val pending by kiln.approvals.pending.collectAsState()
     val open: (String) -> Unit = { kiln.home.opened(it); openPlugin = it }
 
+    // The Home button (or a `screen` extra) while Kiln is in front.
+    LaunchedEffect(Unit) {
+        navigate.collect { t ->
+            openPlugin = null
+            sheet = t.equals("agent", true)
+            screen = Screen.entries.firstOrNull { it.name.equals(t, true) } ?: Screen.Home
+        }
+    }
     // The agent opened a plugin (plugin_open): show it over whatever is on screen.
     LaunchedEffect(Unit) { kiln.runtime.openPluginRequests.collect { kiln.home.opened(it); openPlugin = it } }
     BackHandler(enabled = openPlugin != null || sheet || screen != Screen.Home) {
@@ -158,7 +175,11 @@ fun Shell(kiln: Kiln, initial: Screen, initialSheet: Boolean, requestHomeRole: (
     }
 
     Box(Modifier.fillMaxSize().background(K.bg)) {
-        if (screen == Screen.Home) {
+        if (screen == Screen.Settings) {
+            Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding()) {
+                SettingsScreen(kiln, onBack = { screen = Screen.Home }, onEditHome = { screen = Screen.EditHome }, requestHomeRole = requestHomeRole)
+            }
+        } else if (screen == Screen.Home) {
             Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding()) {
                 HomeScreen(
                     kiln,
@@ -177,9 +198,8 @@ fun Shell(kiln: Kiln, initial: Screen, initialSheet: Boolean, requestHomeRole: (
                 when (screen) {
                     Screen.Plugins -> PluginsScreen(kiln, onOpen = open)
                     Screen.Activity -> ActivityScreen(kiln)
-                    Screen.Settings -> SettingsScreen(kiln, requestHomeRole)
                     Screen.EditHome -> EditHomeScreen(kiln)
-                    Screen.Home -> {}
+                    Screen.Home, Screen.Settings -> {}
                 }
             }
         }

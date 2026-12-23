@@ -39,7 +39,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (C
   app/…/mcp             McpHttpServer (127.0.0.1, random port, bearer token), KilnTools
   app/…/surface         Surfaces: WebViews for plugins/presented UI, kiln.js bridge, CSP, origins
   app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
-  app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet, Edit Home
+  app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet, Edit Home,
+                        SettingsScreen (Home's glass look)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md)
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
 scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulator.sh, grow_super.py
