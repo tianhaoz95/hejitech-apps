@@ -15,8 +15,8 @@ Field rules and the portal's quirks: `.claude/skills/heji-even-hub-submit/SKILL.
   > the menu (track the train you're on, pick any two stations, alerts) and double-tap to exit.
   > Tracking a train shows the next stop and the minutes to yours.
   >
-  > With a free Headway account (sign in with Google or Apple in the Headway iPhone app or at
-  > headway.hejitech.workers.dev), pair the glasses with a code to see your morning and evening
+  > With a free Headway account (sign in with Google or Apple in the Headway iPhone app, free on
+  > the App Store as "Headway: Heads-Up Transit", or at headway.hejitech.workers.dev), pair the glasses with a code to see your morning and evening
   > commute automatically and get iPhone alerts for delays, cancellations, when to leave and before
   > your stop. Without pairing it shows any two stations you pick. Not affiliated with Caltrain.
 
@@ -33,6 +33,8 @@ Field rules and the portal's quirks: `.claude/skills/heji-even-hub-submit/SKILL.
 - **Third-party services:** `Supabase (data): supabase.com/privacy`,
   `Cloudflare (API): cloudflare.com/privacypolicy`, `Google Sign-In: policies.google.com/privacy`,
   `Sign in with Apple: apple.com/legal/privacy`, `511.org (transit data): 511.org/about/privacy`.
+- **Release notes (next version):**
+  - The phone page says where to get the Headway iPhone app: free on the App Store as "Headway: Heads-Up Transit".
 - **Release notes (first version):**
   - Live Caltrain board with delays and alerts; opens on San Francisco to San Jose until you pick.
   - Hold the ring for the menu: track your train, pick stations, alerts. Double-tap exits.
@@ -40,6 +42,7 @@ Field rules and the portal's quirks: `.claude/skills/heji-even-hub-submit/SKILL.
 - **Privacy policy:** <https://headway.hejitech.workers.dev/privacy/>
 - **Terms:** <https://headway.hejitech.workers.dev/terms/>
 - **Support:** <https://headway.hejitech.workers.dev/support/> · info@hejitech.com
+- **Companion iPhone app:** <https://apps.apple.com/app/headway-heads-up-transit/id6827422048> (on the App Store since 2026-12-20; name it in the About text, as the portal has no link field for it)
 - **Developer:** HEJI TECHNOLOGY LLC · info@hejitech.com (phone and address: business ones or blank)
 
 ## Images

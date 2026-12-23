@@ -12,6 +12,8 @@ export interface App {
   platforms: string[];
   /** Absent when there's nothing to visit (FeedbackKit is an SDK). */
   appUrl?: string;
+  /** The app's App Store page, once it's live there. */
+  appStore?: string;
   /** The 30 s promo on the HEJI TECH YouTube channel (video id), when there is one. */
   video?: string;
   /** Site path, or a full URL for docs built outside this site (FeedbackKit's own VitePress). */
@@ -75,8 +77,9 @@ export const APPS: App[] = [
     tagline: "Your next Caltrain, at a glance.",
     desc: "Live Caltrain departures and delays on Even G2 glasses, steered with the R1 ring, plus iPhone alerts when your train is late, cancelled, time to leave or nearly at your stop.",
     icon: "/headway/icon.png",
-    platforms: ["Even G2 glasses", "iPhone", "Web", "MCP"],
+    platforms: ["Even G2 glasses", "iPhone", "Apple Watch", "Web", "MCP"],
     appUrl: "https://headway.hejitech.workers.dev",
+    appStore: "https://apps.apple.com/app/headway-heads-up-transit/id6827422048",
     video: "86bB9Q3GgK4",
     docs: "/headway/",
     backend: "Shared Supabase, headway schema",

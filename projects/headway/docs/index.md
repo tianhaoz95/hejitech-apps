@@ -12,6 +12,9 @@ hero:
       text: Open Headway
       link: https://headway.hejitech.workers.dev
     - theme: alt
+      text: Download on the App Store
+      link: https://apps.apple.com/app/headway-heads-up-transit/id6827422048
+    - theme: alt
       text: Decisions
       link: /decisions
     - theme: alt
@@ -26,6 +29,12 @@ features:
   - title: Alerts that matter
     details: Delays past your threshold, cancellations, Caltrain's service alerts for your stations, a leave-now reminder for your usual train, and a heads-up before your stop.
 ---
+
+## Get Headway
+
+- **iPhone + Apple Watch:** [Headway: Heads-Up Transit on the App Store](https://apps.apple.com/app/headway-heads-up-transit/id6827422048) (free, with Headway Pro inside).
+- **Even G2 glasses:** the Headway plugin in the Even Hub, in the Even app; pair it with a code from the iPhone app (Settings › Even G2 Glasses).
+- **Web:** [headway.hejitech.workers.dev](https://headway.hejitech.workers.dev) for the live board and your commute settings.
 
 ## See it in 30 seconds
 

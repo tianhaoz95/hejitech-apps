@@ -388,7 +388,7 @@ async function phonesPanel() {
       ? devices.map((d) => el("li", {},
         el("span", { class: "setting-title" }, d.label),
         el("span", { class: "muted small" }, `Seen ${new Date(d.last_seen_at).toLocaleDateString()}`)))
-      : [el("li", { class: "empty-item" }, "No iPhone registered yet — sign in on the Headway iOS app.")])),
+      : [el("li", { class: "empty-item" }, "No iPhone registered yet — sign in on the Headway iPhone app ", el("a", { href: "https://apps.apple.com/app/headway-heads-up-transit/id6827422048", rel: "noopener" }, "from the App Store"), ".")])),
     r.ok && !r.body.configured ? el("p", { class: "warn small" }, "Server APNs keys are not configured in this environment.") : null,
     devices.length ? el("div", { class: "row" }, test, out) : null);
 }

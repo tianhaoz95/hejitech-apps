@@ -149,7 +149,8 @@ function phonePage(root: HTMLElement, onGlasses: boolean) {
       <p class="muted source"></p>
       <section class="pair">
         <h2>Pair with your Headway account</h2>
-        <p class="muted">Pairing brings your morning and evening stations and lets your iPhone alert you before your stop. In the Headway iPhone app open <b>Glasses</b>, or at headway.hejitech.workers.dev/settings, get a code and type it here.</p>
+        <p class="muted">Pairing brings your morning and evening stations and lets your iPhone alert you before your stop. In the Headway iPhone app open <b>Settings › Even G2 Glasses</b>, or at headway.hejitech.workers.dev/settings, get a code and type it here.</p>
+        <p class="muted small">No iPhone app yet? It's free on the App Store: search <b>Headway: Heads-Up Transit</b>.</p>
         <form class="row">
           <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="Pairing code" />
           <button class="primary">Pair</button>
