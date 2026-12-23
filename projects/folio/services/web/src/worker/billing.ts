@@ -76,8 +76,25 @@ export interface ProStatus {
 
 const RANK: Record<Tier, number> = { annual: 1, lifetime: 2 };
 
+// Accounts whose Pro can't change during this request: the App Review demo reset (demo.ts) asks
+// for the plan once per seeded change, and each answer is 3 subrequests of the Worker's 50.
+const cached = new WeakMap<object, Map<string, Promise<ProStatus>>>();
+
+/** From now on, `db` answers proStatus once per account. Only for a db no purchase or grant is written through. */
+export function cacheProStatus(db: Db): void {
+  cached.set(db, new Map());
+}
+
 /** The account's Pro: the best active purchase from any store, or a grant by email. */
 export async function proStatus(db: Db, userId: string, email: string | undefined, now = Date.now()): Promise<ProStatus> {
+  const memo = cached.get(db);
+  if (!memo) return readProStatus(db, userId, email, now);
+  let p = memo.get(userId);
+  if (!p) memo.set(userId, (p = readProStatus(db, userId, email, now)));
+  return p;
+}
+
+async function readProStatus(db: Db, userId: string, email: string | undefined, now: number): Promise<ProStatus> {
   const { data } = await db.from("purchases").select("source, tier, expires_at, revoked_at").eq("user_id", userId);
   const rows = (data ?? []) as Pick<PurchaseRow, "source" | "tier" | "expires_at" | "revoked_at">[];
   const best = rows

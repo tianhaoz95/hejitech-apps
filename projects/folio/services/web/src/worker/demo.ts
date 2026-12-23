@@ -3,6 +3,7 @@
 // so every screen of the iPhone app shows something. Seeded through the service layer, so the data
 // is valid by construction.
 import { addComment, agentActor, createArtifact, deleteArtifactRow, editArtifact, suggestEdit } from "./service.ts";
+import { cacheProStatus } from "./billing.ts";
 import type { Db } from "./store.ts";
 
 const TRIP = `<!doctype html>
@@ -96,6 +97,8 @@ export async function resetDemo(db: Db, userId: string): Promise<void> {
     const { error } = await db.from(t).delete().eq("user_id", userId);
     if (error) throw new Error(`delete ${t}: ${error.message}`);
   }
+  // Every seeded change below checks the plan; it's the free plan throughout, so ask once.
+  cacheProStatus(db);
   const quiet = (a: ReturnType<typeof agentActor>) => ({ ...a, quiet: true });
   const claude = quiet(agentActor(userId, { declared: "Claude", model: "claude-opus-5-5" }));
   const gemini = quiet(agentActor(userId, { declared: "Gemini" }));
