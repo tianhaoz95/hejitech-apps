@@ -2,7 +2,7 @@
 // that different agents worked on, an open suggestion with a comment on it, and history to compare,
 // so every screen of the iPhone app shows something. Seeded through the service layer, so the data
 // is valid by construction.
-import { addComment, agentActor, createArtifact, deleteAccountData, editArtifact, suggestEdit } from "./service.ts";
+import { addComment, agentActor, createArtifact, deleteArtifactRow, editArtifact, suggestEdit } from "./service.ts";
 import type { Db } from "./store.ts";
 
 const TRIP = `<!doctype html>
@@ -81,16 +81,27 @@ const DESKS = `<!doctype html>
 </html>
 `;
 
-/** Deletes everything Folio keeps for the account, then seeds the demo artifacts. */
+/**
+ * Clears what the demo account can have (its artifacts, favorites, settings, usage and any
+ * purchase a reviewer made, so every review starts without Pro), then seeds the demo artifacts.
+ * Leaner than deleteAccountData on purpose: a Worker invocation may make at most 50 subrequests,
+ * and the sign-in, this reset and the seeding below must fit together (since the free-plan
+ * retention checks, each createArtifact costs a few more). Check with a real review sign-in after
+ * changing anything here: over the limit it answers 500 "Too many subrequests".
+ */
 export async function resetDemo(db: Db, userId: string): Promise<void> {
-  await deleteAccountData(db, userId);
+  const { data } = await db.from("artifacts").select("id").eq("owner_id", userId);
+  for (const r of data ?? []) await deleteArtifactRow(db, r.id as string);
+  for (const t of ["purchases", "favorites", "user_settings", "monthly_usage"]) {
+    const { error } = await db.from(t).delete().eq("user_id", userId);
+    if (error) throw new Error(`delete ${t}: ${error.message}`);
+  }
   const quiet = (a: ReturnType<typeof agentActor>) => ({ ...a, quiet: true });
   const claude = quiet(agentActor(userId, { declared: "Claude", model: "claude-opus-5-5" }));
   const gemini = quiet(agentActor(userId, { declared: "Gemini" }));
   const chatgpt = quiet(agentActor(userId, { declared: "ChatGPT" }));
 
-  // Keep this short: a Worker invocation may make at most 50 subrequests, and this seeding (with
-  // the account reset, the purchase clear and sign-in around it) is about 46.
+  // Keep this short (subrequest limit, above).
   await createArtifact(db, chatgpt, { title: "Standing desks under $600", description: "A comparison table for the home office.", files: [{ path: "index.html", content: DESKS }], message: "Compare three desks" });
 
   const trip = await createArtifact(db, claude, {
