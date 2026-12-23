@@ -20,10 +20,13 @@ data class ReleaseNotes(val version: String, val date: String, val items: List<W
  * app's `WhatsNewView.swift` (release.env's release_check refuses a version either doesn't describe).
  */
 object WhatsNew {
-    const val CURRENT_VERSION = "1.11.1"
+    const val CURRENT_VERSION = "1.11.2"
     private const val KEY_SEEN = "last_seen_whats_new_version"
 
     val releases = listOf(
+        ReleaseNotes(version = "1.11.2", date = "December 2026", items = listOf(
+            WhatsNewItem("Clearer glasses pairing", "The Headway plugin's page in the Even app now says where to get your pairing code."),
+        )),
         ReleaseNotes(version = "1.11.1", date = "December 2026", items = listOf(
             WhatsNewItem("A scrollbar on your watch", "The Wear OS app now shows where you are in the train list while you scroll."),
         )),
