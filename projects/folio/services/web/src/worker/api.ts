@@ -88,8 +88,14 @@ async function route(req: Request, env: Env, url: URL, ctx?: ExecutionContext): 
   }
 
   // App Review's demo account (only with the Worker's REVIEW_* secrets; skill heji-review-account).
+  // It also loses any purchase a reviewer made with it, so every review starts without Pro and can
+  // go through the whole purchase flow (Headway was rejected once for a demo account that had Pro).
   if (path === "/api/review-sign-in" && method === "POST") {
-    const r = await reviewSignIn(env, req, (userId) => resetDemo(db, userId));
+    const r = await reviewSignIn(env, req, async (userId) => {
+      const { error } = await db.from("purchases").delete().eq("user_id", userId);
+      if (error) throw new Error(`delete purchases: ${error.message}`);
+      await resetDemo(db, userId);
+    });
     return reply(r.body, r.status);
   }
 

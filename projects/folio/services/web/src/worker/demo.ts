@@ -90,7 +90,7 @@ export async function resetDemo(db: Db, userId: string): Promise<void> {
   const chatgpt = quiet(agentActor(userId, { declared: "ChatGPT" }));
 
   // Keep this short: a Worker invocation may make at most 50 subrequests, and this seeding (with
-  // the account reset and sign-in around it) is about 45.
+  // the account reset, the purchase clear and sign-in around it) is about 46.
   await createArtifact(db, chatgpt, { title: "Standing desks under $600", description: "A comparison table for the home office.", files: [{ path: "index.html", content: DESKS }], message: "Compare three desks" });
 
   const trip = await createArtifact(db, claude, {
