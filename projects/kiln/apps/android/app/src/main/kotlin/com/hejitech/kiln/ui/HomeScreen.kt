@@ -49,6 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -68,17 +72,29 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-/** Home's background: warm at the top, cool at the bottom (the review's candidate 10, "Carousel"). */
+/** Home's background: a sky, pale by day and navy by night (the Origami paper boat's ground). */
 val homeBrush: Brush
-    get() = if (K.palette.dark) Brush.verticalGradient(listOf(Color(0xFF26190F), Color(0xFF131315), Color(0xFF0C1215)))
-    else Brush.verticalGradient(listOf(Color(0xFFF1E6DA), Color(0xFFECE7E1), Color(0xFFDFE5E8)))
+    get() = if (K.palette.dark) Brush.verticalGradient(listOf(Color(0xFF1D2D50), Color(0xFF131F38), Color(0xFF0C1426)))
+    else Brush.verticalGradient(listOf(Color(0xFFD6E7F6), Color(0xFFE6F0F9), Color(0xFFF3F1EA)))
 
-/** The frosted panel the widgets sit on. */
-val glass: Color get() = if (K.palette.dark) Color(0x13FFFFFF) else Color(0xBDFFFFFF)
+/** A sheet of paper: what the widgets, cards and buttons are cut from. */
+val glass: Color get() = if (K.palette.dark) Color(0xFF1B2A47) else Color.White
+
+/** The crisp shade under a sheet, as if it were folded up off the page. */
+val fold: Color get() = if (K.palette.dark) Color(0xFF08101F) else Color(0xFFBCD1E6)
+
+/**
+ * A paper surface: a hard 3 dp fold shade under it, then the sheet. Use in place of
+ * `.clip(shape).background(glass)`; put clickable and padding after it.
+ */
+fun Modifier.paper(corner: Dp, color: Color? = null): Modifier = drawBehind {
+    val r = if (corner == Dp.Infinity) size.minDimension / 2 else corner.toPx()
+    drawRoundRect(fold, topLeft = Offset(0f, 3.dp.toPx()), size = size, cornerRadius = CornerRadius(r))
+}.clip(if (corner == Dp.Infinity) CircleShape else RoundedCornerShape(corner)).background(color ?: glass)
 
 /** Plugins have no colour of their own yet: one from a fixed set, stable per id. */
 fun pluginTint(id: String): Color {
-    val set = listOf(0xFFE8743B, 0xFF5BA36B, 0xFF4C86D8, 0xFFC9A227, 0xFF3BA7C9, 0xFFC95A8D, 0xFF8A6BD1)
+    val set = listOf(0xFFF2735A, 0xFF5BA36B, 0xFF4C86D8, 0xFFC9A227, 0xFF3BA7C9, 0xFFC95A8D, 0xFF8A6BD1)
     return Color(set[Math.floorMod(id.hashCode(), set.size)])
 }
 
@@ -144,7 +160,7 @@ fun HomeScreen(
 
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AutoAwesome, null, tint = K.ember, modifier = Modifier.size(14.dp))
-                Text(" Made by Kiln", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(" Made by Origami", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text("Edit", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onEdit).padding(6.dp))
             }
             if (shown.isEmpty()) NothingMade(status, onAsk)
@@ -158,7 +174,7 @@ fun HomeScreen(
 
 @Composable
 private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.padding(start = 6.dp).size(38.dp).clip(CircleShape).background(glass).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.padding(start = 6.dp).size(38.dp).paper(Dp.Infinity).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = K.dim, modifier = Modifier.size(19.dp))
     }
 }
@@ -189,7 +205,7 @@ private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Se
 
 @Composable
 private fun WidgetCard(f: Fact, icon: ImageVector, wide: Boolean, modifier: Modifier, onTap: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(20.dp)).background(glass).clickable(onClick = onTap).padding(horizontal = 13.dp, vertical = 11.dp)) {
+    Column(modifier.paper(14.dp).clickable(onClick = onTap).padding(horizontal = 13.dp, vertical = 11.dp)) {
         val label = when (f) { is Fact.Shown -> f.label; is Fact.NeedsPermission -> f.label; is Fact.Empty -> f.label }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = K.dim, modifier = Modifier.size(13.dp))
@@ -240,7 +256,7 @@ private fun Carousel(kiln: Kiln, shown: List<HomePlugin>, now: Long, onOpenPlugi
 @Composable
 private fun LiveCard(kiln: Kiln, p: HomePlugin, onOpenPlugin: (String) -> Unit) {
     val v = p.state.currentVersion!!
-    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(K.panel)) {
+    Column(Modifier.fillMaxSize().paper(16.dp, K.panel)) {
         SurfaceView(kiln, "https://${p.id}.p.kiln.local/v${v.version}/${v.manifest.entry}", Modifier.fillMaxWidth().weight(1f))
         Row(Modifier.fillMaxWidth().clickable { onOpenPlugin(p.id) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${p.manifest.icon} ${p.manifest.name}", color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -254,7 +270,7 @@ private fun LiveCard(kiln: Kiln, p: HomePlugin, onOpenPlugin: (String) -> Unit) 
 fun GlanceCard(p: HomePlugin, now: Long, modifier: Modifier, onClick: () -> Unit) {
     val tint = pluginTint(p.id)
     val g = p.glance
-    Column(modifier.clip(RoundedCornerShape(24.dp)).background(glass).clickable(onClick = onClick).padding(16.dp)) {
+    Column(modifier.paper(16.dp).clickable(onClick = onClick).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(p.manifest.icon, fontSize = 18.sp)
             Text("  ${p.manifest.name}", color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -280,11 +296,11 @@ fun GlanceCard(p: HomePlugin, now: Long, modifier: Modifier, onClick: () -> Unit
 
 @Composable
 private fun NothingMade(status: RuntimeStatus, onAsk: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(glass).clickable(onClick = onAsk).padding(18.dp)) {
+    Column(Modifier.fillMaxWidth().paper(16.dp).clickable(onClick = onAsk).padding(18.dp)) {
         Text("Nothing made yet", color = K.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            if (status == RuntimeStatus.NeedsModel) "Set up a model in Settings, then ask Kiln for something you'll come back to."
-            else "Ask Kiln for something you'll come back to: a timer, a list, a tracker. It shows up here.",
+            if (status == RuntimeStatus.NeedsModel) "Set up a model in Settings, then ask Origami for something you'll come back to."
+            else "Ask Origami for something you'll come back to: a timer, a list, a tracker. It shows up here.",
             color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp),
         )
     }
@@ -294,11 +310,11 @@ private fun NothingMade(status: RuntimeStatus, onAsk: () -> Unit) {
 private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAll: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         plugins.forEach { p ->
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(glass).clickable { onOpenPlugin(p.id) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).paper(14.dp).clickable { onOpenPlugin(p.id) }, contentAlignment = Alignment.Center) {
                 Text(p.manifest.icon, fontSize = 26.sp)
             }
         }
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(glass).clickable(onClick = onAll), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).paper(14.dp).clickable(onClick = onAll), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Apps, "All plugins", tint = K.dim, modifier = Modifier.size(24.dp))
         }
     }
@@ -310,12 +326,11 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
     val rec = voice.recording
     val drafting = voice.value.text.isNotEmpty()
     androidx.activity.compose.BackHandler(enabled = rec != null || drafting) { if (rec != null) voice.cancel() else voice.clear() }
-    val bar = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(26.dp))
-        .background(if (K.palette.dark) Color(0x1AFFFFFF) else Color(0xEBFFFFFF))
+    val bar = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).paper(18.dp)
     when {
         // Listening: the bar is the recorder, the words typing themselves in above the wave.
         rec != null || voice.finishing -> Column(
-            bar.border(1.dp, K.ember.copy(alpha = 0.35f), RoundedCornerShape(26.dp)).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+            bar.border(1.dp, K.ember.copy(alpha = 0.35f), RoundedCornerShape(18.dp)).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LiveText(if (voice.finishing || rec == null) voice.value.text else joinDraft(voice.value.text, rec.text), "Listening…", 17.sp, Modifier.padding(end = 6.dp))
@@ -323,7 +338,7 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
         }
         // Heard: the words stay in the bar, editable, until they're sent.
         drafting -> Column(
-            bar.border(1.dp, K.ember.copy(alpha = 0.35f), RoundedCornerShape(26.dp)).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+            bar.border(1.dp, K.ember.copy(alpha = 0.35f), RoundedCornerShape(18.dp)).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             androidx.compose.foundation.text.BasicTextField(

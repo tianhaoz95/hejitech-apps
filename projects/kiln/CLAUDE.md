@@ -42,7 +42,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (C
   app/…/voice           Dictation (mic → Moonshine v2 streaming small, bundled) and SpeechModel
   app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
   app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet, Edit Home,
-                        SettingsScreen (Home's glass look), VoiceInput (the recorder inside the
+                        SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
                         ask bar and the conversation's text box)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md)
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)

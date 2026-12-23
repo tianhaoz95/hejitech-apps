@@ -216,13 +216,13 @@ class PhoneActions(
         { "clipboard.write" }, { "Copy text to the clipboard" },
     ) { a ->
         withContext(Dispatchers.Main) {
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Kiln", a.need("text")))
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Origami", a.need("text")))
         }
         obj("ok" to true)
     }
 
     private fun clipboardRead() = Action(
-        "clipboard.read", "Read the text on the clipboard (only works while Kiln is on screen).",
+        "clipboard.read", "Read the text on the clipboard (only works while Origami is on screen).",
         Schema.obj(props = emptyMap()), { "clipboard.read" }, { "Read the clipboard" },
     ) {
         val text = withContext(Dispatchers.Main) {
@@ -238,7 +238,7 @@ class PhoneActions(
         Schema.obj(listOf("title"), mapOf("title" to Schema.str("Title"), "text" to Schema.str("Body"))),
         { "notify" }, { a -> "Show a notification: \"${a.str("title")}\"" },
     ) { a ->
-        if (!perms.ensure(Manifest.permission.POST_NOTIFICATIONS)) throw BrokerException("notifications are turned off for Kiln")
+        if (!perms.ensure(Manifest.permission.POST_NOTIFICATIONS)) throw BrokerException("notifications are turned off for Origami")
         val nm = context.getSystemService(NotificationManager::class.java)
         ensureChannels(context)
         val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
@@ -328,7 +328,7 @@ class PhoneActions(
     ) { a ->
         val precise = a.bool("precise") == true
         val perm = if (precise) Manifest.permission.ACCESS_FINE_LOCATION else Manifest.permission.ACCESS_COARSE_LOCATION
-        if (!perms.ensure(perm)) throw BrokerException("location permission is off for Kiln")
+        if (!perms.ensure(perm)) throw BrokerException("location permission is off for Origami")
         val lm = context.getSystemService(LocationManager::class.java)
         val provider = when {
             Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
@@ -349,11 +349,11 @@ class PhoneActions(
     }
 
     private fun camera() = Action(
-        "camera.photo", "Take a photo with the back (or front) camera. Returns its file path and the URL a plugin can show it at. Kiln must be on screen.",
+        "camera.photo", "Take a photo with the back (or front) camera. Returns its file path and the URL a plugin can show it at. Origami must be on screen.",
         Schema.obj(props = mapOf("front" to Schema.bool("Use the front camera"))),
         { "camera" }, { a -> if (a.bool("front") == true) "Take a photo with the front camera" else "Take a photo" },
     ) { a ->
-        if (!perms.ensure(Manifest.permission.CAMERA)) throw BrokerException("camera permission is off for Kiln")
+        if (!perms.ensure(Manifest.permission.CAMERA)) throw BrokerException("camera permission is off for Origami")
         mediaDir.mkdirs()
         val file = File(mediaDir, "photo-${System.currentTimeMillis()}.jpg")
         val provider = suspendCancellableCoroutine<ProcessCameraProvider> { c ->
@@ -389,7 +389,7 @@ class PhoneActions(
         Schema.obj(listOf("query"), mapOf("query" to Schema.str("Part of a name"), "limit" to Schema.int("At most this many (default 10)"))),
         { "contacts" }, { a -> "Look up \"${a.str("query")}\" in your contacts" },
     ) { a ->
-        if (!perms.ensure(Manifest.permission.READ_CONTACTS)) throw BrokerException("contacts permission is off for Kiln")
+        if (!perms.ensure(Manifest.permission.READ_CONTACTS)) throw BrokerException("contacts permission is off for Origami")
         val limit = (a.int("limit") ?: 10).coerceIn(1, 50)
         withContext(io) {
             buildJsonArray {
@@ -416,7 +416,7 @@ class PhoneActions(
         Schema.obj(listOf("to", "text"), mapOf("to" to Schema.str("Phone number"), "text" to Schema.str("Message"))),
         { "sms.send" }, { a -> "Text ${a.str("to")}: \"${a.str("text")?.take(160)}\"" },
     ) { a ->
-        if (!perms.ensure(Manifest.permission.SEND_SMS)) throw BrokerException("SMS permission is off for Kiln")
+        if (!perms.ensure(Manifest.permission.SEND_SMS)) throw BrokerException("SMS permission is off for Origami")
         val sms = context.getSystemService(SmsManager::class.java)
         val parts = sms.divideMessage(a.need("text"))
         sms.sendMultipartTextMessage(a.need("to"), null, parts, null, null)
@@ -428,7 +428,7 @@ class PhoneActions(
         Schema.obj(props = mapOf("from" to Schema.str("Only from this number or name"), "limit" to Schema.int("At most this many (default 10)"))),
         { "sms.read" }, { a -> "Read your ${a.int("limit") ?: 10} latest texts" + (a.str("from")?.let { " from $it" } ?: "") },
     ) { a ->
-        if (!perms.ensure(Manifest.permission.READ_SMS)) throw BrokerException("SMS permission is off for Kiln")
+        if (!perms.ensure(Manifest.permission.READ_SMS)) throw BrokerException("SMS permission is off for Origami")
         val limit = (a.int("limit") ?: 10).coerceIn(1, 50)
         val from = a.str("from")
         withContext(io) {
@@ -453,7 +453,7 @@ class PhoneActions(
     ) { a ->
         val number = a.need("number")
         if (!Regex("^[+0-9 ()*#.-]{2,32}$").matches(number)) throw BrokerException("not a phone number")
-        if (!perms.ensure(Manifest.permission.CALL_PHONE)) throw BrokerException("phone permission is off for Kiln")
+        if (!perms.ensure(Manifest.permission.CALL_PHONE)) throw BrokerException("phone permission is off for Origami")
         context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         obj("calling" to number)
     }
@@ -577,7 +577,7 @@ class AlarmReceiver : BroadcastReceiver() {
             NotificationCompat.Builder(context, PhoneActions.CHANNEL_ALARM)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(label)
-                .setContentText("Kiln alarm")
+                .setContentText("Origami alarm")
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setContentIntent(PhoneActions.openKiln(context))

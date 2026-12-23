@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -98,14 +99,14 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(glass).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(38.dp).paper(Dp.Infinity).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = K.text, modifier = Modifier.size(19.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 LiveUse(kiln)
             }
             Text("Settings", color = K.text, fontSize = 38.sp, fontWeight = FontWeight.Light, letterSpacing = (-1).sp, modifier = Modifier.padding(top = 12.dp))
-            Text("Kiln ${BuildConfig.VERSION_NAME} on this phone", color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 16.dp))
+            Text("Origami ${BuildConfig.VERSION_NAME} on this phone", color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 16.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ModelCard(
@@ -130,8 +131,8 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
             Glass(Modifier.padding(top = 14.dp)) {
                 ListRow(Icons.Outlined.Home, "Home screen", if (isHome) null else requestHomeRole) {
                     if (isHome) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Kiln ", color = K.dim, fontSize = 13.sp); Icon(Icons.Outlined.Check, null, tint = K.ok, modifier = Modifier.size(15.dp))
-                    } else Text("Make Kiln home", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Origami ", color = K.dim, fontSize = 13.sp); Icon(Icons.Outlined.Check, null, tint = K.ok, modifier = Modifier.size(15.dp))
+                    } else Text("Make Origami home", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Divider()
                 ListRow(Icons.Outlined.GridView, "Edit Home", onEditHome) { Chevron() }
@@ -190,7 +191,7 @@ private fun ModelCard(
     icon: ImageVector, kind: String, value: String, dot: Color, state: String, modifier: Modifier,
     onClick: () -> Unit, end: @Composable () -> Unit,
 ) {
-    Column(modifier.clip(RoundedCornerShape(22.dp)).background(glass).clickable(onClick = onClick).padding(14.dp)) {
+    Column(modifier.paper(16.dp).clickable(onClick = onClick).padding(14.dp)) {
         Icon(icon, null, tint = K.ember, modifier = Modifier.size(20.dp))
         Text(kind, color = K.dim, fontSize = 12.5.sp, modifier = Modifier.padding(top = 8.dp))
         Text(value, color = K.text, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -205,8 +206,8 @@ private fun ModelCard(
 /** A tiny phone screen in the theme's colors; System is half light, half dark. */
 @Composable
 private fun ThemePreview(m: ThemeMode, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val light = Color(0xFFF4EEE7) to Color.White
-    val dark = Color(0xFF17181B) to Color(0xFF2A2C31)
+    val light = Color(0xFFEAF2FA) to Color.White
+    val dark = Color(0xFF0F1A30) to Color(0xFF22324F)
     val (bg, bar) = when (m) {
         ThemeMode.Light -> SolidColor(light.first) to SolidColor(light.second)
         ThemeMode.Dark -> SolidColor(dark.first) to SolidColor(dark.second)
@@ -228,7 +229,7 @@ private fun ThemePreview(m: ThemeMode, selected: Boolean, modifier: Modifier, on
 
 @Composable
 private fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(glass)) { content() }
+    Column(modifier.fillMaxWidth().paper(16.dp)) { content() }
 }
 
 @Composable
@@ -286,7 +287,7 @@ private fun GlassSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(if (K.palette.dark) Color(0xFF1C1E22) else Color(0xFFFBF8F4))
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(if (K.palette.dark) Color(0xFF18253F) else Color(0xFFF7FAFD))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 18.dp),
         ) {

@@ -74,7 +74,7 @@ class Dictation(private val context: Context, private val permissions: AndroidPe
         scope.launch {
             if (!model.bundled) return@launch fail(s, "The speech model isn't in this build")
             val debugWav = com.hejitech.kiln.BuildConfig.DEBUG && File(context.filesDir, "debug-voice.wav").exists()
-            if (!debugWav && !permissions.ensure(Manifest.permission.RECORD_AUDIO)) return@launch fail(s, "Kiln needs the microphone to hear you")
+            if (!debugWav && !permissions.ensure(Manifest.permission.RECORD_AUDIO)) return@launch fail(s, "Origami needs the microphone to hear you")
             if (!s.running) return@launch
             s.reader = launch(Dispatchers.IO) { record(s) }
             s.feeder = launch(modelThread) { feed(s) }

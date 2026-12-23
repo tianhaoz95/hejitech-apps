@@ -46,7 +46,7 @@ class Broker(
         val grant = runCatching { action.grant(args) }.getOrElse { throw BrokerException(it.message ?: "bad arguments") }
         val cap = Capabilities.of(grant) ?: throw BrokerException("bad arguments: $grant")
         val summary = runCatching { action.describe(args) }.getOrDefault(action.doc)
-        val who = when (caller) { is Caller.Agent -> "Kiln agent"; is Caller.Plugin -> caller.name }
+        val who = when (caller) { is Caller.Agent -> "Origami agent"; is Caller.Plugin -> caller.name }
         val callerTag = when (caller) { is Caller.Agent -> "agent"; is Caller.Plugin -> "plugin:${caller.id}@v${caller.version}" }
         val allowedHere = (caller as? Caller.Agent)?.let { sessionAllowed[it.sessionId] }.orEmpty()
 

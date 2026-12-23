@@ -84,7 +84,7 @@ class KilnTools(
             "plugin_install",
             "Install or update a plugin from its source folder plugins/<id>/ in the workspace (kiln.json + files; see AGENTS.md). " +
                 "Pass `files` ({\"kiln.json\": \"…\", \"index.html\": \"…\"}) to write or replace those files in the folder first, in the same call. " +
-                "Kiln snapshots it as a new version, loads it off screen to test it (console errors, undeclared capabilities, a failing kiln.selfTest), " +
+                "Origami snapshots it as a new version, loads it off screen to test it (console errors, undeclared capabilities, a failing kiln.selfTest), " +
                 "then asks the person to approve its capabilities. Only an approved version runs. Fix what a failed test reports and call this again.",
             Schema.obj(
                 listOf("id"),
@@ -112,7 +112,7 @@ class KilnTools(
             else m.capabilities.map { (if (it in newGrants && old != null) "New: " else "") + Capabilities.describe(it) }
             val onHome = if (old == null) Toggle("Show on Home", true) else null
             val answer = approvals.ask(
-                who = "Kiln agent",
+                who = "Origami agent",
                 title = if (old == null) "Install ${m.icon} ${m.name}?" else "Update ${m.icon} ${m.name} to version ${v.version}?",
                 details = listOfNotNull(m.description.takeIf { it.isNotBlank() }) + details,
                 choices = listOf(Choice("install", if (old == null) "Install" else "Update", primary = true), Choice("no", "Not now", destructive = true)),
@@ -169,7 +169,7 @@ class KilnTools(
             val id = a.str("id") ?: return@McpTool ToolResult.error("missing id")
             val s = store.state(id) ?: return@McpTool ToolResult.error("$id is not installed")
             val name = s.currentVersion?.manifest?.name ?: id
-            val ok = approvals.ask("Kiln agent", "Remove $name?", listOf("Its data stays in your data collections."),
+            val ok = approvals.ask("Origami agent", "Remove $name?", listOf("Its data stays in your data collections."),
                 listOf(Choice("remove", "Remove", destructive = true), Choice("keep", "Keep", primary = true)))
             if (ok != "remove") ToolResult.error("the person kept $name") else { store.remove(id); ToolResult.ok("removed $name") }
         },

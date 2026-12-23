@@ -137,3 +137,15 @@ phone) and phase 2 (an AOSP build) autonomously.*
     audio off the phone, and isn't on the phase 2 image. Chosen over LFM3 Omni's audio projector
     (option 08: more languages, but words only after you stop, and untested in the bundled llama.cpp)
     because live words were the point. English only for now.
+28. **Named Origami, with a paper boat; the UI is folded paper.** After five rounds of names
+    (`reports/2026-12-22-kiln-name`: fire, stone and gem names were all turned down) the owner picked
+    Origami and, from its seven logo redesigns, 11, the paper boat (coral and white on pale sky), and
+    asked for the UI "to match the style too". What people see says Origami: the app label, Home
+    ("Made by Origami"), Settings, prompts, approvals, errors and the agent's own instructions
+    (`assets/agents.md`, `QuickLane`). The codename stays `kiln` (folder, package
+    `com.hejitech.kiln`, `kiln.json`, `window.kiln`, tags): renaming those would break installs and
+    plugins for no visible gain. The look: Home's frosted glass became paper, white (light) or navy
+    (dark) sheets with a hard 3 dp fold shade (`Modifier.paper`) on a sky ground, smaller corners,
+    and a coral accent (`#D9543E` light, `#F2735A` dark) in place of ember. Plugins are told the same
+    palette so what the agent builds matches. Not yet renamed: the phase 2 image's product name and
+    boot animation, the docs site, and the folder.

@@ -50,7 +50,7 @@ class Kiln(val app: Context) {
         McpServer(
             name = "kiln",
             version = BuildConfig.VERSION_NAME,
-            instructions = "The phone you run on: phone_* tools reach its hardware and the person's data through Kiln's capability broker; " +
+            instructions = "The phone you run on: phone_* tools reach its hardware and the person's data through Origami's capability broker; " +
                 "plugin_* build and run plugins (the phone's apps); present shows one-off UI. Read AGENTS.md in the workspace.",
         ) { tools.all() },
     ).also {

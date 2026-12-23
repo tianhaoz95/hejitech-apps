@@ -21,7 +21,7 @@ class AgentService : Service() {
         PhoneActions.ensureChannels(this)
         val n = NotificationCompat.Builder(this, PhoneActions.CHANNEL_KILN)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Kiln is running")
+            .setContentTitle("Origami is running")
             .setContentText("The agent is ready")
             .setContentIntent(PhoneActions.openKiln(this))
             .setOngoing(true)

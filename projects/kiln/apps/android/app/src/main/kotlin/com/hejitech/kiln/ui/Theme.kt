@@ -17,7 +17,10 @@ import androidx.compose.ui.unit.sp
 /** The person's choice in Settings → Appearance. */
 enum class ThemeMode(val label: String) { System("System"), Light("Light"), Dark("Dark") }
 
-/** One set of Kiln's colors. `onEmber` is the text drawn on the ember accent. */
+/**
+ * One set of colors: the "paper" look of the Origami paper boat (name review winner 11): white or navy
+ * paper on a sky ground, a coral accent. `ember` is the accent (coral; the name is from the Kiln days).
+ */
 data class Palette(
     val dark: Boolean,
     val bg: Color, val panel: Color, val panel2: Color, val line: Color,
@@ -28,16 +31,16 @@ data class Palette(
     companion object {
         val Dark = Palette(
             dark = true,
-            bg = Color(0xFF0E0F11), panel = Color(0xFF16181B), panel2 = Color(0xFF1D2024), line = Color(0xFF2A2E33),
-            text = Color(0xFFE7E5E1), dim = Color(0xFF8C9096), faint = Color(0xFF5D6166),
-            ember = Color(0xFFE8743B), emberDim = Color(0x33E8743B), onEmber = Color.Black,
+            bg = Color(0xFF0F1A30), panel = Color(0xFF1B2A47), panel2 = Color(0xFF22324F), line = Color(0xFF2E3F60),
+            text = Color(0xFFEAF0F7), dim = Color(0xFF8FA0B8), faint = Color(0xFF5E6F88),
+            ember = Color(0xFFF2735A), emberDim = Color(0x33F2735A), onEmber = Color(0xFF1B1210),
             ok = Color(0xFF6CC28A), bad = Color(0xFFE5675F), warn = Color(0xFFE6B450),
         )
         val Light = Palette(
             dark = false,
-            bg = Color(0xFFF6F4F0), panel = Color(0xFFFFFFFF), panel2 = Color(0xFFECE9E3), line = Color(0xFFDDD9D2),
-            text = Color(0xFF1B1C1E), dim = Color(0xFF63666B), faint = Color(0xFF9A9DA2),
-            ember = Color(0xFFC9581F), emberDim = Color(0x26C9581F), onEmber = Color.White,
+            bg = Color(0xFFEAF2FA), panel = Color(0xFFFFFFFF), panel2 = Color(0xFFDDE9F5), line = Color(0xFFCBDAEA),
+            text = Color(0xFF1B2638), dim = Color(0xFF5A6A80), faint = Color(0xFF93A2B5),
+            ember = Color(0xFFD9543E), emberDim = Color(0x26D9543E), onEmber = Color.White,
             ok = Color(0xFF2E8B57), bad = Color(0xFFC8423A), warn = Color(0xFFA87510),
         )
     }

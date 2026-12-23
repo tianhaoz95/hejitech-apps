@@ -250,7 +250,7 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
 private fun Welcome(status: RuntimeStatus, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("There are no apps.", color = K.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-        Text("Ask for anything. What you'll want again, Kiln builds.", color = K.dim, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
+        Text("Ask for anything. What you'll want again, Origami builds.", color = K.dim, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(20.dp))
         if (status is RuntimeStatus.Installing || status == RuntimeStatus.Starting) {
             Text(statusText(status), style = K.monoSmall)
@@ -273,9 +273,9 @@ private fun Welcome(status: RuntimeStatus, onPick: (String) -> Unit) {
 @Composable
 private fun NeedsModel(onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("Kiln needs a model", color = K.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text("Origami needs a model", color = K.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            "Turn on the on-phone model, add a DeepSeek API key, or point Kiln at an OpenAI-compatible server (Ollama on a computer works over adb reverse).",
+            "Turn on the on-phone model, add a DeepSeek API key, or point Origami at an OpenAI-compatible server (Ollama on a computer works over adb reverse).",
             color = K.dim, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp),
         )
         Text(

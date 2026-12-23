@@ -1,0 +1,90 @@
+/* Kiln name + logo review. Every candidate shares these blocks; its colours come from kit.js inline. */
+.frame.card { border-radius: 22px; overflow: hidden; }
+.scr { width: 100%; height: 100%; position: relative; overflow: hidden; font-family: Inter, system-ui, sans-serif; }
+.phone .scr.scr { background: #F3EEE7; }
+.phone .scr.scr.dark { background: #121316; }
+
+/* gallery card */
+.card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: linear-gradient(180deg, #F7F1EA, #ECE5DC); color: #1B1C1E; }
+.card.dark { background: linear-gradient(180deg, #1A1B1F, #0E0F12); color: #EDE7E0; }
+.card .glow { position: absolute; width: 300px; height: 300px; top: 30px; filter: blur(20px); }
+.card .ic { position: relative; }
+.card .wm { position: relative; line-height: 1; }
+.card .hey { position: relative; font-size: 13px; opacity: .6; }
+
+/* sheet: shapes, themed, ladder, wordmark */
+.sheet { position: absolute; inset: 0; padding: 30px 22px; display: flex; flex-direction: column; gap: 12px; color: #1B1C1E; background: #F3EEE7; }
+.sheet.dark { color: #EDE7E0; background: #121316; }
+.sheet .lbl { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .55; font-weight: 600; margin-top: 6px; }
+.sheet .shapes { display: flex; gap: 12px; flex-wrap: wrap; }
+.sheet figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sheet figcaption { font-size: 11px; opacity: .6; }
+.sheet figure.lt { background: #F6F8FC; padding: 6px; border-radius: 14px; }
+.sheet figure.dk { background: #111317; padding: 6px; border-radius: 14px; }
+.sheet figure.dk figcaption { color: #ccc; }
+.sheet .ladder { display: flex; align-items: flex-end; gap: 14px; }
+.sheet .lock { display: flex; align-items: center; gap: 14px; padding: 18px; border-radius: 18px; background: rgba(127,127,127,.08); }
+.sheet .lock .wm { line-height: 1; }
+
+/* stock Android home */
+.stock { position: absolute; inset: 0; background: radial-gradient(120% 80% at 30% 10%, #8FB3E8 0%, #5D7FB8 45%, #2C3C63 100%); color: #fff; display: flex; flex-direction: column; }
+.stock.dark { background: radial-gradient(120% 80% at 30% 10%, #2B3550 0%, #161B2B 55%, #0A0C14 100%); }
+.sb { display: flex; justify-content: space-between; padding: 14px 24px 0; font-size: 13px; color: #1B1C1E; }
+.sb.lt { color: #fff; }
+.stock .clockw { font-size: 64px; font-weight: 300; padding: 40px 26px 0; line-height: 1; }
+.stock .clockw small { display: block; font-size: 15px; margin-top: 8px; opacity: .85; }
+.stock .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 0; padding: 0 12px; margin-top: auto; }
+.stock .app { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.stock .app span { font-size: 12px; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.stock .app.me span { font-weight: 700; }
+.stock .drawer { margin: 26px 14px 0; background: rgba(255,255,255,.94); color: #1B1C1E; border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.stock.dark .drawer { background: rgba(32,34,40,.96); color: #EDE7E0; }
+.stock .dh { font-weight: 600; font-size: 15px; }
+.stock .opt { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.stock .opt .app span { display: none; }
+.stock .opt b { flex: 1; font-weight: 500; }
+.stock .opt i { font-style: normal; color: #3D7BF5; }
+.stock .gest, .boot::after { width: 120px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.7); margin: 16px auto 12px; }
+
+/* boot screen */
+.boot { position: absolute; inset: 0; background: radial-gradient(70% 45% at 50% 46%, color-mix(in srgb, var(--a) 22%, #0B0B0D) 0%, #0B0B0D 70%); display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.boot .bc { display: flex; flex-direction: column; align-items: center; gap: 22px; margin-top: -40px; }
+.boot .bt { position: absolute; bottom: 70px; color: #8A847A; font-size: 12px; letter-spacing: .25em; text-transform: uppercase; }
+.boot::after { content: ""; position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); margin: 0; }
+
+/* inside Kiln's Home */
+.shell { position: absolute; inset: 0; padding: 0 0 26px; display: flex; flex-direction: column; background: linear-gradient(180deg, #F1E6DA 0%, #ECE7E1 50%, #DFE5E8 100%); color: #1B1C1E; --gl: rgba(255,255,255,.72); }
+.shell.dark { background: linear-gradient(180deg, #26190F 0%, #131315 50%, #0C1215 100%); color: #EDE7E0; --gl: rgba(255,255,255,.07); }
+.shell .sc { font-size: 58px; font-weight: 300; letter-spacing: -2px; padding: 16px 20px 0; line-height: 1; }
+.shell .sd { font-size: 14px; opacity: .6; padding: 4px 20px 12px; }
+.shell .w1 { height: 64px; margin: 0 16px; border-radius: 20px; background: var(--gl); }
+.shell .w3 { display: flex; gap: 8px; margin: 8px 16px 0; } .shell .w3 i { flex: 1; height: 86px; border-radius: 20px; background: var(--gl); }
+.shell .mk { display: flex; align-items: center; gap: 6px; color: var(--a); font-weight: 600; font-size: 13px; padding: 18px 20px 8px; }
+.shell .car { margin: 0 16px; height: 170px; border-radius: 26px; background: var(--gl); display: grid; place-content: center; }
+.shell .cp { display: flex; flex-direction: column; align-items: center; gap: 6px; } .shell .cp small { opacity: .6; }
+.shell .vbar { margin: auto 12px 0; padding: 14px 10px 10px 16px; border-radius: 26px; background: rgba(255,255,255,.92); border: 1px solid color-mix(in srgb, var(--a) 40%, transparent); display: flex; flex-direction: column; gap: 10px; }
+.shell.dark .vbar { background: rgba(255,255,255,.07); }
+.shell .vt { font-size: 16px; }
+.shell .cur { display: inline-block; width: 2px; height: 18px; background: var(--a); margin-left: 3px; vertical-align: -3px; }
+.shell .vr { display: flex; align-items: center; gap: 8px; }
+.shell .vr i { width: 34px; height: 34px; border-radius: 50%; display: grid; place-content: center; font-style: normal; background: rgba(127,127,127,.15); font-size: 14px; }
+.shell .vr i.ok { background: var(--a); color: #fff; }
+.shell .vr em { font: 600 12px "JetBrains Mono", monospace; opacity: .6; font-style: normal; }
+.shell .wave { flex: 1; height: 26px; display: flex; align-items: center; gap: 2.5px; overflow: hidden; }
+.shell .wave b { width: 3px; border-radius: 2px; background: var(--a); }
+.shell .ask { margin: auto 12px 0; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 16px; border-radius: 99px; background: var(--gl); font-size: 15px; color: color-mix(in srgb, currentColor 60%, transparent); }
+.shell .ask span { flex: 1; }
+.shell .ask b { width: 38px; height: 38px; border-radius: 50%; background: var(--a); display: grid; place-content: center; font-size: 15px; }
+
+/* the mark as the agent's status light */
+.states { padding: 40px 16px 26px; gap: 10px; }
+.states .sh { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .55; font-weight: 600; margin: 10px 4px 2px; }
+.states .sl { font-size: 12px; opacity: .65; margin: 0 6px 6px; }
+.states .sbar { display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 14px; border-radius: 99px; background: var(--gl); min-height: 56px; font-size: 15px; }
+.states .sbar.on { border: 1px solid color-mix(in srgb, var(--a) 45%, transparent); background: color-mix(in srgb, var(--gl) 80%, var(--a) 8%); }
+.states .sbar .t { flex: 1; } .states .sbar em { font: 600 12px "JetBrains Mono", monospace; opacity: .6; font-style: normal; }
+.states .m { display: grid; place-content: center; width: 38px; height: 38px; border-radius: 50%; color: color-mix(in srgb, currentColor 55%, transparent); }
+.states .m.glow { background: radial-gradient(circle, color-mix(in srgb, var(--a) 40%, transparent) 0%, transparent 70%); }
+.states .m.glow.soft { background: radial-gradient(circle, color-mix(in srgb, var(--a) 22%, transparent) 0%, transparent 70%); }
+.states .mic { width: 38px; height: 38px; border-radius: 50%; background: var(--a); display: grid; place-content: center; }
+.states .big { display: grid; place-content: center; flex: 1; border-radius: 26px; background: #0B0B0D; }

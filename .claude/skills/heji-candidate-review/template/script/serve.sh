@@ -37,7 +37,13 @@ if [[ -z "${NO_OPEN:-}" ]]; then
 fi
 
 if command -v python3 >/dev/null 2>&1; then
-  serve() { python3 -m http.server "$PORT" --bind "$1" --directory "$SITE"; }
+  # no-store: a phone reviewing round after round must never be shown a cached copy of an earlier round
+  serve() { python3 -c 'import functools, http.server, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+http.server.ThreadingHTTPServer((sys.argv[1], int(sys.argv[2])), functools.partial(H, directory=sys.argv[3])).serve_forever()' "$1" "$PORT" "$SITE"; }
 elif command -v npx >/dev/null 2>&1; then
   serve() { npx --yes http-server "$SITE" -p "$PORT" -a "$1" -c-1 --silent; }
 else

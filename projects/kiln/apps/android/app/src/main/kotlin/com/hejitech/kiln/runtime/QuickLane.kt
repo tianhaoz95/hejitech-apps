@@ -63,7 +63,7 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
             put("type", "function")
             putJsonObject("function") {
                 put("name", HAND_OFF)
-                put("description", "Pass the request to Kiln's main agent. Use it for building, changing or fixing a plugin (an app), anything needing several steps, the web, files or code, or anything these tools can't do; and when unsure.")
+                put("description", "Pass the request to Origami's main agent. Use it for building, changing or fixing a plugin (an app), anything needing several steps, the web, files or code, or anything these tools can't do; and when unsure.")
                 put("parameters", buildJsonObject {
                     put("type", "object")
                     putJsonObject("properties") { putJsonObject("reason") { put("type", "string") } }
@@ -172,7 +172,7 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
         private val OPEN_TOOLS = setOf("plugin_open", "plugin_list")
         private val MAIN_ONLY = setOf("phone_net_fetch")
         private val SYSTEM = """
-            You are Kiln, the agent that is this phone's operating system, running on the phone itself.
+            You are Origami, the agent that is this phone's operating system, running on the phone itself.
             Do what the person asks right away with your tools, then answer in one short sentence.
             Each message starts with the current date and time in brackets.
             Call hand_off when the request needs building, changing or fixing a plugin (the phone's apps),

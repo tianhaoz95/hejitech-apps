@@ -92,11 +92,11 @@ fun EditHomeScreen(kiln: Kiln) {
     val changes by kiln.store.changes.collectAsState()
     val plugins = remember(changes, choices.opened) { homePlugins(kiln, choices.opened) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Header(Icons.Outlined.Shield, "Your phone", "Drawn by Kiln from what's on the phone")
+        Header(Icons.Outlined.Shield, "Your phone", "Drawn by Origami from what's on the phone")
         Fixed.entries.forEach { w ->
             ToggleRow(w.label, w.note, w in choices.fixed) { kiln.home.setFixed(w, it); kiln.facts.refresh() }
         }
-        Header(Icons.Outlined.AutoAwesome, "Made by Kiln", "Most recently used first; the first one runs live")
+        Header(Icons.Outlined.AutoAwesome, "Made by Origami", "Most recently used first; the first one runs live")
         if (plugins.isEmpty()) Text("Nothing built yet.", color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(vertical = 10.dp))
         plugins.forEach { p ->
             val g = p.glance?.let { listOf(it.value, it.text).filter(String::isNotEmpty).joinToString(" · ") } ?: p.manifest.description

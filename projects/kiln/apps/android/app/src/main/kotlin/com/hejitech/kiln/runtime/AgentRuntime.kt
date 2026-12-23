@@ -208,7 +208,7 @@ class AgentRuntime(
                 }
                 val notes = quickNotes.toList().also { quickNotes.clear() }
                 val sent = if (notes.isEmpty()) text else
-                    "(Since your last turn, Kiln's on-phone model handled: ${notes.joinToString("; ")})\n\n$text"
+                    "(Since your last turn, Origami's on-phone model handled: ${notes.joinToString("; ")})\n\n$text"
                 val stop = client.prompt(sid, sent)
                 if (stop == "max_tokens") _timeline.update { it.withNotice("Stopped: the reply hit the model's length limit.") }
                 if (stop == "refusal") _timeline.update { it.withNotice("The model declined to answer.") }
@@ -267,7 +267,7 @@ class AgentRuntime(
             Choice(o.id, o.name.ifBlank { o.kind.replace('_', ' ') }, primary = o.kind == "allow_once", destructive = o.kind.startsWith("reject"))
         }
         val details = listOfNotNull(req.input?.toString()?.take(400))
-        return approvals.ask("Kiln agent", req.title, details, choices)
+        return approvals.ask("Origami agent", req.title, details, choices)
     }
 
     override fun showSurface(title: String, url: String, pluginId: String?) {

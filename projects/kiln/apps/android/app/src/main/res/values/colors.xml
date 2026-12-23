@@ -1,4 +1,7 @@
 <resources>
-    <color name="kiln_bg">#FF0E0F11</color>
-    <color name="kiln_ember">#FFE8743B</color>
+    <!-- The window behind the first frame: dark navy, the dark theme's ground. -->
+    <color name="kiln_bg">#FF0F1A30</color>
+    <color name="kiln_ember">#FFF2735A</color>
+    <!-- The launcher icon's ground (name review winner 11, "Origami" paper boat). -->
+    <color name="icon_sky">#FFDCEBF7</color>
 </resources>
