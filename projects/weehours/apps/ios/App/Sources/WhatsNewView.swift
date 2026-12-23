@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.2"
+    static let currentVersion = "1.2.3"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,20 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.3",
+            date: "December 2026",
+            tagline: "A camera on what's happening now",
+            features: [
+                WhatsNewItem(
+                    icon: "camera.fill",
+                    tint: Theme.accent,
+                    title: "Take a photo from the live card",
+                    description: "While a bottle, nursing, nap or activity like tummy time is going, its card on Now has a camera button in the corner. Tap it to take a picture that goes straight onto that feed, nap or activity, for each child it's for."
+                ),
+            ],
+            improvementsAndFixes: []
+        ),
         ReleaseHistoryItem(
             version: "1.2.2",
             date: "December 2026",

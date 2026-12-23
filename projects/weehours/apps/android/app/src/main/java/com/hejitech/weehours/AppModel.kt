@@ -187,7 +187,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private var settingsSaveJob: Job? = null
 
     companion object {
-        const val CURRENT_VERSION = "1.2.1"
+        const val CURRENT_VERSION = "1.2.3"
     }
 
     init {
@@ -804,8 +804,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                // A bounds-only decode always returns null: only a missing stream means the picture can't be read.
                 appContext.contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it, null, boundsOpts)
+                    Unit
                 } ?: return@launch
                 val rawW = boundsOpts.outWidth
                 val rawH = boundsOpts.outHeight

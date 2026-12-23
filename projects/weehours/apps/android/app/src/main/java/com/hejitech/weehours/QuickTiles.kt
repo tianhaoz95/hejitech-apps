@@ -126,6 +126,7 @@ fun QuickTilesSection(model: AppModel) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -138,7 +139,7 @@ fun QuickTilesSection(model: AppModel) {
                         ) {
                             Icon(Icons.Default.LocalDrink, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                         }
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text("Feed", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                             val sub = if (openFeed != null) {
                                 val mins = max(0L, (now.time - (openFeed.start?.time ?: now.time)) / 60000L)
@@ -148,6 +149,9 @@ fun QuickTilesSection(model: AppModel) {
                                     ?: model.formatVolume(model.household.bottleMl(baby.id))
                             }
                             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (openFeed != null) {
+                            LiveCameraButton(model, listOfNotNull(derived.startEntry(openFeed)?.id), WeeColors.FeedOrange)
                         }
                     }
 
@@ -225,6 +229,7 @@ fun QuickTilesSection(model: AppModel) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -237,7 +242,7 @@ fun QuickTilesSection(model: AppModel) {
                         ) {
                             Icon(Icons.Default.Bedtime, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                         }
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text("Sleep", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                             val sub = if (openSleep != null) {
                                 val mins = max(0L, (now.time - (openSleep.start?.time ?: now.time)) / 60000L)
@@ -249,6 +254,9 @@ fun QuickTilesSection(model: AppModel) {
                                 } ?: "Tap when asleep"
                             }
                             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (openSleep != null) {
+                            LiveCameraButton(model, listOfNotNull(derived.startEntry(openSleep)?.id), WeeColors.SleepBlue)
                         }
                     }
 

@@ -46,6 +46,8 @@ struct CareTile: View {
                 Button { model.stopTimed(running) } label: {
                     Tile(title: "Stop \(type.label.lowercased())", subtitle: runningText, icon: type.icon ?? "timer", color: Care.color(type: type))
                 }
+                .buttonStyle(.plain)
+                .liveCamera(running, color: Care.color(type: type))
             } else if type.isTimed {
                 Menu {
                     Button { model.startTimed(type.id) } label: { Label("Start now", systemImage: "play.fill") }

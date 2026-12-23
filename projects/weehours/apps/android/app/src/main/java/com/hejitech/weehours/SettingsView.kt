@@ -930,6 +930,9 @@ fun WhatsNewSheet(onDismiss: () -> Unit) {
         ) {
             Text("What's New in Wee Hours ${AppModel.CURRENT_VERSION}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             listOf(
+                "Take a Photo From the Live Card" to "While a bottle, nursing, nap or activity like tummy time is going, its card on Now has a camera button. Tap it to take a picture that goes straight onto that feed, nap or activity.",
+                "Photos Attach Again" to "Attaching a photo to an entry silently did nothing since 1.1.4. Photos from the camera and from your gallery now attach again.",
+                "Delete a Child" to "In Settings, a child's profile can now be deleted along with their entries and photos, for everyone in your household.",
                 "Enabled Trackers Appear Right on Now" to "Turning on any tracker in Settings (such as Tummy time, Play time, Bath, or Medication) now shows its card right on Now for one-tap and timed tracking without voice.",
                 "Wear OS Companion & 4-Way Tilt Compass" to "Log feeds, diapers, and sleep eyes-free on your wrist with a 1-second tilt gesture or 1-tap buttons.",
                 "Bilingual Voice Capture (English & Chinese)" to "Speak naturally in English or Mandarin — Wee Hours parses relative times, volumes, sides, and multi-child names.",

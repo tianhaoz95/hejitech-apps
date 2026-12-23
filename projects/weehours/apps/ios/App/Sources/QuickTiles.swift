@@ -80,9 +80,19 @@ struct QuickContext {
     let bottles: [(UUID, Session)]
     let nursing: [(UUID, Session)]
     let idle: [UUID]
+    let sleeping: [(UUID, Session)]
     let asleep: [UUID]
     let awake: [UUID]
     var many: Bool { targets.count > 1 }
+
+    /// The entries that opened these sessions (a bottle's start, a nap's start…): where a live
+    /// card's photos go.
+    func starts(_ sessions: [(UUID, Session)]) -> [LogEvent] {
+        sessions.compactMap { id, s in
+            guard let start = s.startEvent, let log = logs.first(where: { $0.0 == id })?.1 else { return nil }
+            return log.all.first { $0.id == start }
+        }
+    }
 
     @MainActor init(_ model: AppModel) {
         let h = model.household
@@ -95,7 +105,8 @@ struct QuickContext {
         idle = logs.filter { $0.1.openFeedSession() == nil }.map(\.0)
         bottles = feeding.filter { $0.1.kind == .bottle }
         nursing = feeding.filter { $0.1.kind == .breast }
-        let asleep = logs.filter { $0.1.openSession(.sleep) != nil }.map(\.0)
+        sleeping = logs.compactMap { id, log in log.openSession(.sleep).map { (id, $0) } }
+        let asleep = sleeping.map(\.0)
         self.asleep = asleep
         awake = targets.filter { !asleep.contains($0) }
     }
@@ -131,7 +142,7 @@ struct QuickTileView: View {
     @ViewBuilder private func newborn(_ key: String, _ c: QuickContext, _ h: Household) -> some View {
         switch key {
         case "bottle":
-            if !c.bottles.isEmpty { finishBottle(c, h) }
+            if !c.bottles.isEmpty { finishBottle(c, h).liveCamera(c.starts(c.bottles), color: Theme.feed) }
             if !c.idle.isEmpty, !(single && !c.bottles.isEmpty) {
                 ActionTile(title: c.idle.count > 1 ? "Start bottles" : "Start bottle", subtitle: bottleText(c.idle), icon: "waterbottle.fill", color: Theme.feed,
                            action: {
@@ -150,6 +161,7 @@ struct QuickTileView: View {
                 ActionTile(title: "Finish nursing", subtitle: c.many ? names(ids) : c.nursing[0].1.sides.last.map { "on \($0)" } ?? "", icon: "heart.fill", color: Theme.feed,
                            action: { model.log("feed.breast.finish", for: ids) },
                            backdate: { at in model.log("feed.breast.finish", at: at, for: ids) })
+                .liveCamera(c.starts(c.nursing), color: Theme.feed)
             }
             if !c.idle.isEmpty, !(single && !c.nursing.isEmpty) { startNursing(c.idle) }
         case "switchSide":
@@ -194,6 +206,7 @@ struct QuickTileView: View {
                 ActionTile(title: "Woke up", subtitle: c.many ? names(c.asleep) : "end sleep", icon: "sun.max.fill", color: Theme.sleep,
                            action: { model.log("sleep.end", for: c.asleep) },
                            backdate: { at in model.log("sleep.end", at: at, for: c.asleep) })
+                .liveCamera(c.starts(c.sleeping), color: Theme.sleep)
             }
         case "pumping":
             // pumping is the parent's: one entry, filed under the first child logged for

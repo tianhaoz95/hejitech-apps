@@ -94,22 +94,30 @@ enum PhotoFiles {
 
 extension AppModel {
     /// Prepares, stores and attaches pictures to an entry; uploads follow on the next sync.
-    func attachPhotos(_ items: [Data], to entry: LogEvent) {
-        guard let service, allows(.photos) else { return }
+    func attachPhotos(_ items: [Data], to entry: LogEvent) { attachPhotos(items, to: [entry]) }
+
+    /// The same pictures on several entries: a live card logging for twins puts the shot on each
+    /// child's open entry (one photo entry and file per child, like the rest of a group log).
+    func attachPhotos(_ items: [Data], to entries: [LogEvent]) {
+        guard let service, allows(.photos), !entries.isEmpty else { return }
         Task {
             var added = 0
             for data in items {
                 guard let p = await Task.detached(priority: .userInitiated, operation: { PhotoFiles.prepare(data) }).value else { continue }
-                let id = UUID()
-                do {
-                    try p.jpeg.write(to: PhotoFiles.url(id), options: .atomic)
-                    try await service.attachPhoto(id: id, to: entry, width: p.width, height: p.height, takenAt: p.takenAt)
-                    PhotoFiles.pendingUploads.append(id)
-                    added += 1
-                } catch {
-                    try? FileManager.default.removeItem(at: PhotoFiles.url(id))
-                    self.error = error.localizedDescription
+                var attached = false
+                for entry in entries {
+                    let id = UUID()
+                    do {
+                        try p.jpeg.write(to: PhotoFiles.url(id), options: .atomic)
+                        try await service.attachPhoto(id: id, to: entry, width: p.width, height: p.height, takenAt: p.takenAt)
+                        PhotoFiles.pendingUploads.append(id)
+                        attached = true
+                    } catch {
+                        try? FileManager.default.removeItem(at: PhotoFiles.url(id))
+                        self.error = error.localizedDescription
+                    }
                 }
+                if attached { added += 1 }
             }
             guard added > 0 else { return }
             toast = Toast(text: added == 1 ? "Photo added" : "\(added) photos added", undo: nil)
@@ -428,6 +436,51 @@ struct AddPhotoButtons: View {
             Label("Choose photos", systemImage: "photo.on.rectangle.angled")
         }
         .accessibilityIdentifier("choosePhotos")
+    }
+}
+
+/// The camera in the corner of a live card on Now (Finish bottle, Finish nursing, Woke up, Stop
+/// tummy time…): one tap opens the camera and the shot goes on what's going on, for every child
+/// the card is for. Without a camera (simulator) it opens the add-photos sheet; without the
+/// subscription, the paywall.
+struct LiveCameraButton: View {
+    @EnvironmentObject var model: AppModel
+    let entries: [LogEvent]
+    let color: Color
+    @State private var camera = false
+
+    var body: some View {
+        if !entries.isEmpty {
+            Button {
+                if !model.allows(.photos) { model.screen = "paywall" }
+                else if UIImagePickerController.isSourceTypeAvailable(.camera) { camera = true }
+                else { model.photoTarget = entries.first }
+            } label: {
+                Image(systemName: "camera.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(color, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(8)
+            .accessibilityLabel("Take photo")
+            .accessibilityIdentifier("liveCamera")
+            .fullScreenCover(isPresented: $camera) {
+                CameraPicker { data in
+                    if let data { model.attachPhotos([data], to: entries); PhotoLibrarySaver.save(data) }
+                }
+                .ignoresSafeArea()
+            }
+        }
+    }
+}
+
+extension View {
+    /// A live card's camera, top right (outside the card's own button, so the two taps stay apart).
+    func liveCamera(_ entries: [LogEvent], color: Color) -> some View {
+        overlay(alignment: .topTrailing) { LiveCameraButton(entries: entries, color: color) }
     }
 }
 

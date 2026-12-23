@@ -346,8 +346,10 @@ private fun StatusAndDutyCard(
                     Text(
                         text = "${cat.replace('_', ' ').replaceFirstChar { it.uppercase() }} in progress · ${elapsedMin}m ${elapsedSec}s",
                         fontWeight = FontWeight.SemiBold,
-                        color = WeeColors.CareCoral
+                        color = WeeColors.CareCoral,
+                        modifier = Modifier.weight(1f)
                     )
+                    LiveCameraButton(model, listOf(startEv.id), WeeColors.CareCoral)
                     Button(
                         onClick = { model.stopTimedActivity(cat, babyId = primary.id) },
                         colors = ButtonDefaults.buttonColors(containerColor = WeeColors.CareCoral)
@@ -838,6 +840,7 @@ private fun CareActivitiesSectionCard(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -855,7 +858,7 @@ private fun CareActivitiesSectionCard(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                Column {
+                                Column(Modifier.weight(1f)) {
                                     Text(
                                         text = if (running != null) "Stop ${type.label.lowercase(Locale.US)}" else type.label,
                                         fontWeight = FontWeight.Bold,
@@ -868,6 +871,9 @@ private fun CareActivitiesSectionCard(
                                         color = if (running != null) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1
                                     )
+                                }
+                                if (running != null) {
+                                    LiveCameraButton(model, listOf(running.id), accent)
                                 }
                             }
 
