@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.1"
+    static let currentVersion = "1.2.2"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,20 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.2",
+            date: "December 2026",
+            tagline: "Delete a child's profile",
+            features: [
+                WhatsNewItem(
+                    icon: "person.crop.circle.badge.minus",
+                    tint: Theme.accent,
+                    title: "Delete a child",
+                    description: "In Settings, open a child and tap Delete child to permanently remove their profile, logged entries and photos for everyone in your household. Shared things like who's on duty and shift notes stay with your other child. To hide a child but keep their log, use Archive instead."
+                ),
+            ],
+            improvementsAndFixes: []
+        ),
         ReleaseHistoryItem(
             version: "1.2.1",
             date: "December 2026",
