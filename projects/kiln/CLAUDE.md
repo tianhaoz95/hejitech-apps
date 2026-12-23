@@ -22,7 +22,8 @@ runtime/                 dsh for android-arm64, packaged into the app
                              renamed), dsh npm install for android-arm64, shims, flock addon (NDK),
                              → app assets runtime.zip + runtime.version; the on-phone model and
                              llama.cpp's server (phone-model.lock) → jniLibs/libkilnmodel.so,
-                             libllama-server.so + libs (all git-ignored output)
+                             libllama-server.so + libs; the speech model (voice-model.lock,
+                             build_voice_model.sh) → jniLibs/libkilnstt-*.so (all git-ignored output)
   profile/                   the "kiln" dsh profile: ACP app, persona, providers, disabled tools
   shims/ patches/ kiln-preload.mjs   what makes dsh run on Android (see Pitfalls)
 apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (Compose)
@@ -38,9 +39,11 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests) and :app (C
   app/…/broker          Broker (policy → approval sheet → action → audit), PhoneActions, Approvals
   app/…/mcp             McpHttpServer (127.0.0.1, random port, bearer token), KilnTools
   app/…/surface         Surfaces: WebViews for plugins/presented UI, kiln.js bridge, CSP, origins
+  app/…/voice           Dictation (mic → Moonshine v2 streaming small, bundled) and SpeechModel
   app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
   app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet, Edit Home,
-                        SettingsScreen (Home's glass look)
+                        SettingsScreen (Home's glass look), VoiceInput (the recorder inside the
+                        ask bar and the conversation's text box)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md)
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
 scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulator.sh, grow_super.py
@@ -62,6 +65,8 @@ scripts/aosp_emulator.sh                         # phase 2 layout on the AOSP em
 Debug builds only: launch extras `provider`, `localModel`, `localUrl`, `model`, `newConversation`,
 `prompt64` (base64; `am start` splits plain strings), and `files/debug-mcp.json` (MCP port + token).
 Debug extras also take `phoneModel` (bool) and `theme` (System|Light|Dark).
+Debug builds: `files/debug-voice.wav` (16 kHz mono float, `say -o x.wav --data-format=LEF32@16000 "…"`,
+pushed with `run-as … cp`) stands in for the microphone, played in real time; delete it to use the mic.
 The main model is set in Settings: a DeepSeek API key (the person adds it; never type keys for them)
 or an OpenAI-compatible endpoint. The on-phone model (LFM3 Omni 2B, bundled) is on by default and
 works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama on the Mac.
@@ -91,6 +96,12 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   capability use fails), asks the person to approve its capabilities, then makes it current.
   Each plugin has its own origin `https://<id>.p.kiln.local`, a CSP, and no network except
   `kiln.fetch` through `net:<host>` grants. Presented views: `https://present.kiln.local`.
+- **Voice** (`voice/Dictation.kt`, `ui/VoiceInput.kt`): the mic in Home's ask bar and in the
+  conversation's text box turns that panel into the recorder (✕ · wave · timer · ✓); the words type
+  themselves in as they're spoken. ✓ leaves them in the field to fix or send, ✕ drops what was just
+  said. Kiln's own AudioRecord loop feeds Moonshine v2 streaming small (English, MIT) through
+  Moonshine's Android library (`ai.moonshine:moonshine-voice`, only its Transcriber); nothing is
+  stored or sent. No Google speech service, so it works on the phase 2 image too.
 
 ## Pitfalls
 
@@ -101,8 +112,11 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   → `kiln-preload.mjs` copy fallback; `--use-bundled-ca` for TLS.
 - Small local models wander: the profile disables bash, jobs, subagents, teams, workflow and goal
   tools. qwen3:4b still loops on tools; use DeepSeek or a ≥14B local model for real runs.
-- The debug APK is ~1.3 GB (the model); a 1.1 GB native "library" is extracted at install, so
+- The debug APK is ~1.37 GB (the models); a 1.1 GB native "library" is extracted at install, so
   installs take longer. The APK's `rename-sonames` step must run before the model is copied in.
+- The speech model's files ship as `libkilnstt-<name>.so` (jniLibs, like the LFM3 model) and are
+  symlinked back under their own names in `files/stt/`, because the library loads a folder. Its
+  catalog lists `decoder_kv_with_attention.ort` too: only for word timestamps, left out (82 MB).
 - Ollama's Android build can't be used as the model server: it only finds its runner next to its
   own binary. llama.cpp's server reads the model's own chat template (`--jinja`) for tool calls.
 - OnePlus refuses `pm grant`: the app asks for runtime permissions itself (AndroidPermissions).

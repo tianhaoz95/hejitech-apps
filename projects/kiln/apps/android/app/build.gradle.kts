@@ -45,9 +45,11 @@ android {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += "**/libkilnmodel.so"
+            // The speech model's files (libkilnstt-*.so, ONNX Runtime models, not ELF) likewise.
+            keepDebugSymbols += "**/libkilnstt-*.so"
             // The system image (phase 2) installs the model next to the APK; a presigned APK
             // can't be stripped afterwards, so `-PkilnSystem` builds it without the model inside.
-            if (project.hasProperty("kilnSystem")) excludes += "**/libkilnmodel.so"
+            if (project.hasProperty("kilnSystem")) excludes += listOf("**/libkilnmodel.so", "**/libkilnstt-*.so")
         }
     }
 
@@ -99,5 +101,12 @@ dependencies {
     implementation(libs.camera.core)
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
+    // On-phone speech to text (Moonshine v2 streaming, MIT): only its Transcriber, fed by Kiln's own
+    // microphone loop with the bundled model (voice-model.lock); its downloader and UI aren't used.
+    implementation(libs.moonshine.voice) {
+        exclude(group = "com.squareup.okhttp3")
+        exclude(group = "androidx.work")
+        exclude(group = "com.google.android.material")
+    }
     testImplementation(libs.junit)
 }

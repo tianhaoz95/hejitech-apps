@@ -128,3 +128,12 @@ phone) and phase 2 (an AOSP build) autonomously.*
     at once, the main model's provider and fields open in a sheet with Save and restart. The theme is
     picked from three previews, and the runtime log opens in a sheet. Pressing the Home button while
     Kiln is in front goes back to Home, as a launcher should.
+27. **Voice inside the input panel, on the phone.** The owner picked 07, "Live in the box", from the
+    voice review (`reports/2026-12-22-kiln-voice`), asking for "the sound wave and the text directly
+    in the text input panel". The mic turns the ask bar (and the conversation's text box, which had no
+    mic) into the recorder; words appear as they're spoken, ✓ keeps them to fix or send. The words
+    come from Moonshine v2 streaming small (English, MIT, ~136 MB, `runtime/voice-model.lock`) run by
+    Moonshine's own Android library, not Android's speech service: that is usually Google's, may send
+    audio off the phone, and isn't on the phase 2 image. Chosen over LFM3 Omni's audio projector
+    (option 08: more languages, but words only after you stop, and untested in the bundled llama.cpp)
+    because live words were the point. English only for now.

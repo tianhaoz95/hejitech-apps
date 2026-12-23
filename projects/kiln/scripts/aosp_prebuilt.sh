@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fills aosp/device/heji/kiln/prebuilt/ from a Kiln build: Kiln.apk, its native libraries (which a
 # bundled system app needs installed next to the APK, see kiln.mk) and VERSION. The APK is built
-# without the on-phone model inside (-PkilnSystem): the model is installed next to it, once.
+# without the on-phone models inside (-PkilnSystem): they are installed next to it, once.
 #   scripts/aosp_prebuilt.sh            # release build
 #   scripts/aosp_prebuilt.sh debug      # debug build (the device test hooks; for emulator checks)
 set -euo pipefail
@@ -19,5 +19,7 @@ cp "$APK" "$OUT/Kiln.apk"
 unzip -q -o -j "$APK" 'lib/arm64-v8a/*' -d "$OUT/lib/arm64"
 MODEL=apps/android/app/src/main/jniLibs/arm64-v8a/libkilnmodel.so
 cp -c "$MODEL" "$OUT/lib/arm64/" 2>/dev/null || cp "$MODEL" "$OUT/lib/arm64/"
+# The speech model (libkilnstt-*.so, voice-model.lock) is left out of the system APK the same way.
+for f in apps/android/app/src/main/jniLibs/arm64-v8a/libkilnstt-*.so; do cp -c "$f" "$OUT/lib/arm64/" 2>/dev/null || cp "$f" "$OUT/lib/arm64/"; done
 node -p 'require("./package.json").version' > "$OUT/VERSION"
 echo "prebuilt: $(du -sh "$OUT" | cut -f1) ($VARIANT, $(cat "$OUT/VERSION"), $(ls "$OUT/lib/arm64" | wc -l | tr -d ' ') libraries)"

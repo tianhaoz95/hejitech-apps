@@ -39,6 +39,7 @@ class Kiln(val app: Context) {
     val broker = Broker(PhoneActions(app, permissions, data, mediaDir).all(), approvals, audit)
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)
+    val dictation = com.hejitech.kiln.voice.Dictation(app, permissions)
     val runtime: AgentRuntime = AgentRuntime(app, settings, approvals, { mcpHttp }, { surfaces }, phoneModel, { tools.all() })
 
     val surfaces = Surfaces(app, store, broker, presentDir, mediaDir) { plugin, text -> runtime.requestFromPlugin(plugin, text) }

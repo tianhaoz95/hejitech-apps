@@ -42,23 +42,6 @@ class MainActivity : ComponentActivity() {
     }
     private var pendingPermission: ((Boolean) -> Unit)? = null
     private val roleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
-    private var onSpeech: ((String) -> Unit)? = null
-    private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { onSpeech?.invoke(it) }
-        onSpeech = null
-    }
-
-    /** The ask bar's mic: Android's own speech input, then the words go to the agent. */
-    private fun listen(onText: (String) -> Unit) {
-        onSpeech = onText
-        runCatching {
-            speechLauncher.launch(
-                Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Ask or build anything"),
-            )
-        }.onFailure { onSpeech = null }
-    }
 
     private val navRequests = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
 
@@ -77,7 +60,6 @@ class MainActivity : ComponentActivity() {
                     initial = Screen.entries.firstOrNull { it.name.equals(screen, true) } ?: Screen.Home,
                     initialSheet = screen.equals("agent", true),
                     requestHomeRole = ::requestHomeRole,
-                    listen = ::listen,
                     navigate = navRequests,
                 )
             }
@@ -146,7 +128,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun Shell(
-    kiln: Kiln, initial: Screen, initialSheet: Boolean, requestHomeRole: () -> Unit, listen: ((String) -> Unit) -> Unit,
+    kiln: Kiln, initial: Screen, initialSheet: Boolean, requestHomeRole: () -> Unit,
     navigate: kotlinx.coroutines.flow.Flow<String>,
 ) {
     var screen by rememberSaveable { mutableStateOf(initial) }
@@ -180,11 +162,11 @@ fun Shell(
                 SettingsScreen(kiln, onBack = { screen = Screen.Home }, onEditHome = { screen = Screen.EditHome }, requestHomeRole = requestHomeRole)
             }
         } else if (screen == Screen.Home) {
-            Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding()) {
+            Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding().imePadding()) {
                 HomeScreen(
                     kiln,
                     onAsk = { sheet = true },
-                    onMic = { listen { text -> kiln.runtime.prompt(text); sheet = true } },
+                    onSend = { text -> kiln.runtime.prompt(text); sheet = true },
                     onOpenPlugin = open,
                     onAll = { screen = Screen.Plugins },
                     onActivity = { screen = Screen.Activity },

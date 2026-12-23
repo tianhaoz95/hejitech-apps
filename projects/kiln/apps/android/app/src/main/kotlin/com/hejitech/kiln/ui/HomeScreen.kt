@@ -1,6 +1,7 @@
 package com.hejitech.kiln.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -99,7 +102,7 @@ fun homePlugins(kiln: Kiln, opened: Map<String, Long>): List<HomePlugin> = kiln.
 fun HomeScreen(
     kiln: Kiln,
     onAsk: () -> Unit,
-    onMic: () -> Unit,
+    onSend: (String) -> Unit,
     onOpenPlugin: (String) -> Unit,
     onAll: () -> Unit,
     onActivity: () -> Unit,
@@ -149,7 +152,7 @@ fun HomeScreen(
             if (plugins.isNotEmpty()) Dock(plugins.take(4), onOpenPlugin, onAll)
             Spacer(Modifier.height(16.dp))
         }
-        AskBar(status, onAsk, onMic)
+        AskBar(kiln, status, onAsk, onSend)
     }
 }
 
@@ -302,20 +305,56 @@ private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAl
 }
 
 @Composable
-private fun AskBar(status: RuntimeStatus, onAsk: () -> Unit, onMic: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).clip(RoundedCornerShape(30.dp))
-            .background(if (K.palette.dark) Color(0x1AFFFFFF) else Color(0xE6FFFFFF)).clickable(onClick = onAsk)
-            .padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Outlined.AutoAwesome, null, tint = K.dim, modifier = Modifier.size(18.dp))
-        Text(
-            when (status) { RuntimeStatus.Working -> "  Working…"; RuntimeStatus.NeedsModel -> "  Set up a model to start"; else -> "  Ask or build anything" },
-            color = K.dim, fontSize = 16.sp, modifier = Modifier.weight(1f),
-        )
-        Box(Modifier.size(42.dp).clip(CircleShape).background(K.ember).clickable(onClick = onMic), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Mic, "Speak", tint = Color.White, modifier = Modifier.size(20.dp))
+private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend: (String) -> Unit) {
+    val voice = rememberVoiceDraft(kiln, "home")
+    val rec = voice.recording
+    val drafting = voice.value.text.isNotEmpty()
+    androidx.activity.compose.BackHandler(enabled = rec != null || drafting) { if (rec != null) voice.cancel() else voice.clear() }
+    val bar = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(26.dp))
+        .background(if (K.palette.dark) Color(0x1AFFFFFF) else Color(0xEBFFFFFF))
+    when {
+        // Listening: the bar is the recorder, the words typing themselves in above the wave.
+        rec != null || voice.finishing -> Column(
+            bar.border(1.dp, K.ember.copy(alpha = 0.35f), RoundedCornerShape(26.dp)).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LiveText(if (voice.finishing || rec == null) voice.value.text else joinDraft(voice.value.text, rec.text), "Listening…", 17.sp, Modifier.padding(end = 6.dp))
+            RecordingRow(rec, voice.finishing, onCancel = voice::cancel, onDone = voice::done)
+        }
+        // Heard: the words stay in the bar, editable, until they're sent.
+        drafting -> Column(
+            bar.border(1.dp, K.ember.copy(alpha = 0.35f), RoundedCornerShape(26.dp)).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = voice.value, onValueChange = { voice.value = it },
+                textStyle = androidx.compose.ui.text.TextStyle(color = K.text, fontSize = 17.sp, lineHeight = 23.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(K.ember),
+                modifier = Modifier.fillMaxWidth().padding(end = 6.dp).heightIn(max = 160.dp),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                VoiceButton(Icons.Outlined.Mic, "Keep talking", K.panel2, K.dim, onClick = voice::start)
+                Spacer(Modifier.weight(1f))
+                VoiceButton(Icons.Outlined.ArrowUpward, "Send", K.ember, K.onEmber) {
+                    val text = voice.value.text.trim()
+                    voice.clear()
+                    if (text.isNotEmpty()) onSend(text)
+                }
+            }
+        }
+        else -> Row(
+            bar.clickable(onClick = onAsk).padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.AutoAwesome, null, tint = K.dim, modifier = Modifier.size(18.dp))
+            Text(
+                when (status) { RuntimeStatus.Working -> "  Working…"; RuntimeStatus.NeedsModel -> "  Set up a model to start"; else -> "  Ask or build anything" },
+                color = K.dim, fontSize = 16.sp, modifier = Modifier.weight(1f),
+            )
+            VoiceButton(Icons.Outlined.Mic, "Speak", K.ember, Color.White, size = 42, onClick = voice::start)
         }
     }
 }
+
+/** What's already in the field, then the words being heard. */
+fun joinDraft(a: String, b: String) = listOf(a.trimEnd(), b.trim()).filter { it.isNotEmpty() }.joinToString(" ")

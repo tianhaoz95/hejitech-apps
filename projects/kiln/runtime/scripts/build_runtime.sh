@@ -50,6 +50,8 @@ for f in libz.so.1 libcares.so libsqlite3.so libcrypto.so.4 libssl.so.4 libicui1
 done
 node scripts/rename-sonames.mjs "$LIBS"
 
+"$RT/scripts/build_voice_model.sh"
+
 echo "== On-phone model (phone-model.lock)"
 # llama.cpp's server is an executable, so like node it ships as a lib*.so; its CPU backends
 # (one per Arm generation) are loaded from the folder it runs from.

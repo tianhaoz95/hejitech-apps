@@ -2,6 +2,10 @@ package com.hejitech.kiln.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +81,7 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
         val model by kiln.runtime.model.collectAsState()
         StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model))
         Composer(
+            kiln,
             busy = status == RuntimeStatus.Working,
             enabled = status == RuntimeStatus.Ready || status == RuntimeStatus.Working,
             onSend = { kiln.runtime.prompt(it) },
@@ -195,27 +200,46 @@ private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: Strin
 }
 
 @Composable
-private fun Composer(busy: Boolean, enabled: Boolean, onSend: (String) -> Unit, onStop: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
+private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (String) -> Unit, onStop: () -> Unit) {
+    // The text box doubles as the recorder (decision #27): the mic turns it into ✕ · wave · ✓ with
+    // the words typing themselves in; ✓ leaves them here to fix or send.
+    val voice = rememberVoiceDraft(kiln, "conversation")
+    val rec = voice.recording
+    val box = Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(16.dp)).background(K.panel)
+    if (rec != null || voice.finishing) {
+        Column(
+            box.border(1.dp, K.ember.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LiveText(if (voice.finishing || rec == null) voice.value.text else joinDraft(voice.value.text, rec.text), "Listening…", 15.sp)
+            RecordingRow(rec, voice.finishing, onCancel = voice::cancel, onDone = voice::done)
+        }
+        return
+    }
     Row(
-        Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(16.dp)).background(K.panel)
-            .border(1.dp, K.line, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        box.border(1.dp, K.line, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            if (text.isEmpty()) Text(if (enabled) "Ask, or describe something to build…" else "The agent isn't running", color = K.faint, fontSize = 15.sp)
+            if (voice.value.text.isEmpty()) Text(if (enabled) "Ask, or describe something to build…" else "The agent isn't running", color = K.faint, fontSize = 15.sp)
             BasicTextField(
-                value = text, onValueChange = { text = it }, enabled = enabled,
+                value = voice.value, onValueChange = { voice.value = it }, enabled = enabled,
                 textStyle = TextStyle(color = K.text, fontSize = 15.sp), cursorBrush = SolidColor(K.ember),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp),
             )
         }
-        val canSend = enabled && !busy && text.isNotBlank()
+        if (!busy && enabled) {
+            Box(
+                Modifier.padding(end = 6.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = voice::start),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Mic, "Speak", tint = K.dim, modifier = Modifier.size(20.dp)) }
+        }
+        val canSend = enabled && !busy && voice.value.text.isNotBlank()
         Text(
             if (busy) "■" else "↑",
             color = if (busy || canSend) K.onEmber else K.faint, fontWeight = FontWeight.Bold, fontSize = 16.sp,
             modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (busy || canSend) K.ember else K.panel2)
-                .clickable(enabled = busy || canSend) { if (busy) onStop() else { onSend(text.trim()); text = "" } }
+                .clickable(enabled = busy || canSend) { if (busy) onStop() else { onSend(voice.value.text.trim()); voice.clear() } }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         )
     }
