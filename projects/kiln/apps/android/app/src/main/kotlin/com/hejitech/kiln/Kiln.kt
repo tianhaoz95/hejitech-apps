@@ -40,7 +40,10 @@ class Kiln(val app: Context) {
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)
     val dictation = com.hejitech.kiln.voice.Dictation(app, permissions)
-    val runtime: AgentRuntime = AgentRuntime(app, settings, approvals, { mcpHttp }, { surfaces }, phoneModel, { tools.all() })
+    /** The person's own MCP servers, handed to dsh with Origami's (decision #31). */
+    val connectors = com.hejitech.kiln.connectors.Connectors(app, settings)
+    val runtime: AgentRuntime = AgentRuntime(app, settings, approvals, { mcpHttp }, { surfaces }, phoneModel, { tools.all() }, { connectors.forSession() },
+        { connectors.list.value.filter { it.enabled }.flatMap { listOf(it.name, it.id) } })
 
     val surfaces = Surfaces(app, store, broker, presentDir, mediaDir) { plugin, text -> runtime.requestFromPlugin(plugin, text) }
 

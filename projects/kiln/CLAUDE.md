@@ -48,6 +48,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
                         SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
                         ask bar and the conversation's text box)
   app/…/term            Terminal: Origami's client for Origami Terminal (binder, copy in/out)
+  app/…/connectors      Connectors: the person's MCP servers (encrypted list, check, OAuth sign-in)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md)
   terminal/             Origami Terminal (com.hejitech.kiln.terminal): a second app, targetSdk 28,
                         only INTERNET; TerminalService runs commands in Alpine under proot
@@ -73,7 +74,7 @@ scripts/aosp_emulator.sh                         # phase 2 layout on the AOSP em
 
 Debug builds only: launch extras `provider`, `localModel`, `localUrl`, `model`, `newConversation`,
 `prompt64` (base64; `am start` splits plain strings), and `files/debug-mcp.json` (MCP port + token).
-Debug extras also take `phoneModel` (bool) and `theme` (System|Light|Dark).
+Debug extras also take `phoneModel` (bool), `theme` (System|Light|Dark) and `connector` (`name|url`, adds one).
 Debug builds: `files/debug-voice.wav` (16 kHz mono float, `say -o x.wav --data-format=LEF32@16000 "…"`,
 pushed with `run-as … cp`) stands in for the microphone, played in real time; delete it to use the mic.
 The main model is set in Settings: a DeepSeek API key (the person adds it; never type keys for them)
@@ -89,6 +90,12 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   and `terminal_run/copy_in/copy_out/reset` when Origami Terminal is installed and Settings →
   Terminal is on (decision #30). Commands run as the terminal app's own Linux user (no permissions
   but INTERNET, no access to Origami's files); every call is in the audit log.
+- **Connectors** (Settings → Connectors, decision #31): the person's own remote MCP servers. Each
+  session gets the enabled ones that answer a quick check, as more HTTP servers next to `kiln`;
+  dsh's MCP client names their tools `mcp__<id>__<tool>`. Origami keeps the list (Keystore-encrypted),
+  refreshes tokens and signs in itself (MCP authorization: protected-resource metadata, dynamic
+  client registration, PKCE, a one-off redirect listener on 127.0.0.1). Their tools don't pass the
+  broker: they reach the server, not the phone. Requests naming a connector skip the quick lane.
 - **Two lanes** (`core/route/Router`): quick requests go to `QuickLane`, which calls the bundled
   model (`PhoneModel`: `libllama-server.so --model libkilnmodel.so --jinja` on 127.0.0.1) with only
   the phone tools (same handlers, so same broker and approvals) and a `hand_off` tool; building
@@ -151,6 +158,10 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   place at all and can't be handed a folder. The OnePlus kernel has no Landlock, so a filtered shell
   inside Origami could still rewrite Origami's files (decision #30).
 - The Android packager stores `.gz` assets decompressed: `alpine.tar.gz` ships as `alpine.tar`.
+- `scripts/ask.sh --new` without `KILN_LOCAL` switches the main model to DeepSeek; name the local
+  model (`KILN_LOCAL=kiln-qwen3-14b`) to keep it.
+- The quick lane's 2B model will claim it used a tool it doesn't have (it "used" DeepWiki). The
+  router sends anything naming a connector, "connector" or "MCP" to the main agent.
 
 ## Releasing
 

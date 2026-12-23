@@ -19,7 +19,11 @@ object Router {
     /** The web is the main agent's (the phone's model only guesses URLs). */
     private val WEB = Regex("""\b(online|web|internet|search|google|look\s+(it\s+)?up|news|weather|website|url|https?://)""", RegexOption.IGNORE_CASE)
 
-    fun lane(text: String, phoneModel: Boolean, mainModel: Boolean): Lane {
+    /** Connectors (the person's MCP servers) are only the main agent's; naming one, or them, goes there. */
+    private val CONNECTOR = Regex("""\b(connectors?|mcp)\b""", RegexOption.IGNORE_CASE)
+
+    /** [connectors]: the names of the person's enabled connectors (decision #31). */
+    fun lane(text: String, phoneModel: Boolean, mainModel: Boolean, connectors: Collection<String> = emptyList()): Lane {
         if (!phoneModel) return Lane.Main
         if (!mainModel) return Lane.Phone
         val t = text.trim()
@@ -28,6 +32,8 @@ object Router {
             t.length > 280 -> Lane.Main
             BUILD.containsMatchIn(t) -> Lane.Main
             WEB.containsMatchIn(t) -> Lane.Main
+            CONNECTOR.containsMatchIn(t) -> Lane.Main
+            connectors.any { n -> n.isNotBlank() && Regex("""\b${Regex.escape(n)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(t) } -> Lane.Main
             MENTIONS_PLUGIN.containsMatchIn(t) && !t.startsWith("open", ignoreCase = true) -> Lane.Main
             else -> Lane.Phone
         }

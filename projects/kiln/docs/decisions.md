@@ -175,3 +175,18 @@ phone) and phase 2 (an AOSP build) autonomously.*
     `terminal_copy_in/copy_out`, no shared folder; plugins are still installed from Origami's
     workspace with the usual test and approval. Settings → Terminal turns the tools on or off. Phase
     2 can build the same thing into the image, where the security policy is ours.
+31. **Connectors: the person's own MCP servers, as on the desktop.** Asked to bring the next thing
+    the desktop dsh has and Origami doesn't. dsh's MCP manager and account pages are desktop UI
+    (its Plugins page), but its MCP client already takes servers from ACP's `session/new`, which is
+    how Origami's own `kiln` server arrives. So Origami keeps the list itself (Settings →
+    Connectors: name, URL, optional token; encrypted with the Keystore key like the model keys) and
+    passes the enabled ones to each session. Before a session each is checked (initialize +
+    tools/list, 8 s): one that doesn't answer or wants a sign-in is left out, so it can't stop the
+    agent from starting. Sign-in is MCP's authorization flow done by Origami: the server's
+    protected-resource metadata → its authorization server → dynamic client registration → the
+    browser with PKCE → a one-off listener on 127.0.0.1 for the redirect (RFC 8252) → tokens,
+    refreshed before each session. Connector tools don't go through the broker or approvals: they
+    act on the person's account at that service, which the person chose to connect, not on the
+    phone. Remote servers only (Streamable HTTP); local stdio servers would need the terminal and
+    are left for later. Checked on the OnePlus: DeepWiki (no sign-in) answered the main agent's
+    tool call; Folio's sign-in got as far as its sign-in page (the sign-in itself is the owner's).

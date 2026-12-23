@@ -123,6 +123,10 @@ class SettingsStore(context: Context) {
         return gen.generateKey()
     }
 
+    /** Encrypts [plain] with the phone's Keystore key (for other stores' secrets, e.g. connectors). */
+    fun seal(plain: String): String? = encrypt(plain)
+    fun unseal(stored: String?): String = decrypt(stored)
+
     private fun encrypt(plain: String): String? {
         if (plain.isEmpty()) return null
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }

@@ -33,6 +33,14 @@ location or files; reach those with the `phone_*` tools. Its `/workspace` is sep
 `terminal_copy_in` sends files or folders there, `terminal_copy_out` brings results back (same
 relative paths). A plugin still has to be installed with `plugin_install` from your workspace.
 
+## Connectors (tools named `mcp__<name>__…`)
+
+The person may have connected their own services (MCP servers) in Settings → Connectors. Their
+tools appear as `mcp__<connector>__<tool>`: use them when the request is about that service. They
+talk to the person's account on that service, not to the phone; anything on the phone still goes
+through the `phone_*` tools. If a connector the person names isn't in your tools, it's off, not
+answering or needs signing in: say so and point to Settings → Connectors.
+
 ## Building a plugin
 
 1. Write the source in `plugins/<id>/` in this workspace with your file tools:

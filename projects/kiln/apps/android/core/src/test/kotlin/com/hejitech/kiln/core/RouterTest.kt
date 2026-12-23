@@ -24,4 +24,12 @@ class RouterTest {
         assertEquals(Lane.Phone, Router.lane("Build me a tea timer", phoneModel = true, mainModel = false))
         assertEquals(Lane.Main, Router.lane("Turn on the flashlight", phoneModel = false, mainModel = true))
     }
+
+    @Test
+    fun connectorsGoToTheMainModel() {
+        val names = listOf("DeepWiki", "deepwiki")
+        assertEquals(Lane.Main, Router.lane("Use the DeepWiki tool to tell me what facebook/react is", true, true, names))
+        assertEquals(Lane.Main, Router.lane("what can my connectors do?", true, true))
+        assertEquals(Lane.Phone, Router.lane("turn on the torch", true, true, names))
+    }
 }

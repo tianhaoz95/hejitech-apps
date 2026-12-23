@@ -71,6 +71,10 @@ class AgentRuntime(
     /** The model bundled on the phone and the tools its quick lane may use (Kiln's MCP tools). */
     val phone: PhoneModel,
     quickTools: () -> List<McpTool>,
+    /** The person's connectors that answered just now (remote MCP servers, decision #31). */
+    private val connectors: suspend () -> List<HttpMcpServer> = { emptyList() },
+    /** Their names, so a request that names one goes to the main agent (the quick lane can't use them). */
+    private val connectorNames: () -> Collection<String> = { emptyList() },
 ) : AgentHost {
     private val quick = QuickLane(phone, quickTools)
     /** What the quick lane did since the main agent's last turn; told to it on that turn. */
@@ -154,7 +158,8 @@ class AgentRuntime(
     }
 
     private suspend fun openSession(client: AcpClient, resume: String?) {
-        val servers = listOf(HttpMcpServer("kiln", mcp().url, mapOf("Authorization" to "Bearer ${mcp().token}")))
+        val servers = listOf(HttpMcpServer("kiln", mcp().url, mapOf("Authorization" to "Bearer ${mcp().token}"))) +
+            runCatching { connectors() }.onFailure { Log.w(TAG, "connectors", it) }.getOrDefault(emptyList())
         val s = resume?.let { id -> runCatching { client.resumeSession(id, workspace.absolutePath, servers) }.getOrNull() }
             ?: client.newSession(workspace.absolutePath, servers)
         sessionId = s.sessionId
@@ -186,7 +191,7 @@ class AgentRuntime(
         save()
         _status.value = RuntimeStatus.Working
         val phoneUp = phone.status.value.let { it == PhoneModelStatus.Ready || it == PhoneModelStatus.Warming }
-        val lane = Router.lane(text, phoneModel = phoneUp, mainModel = acp != null)
+        val lane = Router.lane(text, phoneModel = phoneUp, mainModel = acp != null, connectors = connectorNames())
         promptJob = scope.launch {
             try {
                 if (lane == Lane.Phone) {

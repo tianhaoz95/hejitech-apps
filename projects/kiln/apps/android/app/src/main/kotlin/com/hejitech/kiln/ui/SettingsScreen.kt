@@ -42,6 +42,10 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.outlined.Cable
+import com.hejitech.kiln.connectors.ConnectorStatus
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -128,6 +132,13 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                 SubagentsRow(s) { apply(s.copy(subagents = !s.subagents)) }
                 Divider()
                 TerminalRow(s, kiln.terminal.installed) { apply(s.copy(terminal = !s.terminal)) }
+                Divider()
+                val conns by kiln.connectors.list.collectAsState()
+                ListRow(Icons.Outlined.Cable, "Connectors", { sheet = "connectors" }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(conns.count { it.enabled }.let { if (it == 0) "Add" else "$it on" }, color = K.dim, fontSize = 13.sp); Chevron()
+                    }
+                }
             }
 
             Glass(Modifier.padding(top = 14.dp)) {
@@ -157,6 +168,7 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
 
         when (sheet) {
             "model" -> GlassSheet(onClose = { sheet = null }) { ModelSheet(s) { n -> apply(n); sheet = null } }
+            "connectors" -> GlassSheet(onClose = { sheet = null }) { ConnectorsSheet(kiln, onClose = { sheet = null }) { kiln.runtime.restart(); sheet = null } }
             "log" -> GlassSheet(onClose = { sheet = null }) {
                 Text("Runtime log", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
                 Text(
@@ -378,4 +390,84 @@ private fun mainDot(st: RuntimeStatus, ready: Boolean) = when {
     st == RuntimeStatus.Ready || st == RuntimeStatus.Working -> K.ok
     st is RuntimeStatus.Failed -> K.bad
     else -> K.ember
+}
+
+/**
+ * Connectors: the person's own MCP servers (decision #31). Each is checked when the sheet opens;
+ * the agent gets the ones that answer when its next conversation starts (the button restarts it).
+ */
+@Composable
+private fun ConnectorsSheet(kiln: Kiln, onClose: () -> Unit, onRestart: () -> Unit) {
+    val list by kiln.connectors.list.collectAsState()
+    val status by kiln.connectors.status.collectAsState()
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var changed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { list.forEach { c -> launch { kiln.connectors.check(c.id) } } }
+
+    Text("Connectors", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Text("Your own MCP servers: their tools join the agent's when it starts a conversation.", color = K.dim, fontSize = 13.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+    Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
+        list.forEach { c ->
+            val st = status[c.id] ?: ConnectorStatus(ConnectorStatus.State.Unknown)
+            val (dot, line) = when (st.state) {
+                ConnectorStatus.State.Ready -> K.ok to "Ready · ${st.tools} tools" + if (c.oauth != null) " · signed in" else ""
+                ConnectorStatus.State.NeedsSignIn -> K.warn to "Needs you to sign in"
+                ConnectorStatus.State.Unreachable -> K.bad to "Not answering: ${st.detail}"
+                ConnectorStatus.State.Checking -> K.faint to "Checking…"
+                ConnectorStatus.State.Unknown -> K.faint to "Not checked"
+            }
+            Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(K.text.copy(alpha = 0.05f)).padding(horizontal = 14.dp, vertical = 11.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.name, color = K.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(c.url, color = K.faint, fontSize = 11.5.sp, maxLines = 1)
+                    }
+                    Box(Modifier.clickable { kiln.connectors.setEnabled(c.id, !c.enabled); changed = true }) { Switch(c.enabled) }
+                }
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+                    Text(line, color = K.dim, fontSize = 12.5.sp, maxLines = 2, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                }
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    val action: @Composable (String, () -> Unit) -> Unit = { label, go ->
+                        Text(label, color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = go).padding(vertical = 4.dp))
+                    }
+                    if (c.oauth != null) action("Sign out") { kiln.connectors.signOut(c.id); changed = true; scope.launch { kiln.connectors.check(c.id) } }
+                    else if (st.state == ConnectorStatus.State.NeedsSignIn) action("Sign in") {
+                        message = "Finish signing in in the browser…"
+                        scope.launch { message = kiln.connectors.signIn(c.id) ?: "Signed in to ${c.name}."; changed = true }
+                    }
+                    action("Check") { scope.launch { kiln.connectors.check(c.id) } }
+                    action("Remove") { kiln.connectors.remove(c.id); changed = true }
+                }
+            }
+        }
+        Text("Add a connector", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
+        GlassField("Name", name, placeholder = "Linear") { name = it }
+        GlassField("Server URL (Streamable HTTP)", url, placeholder = "https://mcp.example.com/mcp") { url = it }
+        GlassField("Token · optional", token, secret = true, placeholder = "None, or sign in after adding") { token = it }
+        val valid = url.trim().startsWith("https://") || url.trim().startsWith("http://")
+        Text(
+            "Add", color = if (valid) K.ember else K.faint, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(CircleShape).background(K.text.copy(alpha = 0.06f))
+                .then(if (valid) Modifier.clickable {
+                    val c = kiln.connectors.add(name.ifBlank { runCatching { java.net.URL(url.trim()).host }.getOrDefault("") }, url, token)
+                    name = ""; url = ""; token = ""; changed = true
+                    scope.launch { kiln.connectors.check(c.id) }
+                } else Modifier).padding(vertical = 11.dp),
+        )
+    }
+    message?.let { Text(it, color = K.dim, fontSize = 12.5.sp, modifier = Modifier.padding(top = 10.dp)) }
+    Text(
+        if (changed) "Restart the agent with these" else "Done", color = if (changed) K.onEmber else K.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.padding(top = 14.dp).fillMaxWidth().clip(CircleShape).background(if (changed) K.ember else K.text.copy(alpha = 0.06f))
+            .clickable { if (changed) onRestart() else onClose() }.padding(vertical = 13.dp),
+    )
+    Text("Tokens stay on this phone, encrypted. The agent sees each tool as mcp__<connector>__<tool>.", color = K.faint, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
 }
