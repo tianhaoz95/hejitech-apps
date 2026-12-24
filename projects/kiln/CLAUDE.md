@@ -61,6 +61,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
                         (ONNX Runtime); core/…/wake: WakeStream, WakeGate, WakePhrase (decision #44)
   app/…/lock            Lock (sources, the on-phone composer, triggers) and LockActivity (decision #38)
   core/…/lock           LockLayouts: the ranked stack's grammar, validation, fallback
+  app/…/calendar        OrigamiCalendar: Origami's own local calendar in Android's calendar store, read/add/change/remove (#96);
+                        ui/CalendarScreen shows it; core/…/calendar/EventTime: times as the agent writes them
   app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
   app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet (+ HistorySheet), Edit Home,
                         SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
@@ -146,7 +148,7 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   by Kiln, not through the broker; weather asks open-meteo.com hourly, logged as `kiln`), then
   "Made by Kiln": the last-used plugin live, the others as **glances** (`kiln.glance(…)` →
   `PluginStore.setGlance`, drawn natively, `core/plugins/Glance.kt`), a dock and the ask bar, which
-  opens the conversation as a sheet. Debug extra `screen`: home|agent|plugins|activity|settings|edithome.
+  opens the conversation as a sheet. Debug extra `screen`: home|agent|plugins|activity|settings|edithome|calendar.
 - **Plugins**: the agent writes `workspace/plugins/<id>/` (kiln.json + files). `plugin_install`
   snapshots a new version, runs it headless with mocked capabilities (`kilnSelfTest`, undeclared
   capability use fails), asks the person to approve its capabilities, then makes it current.

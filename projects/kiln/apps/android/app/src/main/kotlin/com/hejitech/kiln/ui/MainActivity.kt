@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.hejitech.kiln.Kiln
 
 /** Where the shell is. Home is the start; the conversation is a sheet over it, not a screen. */
-enum class Screen(val title: String) { Home("Home"), Plugins("Plugins"), Activity("Activity"), Settings("Settings"), EditHome("Edit Home") }
+enum class Screen(val title: String) { Home("Home"), Plugins("Plugins"), Activity("Activity"), Settings("Settings"), EditHome("Edit Home"), Calendar("Calendar") }
 
 /**
  * The only activity, and the home screen: the agent shell. Everything else on Kiln (plugins,
@@ -246,6 +246,7 @@ fun Shell(
                     onOpenPlugin = open,
                     onAll = { screen = Screen.Plugins },
                     onActivity = { screen = Screen.Activity },
+                    onCalendar = { screen = Screen.Calendar },
                     onSettings = { screen = Screen.Settings },
                     onEdit = { screen = Screen.EditHome },
                     onAskBounds = { askBounds = it },
@@ -254,12 +255,13 @@ fun Shell(
             }
         } else {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-                val width = if (screen == Screen.Plugins) 1040.dp else 760.dp
+                val width = if (screen == Screen.Plugins || screen == Screen.Calendar) 1160.dp else 760.dp
                 SystemStrip(kiln, screen.title, onBack = { screen = Screen.Home }, width = width)
                 Box(Modifier.readable(width).weight(1f)) {
                     when (screen) {
                         Screen.Plugins -> PluginsScreen(kiln, onOpen = open, onMenu = { pluginMenu = it })
                         Screen.Activity -> ActivityScreen(kiln)
+                        Screen.Calendar -> CalendarScreen(kiln)
                         Screen.EditHome -> EditHomeScreen(kiln)
                         Screen.Home, Screen.Settings -> {}
                     }

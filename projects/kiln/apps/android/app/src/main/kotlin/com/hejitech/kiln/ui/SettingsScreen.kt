@@ -517,7 +517,7 @@ private fun Provider(title: String, sub: String, on: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun GlassField(label: String, value: String, secret: Boolean = false, placeholder: String = "", onChange: (String) -> Unit) {
+internal fun GlassField(label: String, value: String, secret: Boolean = false, placeholder: String = "", onChange: (String) -> Unit) {
     Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(K.text.copy(alpha = 0.05f)).padding(horizontal = 14.dp, vertical = 9.dp)) {
         Text(label, color = K.dim, fontSize = 11.5.sp)
         Box {

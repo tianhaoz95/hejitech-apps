@@ -38,6 +38,7 @@ object Capabilities {
         Capability("camera", "Camera", Risk.MEDIUM, "Take photos"),
         Capability("contacts", "Contacts", Risk.MEDIUM, "Read your contacts"),
         Capability("calendar", "Calendar", Risk.MEDIUM, "Read the events on your calendars"),
+        Capability("calendar.write", "Edit calendar", Risk.MEDIUM, "Add, move and remove events on your calendars"),
         Capability("wifi", "Wi-Fi", Risk.MEDIUM, "Turn Wi-Fi on and off"),
         Capability("clipboard.read", "Read clipboard", Risk.MEDIUM, "Read what is on the clipboard"),
         Capability("data", "Your data", Risk.MEDIUM, "Read and change your data in", scoped = true),

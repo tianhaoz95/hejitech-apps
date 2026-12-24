@@ -1,6 +1,8 @@
 package com.hejitech.kiln.broker
 
 import android.Manifest
+import com.hejitech.kiln.calendar.OrigamiCalendar
+import com.hejitech.kiln.core.calendar.EventTime
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -104,11 +106,12 @@ class PhoneActions(
     private val perms: AndroidPermissions,
     private val data: DataStore,
     private val mediaDir: File,
+    private val cal: com.hejitech.kiln.calendar.OrigamiCalendar,
 ) {
     private val io = Dispatchers.IO
 
     fun all(): Map<String, Action> = listOf(
-        device(), vibrate(), torch(), volume(), brightness(), wifi(), calendar(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
+        device(), vibrate(), torch(), volume(), brightness(), wifi(), calendar(), calendarAdd(), calendarChange(), calendarRemove(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
         alarmSet(), alarmList(), alarmCancel(), location(), camera(), contacts(), smsSend(), smsRead(),
         call(), dataGet(), dataList(), dataPut(), dataDelete(), netFetch(),
     ).associateBy { it.name }
@@ -277,44 +280,109 @@ class PhoneActions(
         obj("on" to on, "say" to if (want == null) "Wi-Fi is ${if (on) "on" else "off"}." else "Wi-Fi is turning ${if (on) "on" else "off"}.")
     }
 
-    /** #81: today's (or the next days') events; Home showed them, the agent couldn't read them. */
+    /** #81: today's (or the next days') events; Home showed them, the agent couldn't read them. With ids since #96. */
     private fun calendar() = Action(
-        "calendar.events", "Events on the phone's calendars, from the start of today for this many days.",
-        Schema.obj(props = mapOf("days" to Schema.int("1 = today (default), 2 = today and tomorrow, up to 14"))),
-        { "calendar" }, { a -> (a.int("days") ?: 1).coerceIn(1, 14).let { if (it == 1) "Read today's calendar" else "Read your calendar for the next $it days" } },
+        "calendar.events", "Events on the phone's calendars (Origami's own and any synced ones), from the start of today for " +
+            "this many days, each with its `id` (to change or remove it) and `start` in the form the calendar tools take.",
+        Schema.obj(props = mapOf("days" to Schema.int("1 = today (default), 2 = today and tomorrow, up to 60"))),
+        { "calendar" }, { a -> (a.int("days") ?: 1).coerceIn(1, 60).let { if (it == 1) "Read today's calendar" else "Read your calendar for the next $it days" } },
     ) { a ->
         if (!perms.ensure(Manifest.permission.READ_CALENDAR)) throw BrokerException("calendar permission is off for Origami")
-        val days = (a.int("days") ?: 1).coerceIn(1, 14)
+        val days = (a.int("days") ?: 1).coerceIn(1, 60)
         val start = java.time.LocalDate.now().atStartOfDay(ZoneId.systemDefault())
         val from = start.toInstant().toEpochMilli(); val to = start.plusDays(days.toLong()).toInstant().toEpochMilli()
-        val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon().also {
-            android.content.ContentUris.appendId(it, from); android.content.ContentUris.appendId(it, to)
-        }.build()
         val f = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US)
         val d = java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.US)
-        val at = { ms: Long -> Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()) }
         withContext(io) {
+            val names = cal.calendars().associate { it.id to it.name }
             val list = buildJsonArray {
-                context.contentResolver.query(uri, arrayOf(
-                    android.provider.CalendarContract.Instances.TITLE, android.provider.CalendarContract.Instances.BEGIN,
-                    android.provider.CalendarContract.Instances.END, android.provider.CalendarContract.Instances.ALL_DAY,
-                    android.provider.CalendarContract.Instances.EVENT_LOCATION, android.provider.CalendarContract.Instances.VISIBLE,
-                ), null, null, android.provider.CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
-                    var n = 0
-                    while (c.moveToNext() && n < 50) {
-                        if (c.getInt(5) == 0) continue
-                        n++
-                        val allDay = c.getInt(3) == 1
-                        // All-day events are stored in UTC midnights.
-                        val b = if (allDay) Instant.ofEpochMilli(c.getLong(1)).atZone(ZoneId.of("UTC")) else at(c.getLong(1))
-                        add(obj("title" to c.getString(0).orEmpty().ifBlank { "Busy" }, "day" to b.format(d),
-                            "start" to if (allDay) "all day" else b.format(f), "end" to if (allDay) "" else at(c.getLong(2)).format(f),
-                            "location" to c.getString(4).orEmpty()))
-                    }
+                cal.events(from, to, limit = 100).forEach { e ->
+                    val b = if (e.allDay) Instant.ofEpochMilli(e.begin).atZone(ZoneId.of("UTC")) else Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault())
+                    add(obj("id" to e.id, "title" to e.title, "day" to b.format(d),
+                        "start" to if (e.allDay) "all day" else b.format(f),
+                        "end" to if (e.allDay) "" else Instant.ofEpochMilli(e.end).atZone(ZoneId.systemDefault()).format(f),
+                        "when" to EventTime.iso(e.begin, e.allDay), "minutes" to ((e.end - e.begin) / 60_000),
+                        "location" to e.location, "calendar" to names[e.calendarId].orEmpty()))
                 }
             }
             obj("events" to list, "from" to start.format(d), "days" to days,
                 "say" to if (list.isEmpty()) (if (days == 1) "Nothing on your calendar today." else "Nothing on your calendar in the next $days days.") else "")
+        }
+    }
+
+    private fun JsonObject.eventTime(): EventTime? {
+        val s = str("start")?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { EventTime.parse(s, str("end"), int("minutes")) }.getOrElse { throw BrokerException(it.message ?: "bad time") }
+    }
+
+    private suspend fun writable() { if (!perms.ensure(Manifest.permission.WRITE_CALENDAR)) throw BrokerException("calendar permission is off for Origami") }
+
+    private fun eventObj(e: OrigamiCalendar.Event) = obj("id" to e.id, "title" to e.title, "when" to EventTime.iso(e.begin, e.allDay),
+        "minutes" to ((e.end - e.begin) / 60_000), "spoken" to EventTime.spoken(e.begin, e.allDay), "location" to e.location,
+        "calendar" to cal.calendars().firstOrNull { it.id == e.calendarId }?.name.orEmpty())
+
+    private val timeProps = mapOf(
+        "start" to Schema.str("Local time like 2026-12-29T14:30, or a date 2026-12-29 for all day"),
+        "end" to Schema.str("Same form as start; or give minutes"),
+        "minutes" to Schema.int("Length when there's no end (default 60)"),
+    )
+
+    /** #96: Origami's own calendar (and any synced one that takes events). */
+    private fun calendarAdd() = Action(
+        "calendar.add", "Add an event to the person's calendar (Origami's own calendar unless they picked another).",
+        Schema.obj(listOf("title", "start"), mapOf("title" to Schema.str("e.g. Dentist")) + timeProps +
+            mapOf("location" to Schema.str("Where"), "notes" to Schema.str("Anything to remember"))),
+        { "calendar.write" },
+        { a -> "Add \"${a.str("title").orEmpty()}\" to your calendar on " + (runCatching { a.eventTime()?.let { EventTime.spoken(it.start, it.allDay) } }.getOrNull() ?: a.str("start").orEmpty()) },
+    ) { a ->
+        writable()
+        val t = a.eventTime() ?: throw BrokerException("missing \"start\"")
+        withContext(io) {
+            val e = runCatching { cal.add(a.need("title"), t, a.str("location").orEmpty(), a.str("notes").orEmpty()) }.getOrElse { throw BrokerException(it.message ?: "couldn't add it") }
+            obj("added" to eventObj(e), "say" to "Added ${e.title} on ${cal.spoken(e)}.")
+        }
+    }
+
+    private fun calendarChange() = Action(
+        "calendar.change", "Change an event (from calendar.events' `id`): move it with start (and end or minutes), rename it, or change where. Only what's given changes.",
+        Schema.obj(listOf("id"), mapOf("id" to Schema.int("The event's id"), "title" to Schema.str("New title")) + timeProps +
+            mapOf("location" to Schema.str("New place"), "notes" to Schema.str("New notes"))),
+        { "calendar.write" },
+        { a ->
+            val e = a.long("id")?.let { cal.event(it) }
+            val to = runCatching { a.eventTime()?.let { EventTime.spoken(it.start, it.allDay) } }.getOrNull()
+            when {
+                e == null -> "Change an event on your calendar"
+                to != null -> "Move \"${e.title}\" from ${cal.spoken(e)} to $to"
+                else -> "Change \"${e.title}\" on ${cal.spoken(e)}"
+            }
+        },
+    ) { a ->
+        writable()
+        val id = a.long("id") ?: throw BrokerException("missing \"id\"")
+        val before = cal.event(id) ?: throw BrokerException("no event with id $id: read calendar.events for ids")
+        // A new start without an end keeps the event's length.
+        val t = a.str("start")?.takeIf { it.isNotBlank() }?.let {
+            runCatching { EventTime.parse(it, a.str("end"), a.int("minutes") ?: ((before.end - before.begin) / 60_000).toInt()) }
+                .getOrElse { e -> throw BrokerException(e.message ?: "bad time") }
+        }
+        withContext(io) {
+            val e = runCatching { cal.change(id, a.str("title"), t, a.str("location"), a.str("notes")) }.getOrElse { throw BrokerException(it.message ?: "couldn't change it") }
+            obj("changed" to eventObj(e), "was" to cal.spoken(before), "say" to "${e.title} is now on ${cal.spoken(e)}.")
+        }
+    }
+
+    private fun calendarRemove() = Action(
+        "calendar.remove", "Remove an event (from calendar.events' `id`) from the person's calendar.",
+        Schema.obj(listOf("id"), mapOf("id" to Schema.int("The event's id"))),
+        { "calendar.write" },
+        { a -> a.long("id")?.let { cal.event(it) }?.let { "Remove \"${it.title}\" on ${cal.spoken(it)} from your calendar" } ?: "Remove an event from your calendar" },
+    ) { a ->
+        writable()
+        val id = a.long("id") ?: throw BrokerException("missing \"id\"")
+        withContext(io) {
+            val e = runCatching { cal.remove(id) }.getOrElse { throw BrokerException(it.message ?: "couldn't remove it") }
+            obj("removed" to eventObj(e), "say" to "Removed ${e.title} on ${cal.spoken(e)}.")
         }
     }
 

@@ -1009,3 +1009,30 @@ phone) and phase 2 (an AOSP build) autonomously.*
     goodbye) now takes about 20 s of call time and ended with DONE. Gaps: no barge-in (if they talk
     over Origami it doesn't stop); the stand-in clinic is a recording that moves on at any sound,
     so it tests timing, not understanding; the calendar isn't written.
+
+96. **Origami's own calendar.** The image has no calendar app and no account to sync one, so the
+    calendar store was empty: Home said "Nothing on your calendar" and a call agent had nothing to
+    move. Origami now keeps its own calendar, built in (not a plugin), in Android's calendar store
+    (CalendarContract), which Home, the lock screen, the agent and plugins already read:
+
+    - **Origami** is a local calendar (account type LOCAL) Origami creates on first use: no account,
+      never leaves the device (`calendar/OrigamiCalendar`). New events go to the person's chosen
+      default calendar, else to Origami's.
+    - **Syncing with a service** (iCloud, Fastmail, Google: CalDAV, an account per service, next to
+      Origami's in the same store) is the next step; nothing that reads the store changes. On a
+      stock phone (the app version), Google's and Outlook's synced calendars are already there and
+      show next to Origami's.
+    - **The screen** (`ui/CalendarScreen`, Home's day card or `--es screen calendar`): a month next to
+      the chosen day's events on a tablet, stacked on a phone; + adds, tapping an event edits or
+      deletes it (date and time pickers); the calendars and which one takes new events.
+    - **The agent**: `phone_calendar_events` now gives each event's `id` and `when`;
+      `phone_calendar_add`, `phone_calendar_change` (a new `start` keeps the length) and
+      `phone_calendar_remove`, under a new MEDIUM capability `calendar.write` ("Edit calendar").
+      Times are local ISO (`2026-12-29T14:30`, a date alone is all day; `core/calendar/EventTime`,
+      all-day events at UTC midnights as the store wants).
+    - Home's day card refreshes whenever the store changes.
+
+    Checked on the Yoga Tab: the clinic call (#95) with an appointment on Friday at 10 read the
+    calendar, dialed with a brief, agreed Tuesday at 2:30 and then moved the event itself
+    (`phone_calendar_change`); the screen and Home showed it at once. WRITE_CALENDAR is in the
+    image's default permissions; a device flashed earlier needs `pm grant` or the screen's button.

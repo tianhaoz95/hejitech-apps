@@ -1,5 +1,7 @@
 package com.hejitech.kiln
 
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import android.app.Application
 import android.app.NotificationManager
@@ -41,6 +43,13 @@ class Kiln(val app: Context) {
     // lambda only reaches it when the action runs.
     private val callAudio = com.hejitech.kiln.broker.CallAudio(app, permissions) { dictation.hear(it) }
     /** Calls Origami holds itself, over the person's internet calling account (decision #93). */
+    /** Origami's calendar (#96): its own local one and any synced ones, in Android's calendar store. */
+    val calendar = com.hejitech.kiln.calendar.OrigamiCalendar(app).also { c ->
+        // Home's day card follows the calendar as soon as anything changes it (the agent, the screen, a sync).
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            c.changes.drop(1).debounce(500).collect { facts.refresh() }
+        }
+    }
     val calls = com.hejitech.kiln.broker.SipPhone(app, settings, callAudio) { phoneModel.baseUrl }.also { c ->
         c.onSaid = { text ->
             audit.record(com.hejitech.kiln.broker.AuditEntry(System.currentTimeMillis(), "agent", "call.say", "call.talk", "allowed", "Said on the call: ${text.take(120)}"))
@@ -51,7 +60,7 @@ class Kiln(val app: Context) {
     private val reviewer = com.hejitech.kiln.broker.AutoReviewer({ settings.load() }, { phoneModel.baseUrl }) { sid ->
         if (sid == runtime.currentSessionId()) runtime.timeline.value.items.filterIsInstance<com.hejitech.kiln.core.timeline.Item.User>().map { it.text } else emptyList()
     }
-    val broker = Broker(PhoneActions(app, permissions, data, mediaDir).all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()),
+    val broker = Broker(PhoneActions(app, permissions, data, mediaDir, calendar).all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()),
         approvals, audit, permissionModes, reviewer)
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)

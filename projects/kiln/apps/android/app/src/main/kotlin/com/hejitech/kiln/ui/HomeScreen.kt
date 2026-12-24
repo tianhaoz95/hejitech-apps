@@ -131,6 +131,7 @@ fun HomeScreen(
     onOpenPlugin: (String) -> Unit,
     onAll: () -> Unit,
     onActivity: () -> Unit,
+    onCalendar: () -> Unit = {},
     onSettings: () -> Unit,
     onEdit: () -> Unit,
     /** Where the ask bar is (root coordinates): the conversation sheet grows out of it. */
@@ -181,7 +182,7 @@ fun HomeScreen(
                         }
                         LiveUse(kiln, Modifier.padding(start = 4.dp, top = 8.dp))
                         Spacer(Modifier.height(20.dp))
-                        FixedWidgets(kiln, facts, choices.fixed, stacked = true)
+                        FixedWidgets(kiln, facts, choices.fixed, stacked = true, onCalendar = onCalendar)
                         Spacer(Modifier.height(16.dp))
                     }
                     if (plugins.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { Dock(plugins.take(4), onOpenPlugin, onAll, onPluginMenu, packed = true) }
@@ -220,7 +221,7 @@ fun HomeScreen(
             }
             LiveUse(kiln, Modifier.padding(start = 4.dp, top = 6.dp))
             Spacer(Modifier.height(14.dp))
-            FixedWidgets(kiln, facts, choices.fixed, wide)
+            FixedWidgets(kiln, facts, choices.fixed, wide, onCalendar = onCalendar)
 
             SectionHeader(onEdit, Modifier.padding(top = 20.dp))
             if (shown.isEmpty()) NothingMade(status, onAsk)
@@ -257,11 +258,12 @@ private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Set<Fixed>, wide: Boolean = false, stacked: Boolean = false) {
+private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Set<Fixed>, wide: Boolean = false, stacked: Boolean = false, onCalendar: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tap: (Fact) -> Unit = { f ->
-        when (f) {
+        // The day's card opens Origami's calendar (#96): the image has no calendar app.
+        if (f === facts.event && f !is Fact.NeedsPermission) onCalendar() else when (f) {
             is Fact.NeedsPermission -> scope.launch { kiln.permissions.ensure(f.permission); kiln.facts.refresh() }
             is Fact.Shown -> f.tap?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             else -> {}
