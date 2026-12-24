@@ -43,9 +43,9 @@ do_setup() {
   if [[ $MAC == 1 ]]; then
     [[ -d $ROOT/venv ]] || uv venv -q --python 3.12 "$ROOT/venv"
     sed 's/^piper-phonemize$/piper-phonemize-cross/' "$HERE/requirements.txt" > "$ROOT/req-mac.txt"
-    ( . "$ROOT/venv/bin/activate" && uv pip install -q torch torchaudio numpy "scipy<1.15" -r "$ROOT/req-mac.txt" )
+    ( . "$ROOT/venv/bin/activate" && uv pip install -q "torch==2.5.1" "torchaudio==2.5.1" numpy "scipy<1.15" -r "$ROOT/req-mac.txt" )
     cd "$DATA"
-    [ -d piper-sample-generator ] || git clone -q https://github.com/rhasspy/piper-sample-generator
+    [ -d piper-sample-generator ] || git clone -q --branch v2.0.0 --depth 1 https://github.com/rhasspy/piper-sample-generator
     mkdir -p piper-sample-generator/models
     [ -f piper-sample-generator/models/en_US-libritts_r-medium.pt ] || curl -fsSL -o piper-sample-generator/models/en_US-libritts_r-medium.pt $PIPER_MODEL
     [ -d openWakeWord ] || git clone -q --branch $OWW --depth 1 https://github.com/dscripka/openWakeWord
@@ -53,7 +53,7 @@ do_setup() {
   fi
   sync
   ssh "$HOST" "set -e; cd $BULK; docker pull -q $IMAGE >/dev/null
-    [ -d piper-sample-generator ] || git clone -q https://github.com/rhasspy/piper-sample-generator
+    [ -d piper-sample-generator ] || git clone -q --branch v2.0.0 --depth 1 https://github.com/rhasspy/piper-sample-generator
     mkdir -p piper-sample-generator/models
     [ -f piper-sample-generator/models/en_US-libritts_r-medium.pt ] || curl -fsSL -o piper-sample-generator/models/en_US-libritts_r-medium.pt $PIPER_MODEL
     [ -d openWakeWord ] || git clone -q --branch $OWW --depth 1 https://github.com/dscripka/openWakeWord"
@@ -71,10 +71,11 @@ if [[ $MAC == 1 ]]; then
 else
 do_prepare() { run prepare "python /work/prepare.py /data"; }
 TRAIN="python /data/openWakeWord/openwakeword/train.py --training_config /work/hey_ori.yaml"
+fi
+# The same on both: openWakeWord's trainer, with the config for where it runs.
 do_generate() { run generate "$TRAIN --generate_clips"; }
 do_augment() { run augment "$TRAIN --augment_clips"; }
 do_train() { run train "$TRAIN --train_model"; }
-fi
 [[ $MAC == 1 ]] || do_evaluate() { run evaluate "python /work/evaluate.py /data/out/hey_ori.onnx /data /work/real /data/out/eval.json"; }
 [[ $MAC == 1 ]] || do_fetch() {
   mkdir -p "$KILN/runtime/wake"

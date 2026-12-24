@@ -56,6 +56,11 @@ data class Timeline(
 ) {
     private fun nextKey(prefix: String) = "$prefix-${seq + 1}"
 
+    /** What the conversation list calls it: the person's first request, on one line. */
+    fun title(): String = items.firstNotNullOfOrNull { (it as? Item.User)?.text?.takeIf(String::isNotBlank) }
+        ?.replace(Regex("\\s+"), " ")?.trim()?.let { if (it.length > 80) it.take(79) + "…" else it }
+        ?: if (items.any { it is Item.User }) "Photo" else "New conversation"
+
     fun withUser(text: String, images: List<String> = emptyList(), attachments: List<String> = emptyList()): Timeline =
         copy(items = items + Item.User(nextKey("u"), text, images, attachments), seq = seq + 1)
 

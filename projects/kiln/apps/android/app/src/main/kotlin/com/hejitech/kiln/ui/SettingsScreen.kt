@@ -1,5 +1,7 @@
 package com.hejitech.kiln.ui
 
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Person
 import android.app.role.RoleManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -189,6 +191,19 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                     ListRow(Icons.Outlined.Event, "Show event titles while locked", { kiln.lock.setEventTitles(!titles) }) { Switch(titles) }
                 }
                 Divider()
+                ListRow(Icons.Outlined.Person, "About you", { sheet = "about" }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (kiln.runtime.aboutYou().isBlank()) "Add" else "Set", color = K.dim, fontSize = 13.sp); Chevron()
+                    }
+                }
+                Divider()
+                val skillCount = remember(sheet) { com.hejitech.kiln.core.skills.Skills.list(kiln.runtime.skillRoots()).size }
+                ListRow(Icons.Outlined.School, "Skills", { sheet = "skills" }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (skillCount == 0) "None yet" else "$skillCount", color = K.dim, fontSize = 13.sp); Chevron()
+                    }
+                }
+                Divider()
                 ListRow(Icons.Outlined.ChatBubbleOutline, "New conversation", { kiln.runtime.newConversation(); restarted = true }) {
                     if (restarted) Text("Started", color = K.dim, fontSize = 13.sp)
                 }
@@ -201,6 +216,8 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
         when (sheet) {
             "model" -> GlassSheet(onClose = { sheet = null }) { ModelSheet(s) { n -> apply(n); sheet = null } }
             "connectors" -> GlassSheet(onClose = { sheet = null }) { ConnectorsSheet(kiln, onClose = { sheet = null }) { kiln.runtime.restart(); sheet = null } }
+            "about" -> GlassSheet(onClose = { sheet = null }) { AboutYouSheet(kiln) { sheet = null } }
+            "skills" -> GlassSheet(onClose = { sheet = null }) { SkillsSheet(kiln) { sheet = null } }
             "log" -> GlassSheet(onClose = { sheet = null }) {
                 Text("Runtime log", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
                 Text(
@@ -393,7 +410,7 @@ private fun GlassField(label: String, value: String, secret: Boolean = false, pl
 
 /** A sheet over Settings in Home's sheet colors; drag the handle down, tap outside or Back to close. */
 @Composable
-private fun GlassSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun GlassSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
     var drag by remember { mutableFloatStateOf(0f) }
     val closeAt = with(LocalDensity.current) { 120.dp.toPx() }
     androidx.activity.compose.BackHandler(onBack = onClose)
@@ -564,4 +581,67 @@ private fun WakeRows(kiln: Kiln) {
     VoiceRow("Only while charging", "Saves battery: listens only when plugged in, like a tablet on its stand.", true, w.onlyCharging) { set(w.copy(onlyCharging = !w.onlyCharging)) }
     Divider()
     VoiceRow("Double-check the words", "The speech model confirms it heard \"hey Ori\" before waking. Fewer mistakes, a moment slower.", true, w.doubleCheck) { set(w.copy(doubleCheck = !w.doubleCheck)) }
+}
+
+/**
+ * About you (decision #51): what the agent should always know, dsh's user-global AGENTS.md in its
+ * home. dsh reads it with the workspace's AGENTS.md when a conversation starts.
+ */
+@Composable
+private fun AboutYouSheet(kiln: Kiln, onClose: () -> Unit) {
+    var text by remember { mutableStateOf(kiln.runtime.aboutYou()) }
+    Text("About you", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Text(
+        "What Origami should always know: your name, how you like answers, people and places that matter. New conversations read it.",
+        color = K.dim, fontSize = 13.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+    )
+    Box(Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 340.dp).clip(RoundedCornerShape(14.dp)).background(K.panel).padding(14.dp)) {
+        if (text.isEmpty()) Text("I'm Sam. Keep replies short. My partner is Alex; \"home\" means 12 Elm St.", color = K.faint, fontSize = 15.sp)
+        androidx.compose.foundation.text.BasicTextField(
+            value = text, onValueChange = { text = it },
+            textStyle = androidx.compose.ui.text.TextStyle(color = K.text, fontSize = 15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(K.ember),
+            // Fills the box, so a tap anywhere in it starts typing.
+            modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp).verticalScroll(rememberScrollState()),
+        )
+    }
+    Text(
+        "Save", color = K.onEmber, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.padding(top = 14.dp).fillMaxWidth().clip(CircleShape).background(K.ember)
+            .clickable { kiln.runtime.setAboutYou(text); onClose() }.padding(vertical = 13.dp),
+    )
+    Text("Stays on this device. Only the main model reads it.", color = K.faint, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+}
+
+/**
+ * Skills (decision #51): know-how dsh loads when a task calls for it (its skill tool). The agent
+ * writes them when asked to learn something; here the person sees and removes them.
+ */
+@Composable
+private fun SkillsSheet(kiln: Kiln, onClose: () -> Unit) {
+    var version by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val skills = remember(version) { com.hejitech.kiln.core.skills.Skills.list(kiln.runtime.skillRoots()) }
+    Text("Skills", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Text(
+        "Know-how the agent loads when a task needs it. Ask it to \"learn how I like X\" and it writes one.",
+        color = K.dim, fontSize = 13.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+    )
+    if (skills.isEmpty()) Text("No skills yet.", color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
+    Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+        skills.forEach { sk ->
+            Row(
+                Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(K.panel).padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(sk.name, color = K.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    if (sk.description.isNotEmpty()) Text(sk.description, color = K.dim, fontSize = 12.5.sp, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Text("Remove", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sk.dir.deleteRecursively(); version++ }.padding(6.dp))
+            }
+        }
+    }
+    Text(
+        "Done", color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.padding(top = 14.dp).fillMaxWidth().clip(CircleShape).background(K.panel).clickable(onClick = onClose).padding(vertical = 13.dp),
+    )
 }

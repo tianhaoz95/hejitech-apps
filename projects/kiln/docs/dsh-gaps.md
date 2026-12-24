@@ -38,11 +38,12 @@ meaning).
 | Approvals / permission presets | partly | deliberate | — | Origami's broker approves phone capabilities; dsh's presets aren't shown |
 | Model switch per conversation | **yes** | done in #35 | — | a chip on the status line; every model the local server has, plus the cloud catalog; no restart |
 | Reasoning effort | **yes** | done in #35 | — | a second chip, shown only when the chosen model has efforts (DeepSeek's); not yet tried on the phone (no key) |
-| Conversation history (list, reopen) | partly | not wired | M | Origami keeps every timeline (`files/conversations`) but shows one; `session/list` + resume would give a list |
+| Conversation history (list, reopen) | **yes** | done in #51 | — | the clock in the conversation's header: Origami's saved timelines, resumed over ACP |
 | `/compact` | **yes** | done in #36 | — | the command menu in the box; dsh also compacts by itself near the limit |
 | Plan mode (`/plan`, reviewed exit) | **yes** | done in #36 | — | the plan is reviewed on Origami's approval sheet (Approve / Keep planning) |
 | Slash commands in general, skills menu | **yes** | done in #36 | — | `runtime/patches/patch-acp-commands.mjs`; `/goal` stays off with the goal tool; skills appear once there are any |
-| Skills (`skill` tool) | partly | not wired | S | dsh scans `DSH_HOME/skills`; Origami ships none and has no way to add one |
+| Skills (`skill` tool) | partly | done in #51 | — | Settings → Skills lists and removes what dsh loads; the agent writes them; none ship |
+| User instructions (global AGENTS.md) | **yes** | done in #51 | — | Settings → About you writes `$DSH_HOME/AGENTS.md` |
 | Read aloud (TTS of replies) | partly | not wired | S | the agent can speak (the broker's `speak` action, Android TTS); no read-aloud button on replies |
 | Schedules, background jobs | no | deliberate | L | tool-jobs off: needs a foreground service and Android's alarm rules; plugins have alarms instead |
 | Goals, workflows, agent teams | no | deliberate | — | off to keep small and local models on task (profile) |
@@ -60,4 +61,4 @@ meaning).
 3. **Slash commands through ACP** — done (#36): one Kiln patch to dsh-acp (commands list → ACP
    `available_commands_update`; a prompt starting with `/name` → `CommandRuntime.execute`; dsh's
    user questions → `session/request_permission`), and a command menu in the box.
-4. **Conversation list** (M): Origami's saved timelines plus `session/list`, reopened with resume.
+4. **Conversation list** — done (#51): Origami's saved timelines, reopened with resume.

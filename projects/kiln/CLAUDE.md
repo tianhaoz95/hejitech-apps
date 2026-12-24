@@ -38,6 +38,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   core/…/caps           capabilities + risk, plugin manifest (kiln.json), Policy (who may do what)
   core/…/plugins        PluginStore: versions, test reports, approvals, rollback
   core/…/data           DataStore: the person's collections, shared by plugins with grants
+  core/…/skills         Skills: the SKILL.md folders dsh loads, as Settings → Skills lists them (#51)
   core/…/route          Router: quick lane (on-phone model) or main model (dsh)
   core/…/term           FileBundle: how files move between Origami and the terminal (a pipe)
   app/…/runtime         AgentRuntime (installs runtime.zip, spawns node+dsh, ACP session), Settings,
@@ -53,7 +54,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/lock            Lock (sources, the on-phone composer, triggers) and LockActivity (decision #38)
   core/…/lock           LockLayouts: the ranked stack's grammar, validation, fallback
   app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
-  app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet, Edit Home,
+  app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet (+ HistorySheet), Edit Home,
                         SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
                         ask bar and the conversation's text box)
   app/…/term            Terminal: Origami's client for Origami Terminal (binder, copy in/out)

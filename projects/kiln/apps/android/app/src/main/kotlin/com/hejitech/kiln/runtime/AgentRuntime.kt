@@ -69,6 +69,9 @@ sealed interface RuntimeStatus {
  * - **Conversation**: the [timeline] is Kiln's own record (ACP resume doesn't replay history),
  *   saved per session in `files/conversations/`.
  */
+/** One saved conversation, as History lists it. */
+data class ConversationInfo(val id: String, val title: String, val updated: Long, val onPhoneOnly: Boolean)
+
 class AgentRuntime(
     private val context: Context,
     private val settings: SettingsStore,
@@ -125,6 +128,10 @@ class AgentRuntime(
     private var promptJob: Job? = null
 
     override fun currentSessionId(): String = sessionId ?: "none"
+
+    /** Earlier conversations (History): Origami's saved timelines, newest first (decision #51). */
+    private val _conversations = MutableStateFlow<List<ConversationInfo>>(emptyList())
+    val conversations: StateFlow<List<ConversationInfo>> = _conversations.asStateFlow()
 
     fun start() {
         scope.launch { lifecycle.withLock { startLocked() } }
@@ -280,6 +287,67 @@ class AgentRuntime(
         if (acp == null) { promptJob?.cancel(); return }
         scope.launch { runCatching { acp?.cancel(sid) } }
     }
+
+    /** Reopens a saved conversation: the agent resumes its dsh session, Origami its own record. */
+    fun openConversation(id: String) {
+        if (id == sessionId) return
+        scope.launch {
+            lifecycle.withLock {
+                quick.reset(); quickNotes.clear()
+                val client = acp
+                if (id.startsWith(PHONE_SESSION) || client == null) {
+                    // On-phone-model conversations have no dsh session: the record comes back, and
+                    // the main agent (if there is one) starts a new session under it.
+                    if (client != null) sessionId?.let { client.closeSession(it) }
+                    sessionId = id; settings.lastSessionId = id
+                    _timeline.value = loadConversation(id) ?: Timeline()
+                    if (client != null) {
+                        _timeline.update { it.withNotice("This conversation was with the on-phone model only; the main agent starts fresh from here.") }
+                        val t = _timeline.value
+                        openSession(client, resume = null)
+                        _timeline.value = t
+                        File(convDir, "$id.json").delete()
+                        save()
+                    }
+                    refreshConversations()
+                    return@withLock
+                }
+                sessionId?.let { client.closeSession(it) }
+                openSession(client, resume = id)
+                if (sessionId != id) _timeline.update { it.withNotice("That conversation couldn't be reopened with the agent, so this is a new one.") }
+                refreshConversations()
+            }
+        }
+    }
+
+    fun deleteConversation(id: String) {
+        if (id == sessionId) return
+        File(convDir, "$id.json").delete()
+        refreshConversations()
+    }
+
+    fun refreshConversations() {
+        scope.launch(Dispatchers.IO) {
+            _conversations.value = (convDir.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray())
+                .sortedByDescending { it.lastModified() }
+                .mapNotNull { f ->
+                    val id = f.name.removeSuffix(".json")
+                    val t = loadConversation(id) ?: return@mapNotNull null
+                    if (t.items.none { it is com.hejitech.kiln.core.timeline.Item.User }) return@mapNotNull null
+                    ConversationInfo(id, t.title(), f.lastModified(), id.startsWith(PHONE_SESSION))
+                }
+        }
+    }
+
+    /** "About you" (Settings): the person's own instructions, dsh's user-global AGENTS.md in its home. */
+    private val aboutYouFile get() = File(dshHome, "AGENTS.md")
+    fun aboutYou(): String = runCatching { aboutYouFile.readText() }.getOrDefault("")
+    fun setAboutYou(text: String) {
+        runCatching { if (text.isBlank()) aboutYouFile.delete() else { dshHome.mkdirs(); aboutYouFile.writeText(text.trim() + "\n") } }
+    }
+
+    /** Where dsh looks for skills on the phone (Settings → Skills lists and removes them). */
+    fun skillRoots(): List<File> = listOf(File(dshHome, "skills"), File(workspace, ".dsh/skills"), File(workspace, ".agents/skills"))
 
     fun newConversation() {
         scope.launch {

@@ -1,5 +1,6 @@
 package com.hejitech.kiln.ui
 
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -79,7 +80,8 @@ fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (Str
     val p by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 360f), label = "sheet")
     val pc = p.coerceIn(0f, 1f)
     var full by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(open) { if (open) full = false }
+    var history by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { if (open) { full = false; history = false } }
     val fullness by animateFloatAsState(if (full) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 420f), label = "full")
     if (!open && p == 0f) return
     val density = LocalDensity.current
@@ -157,6 +159,7 @@ fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (Str
                     Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(K.dim.copy(alpha = 0.4f)))
                     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Conversation", color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Icon(Icons.Outlined.History, "Conversations", tint = K.dim, modifier = Modifier.clip(CircleShape).clickable { kiln.runtime.refreshConversations(); history = true }.padding(10.dp).size(19.dp))
                         Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { kiln.runtime.newConversation() }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Add, null, tint = K.ember, modifier = Modifier.size(16.dp))
                             Text("New", color = K.ember, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -173,6 +176,7 @@ fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (Str
                     AgentScreen(kiln, onOpenPlugin = onOpenPlugin, onSettings = onSettings)
                 }
             }
+            if (history) GlassSheet(onClose = { history = false }) { HistorySheet(kiln) { history = false } }
         }
     }
 }

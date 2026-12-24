@@ -427,3 +427,16 @@ phone) and phase 2 (an AOSP build) autonomously.*
     `prebuilt/Launcher3QuickStep.apk` exists. It is signed with the same test platform key as Google's
     GSI. Home's ask bar also got the conversation's "+" (#48), which opens the conversation with the
     attach sheet up.
+
+51. **Conversation history, About you and Skills, from the dsh-gaps branch.** An earlier pass at the
+    gaps (`docs/dsh-gaps.md`) lived on a side branch built before #33–#36, with its own loopback
+    bridge into dsh for slash commands and questions. Main has since done those through ACP and
+    Kiln's dsh-acp patch (#35, #36), and the lock screen differently (#38, #46), so the bridge, its
+    model chip, photo path and lock screen were dropped with the branch. Three parts still filled
+    gaps and needed nothing from it: **History** (the clock in the conversation's header lists
+    Origami's saved timelines, titled by the first request; tapping one resumes its dsh session over
+    ACP, and an on-phone-model conversation comes back as a record under a new session), **About
+    you** (Settings: dsh's user-global `$DSH_HOME/AGENTS.md`, which dsh reads with the workspace's
+    own, rewritten each start, at the start of a conversation) and **Skills** (Settings: lists and
+    removes what dsh would load from its skill folders). Checked on the Yoga Tab: a saved
+    conversation reopened from History, About you saved to `dsh-home/AGENTS.md`, Skills empty.
