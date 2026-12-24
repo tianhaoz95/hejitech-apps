@@ -900,3 +900,38 @@ phone) and phase 2 (an AOSP build) autonomously.*
     weather", v5 0.22 against v4 0.02). #75's 16 of 24 came from a different setup, so Indian
     English is not the gap it looked like there. On the Yoga Tab: score 0.85, confirmed by
     Moonshine. `cmu_words.py` now holds the CMUdict additions both scripts need.
+
+93. **Calls Origami holds itself, over internet calling (SIP).** The end state (#91) is "call my
+    doctor and move tomorrow's appointment": the agent dials, talks and listens. A cellular call
+    lets an app speak into it only through some phones' audio drivers, so Origami has its own
+    line first: a small SIP client in `core/…/sip` (RFC 3261 over UDP with digest sign-in, SDP,
+    RTP with G.711 µ-law/A-law, keypad tones as RFC 4733 events, symmetric RTP for NAT; no STUN or
+    ICE). Pure Kotlin, so it is tested on the Mac: unit tests (the RFC 2617 digest example, codec
+    round trips) and `SipLiveTest` against a test PBX (`scripts/sip-test-pbx/`: Asterisk from
+    Ubuntu's packages, run on the Spark). PJSIP and Linphone were left out: both GPL, and a call
+    needs only these pieces.
+
+    - `phone_call_dial` (broker action `call.dial`, capability `call.talk`: HIGH and agent-only,
+      the person approves each call on the sheet, no plugin can place one) dials with the account
+      in Settings → Calls by Origami (server, user, password typed by the person, encrypted like
+      the DeepSeek key; the name Origami says it calls for). It waits for the greeting, then
+      always says "Hi, this is Origami, an AI assistant calling for <name>" before the agent's
+      own first sentence: the disclosure isn't the model's choice.
+    - The rest of the call: `call_say` speaks with Kokoro (#59) and returns the reply once they
+      pause (`CallAudio.nextTurn`: a turn often comes in several pieces), `call_keys` for phone
+      menus, `call_hang_up`, and `call_transcript` as before. Their audio goes through CallAudio's
+      transcript as a pushed feed (no capture permission or call driver needed).
+    - The agent's guide has call manners: short spoken sentences, share only what the call needs,
+      never card numbers or codes, agree to no fees, hang up if they want a human, confirm before
+      goodbye.
+
+    Checked on the Yoga Tab against the test PBX: an echo line heard back Origami's own disclosure;
+    then kiln-gemma4-26b, asked to move tomorrow's appointment, held a five-turn call with a
+    stand-in clinic (recorded prompts, each waiting for Origami to talk and pause): it disclosed,
+    gave the name and date of birth when asked, asked for Tuesday afternoon, heard the slots and
+    reported the result. Gaps it showed: turns take 10–30 s (mostly the model), far too slow for a
+    person; it took "the clinic at 700" for a contact name and searched texts, data and the
+    clipboard before dialling (it dialled once told it was the number); it reported success on the
+    clinic's "you're all set" without repeating the new time back; the calendar isn't written yet.
+    Still to do toward #91's end state: a fast turn loop, writing the calendar, a live view to
+    listen in or take over, and a real provider account (the person's to create).

@@ -59,6 +59,7 @@ class KilnTools(
     private val audit: com.hejitech.kiln.broker.Audit? = null,
     private val lock: com.hejitech.kiln.lock.Lock? = null,
     private val call: com.hejitech.kiln.broker.CallAudio? = null,
+    private val sip: com.hejitech.kiln.broker.SipPhone? = null,
 ) {
     fun all(): List<McpTool> = phoneTools() + pluginTools() + present() + lockTools() + callTools() + (if (terminalOn()) terminalTools() else emptyList())
 
@@ -127,6 +128,38 @@ class KilnTools(
             ) { a -> logged("call.transcript", c.next((a["wait"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 20)) },
             McpTool("call_stop", "Stop listening to the call (it also stops by itself when the call ends).", Schema.obj(props = emptyMap())) { _ ->
                 logged("call.stop", c.stop())
+            },
+        ) + sipTools()
+    }
+
+    /**
+     * A call Origami holds itself (decision #93): `phone_call_dial` asks the person and dials; these
+     * carry the conversation on, for that call only. Each is audited under `call.talk`.
+     */
+    private fun sipTools(): List<McpTool> {
+        val p = sip ?: return emptyList()
+        fun logged(action: String, what: String, r: JsonObject): ToolResult {
+            audit?.record(com.hejitech.kiln.broker.AuditEntry(System.currentTimeMillis(), "agent", action, "call.talk",
+                if (r["error"] != null) "failed" else "allowed", what))
+            return r["error"]?.let { ToolResult.error((it as JsonPrimitive).content) } ?: ToolResult.ok(r.toString())
+        }
+        fun JsonObject.int(k: String, d: Int) = (this[k] as? JsonPrimitive)?.content?.toIntOrNull() ?: d
+        fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.content.orEmpty()
+        val listen = "listen" to Schema.int("Seconds to wait for them to start answering, 0 to 60 (default 15)")
+        return listOf(
+            McpTool(
+                "call_say",
+                "Say something on the call phone_call_dial placed, in Origami's voice, then hear their reply: returns `said`, " +
+                    "what they answered (once they've paused). Keep it to one or two short spoken sentences.",
+                Schema.obj(listOf("text"), mapOf("text" to Schema.str("What to say, as you'd say it aloud"), listen)),
+            ) { a -> logged("call.say", "Said on the call: ${a.text("text").take(120)}", p.say(a.text("text"), a.int("listen", 15).coerceIn(0, 60))) },
+            McpTool(
+                "call_keys",
+                "Press keypad keys on the call (phone menus, extensions), then hear what they say next.",
+                Schema.obj(listOf("keys"), mapOf("keys" to Schema.str("Keys to press: 0-9, * and #"), listen)),
+            ) { a -> logged("call.keys", "Pressed ${a.text("keys")} on the call", p.keys(a.text("keys"), a.int("listen", 10).coerceIn(0, 60))) },
+            McpTool("call_hang_up", "End the call phone_call_dial placed (say goodbye with call_say first).", Schema.obj(props = emptyMap())) { _ ->
+                logged("call.hangup", "Hung up the call", p.hangUp())
             },
         )
     }

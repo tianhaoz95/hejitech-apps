@@ -191,7 +191,7 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
         /** How the broker words a refusal on the approval sheet (Broker). */
         private const val DECLINED = "the person did not allow"
         private val OPEN_TOOLS = setOf("plugin_open", "plugin_list")
-        private val MAIN_ONLY = setOf("phone_net_fetch", "phone_call_audio")
+        private val MAIN_ONLY = setOf("phone_net_fetch", "phone_call_audio", "phone_call_dial")
         private const val SPEAK = "phone_speak"
         private val SPEECH = Regex("""\b(out loud|aloud|speak|pronounce)\b|^\s*(please\s+)?say\b|\bsay (it|that|this)\b""", RegexOption.IGNORE_CASE)
         private val STAMP = Regex("""^\[[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}]\s*""")

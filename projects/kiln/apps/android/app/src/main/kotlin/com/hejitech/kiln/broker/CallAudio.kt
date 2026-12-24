@@ -56,7 +56,7 @@ class CallAudio(
 ) {
     data class Line(val at: String, val text: String)
 
-    private class Session(val side: String, val started: Long) {
+    internal class Session(val side: String, val started: Long) {
         val lines = ArrayList<Line>()
         var read = 0
         val changed = MutableStateFlow(0)
@@ -118,18 +118,8 @@ class CallAudio(
         val s = Session(side, System.currentTimeMillis())
         session = s
         notice(true)
-        // Short pieces: a turn in a conversation ("Hello, Dr. Lee's office") is often a second or two.
-        val chunks = CallChunks(Dictation.RATE, minSec = 1.0, maxSec = 12.0, pauseSec = 0.8)
-        val pieces = Channel<CallChunks.Piece>(Channel.UNLIMITED)
-        scope.launch {
-            for (p in pieces) {
-                val words = runCatching { hear(p.audio).trim() }.getOrElse { Log.w(TAG, "speech model", it); "" }
-                if (words.isNotEmpty()) synchronized(s) { s.lines.add(Line(CallChunks.stamp(p.startSec), words)) }
-                s.changed.value++
-            }
-            s.done = true
-            s.changed.value++
-        }
+        val chunks = chunker()
+        val pieces = transcribe(s)
         s.job = scope.launch {
             val total = minutes * 60 * Dictation.RATE
             val frame = Dictation.RATE / 10
@@ -172,6 +162,78 @@ class CallAudio(
                 Log.i(TAG, "call audio ended (${s.ended}) after ${"%.1f".format(s.heardSec)} s, ${s.lines.size} lines ($side)")
             }
         }
+    }
+
+    // Short pieces: a turn in a conversation ("Hello, Dr. Lee's office") is often a second or two.
+    private fun chunker() = CallChunks(Dictation.RATE, minSec = 1.0, maxSec = 12.0, pauseSec = 0.8)
+
+    /** Writes down each piece sent to the channel, in order; closing it marks the session [Session.done]. */
+    private fun transcribe(s: Session): Channel<CallChunks.Piece> {
+        val pieces = Channel<CallChunks.Piece>(Channel.UNLIMITED)
+        scope.launch {
+            for (p in pieces) {
+                val words = runCatching { hear(p.audio).trim() }.getOrElse { Log.w(TAG, "speech model", it); "" }
+                if (words.isNotEmpty()) synchronized(s) { s.lines.add(Line(CallChunks.stamp(p.startSec), words)) }
+                s.changed.value++
+            }
+            s.done = true
+            s.changed.value++
+        }
+        return pieces
+    }
+
+    /**
+     * A call Origami holds itself (SIP, decision #93): the other side's audio is pushed in as it
+     * arrives (16 kHz, any frame size) instead of recorded, so no capture permission or call driver
+     * is needed. The agent reads it with the same `call_transcript`.
+     */
+    inner class Feed internal constructor(private val s: Session) {
+        private val chunks = chunker()
+        private val pieces = transcribe(s)
+        private var samples = 0L
+
+        fun push(frame: FloatArray) {
+            if (s.ended != null) return
+            chunks.add(frame).forEach { pieces.trySend(it) }
+            samples += frame.size
+            s.heardSec = samples.toDouble() / Dictation.RATE
+        }
+
+        fun end(why: String) {
+            if (s.ended != null) return
+            chunks.flush()?.let { pieces.trySend(it) }
+            pieces.close()
+            s.ended = why
+            Log.i(TAG, "call ended ($why) after ${"%.1f".format(s.heardSec)} s, ${s.lines.size} lines")
+        }
+    }
+
+    /** Starts writing down a call Origami holds itself; replaces whatever was being listened to. */
+    fun feed(side: String = "them"): Feed {
+        session?.job?.cancel()
+        val s = Session(side, System.currentTimeMillis())
+        session = s
+        return Feed(s)
+    }
+
+    /**
+     * The other side's next turn: waits up to [waitSec] for them to start, then until they've been
+     * quiet for [quietSec] (a turn often comes as several pieces cut at short pauses), and returns
+     * it as [next] does.
+     */
+    suspend fun nextTurn(waitSec: Int, quietSec: Double = 1.6): JsonObject {
+        val s = session ?: return next(0)
+        val started = withTimeoutOrNull(waitSec.coerceIn(0, 120) * 1000L) {
+            s.changed.first { synchronized(s) { s.read < s.lines.size } || s.done }
+        }
+        if (started != null) {
+            val cap = System.currentTimeMillis() + 30_000
+            while (!s.done && System.currentTimeMillis() < cap) {
+                val v = s.changed.value
+                if (withTimeoutOrNull((quietSec * 1000).toLong()) { s.changed.first { it != v } } == null) break
+            }
+        }
+        return next(0)
     }
 
     /**

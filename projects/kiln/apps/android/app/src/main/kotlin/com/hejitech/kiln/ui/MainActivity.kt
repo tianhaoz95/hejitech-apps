@@ -142,6 +142,10 @@ class MainActivity : ComponentActivity() {
         if (!com.hejitech.kiln.BuildConfig.DEBUG) return
         val kiln = Kiln.get(this)
         var restart: kotlinx.coroutines.Job? = null
+        // "server|user|password|caller name": a test calling account (decision #93), e.g. the test PBX.
+        i.getStringExtra("sip")?.split('|')?.takeIf { it.size >= 3 }?.let { p ->
+            kiln.calls.save(com.hejitech.kiln.broker.CallingAccount(server = p[0], user = p[1], password = p[2], callerName = p.getOrElse(3) { "" }))
+        }
         // "name|url": adds a connector (no token) unless one has that URL, then restarts the agent.
         i.getStringExtra("connector")?.split('|', limit = 2)?.takeIf { it.size == 2 }?.let { (n, u) ->
             if (kiln.connectors.list.value.none { it.url == u }) kiln.connectors.add(n, u, "")

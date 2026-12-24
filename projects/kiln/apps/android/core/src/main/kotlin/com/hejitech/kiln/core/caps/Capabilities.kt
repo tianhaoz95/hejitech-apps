@@ -46,6 +46,7 @@ object Capabilities {
         Capability("sms.read", "Read texts", Risk.HIGH, "Read your text messages, including codes (you confirm each time)"),
         Capability("phone.call", "Phone calls", Risk.HIGH, "Place phone calls (you confirm each one)"),
         Capability("call.audio", "Call audio", Risk.HIGH, "Hear the call in progress and write down what's said (you confirm each call)", agentOnly = true),
+        Capability("call.talk", "Calls by Origami", Risk.HIGH, "Call over the internet and talk with whoever answers, for you (you confirm each call)", agentOnly = true),
     )
 
     private val byId = all.associateBy { it.id }

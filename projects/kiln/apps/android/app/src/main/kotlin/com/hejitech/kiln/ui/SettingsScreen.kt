@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.GridView
@@ -205,6 +206,13 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                 }
                 Divider()
             }
+            val calling by kiln.calls.account.collectAsState()
+            ListRow(Icons.Outlined.Call, "Calls by Origami", { sheet = "calls" }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (calling.ready) calling.user else "Set up", color = K.dim, fontSize = 13.sp); Chevron()
+                }
+            }
+            Divider()
             ListRow(Icons.Outlined.Person, "About you", { sheet = "about" }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (kiln.runtime.aboutYou().isBlank()) "Add" else "Set", color = K.dim, fontSize = 13.sp); Chevron()
@@ -267,6 +275,7 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
             "model" -> GlassSheet(onClose = { sheet = null }) { ModelSheet(s) { n -> apply(n); sheet = null } }
             "connectors" -> GlassSheet(onClose = { sheet = null }) { ConnectorsSheet(kiln, onClose = { sheet = null }) { kiln.runtime.restart(); sheet = null } }
             "about" -> GlassSheet(onClose = { sheet = null }) { AboutYouSheet(kiln) { sheet = null } }
+            "calls" -> GlassSheet(onClose = { sheet = null }) { CallsSheet(kiln.calls.account.value) { kiln.calls.save(it); sheet = null } }
             "skills" -> GlassSheet(onClose = { sheet = null }) { SkillsSheet(kiln) { sheet = null } }
             "log" -> GlassSheet(onClose = { sheet = null }) {
                 Text("Runtime log", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
@@ -304,6 +313,33 @@ private fun ModelSheet(initial: ModelSettings, onSave: (ModelSettings) -> Unit) 
         modifier = Modifier.padding(top = 16.dp).fillMaxWidth().clip(CircleShape).background(K.ember).clickable { onSave(s) }.padding(vertical = 13.dp),
     )
     Text("Keys stay on this phone, encrypted.", color = K.faint, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+}
+
+/**
+ * The internet calling (SIP) account Origami places its own calls with (decision #93): any
+ * provider that gives SIP credentials. The password is the person's to type; it stays encrypted.
+ */
+@Composable
+private fun CallsSheet(initial: com.hejitech.kiln.broker.CallingAccount, onSave: (com.hejitech.kiln.broker.CallingAccount) -> Unit) {
+    var a by remember { mutableStateOf(initial) }
+    Text("Calls by Origami", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Text(
+        "Origami can call a business for you and hold the conversation: it says it's an AI assistant, and asks you before every call. " +
+            "It calls over the internet, with an account from any SIP calling provider.",
+        color = K.dim, fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+    )
+    GlassField("Server", a.server, placeholder = "sip.example.com") { a = a.copy(server = it) }
+    GlassField("User name", a.user) { a = a.copy(user = it) }
+    GlassField("Password", a.password, secret = true) { a = a.copy(password = it) }
+    GlassField("Your name · said on calls", a.callerName, placeholder = "\"an AI assistant calling for …\"") { a = a.copy(callerName = it) }
+    GlassField("Sign-in name · if different", a.authUser, placeholder = "Same as user name") { a = a.copy(authUser = it) }
+    GlassField("Port", a.port.toString()) { v -> v.toIntOrNull()?.let { a = a.copy(port = it.coerceIn(1, 65535)) } }
+    Text(
+        "Save", color = K.onEmber, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.padding(top = 16.dp).fillMaxWidth().clip(CircleShape).background(K.ember).clickable { onSave(a) }.padding(vertical = 13.dp),
+    )
+    Text("The password stays on this phone, encrypted.", color = K.faint, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
 }
 
 @Composable
