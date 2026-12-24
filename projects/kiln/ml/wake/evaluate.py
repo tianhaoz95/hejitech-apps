@@ -20,8 +20,13 @@ inp = sess.get_inputs()[0].name
 THRESHOLDS = {"Low": 0.7, "Normal": 0.5, "High": 0.3}
 
 
+# openWakeWord exports its classifier for one window at a time (as the phone runs it); a model
+# with a free batch dimension takes 4096.
+BATCH = 4096 if not isinstance(sess.get_inputs()[0].shape[0], int) else sess.get_inputs()[0].shape[0]
+
+
 def scores(windows):
-    return np.concatenate([sess.run(None, {inp: windows[i : i + 4096]})[0].reshape(-1) for i in range(0, len(windows), 4096)])
+    return np.concatenate([sess.run(None, {inp: windows[i : i + BATCH]})[0].reshape(-1) for i in range(0, len(windows), BATCH)])
 
 
 result = {"model": os.path.basename(model_path)}

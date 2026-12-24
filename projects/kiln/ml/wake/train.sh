@@ -32,12 +32,19 @@ if [[ $MAC == 1 ]]; then
 fi
 
 run() { # stage name, command inside the container
-  ssh "$HOST" "mkdir -p $BULK/logs && docker run --rm --gpus all --ipc=host -e CUDA=1 \
+  # piper-phonemize has no arm64 Linux wheel for the container's Python: its -cross build does (as on
+  # the Mac). openwakeword needs tflite-runtime on Linux (no such wheel either): installed without its
+  # dependencies, which training doesn't use (it runs the ONNX feature models). The container lacks
+  # torchaudio, and PyPI's doesn't load against NVIDIA's own torch build: PyTorch's matched CUDA 13
+  # arm64 wheels (torch, torchaudio, torchvision 2.10) replace it, and are pinned for the rest.
+  # torch ≥ 2.6 loads checkpoints weights-only: piper's voice (the pinned rhasspy file the Mac run
+  # loads with torch 2.5) is a whole pickled model, so the old default is restored for this run.
+  ssh "$HOST" "set -o pipefail; mkdir -p $BULK/logs && docker run --rm --gpus all --ipc=host -e CUDA=1 -e TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 -e PYTHONDONTWRITEBYTECODE=1 \
     -v $BULK:/data -v \$HOME/$CODE:/work -v $BULK/pip:/root/.cache/pip -w /work $IMAGE \
-    bash -lc 'pip install -q -r /work/requirements.txt 2>&1 | tail -2; $2' 2>&1 | tee $BULK/logs/$1.log"
+    bash -lc 'set -e; sed -e s/^piper-phonemize\$/piper-phonemize-cross/ -e /^openwakeword/d /work/requirements.txt > /tmp/req.txt; pip install -q --index-url https://download.pytorch.org/whl/cu130 torch==2.10.0 torchaudio==2.10.0 torchvision==0.25.0 2>&1 | tail -2; pip list --format=freeze 2>/dev/null | grep -E \"^(torch|torchaudio|torchvision|numpy)==\" > /tmp/pin.txt; pip install -q --no-deps openwakeword==0.6.0 2>&1 | tail -2; pip install -q -c /tmp/pin.txt scikit-learn requests -r /tmp/req.txt 2>&1 | tail -2; $2' 2>&1 | tee $BULK/logs/$1.log"
 }
 
-sync() { ssh "$HOST" "mkdir -p $CODE/real $BULK"; rsync -a --delete --exclude real/ --exclude eval.json "$HERE/" "$HOST:$CODE/"; rsync -a "$HERE/real/" "$HOST:$CODE/real/"; }
+sync() { ssh "$HOST" "mkdir -p $CODE/real $BULK"; rsync -a --delete --exclude real/ --exclude eval.json --exclude __pycache__/ "$HERE/" "$HOST:$CODE/"; rsync -a "$HERE/real/" "$HOST:$CODE/real/"; rsync -a "$HERE/../../runtime/wake-model.lock" "$HOST:$CODE/"; }
 
 do_setup() {
   if [[ $MAC == 1 ]]; then
@@ -65,12 +72,12 @@ if [[ $MAC == 1 ]]; then
   }
   sync() { :; }
   do_prepare() { run prepare "python prepare.py $DATA"; }
-  TRAIN="python $DATA/openWakeWord/openwakeword/train.py --training_config $ROOT/hey_ori.yaml"
+  TRAIN="python $HERE/oww.py $DATA/openWakeWord/openwakeword/train.py --training_config $ROOT/hey_ori.yaml"
   do_evaluate() { run evaluate "python evaluate.py $DATA/out/hey_ori.onnx $DATA $HERE/real $DATA/out/eval.json"; }
   do_fetch() { mkdir -p "$KILN/runtime/wake"; cp "$DATA/out/hey_ori.onnx" "$KILN/runtime/wake/"; cp "$DATA/out/eval.json" "$HERE/eval.json"; shasum -a 256 "$KILN/runtime/wake/hey_ori.onnx"; cat "$HERE/eval.json"; }
 else
 do_prepare() { run prepare "python /work/prepare.py /data"; }
-TRAIN="python /data/openWakeWord/openwakeword/train.py --training_config /work/hey_ori.yaml"
+TRAIN="python /work/oww.py /data/openWakeWord/openwakeword/train.py --training_config /work/hey_ori.yaml"
 fi
 # The same on both: openWakeWord's trainer, with the config for where it runs.
 do_generate() { run generate "$TRAIN --generate_clips"; }

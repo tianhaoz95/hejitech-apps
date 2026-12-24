@@ -662,3 +662,16 @@ phone) and phase 2 (an AOSP build) autonomously.*
     The sheet now says "in 2 minutes" for a relative time, and the result carries a `say` line
     ("It rings at 11:30 AM, in 2 minutes.") for the model to repeat. Checked on the Yoga Tab
     through the debug MCP server: "Set an alarm "tea" in 1 hour 30 minutes"; the result as above.
+
+71. **"Hey Ori" trains end to end on the Spark.** `ml/wake/train.sh` (#44) had never finished there.
+    In NVIDIA's arm64 PyTorch container: piper-phonemize's `-cross` build; openwakeword without
+    its dependencies (no tflite-runtime wheel); PyTorch's own CUDA 13 wheels of torch, torchaudio
+    and torchvision 2.10, pinned for the rest; the old checkpoint loading for piper's voice
+    (`TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD`). `oww.py` runs openWakeWord's trainer with what it lacks:
+    CMUdict pronunciations for "hey," and "orrie" (its DeepPhonemizer download is gone), the two
+    feature models in each new container (`feature_models.py`, also used by `prepare.py`), audio
+    read with soundfile (torchaudio 2.10 needs FFmpeg's TorchCodec), and no TFLite conversion.
+    `evaluate.py` runs the classifier one window at a time, as exported and as the phone does.
+    First model (60,000 synthetic clips, 10 h of LibriSpeech for false wakes): recall on 4,000
+    held-out synthetic clips 27% / 32% / 37% at Low / Normal / High, 0 / 0.1 / 0.4 false wakes
+    an hour. Not good enough to ship; the model isn't in the app yet.
