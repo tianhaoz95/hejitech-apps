@@ -742,8 +742,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
     don't have a shopping list". `Router.opens` takes a request that is only "open/show/launch/start
     (my|the) X (app)" where X is one installed plugin's name or id, and the quick lane opens it
     straight away ("Opened Shopping list." · "on this phone", no model). Anything more ("…and add
-    eggs") still goes to the model, which now gets the installed plugins (names and ids) with the
-    date in each message. On the Yoga Tab: the shopping list, tea timer and habit tracker opened at once.
+    eggs") still goes to the model. On the Yoga Tab: the shopping list, tea timer and habit tracker
+    opened at once. (The model was also given the installed plugins in each message; #83 took that out.)
 
 80. **The time, as a person says it.** `phone_device_status` gave only `localTime`, an ISO string the
     phone's model read out: "It is 12:52 PM (2026-12-24T12:52:32.752679)". It now leads with `time`
@@ -770,3 +770,12 @@ phone) and phase 2 (an AOSP build) autonomously.*
     phone both say the image is needed. On the Yoga Tab: "make the screen dimmer" 102 → 62 of 255;
     "is wifi on?" answered without a sheet; "turn off wifi" and "turn wifi back on" each asked once and
     worked. Do Not Disturb isn't here: Android keeps its policy access to itself.
+
+83. **Stray words get a question, not an action.** After "hey Ori", noise can come back from the speech
+    model as "said it" or "you", and the quick lane acted on it (device status, speaking "said it").
+    Its prompt now says speech can mishear: a message that isn't a request gets a short question
+    and no tool. Testing it showed #79's list of installed plugins in each message misled the 2B
+    model: "said it" opened the habit tracker and "battery" answered "the Habit Tracker, Shopping
+    list, and Tea Timer plugins are open". The list is gone (the direct open doesn't need it). On
+    the Yoga Tab: "said it" and "you" → "What would you like me to do?"; "battery", "flashlight",
+    "what time is it?", volume, timer, Wi-Fi status and "open the tea timer" as before.

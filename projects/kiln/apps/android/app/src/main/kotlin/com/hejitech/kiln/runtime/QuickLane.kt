@@ -89,7 +89,7 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
         phone.chat(body(buildJsonArray { add(system()); add(msg("user", "[warm-up] hello")) }, toolSpecs(laneTools()), maxTokens = 1))
     }
 
-    /** [plugins]: the installed plugins, id to name: opened directly, and named to the model (#79). */
+    /** [plugins]: the installed plugins, id to name: "open X" opens one without the model (#79). */
     suspend fun run(text: String, emit: (AcpUpdate) -> Unit, plugins: Map<String, String> = emptyMap()): Outcome {
         val list = laneTools()
         val replyId0 = "quick-${System.nanoTime()}"
@@ -110,8 +110,9 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
         val now = SimpleDateFormat("EEE d MMM yyyy, HH:mm", Locale.US).format(Date())
         val messages = mutableListOf<JsonElement>(system())
         history.forEach { (u, a) -> messages += msg("user", u); messages += msg("assistant", a) }
-        val installed = plugins.entries.take(20).joinToString(", ") { (id, name) -> "$name (id $id)" }
-        messages += msg("user", "[$now]" + (if (installed.isNotEmpty()) " [plugins: $installed]" else "") + " $text")
+        // Not the installed plugins: with their names in the message the 2B model opened them for
+        // anything ("battery" → "the Habit Tracker, Shopping list and Tea Timer are open", #83).
+        messages += msg("user", "[$now] $text")
         val done = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         var failures = 0
@@ -190,9 +191,11 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
         private val SYSTEM = """
             You are Origami, the agent that is this phone's operating system, running on the phone itself.
             Do what the person asks right away with your tools, then answer in one short sentence.
-            Each message starts with the current date and time in brackets, then the installed plugins.
+            Each message starts with the current date and time in brackets.
             Call hand_off when the request needs building, changing or fixing a plugin (the phone's apps),
             several steps of work, the web, or anything your tools can't do, and when you're unsure.
+            Speech can mishear: if the message isn't a request (a stray word or two, like "said it"),
+            use no tool and ask in a few words what the person would like.
         """.trimIndent()
     }
 }
