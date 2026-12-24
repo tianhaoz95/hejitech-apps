@@ -119,7 +119,10 @@ kiln.glance(null);                                                   // nothing 
 No capability needed. Publish one on first load too, so the card isn't empty.
 
 Optionally define `window.kilnSelfTest = async () => { … }`: Origami runs it during the install test
-(with mocked capabilities); throw to fail the install.
+(with mocked capabilities); throw to fail the install. Origami then reads the page as the person
+would, once as it opens and again after tapping each of its first buttons and checkboxes: text
+showing `NaN`, `undefined`, `[object Object]` or `Invalid Date` fails the install, with the words
+around it. Start counts at 0, parse stored numbers, and give every value a default.
 
 ### Design: plugins are part of Origami
 

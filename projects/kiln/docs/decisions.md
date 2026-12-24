@@ -573,3 +573,15 @@ phone) and phase 2 (an AOSP build) autonomously.*
     the committed updates, so the live row gives way to the real message without a gap.
     Checked on the Yoga Tab with qwen3-14b (habit tracker): thinking 1.6 KB → write 405 chars → 3.4 KB,
     then the install sheet; installed first time.
+
+61. **The install test reads the page.** qwen3-14b's habit tracker passed its own `kilnSelfTest`
+    and went to Home, where ticking the first habit turned its total into "NaN". Origami now
+    checks what the person would see (`SCREEN_CHECK` in AgentRuntime): after the self-test it reads
+    the page's text, then taps each of the first 8 buttons and checkboxes once (skipping ones that
+    delete, reset or sign out) and reads it again. `NaN`, `undefined`, `[object Object]` or
+    `Invalid Date` fail the install with the words around them and the control that caused it
+    ("the page shows "NaN" after tapping "Morning Exercise": "…Your Daily Habits NaN Morning…""),
+    the same way an undeclared capability does, so the agent sees the bug before the person does.
+    The test page is headless with mocked capabilities, so the taps change nothing real. The
+    agent's guide says so and asks for defaults. Checked on the Yoga Tab: re-installing that
+    habit tracker now fails with the message above.

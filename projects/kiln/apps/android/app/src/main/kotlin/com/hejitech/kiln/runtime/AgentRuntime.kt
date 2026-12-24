@@ -470,6 +470,8 @@ class AgentRuntime(
             null,
         )
         delay(2000)
+        web.evaluateJavascript(SCREEN_CHECK, null)
+        delay(5000)
         web.destroy()
         PluginTestResult(report.errors.toList(), report.actions.toList(), report.logs.toList())
     }
@@ -578,3 +580,38 @@ class AgentRuntime(
 private const val SYSTEM_NODE = "/system/bin/kiln-node"
 /** Conversations held only by Kiln (no dsh session): the phone's model alone. */
 private const val PHONE_SESSION = "phone-"
+
+/**
+ * The install test's screen check (decision #61): what a broken plugin shows the person. The page
+ * as loaded, then after tapping each of its first controls once (not ones that delete or reset),
+ * must not read NaN, undefined, [object Object] or Invalid Date. Each finding fails the install
+ * with the words around it, so the agent can find the bug.
+ */
+private val SCREEN_CHECK = """
+    (async () => {
+      const BAD = /(^|[^A-Za-z])(NaN|undefined|\[object Object\]|Invalid Date)(?![A-Za-z])/;
+      const seen = new Set();
+      const look = (when) => {
+        const t = (document.body && document.body.innerText || '').replace(/\s+/g, ' ');
+        const m = BAD.exec(t); if (!m) return true;
+        const at = m.index + m[1].length, near = t.slice(Math.max(0, at - 40), at + m[2].length + 40).trim();
+        const key = when + m[2]; if (seen.has(key)) return false; seen.add(key);
+        KilnNative.log('error', 'the page shows "' + m[2] + '" ' + when + ': "…' + near + '…"');
+        return false;
+      };
+      // A checkbox's own value is "on": name it by its label, or the text of the row it sits in.
+      const name = (el) => ((el.getAttribute('aria-label') || (el.tagName === 'INPUT'
+          ? ((el.closest('label') || {}).innerText || (el.parentElement || {}).innerText || el.type)
+          : (el.innerText || el.value || el.tagName))) + '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!look('when it opens')) return;
+      const risky = /delete|remove|reset|clear|erase|forget|sign out|log out/i;
+      const controls = [...document.querySelectorAll('button, input[type=checkbox], input[type=radio], [role=button], [role=switch], [role=checkbox]')]
+        .filter(el => !el.disabled && !risky.test(name(el))).slice(0, 8);
+      for (const el of controls) {
+        const label = name(el);
+        try { el.click(); } catch (e) { KilnNative.log('error', 'tapping "' + label + '" threw: ' + (e && e.message || e)); continue; }
+        await new Promise(r => setTimeout(r, 400));
+        if (!look('after tapping "' + label + '"')) return;
+      }
+    })()
+""".trimIndent()
