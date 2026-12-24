@@ -792,3 +792,13 @@ phone) and phase 2 (an AOSP build) autonomously.*
     ("v1 · data:shopping-list vibrate"); `Capabilities.label` gives the catalog's names: "v1 · Your
     data (shopping-list) · Vibrate", "v5 · Vibrate · Notifications · Alarms and reminders · Your data
     (tea-timer)" on the Yoga Tab.
+
+86. **The quick lane speaks only when asked.** The 2B model called `phone_speak` for plain answers
+    ("3 plus 3 is 6", out loud as well as on screen). A prompt rule was tried both ways: "only when
+    asked" stopped the arithmetic but also "say good morning out loud" (which then echoed the
+    message's "[Thu 24 Dec 2026, 14:13]"); "when asked, call it" brought the arithmetic back. Now
+    code decides: `phone_speak` is offered only when the request asks for speech ("out loud",
+    "aloud", "speak", "say …"), and it sits last in the tool list so leaving it out keeps the model
+    server's cached prompt prefix. An echoed date stamp is stripped from replies. The debug extra
+    `newConversation` now starts a new conversation on its own too (it only did with `provider`).
+    `scripts/test-quick-lane.sh` checks both cases: 12 passed on the Yoga Tab.

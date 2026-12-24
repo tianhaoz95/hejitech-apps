@@ -45,8 +45,11 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
     fun reset() = history.clear()
 
     // The web is the main agent's: a 2B model guesses URLs (seen on the phone: weather.com 404s).
-    private fun laneTools(): List<McpTool> =
+    // phone_speak only when the request asks for speech (#86): offered always, the 2B model read every
+    // answer aloud ("3 plus 3 is 6"). It goes last, so leaving it out keeps the cached prompt prefix.
+    private fun laneTools(speech: Boolean = false): List<McpTool> =
         tools().filter { (it.name.startsWith("phone_") && it.name !in MAIN_ONLY) || it.name in OPEN_TOOLS }
+            .filter { speech || it.name != SPEAK }.sortedBy { it.name == SPEAK }
 
     private fun toolSpecs(list: List<McpTool>) = buildJsonArray {
         list.forEach { t ->
@@ -91,7 +94,7 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
 
     /** [plugins]: the installed plugins, id to name: "open X" opens one without the model (#79). */
     suspend fun run(text: String, emit: (AcpUpdate) -> Unit, plugins: Map<String, String> = emptyMap()): Outcome {
-        val list = laneTools()
+        val list = laneTools(speech = SPEECH.containsMatchIn(text))
         val replyId0 = "quick-${System.nanoTime()}"
         com.hejitech.kiln.core.route.Router.opens(text, plugins)?.let { id ->
             val tool = list.firstOrNull { it.name == "plugin_open" } ?: return@let
@@ -122,7 +125,8 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
             val m = r["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
                 ?: return Outcome.Failed("the on-phone model returned no message")
             val calls = (m["tool_calls"] as? JsonArray).orEmpty()
-            val content = (m["content"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            // The 2B model sometimes repeats the message's "[Thu 24 Dec 2026, 14:13]" before its answer.
+            val content = (m["content"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().replace(STAMP, "").trim()
             if (calls.isEmpty()) {
                 if (content.isEmpty()) return Outcome.HandOff("the on-phone model had no answer")
                 emit(AcpUpdate.MessageChunk(replyId, content))
@@ -188,6 +192,9 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
         private const val DECLINED = "the person did not allow"
         private val OPEN_TOOLS = setOf("plugin_open", "plugin_list")
         private val MAIN_ONLY = setOf("phone_net_fetch")
+        private const val SPEAK = "phone_speak"
+        private val SPEECH = Regex("""\b(out loud|aloud|speak|pronounce)\b|^\s*(please\s+)?say\b|\bsay (it|that|this)\b""", RegexOption.IGNORE_CASE)
+        private val STAMP = Regex("""^\[[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}]\s*""")
         private val SYSTEM = """
             You are Origami, the agent that is this phone's operating system, running on the phone itself.
             Do what the person asks right away with your tools, then answer in one short sentence.

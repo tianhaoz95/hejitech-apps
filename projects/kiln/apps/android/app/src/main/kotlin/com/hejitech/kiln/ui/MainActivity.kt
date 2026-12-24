@@ -160,6 +160,8 @@ class MainActivity : ComponentActivity() {
             )
             restart = kiln.runtime.restart(fresh = i.getBooleanExtra("newConversation", false))
         }
+        // Without a provider (no restart), a new conversation still starts: test scripts rely on it.
+        if (restart == null && i.getBooleanExtra("newConversation", false)) restart = kiln.runtime.newConversation()
         i.getStringExtra("theme")?.let { kiln.settings.setTheme(it) }
         // "Hey Ori" (decision #44): `wakeName` tests a stand-in model's phrase ("jarvis", "-" for Ori);
         // `wake` turns the listener on or off.

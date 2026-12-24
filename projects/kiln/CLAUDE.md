@@ -88,7 +88,7 @@ adb install -r terminal/build/outputs/apk/debug/terminal-debug.apk   # first: it
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 node scripts/test-terminal.mjs                   # 13 checks: Alpine, apk add, copy in/out, isolation
 node scripts/test-device.mjs                     # 22 checks on the attached phone, no model needed
-scripts/test-quick-lane.sh                       # 10 everyday requests on the on-phone model (declines every sheet)
+scripts/test-quick-lane.sh                       # 12 everyday requests on the on-phone model (declines every sheet)
 KILN_LOCAL=qwen3:14b scripts/ask.sh --new "Build me a tea timer"   # drive the agent (Ollama on this Mac)
 scripts/aosp_prebuilt.sh [debug]                 # fill aosp/…/prebuilt from a build
 scripts/aosp_emulator.sh                         # phase 2 layout on the AOSP emulator + checks

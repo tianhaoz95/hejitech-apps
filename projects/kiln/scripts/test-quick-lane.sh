@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks the quick lane (the on-phone model, decision #84) on the attached device with everyday
+# Checks the quick lane (the on-phone model, decisions #84, #86) on the attached device with everyday
 # requests: each goes to a new conversation, every approval sheet is declined (nothing rings, no
 # Wi-Fi goes off), and the tool rows and reply are checked. Needs a debug build, the on-phone model
 # ready and a plugin whose name is in OPEN_PLUGIN (default "Tea Timer", or pass none to skip).
@@ -62,7 +62,9 @@ check "Make the screen dimmer"        "phone brightness"
 check "Is wifi on?"                   "phone wifi"                  "the person did not allow"
 check "Set a timer for 10 minutes"    "phone alarm set"
 check "What is on my calendar today?" "phone calendar events"
-check "What is 17 times 23?"          "391"
+check "What is 3 plus 3?"             "6"                           "phone speak"
+check "What is 17 times 23?"          "391"                         "phone speak"
+check "Say good morning out loud"     "phone speak"                 "^\\["
 check "Said it"                       "\\?"                         "^phone "
 # Opening shows the plugin itself: its header row is "v<N> · <capabilities>".
 [ "$OPEN_PLUGIN" != none ] && { check "Open the $(echo "$OPEN_PLUGIN" | tr 'A-Z' 'a-z')" "^v[0-9]+ · "; adb shell input keyevent KEYCODE_BACK; sleep 1; }

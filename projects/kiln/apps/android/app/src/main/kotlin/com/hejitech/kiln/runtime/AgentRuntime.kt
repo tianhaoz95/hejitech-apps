@@ -371,7 +371,7 @@ class AgentRuntime(
     /** Where dsh looks for skills on the phone (Settings → Skills lists and removes them). */
     fun skillRoots(): List<File> = listOf(File(dshHome, "skills"), File(workspace, ".dsh/skills"), File(workspace, ".agents/skills"))
 
-    fun newConversation() {
+    fun newConversation(): kotlinx.coroutines.Job =
         scope.launch {
             lifecycle.withLock {
                 quick.reset(); quickNotes.clear()
@@ -385,7 +385,6 @@ class AgentRuntime(
                 openSession(client, resume = null)
             }
         }
-    }
 
     /**
      * Changes this conversation's model or reasoning effort ([configId] `model` | `reasoning_effort`)
