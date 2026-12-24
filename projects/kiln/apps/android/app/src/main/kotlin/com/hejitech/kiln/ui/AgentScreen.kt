@@ -94,9 +94,7 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
         }
         val phone by kiln.phoneModel.status.collectAsState()
         val model by kiln.runtime.model.collectAsState()
-        StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model)) {
-            OptionChips(kiln, enabled = status == RuntimeStatus.Ready || status == RuntimeStatus.Working)
-        }
+        StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model))
         Composer(
             kiln,
             busy = status == RuntimeStatus.Working,
@@ -105,6 +103,7 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
                 kiln.runtime.prompt(text, attached.filterIsInstance<com.hejitech.kiln.runtime.Attachment.Photo>().map { it.file }, attached)
             },
             onStop = { kiln.runtime.cancel() },
+            onSettings = onSettings,
         )
     }
 }
@@ -232,7 +231,7 @@ private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: Strin
 }
 
 @Composable
-private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (String, List<com.hejitech.kiln.runtime.Attachment>) -> Unit, onStop: () -> Unit) {
+private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (String, List<com.hejitech.kiln.runtime.Attachment>) -> Unit, onStop: () -> Unit, onSettings: () -> Unit) {
     // The text box doubles as the recorder (decision #27): the mic turns it into ✕ · wave · ✓ with
     // the words typing themselves in; ✓ leaves them here to fix or send.
     val voice = rememberVoiceDraft(kiln, "conversation")
@@ -352,6 +351,7 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Add, "Attach", tint = if (enabled && !busy) K.text else K.faint, modifier = Modifier.size(20.dp)) }
         Spacer(Modifier.weight(1f))
+        ModelButton(kiln, enabled = enabled && !busy, onSettings = onSettings, modifier = Modifier.padding(end = 2.dp))
         if (!busy && enabled) {
             Box(
                 Modifier.padding(end = 6.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = voice::start),

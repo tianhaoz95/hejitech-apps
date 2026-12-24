@@ -59,7 +59,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
   app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet (+ HistorySheet), Edit Home,
                         SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
-                        ask bar and the conversation's text box)
+                        ask bar and the conversation's text box), ModelPicker (the model in both, #56)
   app/…/term            Terminal: Origami's client for Origami Terminal (binder, copy in/out)
   app/…/connectors      Connectors: the person's MCP servers (encrypted list, check, OAuth sign-in)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md),
@@ -204,7 +204,7 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   plan review) have no answerer and small models retry them for ever.
 - Image defaults (decision #37) come from the Settings-provider overlay; they apply when settings
   are first created, so only after a wipe (every GSI flash wipes).
-- Model chip (decision #35): dsh lists only the models its providers name, so the local provider
+- Model picker (decisions #35, #56): dsh lists only the models its providers name, so the local provider
   gets every model the server has through `KILN_LOCAL_MODELS` (read at runtime start: a model
   pulled later shows after a restart). DeepSeek lists nothing without a key. Reasoning effort
   shows only for models whose catalog has efforts.

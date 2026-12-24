@@ -193,7 +193,7 @@ fun HomeScreen(
                 }
             }
             Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = 12.dp)) {
-                AskBar(kiln, status, onAsk, onSend, onAskBounds)
+                AskBar(kiln, status, onAsk, onSend, onAskBounds, onSettings)
             }
         }
         return@BoxWithConstraints
@@ -233,7 +233,7 @@ fun HomeScreen(
             Spacer(Modifier.height(16.dp))
         }
         Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = if (wide) 12.dp else 0.dp)) {
-            AskBar(kiln, status, onAsk, onSend, onAskBounds)
+            AskBar(kiln, status, onAsk, onSend, onAskBounds, onSettings)
         }
     }
     }
@@ -442,7 +442,7 @@ private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAl
 }
 
 @Composable
-private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend: (String) -> Unit, onBounds: (androidx.compose.ui.geometry.Rect) -> Unit) {
+private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend: (String) -> Unit, onBounds: (androidx.compose.ui.geometry.Rect) -> Unit, onSettings: () -> Unit) {
     val voice = rememberVoiceDraft(kiln, "home")
     val rec = voice.recording
     val drafting = voice.value.text.isNotEmpty()
@@ -473,6 +473,7 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
             Row(verticalAlignment = Alignment.CenterVertically) {
                 VoiceButton(Icons.Outlined.Mic, "Keep talking", K.panel2, K.dim, onClick = voice::start)
                 Spacer(Modifier.weight(1f))
+                ModelButton(kiln, enabled = status != RuntimeStatus.Working, onSettings = onSettings, modifier = Modifier.padding(end = 6.dp))
                 VoiceButton(Icons.Outlined.ArrowUpward, "Send", K.ember, K.onEmber) {
                     val text = voice.value.text.trim()
                     voice.clear()
@@ -495,6 +496,7 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
                 when (status) { RuntimeStatus.Working -> "  Working…"; RuntimeStatus.NeedsModel -> "  Set up a model to start"; else -> "  Ask or build anything" },
                 color = K.dim, fontSize = 16.sp, modifier = Modifier.weight(1f),
             )
+            ModelButton(kiln, enabled = status != RuntimeStatus.Working, onSettings = onSettings, modifier = Modifier.padding(end = 6.dp))
             VoiceButton(Icons.Outlined.Mic, "Speak", K.ember, Color.White, size = 42, onClick = voice::start)
         }
     }

@@ -491,3 +491,16 @@ phone) and phase 2 (an AOSP build) autonomously.*
     (Search) work in Android's Settings. On image 10 (flashed 2026-12-23): no LatinIME, Origami
     Keyboard the default from first boot, and a password typed on it before the first unlock
     (no Speak in that field) unlocked the tablet.
+
+56. **The model picker sits in the agent's input, like the Claude app's.** The owner asked for a way
+    to pick the model in the input, in Home's ask bar and in the conversation (as a sheet and
+    expanded). #35's chips on the status line were small and easy to miss; they move into the input
+    as the model's name with a ⌄ next to the mic (`ui/ModelPicker.kt`), in Home's ask bar (idle and
+    with a draft) and in the conversation's text box. A tap opens a sheet: the models dsh offers,
+    under their provider, the current one checked; "Thinking" for models with reasoning effort;
+    and "Models and keys" to Settings. A pick is #35's `session/set_config_option`, so nothing
+    restarts, the conversation notes "model → …", and the choice stays with the session. With no
+    main model the button reads "On-phone" and the sheet offers "Add a main model". The quick lane
+    is unchanged: the router still sends quick things to the on-phone model, and the sheet says so.
+    Checked on the Yoga Tab (image 10) against the Mac's Ollama: five models listed, qwen3:14b →
+    qwen3:4b from Home, shown in the conversation in both sizes, kept across a framework restart.
