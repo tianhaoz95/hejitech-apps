@@ -95,7 +95,11 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         enter = enterAction(info)
         if (!restarting) shift = ShiftState.Off
         lastWasSpace = false
-        autoShift()
+        mirror.start(info.initialSelStart, info.initialSelEnd, info.getInitialTextBeforeCursor(8, 0)?.toString())
+        // From what the editor said when it connected: a query now would block (see autoShift).
+        if (shift != ShiftState.Locked && layer == Layer.Letters)
+            shift = if (info.inputType != 0 && info.initialCapsMode != 0) ShiftState.Once else ShiftState.Off
+        autoShift() // Compose leaves initialCapsMode at 0: the field's own answer follows
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -105,6 +109,7 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        mirror.moved(newSelStart, newSelEnd)
         if (!listening) autoShift()
     }
 
@@ -130,20 +135,40 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     }
 
     /** A capital where the field asks for one (its own capitalization flags, at a sentence start). */
+    /**
+     * Shift for the next letter, from the editor's caps mode. The keyboard runs in Origami's process,
+     * so a blocking query on the main thread stalls a WebView editor, which answers on that same
+     * thread, until Android gives up after 2 s (#78): the query runs on [queries] and the answer
+     * comes back to the main thread, unless something changed shift meanwhile.
+     */
     private fun autoShift() {
         if (shift == ShiftState.Locked || layer != Layer.Letters) return
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo ?: return
-        shift = if (info.inputType != 0 && ic.getCursorCapsMode(info.inputType) != 0) ShiftState.Once else ShiftState.Off
+        if (info.inputType == 0) { shift = ShiftState.Off; return }
+        val asked = ++shiftAsk
+        queries.execute {
+            val caps = runCatching { ic.getCursorCapsMode(info.inputType) }.getOrDefault(0)
+            main.post {
+                if (asked != shiftAsk || shift == ShiftState.Locked || layer != Layer.Letters) return@post
+                shift = if (caps != 0) ShiftState.Once else ShiftState.Off
+            }
+        }
     }
+    private var shiftAsk = 0
+    private val mirror = com.hejitech.kiln.core.keyboard.EditorMirror()
+    private val queries = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "origami-keyboard-ic").apply { isDaemon = true } }
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     // --- keys ---
 
     fun type(text: String) {
         val ic = currentInputConnection ?: return
-        ic.commitText(Typing.output(text, if (layer == Layer.Letters) shift else ShiftState.Off), 1)
+        val out = Typing.output(text, if (layer == Layer.Letters) shift else ShiftState.Off)
+        ic.commitText(out, 1)
+        mirror.committed(out)
         lastWasSpace = false
-        if (layer == Layer.Letters) shift = Typing.afterLetter(shift)
+        if (layer == Layer.Letters) { shiftAsk++; shift = Typing.afterLetter(shift) }
         // After a sentence end on the symbols page, go back to letters, as phones do.
         if (layer != Layer.Letters && text == "'") layer = Layer.Letters
         autoShift()
@@ -152,22 +177,25 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     /** A chosen accent from a long press: typed as shown (it's already in the right case). */
     fun typeExact(text: String) {
         currentInputConnection?.commitText(text, 1)
+        mirror.committed(text)
         lastWasSpace = false
-        if (layer == Layer.Letters) shift = Typing.afterLetter(shift)
+        if (layer == Layer.Letters) { shiftAsk++; shift = Typing.afterLetter(shift) }
         autoShift()
     }
 
     fun space() {
         val ic = currentInputConnection ?: return
-        val swap = if (lastWasSpace) Typing.doubleSpace(ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()) else null
+        val swap = if (lastWasSpace) mirror.before?.let { Typing.doubleSpace(it) } else null
         if (swap != null) {
             ic.beginBatchEdit()
             ic.deleteSurroundingText(swap.first, 0)
             ic.commitText(swap.second, 1)
             ic.endBatchEdit()
+            mirror.deleted(swap.first); mirror.committed(swap.second)
             lastWasSpace = false
         } else {
             ic.commitText(" ", 1)
+            mirror.committed(" ")
             lastWasSpace = true
         }
         if (layer != Layer.Letters) layer = Layer.Letters
@@ -177,8 +205,8 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     fun backspace() {
         val ic = currentInputConnection ?: return
         lastWasSpace = false
-        val selected = ic.getSelectedText(0)
-        if (!selected.isNullOrEmpty()) ic.commitText("", 1) else ic.deleteSurroundingTextInCodePoints(1, 0)
+        if (mirror.hasSelection) ic.commitText("", 1) else ic.deleteSurroundingTextInCodePoints(1, 0)
+        mirror.deleted(1)
         autoShift()
     }
 
@@ -196,6 +224,7 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     fun shiftKey() {
         val now = System.currentTimeMillis()
+        shiftAsk++
         shift = Typing.tapShift(shift, doubleTap = now - lastShiftTap < 350)
         lastShiftTap = now
     }
@@ -212,8 +241,7 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         val d = app.kiln.dictation
         if (d.state.value is DictationState.Recording) return // another panel has the microphone
         listening = true
-        val ic = currentInputConnection
-        val before = ic?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+        val before = mirror.before ?: if (mirror.selStart == 0) "" else "x" // unknown: a space keeps words apart
         val lead = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
         d.start(OWNER)
         voiceJob = scope.launch {

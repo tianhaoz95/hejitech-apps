@@ -724,3 +724,15 @@ phone) and phase 2 (an AOSP build) autonomously.*
 77. **Every `.o-item` is a row.** The kit made only `.o-list > .o-item` a flex row; gemma4 put a
     `label.o-item` (tick + name) inside a `div.o-item` (that + delete), and the tick sat above the
     name. `.o-item` is now a row wherever it is, and one inside another fills it.
+
+78. **Origami Keyboard never asks a field and waits.** In a plugin the keyboard came up about 2 s
+    after the tap (measured from screen recordings: focus at 0.8 s, keys at 2.9 s), and backspace
+    would have stalled as long. The keyboard runs in Origami's process; its blocking questions
+    (`getCursorCapsMode`, `getSelectedText`, `getTextBeforeCursor`) held the main thread, and the
+    WebView can only answer on that thread, so each waited out Android's 2 s limit. Now
+    `core/…/keyboard/EditorMirror` keeps the selection (from onUpdateSelection) and the last few
+    characters (from what the keyboard typed; the field's opening text from EditorInfo) for
+    backspace, the double-space full stop and dictation's leading space; shift is guessed from
+    `initialCapsMode` and then asked on a background thread (Compose leaves `initialCapsMode` 0).
+    On the Yoga Tab: the plugin's keyboard is up with the focus ring (40 ms apart), "eggs" typed with
+    a backspace, and "hi" in the conversation still starts with a capital.
