@@ -5,7 +5,9 @@ checkpoint the same way: the Lightning checkpoint's VitsModel, its `model_g` sav
 next to the voice's config as <name>.pt.json. More voices (VCTK: 109 speakers, many accents, CC BY
 4.0) give "hey Ori" more accents to learn.
 
-    python export_voice.py <checkpoint.ckpt> <config.json> <out.pt>
+    python export_voice.py <checkpoint.ckpt> <config.json> <out.pt> [first:end]
+first:end keeps only those speakers (their rows of the speaker embedding), so one voice's speakers
+can be split into a training set and a held-out test set (decision #92).
 Runs where piper-sample-generator is importable (PYTHONPATH=/data/piper-sample-generator).
 """
 import json
@@ -15,7 +17,7 @@ import sys
 import torch
 
 
-def main(ckpt_path: str, config_path: str, out_path: str) -> None:
+def main(ckpt_path: str, config_path: str, out_path: str, speakers: str = "") -> None:
     from piper_train.vits.lightning import VitsModel
 
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
@@ -33,11 +35,20 @@ def main(ckpt_path: str, config_path: str, out_path: str) -> None:
 
     g = model.model_g.eval()
     g.dec.remove_weight_norm()
-    torch.save(g, out_path)
     config = json.load(open(config_path))
+    if speakers:
+        first, end = (int(x) for x in speakers.split(":"))
+        weight = g.emb_g.weight.data[first:end].clone()
+        g.emb_g = torch.nn.Embedding(len(weight), weight.shape[1])
+        g.emb_g.weight.data = weight
+        g.n_speakers = len(weight)
+        config["num_speakers"] = len(weight)
+        ids = sorted(config.get("speaker_id_map", {}).items(), key=lambda kv: kv[1])[first:end]
+        config["speaker_id_map"] = {name: i for i, (name, _) in enumerate(ids)}
+    torch.save(g, out_path)
     json.dump(config, open(out_path + ".json", "w"), indent=2)
     print("wrote", out_path, "with", config.get("num_speakers"), "speakers")
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

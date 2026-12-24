@@ -880,3 +880,23 @@ phone) and phase 2 (an AOSP build) autonomously.*
       state, hang up, keypad tones for phone menus, hold), writing to the calendar, a low-latency
       turn loop for live conversation, telling the other side it's an AI assistant calling for the
       person, what it may disclose, and a live view where the person can listen in or take over.
+
+92. **"Hey Ori" v5: trained with a second voice, and much better on accents it never heard.**
+    v1–v4 were trained on one voice (LibriTTS-R, mostly American readers). v5 adds Piper's VCTK
+    voice (#89): speakers 0–89 give 16,200 wake-phrase clips and 16,200 near misses
+    (`ml/wake/add_voice.py`, the trainer's own phrases and settings; `export_voice.py first:end`
+    keeps only some speakers), and speakers 90–108 are held out for testing (722 clean clips).
+    `train.sh voices` does it between generate and augment.
+
+    | | v4 | v5 |
+    |---|---|---|
+    | Held-out VCTK speakers, recall Low / Normal / High | 67% / 80% / 88% | 99% / 99.6% / 100% |
+    | Noisy LibriTTS test set (4,000 clips) | 41% / 50% / 57% | 36% / 46% / 54% |
+    | False wakes per hour (10 h of LibriSpeech) | 0.6 / 0.9 / 1.3 | 0.1 / 0.1 / 0.6 |
+    | 24 English Mac voices × 2 phrases, woke at Normal | 47 / 48 | 47 / 48 |
+
+    v5 at High beats v4 at Normal on both recall and false wakes. The Mac voices, played clean,
+    didn't separate them: both missed only one Indian English clip ("hey Ori, what's the
+    weather", v5 0.22 against v4 0.02). #75's 16 of 24 came from a different setup, so Indian
+    English is not the gap it looked like there. On the Yoga Tab: score 0.85, confirmed by
+    Moonshine. `cmu_words.py` now holds the CMUdict additions both scripts need.

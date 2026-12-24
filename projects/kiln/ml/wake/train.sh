@@ -81,18 +81,33 @@ TRAIN="python /work/oww.py /data/openWakeWord/openwakeword/train.py --training_c
 fi
 # The same on both: openWakeWord's trainer, with the config for where it runs.
 do_generate() { run generate "$TRAIN --generate_clips"; }
-do_augment() { run augment "$TRAIN --augment_clips"; }
+# VCTK (decision #92): speakers 0-89 join the training clips, 90-108 are held out for evaluate.py.
+VCTK_CKPT=https://huggingface.co/datasets/rhasspy/piper-checkpoints/resolve/main/en/en_GB/vctk/medium
+do_voices() {
+  ssh "$HOST" "set -e; mkdir -p $BULK/vctk; cd $BULK/vctk
+    [ -f config.json ] || curl -fsSL -o config.json $VCTK_CKPT/config.json
+    [ -f vctk.ckpt ] || curl -fsSL -o vctk.ckpt '$VCTK_CKPT/epoch%3D399-step%3D722400.ckpt'"
+  run voices "pip install -q pytorch-lightning==1.9.5 2>&1 | tail -1; cd /work && export PYTHONPATH=/data/piper-sample-generator \
+    && { [ -f /data/vctk/train.pt ] || python export_voice.py /data/vctk/vctk.ckpt /data/vctk/config.json /data/vctk/train.pt 0:90; } \
+    && { [ -f /data/vctk/test.pt ] || python export_voice.py /data/vctk/vctk.ckpt /data/vctk/config.json /data/vctk/test.pt 90:109; } \
+    && python add_voice.py /work/hey_ori.yaml /data/vctk/train.pt /data/vctk/test.pt /data/vctk/heldout"
+}
+do_augment() { run augment "$TRAIN --augment_clips --overwrite"; }
 do_train() { run train "$TRAIN --train_model"; }
-[[ $MAC == 1 ]] || do_evaluate() { run evaluate "python /work/evaluate.py /data/out/hey_ori.onnx /data /work/real /data/out/eval.json"; }
+[[ $MAC == 1 ]] || do_evaluate() {
+  run evaluate "python /work/evaluate.py /data/out/hey_ori.onnx /data /work/real /data/out/eval.json \
+    && python /work/evaluate.py /data/out/hey_ori.onnx /data /data/vctk/heldout /data/out/eval-vctk.json"
+}
 [[ $MAC == 1 ]] || do_fetch() {
   mkdir -p "$KILN/runtime/wake"
   scp "$HOST:$BULK/out/hey_ori.onnx" "$KILN/runtime/wake/hey_ori.onnx"
   scp "$HOST:$BULK/out/eval.json" "$HERE/eval.json"
+  scp "$HOST:$BULK/out/eval-vctk.json" "$HERE/eval-vctk.json" 2>/dev/null || true
   shasum -a 256 "$KILN/runtime/wake/hey_ori.onnx"; cat "$HERE/eval.json"
 }
 
 case $stage in
-  all) do_setup; do_prepare; do_generate; do_augment; do_train; do_evaluate; do_fetch ;;
-  setup|prepare|generate|augment|train|evaluate|fetch) sync; "do_$stage" ;;
-  *) echo "usage: $0 [setup|prepare|generate|augment|train|evaluate|fetch|all]" >&2; exit 2 ;;
+  all) do_setup; do_prepare; do_generate; [[ $MAC == 1 ]] || do_voices; do_augment; do_train; do_evaluate; do_fetch ;;
+  setup|prepare|generate|voices|augment|train|evaluate|fetch) sync; "do_$stage" ;;
+  *) echo "usage: $0 [setup|prepare|generate|voices|augment|train|evaluate|fetch|all]" >&2; exit 2 ;;
 esac

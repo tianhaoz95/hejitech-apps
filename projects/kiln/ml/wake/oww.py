@@ -1,26 +1,14 @@
 """Runs openWakeWord's train.py with every word of our phrases in CMUdict (decision #44).
 
-openWakeWord makes its adversarial phrases ("hey Dory", "hey Lorry") from CMUdict phonemes and
-asks DeepPhonemizer for words the dictionary lacks; that model's download (an S3 bucket) now serves
-an error page. Ours lack two: "hey," (the comma of "hey, ori" stays on the word when the phrase is
-split) and "orrie". They get their pronunciations here, so the phonemizer is never needed.
+See cmu_words.py for why the phrases' words are added to CMUdict first.
 It also reads audio with soundfile (see soundfile_audio). Usage: python oww.py <openWakeWord's train.py> <args…>
 """
 import os
 import runpy
 import sys
 
-import pronouncing
-
+import cmu_words  # noqa: F401  (adds our words to CMUdict)
 from feature_models import ensure_feature_models
-
-EXTRA = {"hey,": "HH EY1", "orrie": "AO1 R IY0"}
-
-pronouncing.init_cmu()
-for word, phones in EXTRA.items():
-    if phones not in pronouncing.lookup[word]:
-        pronouncing.lookup[word].append(phones)
-        pronouncing.pronunciations.append((word, phones))
 
 # Each step on the Spark runs in a new container: the feature models must be there for this one.
 ensure_feature_models()
