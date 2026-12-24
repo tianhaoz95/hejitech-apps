@@ -37,7 +37,10 @@ class Kiln(val app: Context) {
     val presentDir = File(files, "present")
     val home = com.hejitech.kiln.home.HomeSettings(app)
     val facts = com.hejitech.kiln.home.PhoneFacts(app, home, audit)
-    val broker = Broker(PhoneActions(app, permissions, data, mediaDir).all(), approvals, audit)
+    // Call audio (decision #91) hears through dictation's speech model, which is made just below: the
+    // lambda only reaches it when the action runs.
+    private val callAudio = com.hejitech.kiln.broker.CallAudio(app, permissions) { dictation.hear(it) }
+    val broker = Broker(PhoneActions(app, permissions, data, mediaDir).all() + ("call.audio" to callAudio.action()), approvals, audit)
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)
     val readAloud = com.hejitech.kiln.voice.ReadAloud(app)
@@ -58,7 +61,7 @@ class Kiln(val app: Context) {
     val lock = com.hejitech.kiln.lock.Lock(app, facts, store, phoneModel, { runtime.warmQuickLane() }, files)
 
     private val tools = KilnTools(broker, store, approvals, runtime.workspace, presentDir, runtime,
-        terminal, { settings.load().terminal && terminal.installed }, audit, lock)
+        terminal, { settings.load().terminal && terminal.installed }, audit, lock, callAudio)
 
     val mcpHttp: McpHttpServer = McpHttpServer(
         McpServer(

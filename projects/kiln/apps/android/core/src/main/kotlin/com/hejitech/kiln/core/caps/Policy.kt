@@ -34,7 +34,7 @@ object Policy {
                 Risk.HIGH -> Decision.ASK
             }
             is Caller.Plugin -> when {
-                grant !in caller.grants -> Decision.DENY
+                cap.agentOnly || grant !in caller.grants -> Decision.DENY
                 cap.risk == Risk.HIGH -> Decision.ASK
                 else -> Decision.ALLOW
             }

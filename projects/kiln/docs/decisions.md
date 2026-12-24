@@ -851,3 +851,32 @@ phone) and phase 2 (an AOSP build) autonomously.*
       the ranked stack in a right column (the first item smaller, so it doesn't outweigh the clock),
       with the ask bar centred below. Phones and portrait are as before.
     On the Yoga Tab in light and dark; `scripts/test-quick-lane.sh`: 12 passed.
+
+91. **Call audio: the call as a live transcript, the first step to calls Origami holds itself.**
+    The end state: "call my doctor and move tomorrow's appointment to next week" has Origami dial
+    the clinic, talk with whoever answers, check the calendar for the event and next week's free
+    time, agree on a slot, move the event and hang up. The first gap was hearing the call at all.
+    - **`phone_call_audio`** (capability `call.audio`, HIGH): the approval sheet asks once per
+      call ("Listen to this call and write down what's said, until it ends"). It starts listening
+      on the call's own audio (VOICE_CALL, or only one side where that's all the driver gives) and
+      returns the first turn. **`call_transcript`** (agent-only MCP tool) returns what was said since
+      the last read, waiting up to `wait` s for the next turn; `listening` turns false when the
+      call ends; **`call_stop`** ends it early. Every read is in Activity.
+    - Pieces are cut at a 0.8 s pause after at least a second, or at 12 s (`core/…/voice/CallChunks`),
+      and written down by dictation's Moonshine model on the phone; only words are kept, and an
+      ongoing notification says "Origami is listening to this call".
+    - **Agent-only** (`Capability.agentOnly`): no plugin can ask for it (the manifest check refuses
+      it, and Policy denies it even if granted), so only the agent the person approved reads the call.
+    - It needs `CAPTURE_AUDIO_OUTPUT`, a privileged permission now in the image's allowlist
+      (granted on the Yoga Tab), and an audio driver that can capture calls; elsewhere it says so.
+      The Yoga Tab has no phone line: debug builds play `files/debug-call.wav` as the call. A
+      three-turn clinic call there: one approval, each turn read about 1–2 s after its speaker
+      stopped, the end noticed, the notice shown only while listening. ("Tianhao" was heard as
+      "Shia and Hago": names need a hint.) A failure in the listener once took Origami down; it
+      now ends the session with the reason instead.
+    - Still missing for the end state: speaking into the call (an audio policy that plays
+      Origami's voice to the call's uplink: MODIFY_AUDIO_ROUTING and a driver that supports it, or a
+      SIP call where Origami owns the audio), knowing and controlling the call (being the phone app:
+      state, hang up, keypad tones for phone menus, hold), writing to the calendar, a low-latency
+      turn loop for live conversation, telling the other side it's an AI assistant calling for the
+      person, what it may disclose, and a live view where the person can listen in or take over.

@@ -18,6 +18,8 @@ data class Capability(
     /** "Can …" sentence shown when a plugin asks for it. */
     val grantText: String,
     val scoped: Boolean = false,
+    /** Only the agent the person is talking to may use it: no plugin can ask for it (call audio, #91). */
+    val agentOnly: Boolean = false,
 )
 
 object Capabilities {
@@ -43,6 +45,7 @@ object Capabilities {
         Capability("sms.send", "Send texts", Risk.HIGH, "Send text messages (you confirm each one)"),
         Capability("sms.read", "Read texts", Risk.HIGH, "Read your text messages, including codes (you confirm each time)"),
         Capability("phone.call", "Phone calls", Risk.HIGH, "Place phone calls (you confirm each one)"),
+        Capability("call.audio", "Call audio", Risk.HIGH, "Hear the call in progress and write down what's said (you confirm each call)", agentOnly = true),
     )
 
     private val byId = all.associateBy { it.id }

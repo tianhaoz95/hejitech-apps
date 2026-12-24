@@ -104,6 +104,8 @@ Debug extras also take `phoneModel` (bool), `theme` (System|Light|Dark) and `con
 `lockPreview` (bool: the lock screen without a keyguard) and `lockCompose` (bool: order it now; log tag KilnLock).
 Debug builds: `files/wake/model.onnx` replaces the "hey Ori" classifier and `files/debug-wake.wav` plays
 once as the listener's microphone (both via `run-as … cp`).
+Debug builds: `files/debug-call.wav` (same format) plays as the call for `phone_call_audio` (a device with
+no phone line); copy it in with `run-as … cp`, then `restorecon` it, or the listener can't open it.
 Debug builds: `files/debug-voice.wav` (16 kHz mono float, `say -o x.wav --data-format=LEF32@16000 "…"`,
 pushed with `run-as … cp`) stands in for the microphone, played in real time; delete it to use the mic.
 The main model is set in Settings: a DeepSeek API key (the person adds it; never type keys for them)
@@ -115,7 +117,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - `AgentRuntime` spawns `libnode.so --use-bundled-ca --expose-internals --import kiln-preload.mjs
   dsh/lib/bin.js --profile kiln` (cwd = `files/workspace`, `DSH_HOME=files/dsh-home`) and speaks
   ACP. `session/new` passes Kiln's MCP server as an HTTP server named `kiln` with the bearer token.
-- Tools: `phone_*` (one per broker action), `plugin_install/open/list/rollback/remove`, `present`,
+- Tools: `phone_*` (one per broker action), `call_transcript`/`call_stop` (the call `phone_call_audio`
+  started listening to, agent-only, decision #91), `plugin_install/open/list/rollback/remove`, `present`,
   and `terminal_run/copy_in/copy_out/reset` when Origami Terminal is installed and Settings →
   Terminal is on (decision #30). Commands run as the terminal app's own Linux user (no permissions
   but INTERNET, no access to Origami's files); every call is in the audit log.

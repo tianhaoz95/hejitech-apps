@@ -46,7 +46,10 @@ object Manifests {
             if (m.icon.length > 8) add("icon must be one emoji")
             if (!ENTRY.matches(m.entry) || m.entry.contains("..")) add("entry must be a relative .html path")
             else if (m.entry !in files) add("entry ${m.entry} is not among the plugin's files")
-            m.capabilities.forEach { if (Capabilities.of(it) == null) add("unknown capability: $it") }
+            m.capabilities.forEach {
+                val cap = Capabilities.of(it)
+                if (cap == null) add("unknown capability: $it") else if (cap.agentOnly) add("$it is only for the agent, not plugins")
+            }
             if (m.capabilities.size != m.capabilities.toSet().size) add("capabilities are listed twice")
         }
         return ManifestCheck(m, problems)

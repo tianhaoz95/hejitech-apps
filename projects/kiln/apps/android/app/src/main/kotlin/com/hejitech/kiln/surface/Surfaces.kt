@@ -306,6 +306,7 @@ class Surfaces(
             "alarm.set" to """{"id":1,"ringsAt":"2026-01-01T09:00"}""",
             "notify" to """{"id":1}""",
             "clipboard.read" to """{"text":""}""",
+            "call.audio" to """{"heard":"both","seconds":12.0,"ended":"call ended","transcript":[{"at":"0:00","text":"Hello?"}]}""",
         )
 
         val MIME = mapOf(

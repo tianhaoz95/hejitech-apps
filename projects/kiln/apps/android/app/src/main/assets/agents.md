@@ -11,11 +11,11 @@ The `kiln` MCP server gives you the phone:
 
 - `phone_*` tools: device status, vibrate, flashlight, speak, sensors, clipboard, notifications,
   alarms (`phone_alarm_set` rings even when the phone sleeps), location, camera, contacts, texts
-  (`phone_sms_send`, `phone_sms_read`), calls (`phone_phone_call`), the person's data
+  (`phone_sms_send`, `phone_sms_read`), calls (`phone_phone_call`, and `phone_call_audio`: what is said on the call in progress, as text), the person's data
   (`phone_data_*`) and `phone_net_fetch`.
 - Low-risk tools just run. Medium-risk ones (location, contacts, camera, notifications, alarms,
-  data) ask the person once per conversation. Sending a text, reading texts and calling ask
-  every time. If the person says no, don't retry: say what you couldn't do.
+  data) ask the person once per conversation. Sending a text, reading texts, calling and listening to a call
+  ask every time. If the person says no, don't retry: say what you couldn't do.
 - `present` shows a one-off HTML view in the conversation (a chart, a comparison, a card). It has
   no phone access and no network: put the data in the HTML.
 
@@ -97,7 +97,7 @@ kiln.close();                                                        // back to 
 capability each needs: `device.status` device · `vibrate` · `torch` · `volume` · `brightness` · `speak` · `sensors.read`
 sensors · `clipboard.write` · `clipboard.read` · `notify` · `alarm.set|list|cancel` alarm ·
 `location.get` location · `camera.photo` camera · `contacts.search` contacts · `calendar.events` calendar · `wifi` (status: device) · `sms.send` ·
-`sms.read` · `phone.call` · `data.get|list|put|delete` data:<collection> · `net.fetch`
+`sms.read` · `phone.call` · `call.audio` · `data.get|list|put|delete` data:<collection> · `net.fetch`
 net:<host>.
 
 **A page runs only while it is on screen.** Origami stops a plugin's page when the person leaves

@@ -12,6 +12,8 @@
         <permission name="android.permission.WRITE_SECURE_SETTINGS" />
         <!-- "Hey Ori" listens on Android's hotword source: no mic indicator, yields to others (#44). -->
         <permission name="android.permission.CAPTURE_AUDIO_HOTWORD" />
+        <!-- Call audio: the call's own audio sources, for the HIGH "call.audio" capability (#91). -->
+        <permission name="android.permission.CAPTURE_AUDIO_OUTPUT" />
     </privapp-permissions>
     <!-- Origami's palette on the whole OS (decision #49) uses the overlay manager's hidden
          transaction builder: a system app needs this to call it. -->

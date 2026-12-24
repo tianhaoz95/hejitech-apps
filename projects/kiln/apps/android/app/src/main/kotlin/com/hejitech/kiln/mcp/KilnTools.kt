@@ -58,8 +58,9 @@ class KilnTools(
     private val terminalOn: () -> Boolean = { false },
     private val audit: com.hejitech.kiln.broker.Audit? = null,
     private val lock: com.hejitech.kiln.lock.Lock? = null,
+    private val call: com.hejitech.kiln.broker.CallAudio? = null,
 ) {
-    fun all(): List<McpTool> = phoneTools() + pluginTools() + present() + lockTools() + (if (terminalOn()) terminalTools() else emptyList())
+    fun all(): List<McpTool> = phoneTools() + pluginTools() + present() + lockTools() + callTools() + (if (terminalOn()) terminalTools() else emptyList())
 
     /**
      * The lock screen (decision #38): a ranked stack. The on-phone model orders it by itself when
@@ -101,6 +102,31 @@ class KilnTools(
                 l.set(layout)
                 audit?.record(com.hejitech.kiln.broker.AuditEntry(now, "agent", "lock.compose", "lock screen", "allowed", layout.order.joinToString().take(160)))
                 ToolResult.ok("the lock screen now shows: ${layout.order.joinToString()}" + (layout.pinUntil?.let { " (${layout.pinned.joinToString()} pinned on top until ${java.util.Date(it)})" } ?: ""))
+            },
+        )
+    }
+
+    /**
+     * The rest of a call the person let the agent hear (decision #91): `phone_call_audio` asks them
+     * and starts listening; these read on, turn by turn, without asking again for the same call.
+     */
+    private fun callTools(): List<McpTool> {
+        val c = call ?: return emptyList()
+        fun logged(action: String, r: JsonObject): ToolResult {
+            val said = (r["said"] as? kotlinx.serialization.json.JsonArray)?.size
+            audit?.record(com.hejitech.kiln.broker.AuditEntry(System.currentTimeMillis(), "agent", action, "call.audio",
+                if (r["error"] != null) "failed" else "allowed", (if (said != null) "Read $said lines of the call" else "Stopped listening to the call")))
+            return r["error"]?.let { ToolResult.error((it as JsonPrimitive).content) } ?: ToolResult.ok(r.toString())
+        }
+        return listOf(
+            McpTool(
+                "call_transcript",
+                "What was said on the call since you last asked, after phone_call_audio started listening. Waits up to " +
+                    "`wait` seconds for the next turn when nothing new has been said. `listening` turns false when the call ends.",
+                Schema.obj(props = mapOf("wait" to Schema.int("Seconds to wait for the next turn, 0 to 120 (default 20)"))),
+            ) { a -> logged("call.transcript", c.next((a["wait"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 20)) },
+            McpTool("call_stop", "Stop listening to the call (it also stops by itself when the call ends).", Schema.obj(props = emptyMap())) { _ ->
+                logged("call.stop", c.stop())
             },
         )
     }
