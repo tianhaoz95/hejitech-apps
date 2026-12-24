@@ -455,5 +455,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
     app (`/system/app/OrigamiTerminal`, not privileged: it should have nothing but INTERNET), built
     by `aosp_prebuilt.sh` with the same variant and key as Origami, since Origami uses the signature
     permission it defines. A system app's native libraries aren't extracted, so its proot libraries
-    go next to the APK (gsi_overlay.sh, kiln.mk), as Origami's do. It still targets API 28, so it
-    runs as an untrusted app that may exec what it installs in its data folder.
+    go next to the APK (gsi_overlay.sh, kiln.mk), as Origami's do. Files placed there are 0644, so
+    proot couldn't run ("error=13"); TerminalService copies its libraries once into its own code
+    cache and marks them executable when the installed ones aren't. It still targets API 28, so it
+    runs as an untrusted app that may exec from its data. Checked on image 9: `terminal_run` gives
+    Alpine 3.25.1 on aarch64 (packages untested: the wiped tablet had no Wi-Fi).

@@ -211,7 +211,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   only as a system app. Origami's HOME filter priority keeps Origami the Home app.
 - Google's GSI ships no text-to-speech engine: read aloud (#52) and the agent's `speak` action have
   nothing to talk to on the image. The image carries Origami Terminal (#53) from `prebuilt/terminal/`:
-  rebuild the prebuilt after `build_terminal.sh`, or it's left out.
+  rebuild the prebuilt after `build_terminal.sh`, or it's left out. Its libraries land 0644 on the
+  image; TerminalService copies them to its code cache to run proot.
 - Google's GSI ships the emulator's setup app (`com.android.sdksetup`), which turned the lock screen
   off; it is removed (`overrides`) and Origami marks the device set up instead (decision #43).
   An unprovisioned device keeps tasks out of recents.

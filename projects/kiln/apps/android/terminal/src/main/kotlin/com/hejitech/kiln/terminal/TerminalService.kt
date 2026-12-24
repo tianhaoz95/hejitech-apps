@@ -23,7 +23,27 @@ import java.util.concurrent.TimeUnit
  * - [RESET] wipes the Linux system and `/workspace` and sets it up again
  */
 class TerminalService : Service() {
-    private val lib by lazy { applicationInfo.nativeLibraryDir }
+    private val lib by lazy { runnableLibs() }
+
+    /**
+     * Where proot and its libraries can be run from. An installed app's own folder, normally; but on
+     * the Origami image the terminal is a system app (decision #53), whose libraries are copied next
+     * to the APK without the exec bit. Then they are copied once into the app's data, where an app
+     * targeting API 28 may still exec.
+     */
+    private fun runnableLibs(): String {
+        val dir = java.io.File(applicationInfo.nativeLibraryDir)
+        if (java.io.File(dir, "libproot.so").canExecute()) return dir.path
+        val out = java.io.File(codeCacheDir, "bin").apply { mkdirs() }
+        dir.listFiles { f -> f.name.endsWith(".so") }?.forEach { f ->
+            val dst = java.io.File(out, f.name)
+            if (dst.length() != f.length() || dst.lastModified() < f.lastModified()) {
+                f.copyTo(dst, overwrite = true)
+            }
+            dst.setExecutable(true, false); dst.setReadable(true, false)
+        }
+        return out.path
+    }
     private val rootfs by lazy { File(filesDir, "alpine") }
     private val workspace by lazy { File(filesDir, "workspace").apply { mkdirs() } }
     private val tmp by lazy { File(filesDir, "tmp").apply { mkdirs() } }
