@@ -779,3 +779,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     list, and Tea Timer plugins are open". The list is gone (the direct open doesn't need it). On
     the Yoga Tab: "said it" and "you" → "What would you like me to do?"; "battery", "flashlight",
     "what time is it?", volume, timer, Wi-Fi status and "open the tea timer" as before.
+
+84. **A check for the quick lane.** #79's plugin list broke the quick lane in a way only trying it
+    showed. `scripts/test-quick-lane.sh` sends ten everyday requests to the on-phone model on the
+    attached device, each in a new conversation (the "New" button: the `newConversation` extra only
+    applies when Origami starts), declines every approval sheet, and checks the tool it reached or
+    the answer: the time without an ISO string, battery, volume (not vibrate), brightness, Wi-Fi
+    status without a sheet, a timer, the calendar, arithmetic, stray words asking back, and opening
+    a plugin. On the Yoga Tab: 10 passed (volume and brightness restored after).
