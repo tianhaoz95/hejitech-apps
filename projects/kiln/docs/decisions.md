@@ -488,4 +488,6 @@ phone) and phase 2 (an AOSP build) autonomously.*
     keyboard until it's fixed (a hardware keyboard still types), which is why it is direct-boot
     aware and its voice can fail without taking the keys with it. Checked on the Yoga Tab with
     LatinIME removed: Settings → On-screen keyboard shows only Origami Keyboard; typing and Enter
-    (Search) work in Android's Settings.
+    (Search) work in Android's Settings. On image 10 (flashed 2026-12-23): no LatinIME, Origami
+    Keyboard the default from first boot, and a password typed on it before the first unlock
+    (no Speak in that field) unlocked the tablet.
