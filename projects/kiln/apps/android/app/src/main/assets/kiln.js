@@ -56,6 +56,8 @@
     speak: (text) => call('speak', { text }),
     torch: (on) => call('torch', { on }),
     volume: (args) => call('volume', args || {}),
+    brightness: (args) => call('brightness', args || {}),
+    wifi: (turn) => call('wifi', { turn: turn === undefined ? 'status' : (turn === true ? 'on' : turn === false ? 'off' : turn) }),
     calendar: (days) => call('calendar.events', { days: days || 1 }),
     location: (precise) => call('location.get', { precise: !!precise }),
     photo: (front) => call('camera.photo', { front: !!front }),

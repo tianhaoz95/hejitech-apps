@@ -295,6 +295,8 @@ class Surfaces(
             "contacts.search" to "[]",
             "calendar.events" to """{"events":[],"from":"Thursday, January 1","days":1,"say":"Nothing on your calendar today."}""",
             "volume" to """{"stream":"media","level":50,"was":50,"say":"The media volume is at 50%."}""",
+            "brightness" to """{"level":50,"was":50,"auto":false,"say":"The brightness is at 50%."}""",
+            "wifi" to """{"on":true,"say":"Wi-Fi is on."}""",
             "sms.read" to "[]",
             "device.status" to """{"batteryPercent":80,"charging":false,"network":"wifi","time":"9:00 AM, Thursday, January 1","localTime":"2026-01-01T09:00","timeZone":"UTC","model":"test","android":"16"}""",
             "location.get" to """{"latitude":0,"longitude":0,"accuracyMeters":10,"at":"2026-01-01T09:00:00Z"}""",

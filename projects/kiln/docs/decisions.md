@@ -760,3 +760,13 @@ phone) and phase 2 (an AOSP build) autonomously.*
     "turn the volume down", "make it louder", "turn down the volume" and "mute the phone" each moved
     the right way, and the calendar asked once and answered "There are no events on your calendar
     today." (the tablet has no calendar account: events themselves aren't checked on a device).
+
+82. **Brightness and Wi-Fi for the agent.** On the Origami image Origami is a system app, which
+    Android still lets turn Wi-Fi on and off (`setWifiEnabled` fails for other apps since Android 10)
+    and preinstalled apps get `WRITE_SETTINGS`. `brightness` (low: `step` up/down, `level` only when
+    named, `auto`) and `wifi` (`turn`: status, on, off; changing it is medium risk and its sheet
+    warns the main model may be out of reach; status counts as `device`). A boolean `on` was tried
+    first: "is wifi on?" became `on: false`, and only the approval sheet kept Wi-Fi on. On a stock
+    phone both say the image is needed. On the Yoga Tab: "make the screen dimmer" 102 → 62 of 255;
+    "is wifi on?" answered without a sheet; "turn off wifi" and "turn wifi back on" each asked once and
+    worked. Do Not Disturb isn't here: Android keeps its policy access to itself.

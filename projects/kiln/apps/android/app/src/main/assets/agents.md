@@ -94,9 +94,9 @@ kiln.close();                                                        // back to 
 ```
 
 `kiln.call(action, args)` reaches any action; the helpers are shortcuts. Actions and the
-capability each needs: `device.status` device · `vibrate` · `torch` · `volume` · `speak` · `sensors.read`
+capability each needs: `device.status` device · `vibrate` · `torch` · `volume` · `brightness` · `speak` · `sensors.read`
 sensors · `clipboard.write` · `clipboard.read` · `notify` · `alarm.set|list|cancel` alarm ·
-`location.get` location · `camera.photo` camera · `contacts.search` contacts · `calendar.events` calendar · `sms.send` ·
+`location.get` location · `camera.photo` camera · `contacts.search` contacts · `calendar.events` calendar · `wifi` (status: device) · `sms.send` ·
 `sms.read` · `phone.call` · `data.get|list|put|delete` data:<collection> · `net.fetch`
 net:<host>.
 

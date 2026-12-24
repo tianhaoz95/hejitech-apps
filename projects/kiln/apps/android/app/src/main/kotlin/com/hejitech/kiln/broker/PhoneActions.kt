@@ -108,7 +108,7 @@ class PhoneActions(
     private val io = Dispatchers.IO
 
     fun all(): Map<String, Action> = listOf(
-        device(), vibrate(), torch(), volume(), calendar(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
+        device(), vibrate(), torch(), volume(), brightness(), wifi(), calendar(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
         alarmSet(), alarmList(), alarmCancel(), location(), camera(), contacts(), smsSend(), smsRead(),
         call(), dataGet(), dataList(), dataPut(), dataDelete(), netFetch(),
     ).associateBy { it.name }
@@ -210,6 +210,71 @@ class PhoneActions(
         val pct = { v: Int -> if (max == 0) 0 else v * 100 / max }
         obj("stream" to which, "level" to pct(now), "was" to pct(was),
             "say" to if (now == was) "The $which volume is at ${pct(now)}%." else "The $which volume is now ${pct(now)}% (was ${pct(was)}%).")
+    }
+
+    /** #82: the screen's brightness; Android's own curve is 0-255 behind the percent. */
+    private fun brightness() = Action(
+        "brightness", "Turn the screen's brightness up or down with step, set it with level only when the person says a number, or auto. Neither: reads it.",
+        Schema.obj(props = mapOf(
+            "step" to Schema.enum("\"dimmer\" is down, \"brighter\" is up", listOf("up", "down")),
+            "level" to Schema.int("Only when the person names a level: 0-100 percent"),
+            "auto" to Schema.bool("true: let the light sensor set it; false: manual"),
+        )),
+        { "brightness" },
+        { a ->
+            when {
+                a.bool("auto") == true -> "Let the phone set the brightness"
+                a.int("level") != null -> "Set the brightness to ${a.int("level")!!.coerceIn(0, 100)}%"
+                a.str("step") != null -> "Turn the brightness ${a.str("step")}"
+                else -> "Read the brightness"
+            }
+        },
+    ) { a ->
+        val cr = context.contentResolver
+        if ((a.int("level") != null || a.str("step") != null || a.bool("auto") != null) && !android.provider.Settings.System.canWrite(context))
+            throw BrokerException("Origami can't change system settings on this phone (it can on the Origami image)")
+        val was = android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, 128)
+        a.bool("auto")?.let { auto ->
+            android.provider.Settings.System.putInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE,
+                if (auto) android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC else android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        }
+        val target = when {
+            a.int("level") != null -> (a.int("level")!!.coerceIn(0, 100) * 255 + 50) / 100
+            a.str("step") == "up" -> was + 40
+            a.str("step") == "down" -> was - 40
+            else -> null
+        }?.coerceIn(1, 255)
+        if (target != null) {
+            // A set level means manual: auto would move it again at once.
+            android.provider.Settings.System.putInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            android.provider.Settings.System.putInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, target)
+        }
+        val now = android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, was)
+        val auto = android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+        val pct = { v: Int -> v * 100 / 255 }
+        obj("level" to pct(now), "was" to pct(was), "auto" to auto,
+            "say" to when {
+                a.bool("auto") == true -> "The phone sets the brightness now."
+                now != was -> "The brightness is now ${pct(now)}% (was ${pct(was)}%)."
+                else -> "The brightness is at ${pct(now)}%" + if (auto) ", set by the phone." else "."
+            })
+    }
+
+    /** #82: Wi-Fi on or off; Android lets only system apps do this (the Origami image). */
+    @Suppress("DEPRECATION")
+    private fun wifi() = Action(
+        "wifi", "Wi-Fi: turn it on, off, or (status) just say whether it's on.",
+        Schema.obj(listOf("turn"), mapOf("turn" to Schema.enum("\"is wifi on?\" is status, \"turn off wifi\" is off", listOf("status", "on", "off")))),
+        // Reading it is like device.status (which already says the network); changing it asks.
+        { a -> if (a.str("turn") in setOf("on", "off")) "wifi" else "device" },
+        { a -> when (a.str("turn")) { "on" -> "Turn Wi-Fi on"; "off" -> "Turn Wi-Fi off (the main model may be out of reach until it's back)"; else -> "See whether Wi-Fi is on" } },
+    ) { a ->
+        val wm = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+        val want = when (a.str("turn")) { "on" -> true; "off" -> false; else -> null }
+        if (want != null && want != wm.isWifiEnabled && !wm.setWifiEnabled(want))
+            throw BrokerException("Android didn't let Origami turn Wi-Fi ${if (want) "on" else "off"} (only the Origami image can)")
+        val on = want ?: wm.isWifiEnabled
+        obj("on" to on, "say" to if (want == null) "Wi-Fi is ${if (on) "on" else "off"}." else "Wi-Fi is turning ${if (on) "on" else "off"}.")
     }
 
     /** #81: today's (or the next days') events; Home showed them, the agent couldn't read them. */
