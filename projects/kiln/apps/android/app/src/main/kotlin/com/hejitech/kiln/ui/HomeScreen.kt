@@ -158,38 +158,39 @@ fun HomeScreen(
     if (twoPane) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.weight(1f).widthIn(max = 1400.dp).fillMaxWidth().padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                Column(Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                    Row(Modifier.fillMaxWidth().padding(top = 18.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
-                        Column(Modifier.weight(1f)) {
-                            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 72.sp, fontWeight = FontWeight.Light, letterSpacing = (-2.5).sp, lineHeight = 74.sp)
-                            Text(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), color = K.dim, fontSize = 16.sp)
-                            facts.alarm?.let {
-                                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Outlined.Alarm, null, tint = K.dim, modifier = Modifier.size(14.dp)); Text(" $it", color = K.dim, fontSize = 14.sp)
+                // Left: the time, the phone's widgets (scrolling if they must) and the dock held at
+                // the pane's foot, so the column ends where the board does instead of trailing off.
+                Column(Modifier.width(360.dp).fillMaxHeight()) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        Row(Modifier.fillMaxWidth().padding(top = 18.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
+                            Column(Modifier.weight(1f)) {
+                                Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 80.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp, lineHeight = 80.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), color = K.dim, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                    facts.alarm?.let {
+                                        Spacer(Modifier.width(10.dp)); Icon(Icons.Outlined.Alarm, null, tint = K.dim, modifier = Modifier.size(14.dp))
+                                        Text(" $it", color = K.dim, fontSize = 14.sp)
+                                    }
                                 }
                             }
+                            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                StatusDot(status)
+                                RoundIcon(Icons.Outlined.ShowChart, "Activity", onActivity)
+                                RoundIcon(Icons.Outlined.Settings, "Settings", onSettings)
+                            }
                         }
-                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            StatusDot(status)
-                            RoundIcon(Icons.Outlined.ShowChart, "Activity", onActivity)
-                            RoundIcon(Icons.Outlined.Settings, "Settings", onSettings)
-                        }
+                        LiveUse(kiln, Modifier.padding(start = 4.dp, top = 8.dp))
+                        Spacer(Modifier.height(20.dp))
+                        FixedWidgets(kiln, facts, choices.fixed, stacked = true)
+                        Spacer(Modifier.height(16.dp))
                     }
-                    LiveUse(kiln, Modifier.padding(start = 4.dp, top = 6.dp))
-                    Spacer(Modifier.height(18.dp))
-                    FixedWidgets(kiln, facts, choices.fixed, stacked = true)
-                    Spacer(Modifier.height(16.dp))
+                    if (plugins.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { Dock(plugins.take(4), onOpenPlugin, onAll, onPluginMenu, packed = true) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.AutoAwesome, null, tint = K.ember, modifier = Modifier.size(14.dp))
-                        Text(" Made by Origami", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text("Edit", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onEdit).padding(6.dp))
-                    }
+                    SectionHeader(onEdit, Modifier.padding(top = 30.dp))
                     if (shown.isEmpty()) NothingMade(status, onAsk)
-                    else PluginBoard(kiln, shown, now.longValue, (this@BoxWithConstraints.maxHeight - 190.dp).coerceIn(260.dp, 520.dp), onOpenPlugin, onPluginMenu)
-                    if (plugins.isNotEmpty()) Dock(plugins.take(8), onOpenPlugin, onAll, onPluginMenu, packed = true)
-                    Spacer(Modifier.height(16.dp))
+                    else PluginBoard(kiln, shown, now.longValue, (this@BoxWithConstraints.maxHeight - 150.dp).coerceIn(260.dp, 600.dp), onOpenPlugin, onPluginMenu)
+                    Spacer(Modifier.height(8.dp))
                 }
             }
             Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = 12.dp)) {
@@ -221,11 +222,7 @@ fun HomeScreen(
             Spacer(Modifier.height(14.dp))
             FixedWidgets(kiln, facts, choices.fixed, wide)
 
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.AutoAwesome, null, tint = K.ember, modifier = Modifier.size(14.dp))
-                Text(" Made by Origami", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text("Edit", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onEdit).padding(6.dp))
-            }
+            SectionHeader(onEdit, Modifier.padding(top = 20.dp))
             if (shown.isEmpty()) NothingMade(status, onAsk)
             else if (wide) PluginGrid(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
             else Carousel(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
@@ -236,6 +233,19 @@ fun HomeScreen(
             AskBar(kiln, status, onAsk, onSend, onAskBounds, onSettings)
         }
     }
+    }
+}
+
+/** "Made by Origami" over the plugins, with Edit at its end as a quiet pill. */
+@Composable
+private fun SectionHeader(onEdit: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(start = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.AutoAwesome, null, tint = K.ember, modifier = Modifier.size(15.dp))
+        Text(" Made by Origami", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp, modifier = Modifier.weight(1f))
+        Text(
+            "Edit", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(CircleShape).border(1.dp, K.line, CircleShape).clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 5.dp),
+        )
     }
 }
 
@@ -265,9 +275,11 @@ private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Se
     )
     // The landscape tablet's left pane: one under another, each the pane's width, so nothing is cut.
     if (stacked) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            event?.let { WidgetCard(it, Icons.Outlined.Event, wide = true, modifier = Modifier.fillMaxWidth()) { tap(it) } }
-            small.forEach { (f, icon) -> WidgetCard(f, icon, wide = true, modifier = Modifier.fillMaxWidth()) { tap(f) } }
+        // What has something to say leads; the quiet one-line empties gather at the end.
+        val all = listOfNotNull(event?.let { it to Icons.Outlined.Event }) + small
+        val (quiet, full) = all.partition { it.first is Fact.Empty }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            (full + quiet).forEach { (f, icon) -> WidgetCard(f, icon, wide = true, modifier = Modifier.fillMaxWidth()) { tap(f) } }
         }
         return
     }
@@ -289,8 +301,20 @@ private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Se
 
 @Composable
 private fun WidgetCard(f: Fact, icon: ImageVector, wide: Boolean, modifier: Modifier, onTap: () -> Unit) {
-    Column(modifier.paper(14.dp).clickable(onClick = onTap).padding(horizontal = 13.dp, vertical = 11.dp)) {
-        val label = when (f) { is Fact.Shown -> f.label; is Fact.NeedsPermission -> f.label; is Fact.Empty -> f.label }
+    val label = when (f) { is Fact.Shown -> f.label; is Fact.NeedsPermission -> f.label; is Fact.Empty -> f.label }
+    // A wide widget with nothing to show ("Nothing on your calendar", "No location yet") is one quiet
+    // line, not a card waiting for content: its icon in a small round, the label, then the note.
+    if (wide && f is Fact.Empty) {
+        Row(modifier.paper(14.dp).clickable(onClick = onTap).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp).clip(CircleShape).background(K.line.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = K.dim, modifier = Modifier.size(15.dp))
+            }
+            Text(label, color = K.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+            Text(f.text, color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f).padding(start = 12.dp, end = 4.dp))
+        }
+        return
+    }
+    Column(modifier.paper(14.dp).clickable(onClick = onTap).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = K.dim, modifier = Modifier.size(13.dp))
             Text(" $label", color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -308,7 +332,7 @@ private fun WidgetCard(f: Fact, icon: ImageVector, wide: Boolean, modifier: Modi
                 if (!wide && f.more.isNotEmpty()) Text(f.more, color = K.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             is Fact.NeedsPermission -> Text(f.ask, color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-            is Fact.Empty -> Text(f.text, color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp), maxLines = 2)
+            is Fact.Empty -> Text(f.text, color = K.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -356,7 +380,10 @@ private fun PluginGrid(kiln: Kiln, shown: List<HomePlugin>, now: Long, onOpenPlu
  */
 @Composable
 private fun PluginBoard(kiln: Kiln, shown: List<HomePlugin>, now: Long, height: androidx.compose.ui.unit.Dp, onOpenPlugin: (String) -> Unit, onMenu: (String) -> Unit) {
-    val side = shown.drop(1).take(2)
+    // Up to three glances stand beside the live plugin when there's room for them, so the board
+    // fills the pane without spilling a lone card below it.
+    val sideCount = if (height >= 440.dp) 3 else 2
+    val side = shown.drop(1).take(sideCount)
     Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.weight(if (side.isEmpty()) 1f else 1.7f).fillMaxHeight()) { LiveCard(kiln, shown.first(), onOpenPlugin, onMenu) }
         if (side.isNotEmpty()) Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -364,7 +391,7 @@ private fun PluginBoard(kiln: Kiln, shown: List<HomePlugin>, now: Long, height: 
             if (side.size == 1) Spacer(Modifier.weight(1f))
         }
     }
-    shown.drop(3).chunked(3).forEach { row ->
+    shown.drop(1 + sideCount).chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             row.forEach { p -> GlanceCard(p, now, Modifier.weight(1f).fillMaxHeight().heightIn(min = 140.dp), onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) } }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -379,8 +406,14 @@ private fun LiveCard(kiln: Kiln, p: HomePlugin, onOpenPlugin: (String) -> Unit, 
     Column(Modifier.fillMaxSize().paper(16.dp, K.panel)) {
         SurfaceView(kiln, "https://${p.id}.p.kiln.local/v${v.version}/${v.manifest.entry}?surface=card", Modifier.fillMaxWidth().weight(1f))
         Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${p.manifest.icon} ${p.manifest.name}", color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("live · open ↗", color = K.dim, fontSize = 12.sp)
+            Text(p.manifest.icon, fontSize = 16.sp)
+            Text(p.manifest.name, color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // "Live" as a small tag, then where a tap goes.
+            Row(Modifier.clip(CircleShape).background(K.ember.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(K.ember))
+                Text(" Live", color = K.ember, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text("  Open ↗", color = K.dim, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -391,16 +424,23 @@ fun GlanceCard(p: HomePlugin, now: Long, modifier: Modifier, onLongClick: (() ->
     val tint = pluginTint(p.id)
     val g = p.glance
     Column(modifier.paper(16.dp).combinedClickable(onLongClick = onLongClick, onClick = onClick).padding(16.dp)) {
+        // The plugin's icon on a wash of its colour, then its name: the same at every size.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(p.manifest.icon, fontSize = 18.sp)
-            Text("  ${p.manifest.name}", color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Text(p.manifest.icon, fontSize = 17.sp)
+            }
+            Text(p.manifest.name, color = K.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 10.dp))
+            Text("↗", color = K.dim.copy(alpha = 0.7f), fontSize = 13.sp)
         }
+        // A tall card holds its glance at the foot, like a widget, rather than leaving the space
+        // under it blank (a no-op where the height isn't bounded).
+        Spacer(Modifier.heightIn(min = 10.dp).weight(1f))
         if (g == null) {
-            Text("Open", color = tint, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-            Text(p.manifest.description, color = K.dim, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text("Open", color = tint, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, lineHeight = 30.sp)
+            Text(p.manifest.description, color = K.dim, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         } else {
-            Text(Glances.display(g, now), color = tint, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
-            if (g.text.isNotEmpty()) Text(g.text, color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Glances.display(g, now), color = tint, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, lineHeight = 32.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (g.text.isNotEmpty()) Text(g.text, color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             if (g.rows.isNotEmpty()) {
                 Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(1.dp).background(K.line.copy(alpha = 0.6f)))
                 g.rows.forEach { Text(it, color = K.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 1.dp)) }

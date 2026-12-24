@@ -835,3 +835,19 @@ phone) and phase 2 (an AOSP build) autonomously.*
     is weak; Indian English is (Mac voices, #75), and VCTK has only a handful of such speakers.
     `evaluate.py` now fetches the feature models itself (a fresh `train.sh evaluate` failed without
     them). Next: train with VCTK voices added and keep some of its speakers out for testing.
+
+90. **Home, the conversation and the lock screen, polished for the tablet.** Three agents in
+    parallel, one file each:
+    - **Home** (`HomeScreen.kt`): in landscape the left pane holds the clock, the phone's widgets
+      (empty ones, like "Nothing on your calendar", as one quiet line at the end) and the dock at its
+      foot; the right pane is the plugin board, with up to 3 glances beside the live plugin. Glance
+      values sit at the bottom of their cards, and the live plugin gets a "● Live" pill.
+    - **Conversation** (`AgentScreen.kt`): your messages are bubbles on the right; tool calls are
+      one-line rows (status, tool, gist) that open into input and output, and a failure shows its
+      first error line; fenced code has a header, a Copy button and its own scroll; headings render;
+      thoughts and plans are compact; the empty conversation's examples are in a grid; send is an
+      icon button.
+    - **Lock screen** (`LockActivity.kt`): on a wide landscape screen, a large clock on the left and
+      the ranked stack in a right column (the first item smaller, so it doesn't outweigh the clock),
+      with the ask bar centred below. Phones and portrait are as before.
+    On the Yoga Tab in light and dark; `scripts/test-quick-lane.sh`: 12 passed.

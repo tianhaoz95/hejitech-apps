@@ -1,6 +1,20 @@
 package com.hejitech.kiln.ui
 
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.ui.platform.testTag
@@ -85,13 +99,19 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
                 timeline.items.isEmpty() -> Welcome(status) { kiln.runtime.prompt(it) }
                 else -> LazyColumn(
                     state = list, modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Pad, end = Pad, top = 8.dp, bottom = 14.dp),
                 ) {
                     val lastKey = timeline.items.lastOrNull()?.key
                     val working = status == RuntimeStatus.Working
-                    items(timeline.items, key = { it.key }) { item -> TimelineItem(kiln, item, onOpenPlugin, done = !(working && item.key == lastKey)) }
-                    if (showLive) item(key = "live") { live?.let { LiveRow(it) } }
+                    val items = timeline.items
+                    itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
+                        Box(Modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else gap(items[i - 1], item))) {
+                            TimelineItem(kiln, item, onOpenPlugin, done = !(working && item.key == lastKey))
+                        }
+                    }
+                    if (showLive) item(key = "live") {
+                        live?.let { Box(Modifier.padding(top = if ((items.lastOrNull() is Item.Tool) && it.text.isBlank()) 4.dp else 12.dp)) { LiveRow(it) } }
+                    }
                 }
             }
         }
@@ -111,37 +131,154 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
     }
 }
 
+/** The conversation's side margin; the status line and the composer line up with it. */
+private val Pad = 16.dp
+
+/**
+ * Space above an item, by what came before: a run of tool calls reads as one block, a new turn of
+ * the person's gets air above it, everything else the usual gap.
+ */
+private fun gap(prev: Item, item: Item) = when {
+    item is Item.User -> 20.dp
+    prev is Item.Tool && item is Item.Tool -> 4.dp
+    prev is Item.Thought && item is Item.Tool || prev is Item.Tool && item is Item.Thought -> 6.dp
+    else -> 12.dp
+}
+
 @Composable
 private fun TimelineItem(kiln: Kiln, item: Item, onOpenPlugin: (String) -> Unit, done: Boolean = true) {
     when (item) {
-        is Item.User -> Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text("›", color = K.ember, fontFamily = K.mono, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            Spacer(Modifier.width(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // The person's turn: a bubble on the right, held to a reading width; the agent's text runs
+        // full width on the left, like the Claude app.
+        is Item.User -> BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            val max = minOf(maxWidth * 0.82f, 560.dp)
+            Column(Modifier.widthIn(max = max), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (item.images.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item.images.forEach { PhotoThumb(java.io.File(it), 96.dp) }
                 }
-                if (item.text.isNotEmpty()) Text(item.text, color = K.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                if (item.text.isNotEmpty()) Text(
+                    item.text, color = K.text, fontSize = 15.sp, lineHeight = 21.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)).background(K.panel2)
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                )
                 item.attachments.forEach {
                     Text(it, color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(K.panel2).padding(horizontal = 8.dp, vertical = 4.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, K.line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
                 }
             }
         }
-        is Item.Agent -> Column {
-            MarkdownText(item.text)
+        is Item.Agent -> Column(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+            AgentMarkdown(item.text)
             if (done && item.text.isNotBlank()) ReadAloudButton(kiln, item.key, item.text)
         }
         is Item.Thought -> Thought(item.text)
         is Item.Tool -> ToolRow(item)
         is Item.Surface -> SurfaceCard(kiln, item, onOpenPlugin)
-        is Item.Plan -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.panel).padding(10.dp)) {
-            item.entries.forEach { e ->
-                val mark = when (e.status) { "completed" -> "☑"; "in_progress" -> "◐"; else -> "☐" }
-                Text("$mark ${e.content}", color = if (e.status == "completed") K.dim else K.text, fontSize = 14.sp)
+        is Item.Plan -> PlanCard(item)
+        is Item.Notice -> NoticeRow(item)
+    }
+}
+
+/** The agent's plan: a small checklist with how far along it is. */
+@Composable
+private fun PlanCard(p: Item.Plan) {
+    val done = p.entries.count { it.status == "completed" }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(K.panel).border(1.dp, K.line, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Plan", color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text("$done of ${p.entries.size}", style = K.monoSmall)
+        }
+        p.entries.forEach { e ->
+            Row {
+                val (mark, color) = when (e.status) { "completed" -> "✓" to K.ok; "in_progress" -> "◐" to K.ember; else -> "○" to K.faint }
+                Text(mark, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(20.dp))
+                Text(
+                    e.content, fontSize = 14.sp, lineHeight = 19.sp,
+                    color = when (e.status) { "completed" -> K.dim; else -> K.text },
+                    fontWeight = if (e.status == "in_progress") FontWeight.Medium else FontWeight.Normal,
+                )
             }
         }
-        is Item.Notice -> Text(item.text, color = if (item.error) K.bad else K.dim, fontFamily = K.mono, fontSize = 12.sp)
+    }
+}
+
+/** A line from Origami itself: quiet when it's information, a tinted row with a mark when it's an error. */
+@Composable
+private fun NoticeRow(n: Item.Notice) {
+    if (n.error) Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.bad.copy(alpha = 0.08f))
+            .border(1.dp, K.bad.copy(alpha = 0.3f), RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 9.dp),
+    ) {
+        Icon(Icons.Outlined.ErrorOutline, null, tint = K.bad, modifier = Modifier.padding(top = 1.dp).size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(n.text, color = K.bad, fontSize = 13.sp, lineHeight = 18.sp)
+    } else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp)) {
+        Box(Modifier.size(4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(K.faint))
+        Spacer(Modifier.width(8.dp))
+        Text(n.text, color = K.dim, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Agent Markdown with code that stays readable: prose and headings through [MarkdownText], fenced
+ * code as a block of its own that scrolls sideways instead of wrapping, held to a height, with its
+ * language and a copy button. A fence still being written (an odd count) shows as code too.
+ */
+@Composable
+private fun AgentMarkdown(text: String) {
+    val parts = text.split("```")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        parts.forEachIndexed { i, part ->
+            if (i % 2 == 1) CodeBlock(part.substringBefore('\n', "").trim(), part.substringAfter('\n', part).trimEnd())
+            else if (part.isNotBlank()) Prose(part.trim('\n'))
+        }
+    }
+}
+
+/** Prose with `#` headings drawn as headings (MarkdownText leaves the hashes in). */
+@Composable
+private fun Prose(text: String) {
+    val heading = Regex("^#{1,4} +(.*)$")
+    val chunks = mutableListOf<Pair<Boolean, String>>()
+    text.lines().forEach { line ->
+        val h = heading.find(line.trim())
+        if (h != null) chunks += true to h.groupValues[1].replace("**", "")
+        else if (chunks.isNotEmpty() && !chunks.last().first) chunks[chunks.lastIndex] = false to chunks.last().second + "\n" + line
+        else chunks += false to line
+    }
+    chunks.forEachIndexed { i, (isHeading, s) ->
+        if (isHeading) Text(s, color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = if (i == 0) 0.dp else 6.dp))
+        else if (s.isNotBlank()) MarkdownText(s.trim('\n'))
+    }
+}
+
+@Composable
+private fun CodeBlock(lang: String, code: String) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var copied by remember(code) { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1500); copied = false } }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.panel2)) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(lang.ifBlank { "code" }, style = K.monoSmall, color = K.faint, modifier = Modifier.weight(1f))
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { clipboard.setText(androidx.compose.ui.text.AnnotatedString(code)); copied = true }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, null, tint = K.dim, modifier = Modifier.size(13.dp))
+                Text(if (copied) "Copied" else "Copy", color = K.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(K.line.copy(alpha = 0.6f)))
+        Text(
+            code, fontFamily = K.mono, fontSize = 12.sp, lineHeight = 17.sp, color = K.text, softWrap = false,
+            modifier = Modifier.heightIn(max = 320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
     }
 }
 
@@ -151,18 +288,33 @@ private fun TimelineItem(kiln: Kiln, item: Item, onOpenPlugin: (String) -> Unit,
  */
 @Composable
 private fun LiveRow(l: com.hejitech.kiln.core.acp.LiveReply) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (l.text.isNotBlank()) MarkdownText(l.text)
-        val line = when {
-            l.tool.isNotBlank() -> "✎ ${prettyTool(l.tool)} ${l.toolTarget.substringAfterLast('/').ifBlank { "…" }} · ${size(l.toolChars)}"
-            l.text.isBlank() && l.reasoningChars > 0 -> "∴ thinking · ${size(l.reasoningChars)}  " +
-                l.reasoningTail.replace('\n', ' ').trim().takeLast(90)
-            else -> null
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (l.text.isNotBlank()) Box(Modifier.padding(end = 8.dp)) { AgentMarkdown(l.text) }
+        when {
+            // A tool call being written: the same row a finished call gets, still running.
+            l.tool.isNotBlank() -> Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.panel).border(1.dp, K.ember.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToolStatus("in_progress")
+                Spacer(Modifier.width(10.dp))
+                Text(prettyTool(l.tool), color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                Spacer(Modifier.width(8.dp))
+                Text(l.toolTarget.substringAfterLast('/').ifBlank { "writing…" }, style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(size(l.toolChars), style = K.monoSmall, color = K.ember, maxLines = 1)
+            }
+            l.text.isBlank() && l.reasoningChars > 0 -> Row(verticalAlignment = Alignment.CenterVertically) {
+                ToolStatus("in_progress")
+                Spacer(Modifier.width(10.dp))
+                Text("Thinking · ${size(l.reasoningChars)}", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    l.reasoningTail.replace('\n', ' ').trim().takeLast(90), color = K.faint, fontStyle = FontStyle.Italic, fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+            }
         }
-        if (line != null) Text(
-            line, color = if (l.tool.isNotBlank()) K.ember else K.faint, fontFamily = if (l.tool.isNotBlank()) K.mono else null,
-            fontStyle = if (l.tool.isNotBlank()) FontStyle.Normal else FontStyle.Italic, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -172,46 +324,95 @@ private fun size(chars: Int) = if (chars < 1000) "$chars chars" else "%.1f KB".f
 @Composable
 private fun Thought(text: String) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.clickable { open = !open }) {
-        Text(
-            if (open) "∴ thinking" else "∴ " + text.replace('\n', ' ').take(90) + if (text.length > 90) "…" else "",
-            color = K.faint, fontStyle = FontStyle.Italic, fontSize = 13.sp, maxLines = if (open) 1 else 2, overflow = TextOverflow.Ellipsis,
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("∴", color = K.faint, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(26.dp).padding(start = 4.dp))
+            Text("Thought", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (open) "" else text.replace('\n', ' ').trim().take(140),
+                color = K.faint, fontStyle = FontStyle.Italic, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            Chevron(open)
+        }
+        if (open) Text(
+            text.trim(), color = K.dim, fontSize = 13.sp, lineHeight = 19.sp, fontStyle = FontStyle.Italic,
+            modifier = Modifier.padding(start = 26.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
         )
-        if (open) Text(text, color = K.dim, fontSize = 13.sp, fontStyle = FontStyle.Italic, modifier = Modifier.padding(start = 12.dp, top = 4.dp))
     }
 }
 
-/** One tool call, Claude Code style: a status glyph, the tool, the gist of its input; tap for details. */
+/** ▸ / ▾ at the end of a row that opens. */
+@Composable
+private fun Chevron(open: Boolean) {
+    Icon(
+        Icons.Outlined.KeyboardArrowDown, if (open) "Hide details" else "Show details", tint = K.faint,
+        modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f),
+    )
+}
+
+/** A tool call's state: a check, a cross, or a pulsing dot while it runs. */
+@Composable
+private fun ToolStatus(status: String) {
+    when (status) {
+        "completed" -> Icon(Icons.Outlined.Check, "Done", tint = K.ok, modifier = Modifier.size(16.dp))
+        "failed" -> Icon(Icons.Outlined.Close, "Failed", tint = K.bad, modifier = Modifier.size(16.dp))
+        else -> Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+            val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "tool")
+            val a by pulse.animateFloat(
+                0.3f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse), label = "a",
+            )
+            Box(Modifier.size(8.dp).alpha(a).clip(androidx.compose.foundation.shape.CircleShape).background(K.ember))
+        }
+    }
+}
+
+/**
+ * One tool call: its state, the tool, the gist of its input, on one line; tap for the input and
+ * output. A failure shows its first line under it without opening.
+ */
 @Composable
 private fun ToolRow(t: Item.Tool) {
     var open by rememberSaveable(t.key) { mutableStateOf(false) }
-    val (glyph, color) = when (t.status) {
-        "completed" -> "✓" to K.ok
-        "failed" -> "✗" to K.bad
-        else -> "●" to K.ember
-    }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.panel).clickable { open = !open }.padding(horizontal = 10.dp, vertical = 8.dp)) {
+    val failed = t.status == "failed"
+    val edge = when { failed -> K.bad.copy(alpha = 0.35f); t.status != "completed" -> K.ember.copy(alpha = 0.35f); else -> K.line }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.panel).border(1.dp, edge, RoundedCornerShape(10.dp))
+            .clickable(enabled = t.input != null || t.output != null) { open = !open }.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(glyph, color = color, fontFamily = K.mono, fontSize = 13.sp)
-            Spacer(Modifier.width(8.dp))
-            Text(prettyTool(t.title), color = K.text, fontFamily = K.mono, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            ToolStatus(t.status)
+            Spacer(Modifier.width(10.dp))
+            Text(prettyTool(t.title), color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
             Spacer(Modifier.width(8.dp))
             Text(gist(t.input), style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (t.input != null || t.output != null) Chevron(open)
         }
-        if (!open && t.status == "failed" && t.output != null) {
-            Text(t.output.orEmpty().take(160), color = K.bad, fontFamily = K.mono, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 20.dp, top = 2.dp))
+        if (!open && failed && t.output != null) {
+            Text(
+                t.output.orEmpty().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(200), color = K.bad, fontSize = 12.sp, lineHeight = 16.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 26.dp, top = 3.dp, end = 4.dp),
+            )
         }
         if (open) {
-            t.input?.let { Detail("input", it) }
-            t.output?.let { Detail("output", it) }
+            t.input?.let { Detail("Input", it) }
+            t.output?.let { Detail(if (failed) "Error" else "Output", it, error = failed) }
         }
     }
 }
 
+/** A tool call's input or output: a labelled, height-capped block that scrolls inside the row. */
 @Composable
-private fun Detail(label: String, text: String) {
-    Text(label, style = K.monoSmall, modifier = Modifier.padding(top = 8.dp, start = 20.dp))
-    Text(text.take(4000), color = K.text, fontFamily = K.mono, fontSize = 11.sp, modifier = Modifier.padding(start = 20.dp, top = 2.dp))
+private fun Detail(label: String, text: String, error: Boolean = false) {
+    Column(Modifier.fillMaxWidth().padding(start = 26.dp, top = 8.dp, end = 4.dp)) {
+        Text(label.uppercase(), color = K.faint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+        Text(
+            text.take(4000).trimEnd() + if (text.length > 4000) "\n… ${size(text.length - 4000)} more" else "",
+            color = if (error) K.bad else K.text, fontFamily = K.mono, fontSize = 11.sp, lineHeight = 15.sp,
+            modifier = Modifier.padding(top = 4.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.panel2)
+                .heightIn(max = 240.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+        )
+    }
 }
 
 /** `mcp__kiln__phone_location_get` → `phone location get`; dsh's own tools keep their names. */
@@ -221,32 +422,54 @@ fun gist(input: String?): String = com.hejitech.kiln.core.timeline.ToolGist.of(i
 
 @Composable
 private fun SurfaceCard(kiln: Kiln, s: Item.Surface, onOpenPlugin: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, K.line, RoundedCornerShape(12.dp))) {
-        Row(Modifier.fillMaxWidth().background(K.panel).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(s.title, color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            if (s.pluginId != null) Text("open ↗", color = K.ember, fontFamily = K.mono, fontSize = 12.sp, modifier = Modifier.clickable { s.pluginId?.let(onOpenPlugin) })
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(K.panel).border(1.dp, K.line, shape)) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(s.title, color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (s.pluginId != null) Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).background(K.emberDim).clickable { s.pluginId?.let(onOpenPlugin) }.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Open", color = K.ember, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = K.ember, modifier = Modifier.padding(start = 4.dp).size(13.dp))
+            }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(K.line))
         SurfaceView(kiln, s.url + (if ('?' in s.url) "&" else "?") + "surface=inline", Modifier.fillMaxWidth().height(if (s.pluginId != null) 300.dp else 380.dp))
     }
 }
 
-private fun phoneLabel(p: PhoneModelStatus, model: String?) = when (p) {
-    PhoneModelStatus.Ready -> if (model?.contains("on this phone") == true) " · on-phone model" else " · ⚡ quick actions on the phone"
-    PhoneModelStatus.Starting, PhoneModelStatus.Warming -> " · on-phone model loading"
-    is PhoneModelStatus.Failed -> " · on-phone model failed"
-    else -> ""
+/** The on-phone model's part in the status line: what it says, and whether that's a problem. */
+private fun phoneLabel(p: PhoneModelStatus, model: String?): Pair<String, Boolean>? = when (p) {
+    PhoneModelStatus.Ready -> (if (model?.contains("on this phone") == true) "on-phone model" else "⚡ quick actions on-device") to false
+    PhoneModelStatus.Starting, PhoneModelStatus.Warming -> "on-phone model loading…" to false
+    is PhoneModelStatus.Failed -> "on-phone model failed" to true
+    else -> null
 }
 
+/**
+ * Under the conversation, quiet: the agent's state, how full the context is (a thin bar and the
+ * numbers), and on the right what the on-phone model is doing.
+ */
 @Composable
-private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: String, chips: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: Pair<String, Boolean>?) {
+    Row(Modifier.fillMaxWidth().padding(start = Pad + 4.dp, end = Pad + 4.dp, top = 6.dp, bottom = 0.dp).heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusDot(status)
-        Spacer(Modifier.width(6.dp))
-        Text(
-            statusText(status) + (if (size > 0) " · ${"%.1f".format(used / 1000f)}k/${size / 1000}k" else "") + phone,
-            style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        chips()
+        Spacer(Modifier.width(7.dp))
+        Text(statusText(status), color = K.dim, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (size > 0) {
+            val f = (used.toFloat() / size).coerceIn(0f, 1f)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(K.line)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(if (f > 0.85f) K.warn else K.dim))
+            }
+            Spacer(Modifier.width(6.dp))
+            Text("${"%.1f".format(used / 1000f)}k / ${size / 1000}k", color = K.faint, fontFamily = K.mono, fontSize = 11.sp, maxLines = 1)
+        }
+        Spacer(Modifier.weight(1f))
+        phone?.let { (label, bad) ->
+            Text(label, color = if (bad) K.bad else K.faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
+        }
     }
 }
 
@@ -269,7 +492,7 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
             }
         }
     }
-    val box = Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(16.dp)).background(K.panel)
+    val box = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel)
     // What goes with the next message (decision #48): photos (as images when the main model sees
     // them, else as files), files copied into the workspace, links.
     val seesImages by kiln.runtime.seesImages.collectAsState()
@@ -317,7 +540,7 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
     if (link) LinkDialog(onDismiss = { link = false }, onAdd = { url -> link = false; attached.add(com.hejitech.kiln.runtime.Attachment.Link(url)) })
     if (rec != null || voice.finishing) {
         Column(
-            box.border(1.dp, K.ember.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
+            box.border(1.dp, K.ember.copy(alpha = 0.45f), RoundedCornerShape(18.dp)).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LiveText(if (voice.finishing || rec == null) voice.value.text else joinDraft(voice.value.text, rec.text), "Listening…", 15.sp)
@@ -325,7 +548,7 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
         }
         return
     }
-    Column(box.border(1.dp, K.line, RoundedCornerShape(16.dp))) {
+    Column(box.border(1.dp, K.line, RoundedCornerShape(18.dp))) {
     if (attached.isNotEmpty()) Row(
         Modifier.padding(start = 12.dp, top = 10.dp, end = 12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -379,13 +602,17 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
             ) { Icon(Icons.Outlined.Mic, "Speak", tint = K.dim, modifier = Modifier.size(20.dp)) }
         }
         val canSend = enabled && !busy && (voice.value.text.isNotBlank() || attached.isNotEmpty())
-        Text(
-            if (busy) "■" else "↑",
-            color = if (busy || canSend) K.onEmber else K.faint, fontWeight = FontWeight.Bold, fontSize = 16.sp,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (busy || canSend) K.ember else K.panel2)
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (busy || canSend) K.ember else K.panel2)
                 .clickable(enabled = busy || canSend) { if (busy) onStop() else { onSend(voice.value.text.trim(), attached.toList()); voice.clear(); attached.clear() } }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        )
+                .testTag("send"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (busy) Icons.Filled.Stop else Icons.Outlined.ArrowUpward, if (busy) "Stop" else "Send",
+                tint = if (busy || canSend) K.onEmber else K.faint, modifier = Modifier.size(if (busy) 18.dp else 20.dp),
+            )
+        }
     }
     }
 }
@@ -412,24 +639,49 @@ private fun PhotoThumb(file: java.io.File, size: androidx.compose.ui.unit.Dp) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Welcome(status: RuntimeStatus, onPick: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("There are no apps.", color = K.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-        Text("Ask for anything. What you'll want again, Origami builds.", color = K.dim, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
-        Spacer(Modifier.height(20.dp))
-        if (status is RuntimeStatus.Installing || status == RuntimeStatus.Starting) {
-            Text(statusText(status), style = K.monoSmall)
-        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                "Build me a tea timer with a 4 minute preset",
-                "How's my battery?",
-                "Make a grocery list I can check off",
-                "Turn on the flashlight",
-            ).forEach { s ->
-                Text(
-                    s, color = K.text, fontSize = 14.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, K.line, RoundedCornerShape(12.dp)).clickable { onPick(s) }.padding(horizontal = 12.dp, vertical = 9.dp),
-                )
+    val examples = listOf(
+        "⏲" to "Build me a tea timer with a 4 minute preset",
+        "🔋" to "How's my battery?",
+        "🛒" to "Make a grocery list I can check off",
+        "🔦" to "Turn on the flashlight",
+    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Two columns of examples where there's room (the tablet), one on a phone.
+        val two = maxWidth >= 560.dp
+        Column(
+            Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = Pad + 8.dp, vertical = 24.dp)) {
+            Text("There are no apps.", color = K.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            Text("Ask for anything. What you'll want again, Origami builds.", color = K.dim, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(24.dp))
+            if (status is RuntimeStatus.Installing || status == RuntimeStatus.Starting) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot(status)
+                    Spacer(Modifier.width(8.dp))
+                    Text(statusText(status), style = K.monoSmall)
+                }
+            } else {
+                Text("TRY", color = K.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+                examples.chunked(if (two) 2 else 1).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (icon, s) ->
+                            Row(
+                                Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(K.panel)
+                                    .border(1.dp, K.line, RoundedCornerShape(14.dp)).clickable { onPick(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(icon, fontSize = 16.sp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(s, color = K.text, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                            }
+                        }
+                        if (row.size < (if (two) 2 else 1)) Spacer(Modifier.weight(1f))
+                    }
+                }
             }
+        }
         }
     }
 }

@@ -183,32 +183,48 @@ private fun LockLayout(nowMs: Long, layout: com.hejitech.kiln.core.lock.LockLayo
             .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -18f) onUnlock() } },
     ) {
         val wide = maxWidth > 600.dp
+        // A wide screen lying down (a tablet in landscape, a phone on its side): the clock on the
+        // left, the ranked stack in a column on the right, so the middle isn't left empty.
+        val split = wide && maxWidth > maxHeight * 1.15f
+        // The clock scales with the screen's height, so a phone on its side still fits.
+        val clock = (maxHeight.value * 0.22f).coerceIn(84f, 156f)
         val stack = LockLayouts.stack(layout, sources, now.longValue, wide)
+        val hero = stack.items.firstOrNull()
+        val cards = stack.items.filter { it.size == LockSize.Card }
+        val rows = stack.items.filter { it.size == LockSize.Row }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = if (wide) 48.dp else 14.dp, vertical = 8.dp)) {
-            // Home's clock: 60 sp light (a wide screen gets more).
-            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '),
-                color = K.text, fontSize = if (wide) 110.sp else 60.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp,
-                lineHeight = if (wide) 112.sp else 62.sp, modifier = Modifier.padding(top = 14.dp, start = 4.dp))
-            Text(SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(now.longValue)), color = K.dim, fontSize = if (wide) 18.sp else 15.sp, modifier = Modifier.padding(start = 4.dp))
-            Spacer(Modifier.weight(1f))
-            val hero = stack.items.firstOrNull()
-            val cards = stack.items.filter { it.size == LockSize.Card }
-            val rows = stack.items.filter { it.size == LockSize.Row }
-            if (wide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
-                    hero?.let { Hero(it.source, now.longValue, wide, Modifier.weight(1.2f)) }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (cards.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { cards.forEach { Card(it.source, now.longValue, Modifier.weight(1f)) } }
-                        if (rows.isNotEmpty()) Rows(rows)
+            if (split) {
+                Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 40.dp)) {
+                        Clock(now.longValue, clock.sp, (clock * 0.18f).coerceIn(16f, 24f).sp)
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            hero?.let { Hero(it.source, now.longValue, HeroScale.Column, Modifier.fillMaxWidth()) }
+                            if (cards.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { cards.forEach { Card(it.source, now.longValue, Modifier.weight(1f)) } }
+                            if (rows.isNotEmpty()) Rows(rows)
+                        }
                     }
                 }
-            } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                hero?.let { Hero(it.source, now.longValue, wide, Modifier.fillMaxWidth()) }
-                if (cards.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { cards.forEach { Card(it.source, now.longValue, Modifier.weight(1f)) } }
-                if (rows.isNotEmpty()) Rows(rows)
+            } else {
+                Clock(now.longValue, if (wide) 110.sp else 60.sp, if (wide) 18.sp else 15.sp, Modifier.padding(top = 14.dp))
+                Spacer(Modifier.weight(1f))
+                if (wide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+                        hero?.let { Hero(it.source, now.longValue, HeroScale.Wide, Modifier.weight(1.2f)) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (cards.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { cards.forEach { Card(it.source, now.longValue, Modifier.weight(1f)) } }
+                            if (rows.isNotEmpty()) Rows(rows)
+                        }
+                    }
+                } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    hero?.let { Hero(it.source, now.longValue, HeroScale.Phone, Modifier.fillMaxWidth()) }
+                    if (cards.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { cards.forEach { Card(it.source, now.longValue, Modifier.weight(1f)) } }
+                    if (rows.isNotEmpty()) Rows(rows)
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            AskBar(onAsk, Modifier.align(Alignment.CenterHorizontally).then(if (wide) Modifier.width(640.dp) else Modifier.fillMaxWidth()))
+            Spacer(Modifier.height(if (split) 16.dp else 10.dp))
+            AskBar(onAsk, Modifier.align(Alignment.CenterHorizontally).then(if (wide) Modifier.width(if (split) 560.dp else 640.dp) else Modifier.fillMaxWidth()))
             Column(Modifier.fillMaxWidth().clickable(onClick = onUnlock).padding(top = 6.dp, bottom = 4.dp).testTag("lock-unlock"), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Outlined.KeyboardArrowUp, null, tint = K.dim, modifier = Modifier.size(18.dp))
                 Text(footer?.let { "$it · Swipe up to unlock" } ?: if (stack.more > 0) "${stack.more} more after you unlock · Swipe up to unlock" else "Swipe up to unlock", color = K.dim, fontSize = 12.sp)
@@ -216,6 +232,20 @@ private fun LockLayout(nowMs: Long, layout: com.hejitech.kiln.core.lock.LockLayo
         }
     }
 }
+
+/** Home's clock (light, tight) and the date under it. */
+@Composable
+private fun Clock(now: Long, size: TextUnit, dateSize: TextUnit, modifier: Modifier = Modifier) {
+    Column(modifier.padding(start = 4.dp)) {
+        Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now)).substringBefore(' '),
+            color = K.text, fontSize = size, fontWeight = FontWeight.Light, letterSpacing = (-2).sp,
+            lineHeight = (size.value * 1.02f).sp, maxLines = 1, modifier = Modifier.testTag("lock-clock"))
+        Text(SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(now)), color = K.dim, fontSize = dateSize)
+    }
+}
+
+/** How big rank 1's value is drawn: a phone, a wide screen's bottom row, or the column beside the clock. */
+private enum class HeroScale(val long: Int, val mid: Int, val short: Int) { Phone(34, 44, 56), Wide(52, 72, 84), Column(36, 46, 58) }
 
 private fun display(s: LockSource, now: Long): String =
     if (s.until != null) Glances.display(com.hejitech.kiln.core.plugins.Glance(s.value, until = s.until, doneText = s.doneText), now) else s.value
@@ -241,9 +271,9 @@ private fun Progress(p: Int?) {
 
 /** Rank 1: the one most important thing. Long values step down in size so they always fit. */
 @Composable
-private fun Hero(s: LockSource, now: Long, wide: Boolean, modifier: Modifier) {
+private fun Hero(s: LockSource, now: Long, scale: HeroScale, modifier: Modifier) {
     val v = display(s, now)
-    val size = when { v.length > 12 -> if (wide) 52.sp else 34.sp; v.length > 7 -> if (wide) 72.sp else 44.sp; else -> if (wide) 84.sp else 56.sp }
+    val size = when { v.length > 12 -> scale.long; v.length > 7 -> scale.mid; else -> scale.short }.sp
     Column(modifier.paper(16.dp).padding(18.dp).semantics { contentDescription = "${s.label}: $v" }.testTag("lock-hero")) {
         Label(s, 13.sp)
         Text(v, color = if (s.until != null || s.urgent) K.ember else K.text, fontSize = size, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
