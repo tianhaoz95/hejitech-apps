@@ -55,6 +55,8 @@
     notify: (title, text) => call('notify', { title, text }),
     speak: (text) => call('speak', { text }),
     torch: (on) => call('torch', { on }),
+    volume: (args) => call('volume', args || {}),
+    calendar: (days) => call('calendar.events', { days: days || 1 }),
     location: (precise) => call('location.get', { precise: !!precise }),
     photo: (front) => call('camera.photo', { front: !!front }),
     alarm: (label, when) => call('alarm.set', Object.assign({ label }, when)),

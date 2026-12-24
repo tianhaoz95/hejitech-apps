@@ -748,3 +748,15 @@ phone) and phase 2 (an AOSP build) autonomously.*
 80. **The time, as a person says it.** `phone_device_status` gave only `localTime`, an ISO string the
     phone's model read out: "It is 12:52 PM (2026-12-24T12:52:32.752679)". It now leads with `time`
     ("1:00 PM, Thursday, December 24"); "What time is it?" gets "It is 1:00 PM."
+
+81. **Volume and calendar for the agent.** Asked to "turn the volume down", the phone's model had no
+    tool for it and vibrated instead, then said the volume was down; asked for today's calendar, it
+    said it had no access, while Home showed the calendar. Two broker actions: `volume` (low risk:
+    `step` up/down/mute, or `level` 0–100 only when the person names one; media, ring, alarm,
+    notification) and `calendar.events` (medium: the events from the start of today for 1–14 days,
+    with day, start, end, location). Both answer with a `say` line, both are on `kiln.volume` /
+    `kiln.calendar` for plugins, with test-run results. The first wording let the model send
+    `level: 50` for "down"; with `step` first and its examples in the schema, on the Yoga Tab
+    "turn the volume down", "make it louder", "turn down the volume" and "mute the phone" each moved
+    the right way, and the calendar asked once and answered "There are no events on your calendar
+    today." (the tablet has no calendar account: events themselves aren't checked on a device).

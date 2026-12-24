@@ -108,7 +108,7 @@ class PhoneActions(
     private val io = Dispatchers.IO
 
     fun all(): Map<String, Action> = listOf(
-        device(), vibrate(), torch(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
+        device(), vibrate(), torch(), volume(), calendar(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
         alarmSet(), alarmList(), alarmCancel(), location(), camera(), contacts(), smsSend(), smsRead(),
         call(), dataGet(), dataList(), dataPut(), dataDelete(), netFetch(),
     ).associateBy { it.name }
@@ -165,6 +165,92 @@ class PhoneActions(
         } ?: throw BrokerException("this phone has no flashlight")
         cm.setTorchMode(id, a.bool("on") == true)
         obj("on" to (a.bool("on") == true))
+    }
+
+    private val streams = mapOf(
+        "media" to android.media.AudioManager.STREAM_MUSIC, "ring" to android.media.AudioManager.STREAM_RING,
+        "alarm" to android.media.AudioManager.STREAM_ALARM, "notification" to android.media.AudioManager.STREAM_NOTIFICATION,
+    )
+
+    /** #81: the phone's 2B model, without this, "turned the volume down" by vibrating. */
+    private fun volume() = Action(
+        "volume", "Turn a volume up or down with step, or set it with level only when the person says a number. Neither: reads it.",
+        Schema.obj(props = mapOf(
+            "step" to Schema.enum("\"turn it down\" is down, \"louder\" is up, \"mute\" is mute", listOf("up", "down", "mute")),
+            "level" to Schema.int("Only when the person names a level: 0-100 percent"),
+            "stream" to Schema.enum("Which volume (default media)", streams.keys.toList()),
+        )),
+        { "volume" },
+        { a ->
+            val which = a.str("stream") ?: "media"
+            when {
+                a.int("level") != null -> "Set the $which volume to ${a.int("level")!!.coerceIn(0, 100)}%"
+                a.str("step") == "mute" -> "Mute the $which volume"
+                a.str("step") != null -> "Turn the $which volume ${a.str("step")}"
+                else -> "Read the $which volume"
+            }
+        },
+    ) { a ->
+        val am = context.getSystemService(android.media.AudioManager::class.java)
+        val which = a.str("stream") ?: "media"
+        val stream = streams[which] ?: throw BrokerException("no volume named $which; use ${streams.keys.joinToString()}")
+        val max = am.getStreamMaxVolume(stream)
+        val min = am.getStreamMinVolume(stream)
+        val was = am.getStreamVolume(stream)
+        val target = when {
+            a.int("level") != null -> (a.int("level")!!.coerceIn(0, 100) * max + 50) / 100
+            a.str("step") == "up" -> was + maxOf(1, max / 7)
+            a.str("step") == "down" -> was - maxOf(1, max / 7)
+            a.str("step") == "mute" -> 0
+            else -> was
+        }.coerceIn(min, max)
+        if (target != was) runCatching { am.setStreamVolume(stream, target, 0) }
+            .onFailure { throw BrokerException("Android didn't allow changing the $which volume (Do Not Disturb?)") }
+        val now = am.getStreamVolume(stream)
+        val pct = { v: Int -> if (max == 0) 0 else v * 100 / max }
+        obj("stream" to which, "level" to pct(now), "was" to pct(was),
+            "say" to if (now == was) "The $which volume is at ${pct(now)}%." else "The $which volume is now ${pct(now)}% (was ${pct(was)}%).")
+    }
+
+    /** #81: today's (or the next days') events; Home showed them, the agent couldn't read them. */
+    private fun calendar() = Action(
+        "calendar.events", "Events on the phone's calendars, from the start of today for this many days.",
+        Schema.obj(props = mapOf("days" to Schema.int("1 = today (default), 2 = today and tomorrow, up to 14"))),
+        { "calendar" }, { a -> (a.int("days") ?: 1).coerceIn(1, 14).let { if (it == 1) "Read today's calendar" else "Read your calendar for the next $it days" } },
+    ) { a ->
+        if (!perms.ensure(Manifest.permission.READ_CALENDAR)) throw BrokerException("calendar permission is off for Origami")
+        val days = (a.int("days") ?: 1).coerceIn(1, 14)
+        val start = java.time.LocalDate.now().atStartOfDay(ZoneId.systemDefault())
+        val from = start.toInstant().toEpochMilli(); val to = start.plusDays(days.toLong()).toInstant().toEpochMilli()
+        val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            android.content.ContentUris.appendId(it, from); android.content.ContentUris.appendId(it, to)
+        }.build()
+        val f = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US)
+        val d = java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.US)
+        val at = { ms: Long -> Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()) }
+        withContext(io) {
+            val list = buildJsonArray {
+                context.contentResolver.query(uri, arrayOf(
+                    android.provider.CalendarContract.Instances.TITLE, android.provider.CalendarContract.Instances.BEGIN,
+                    android.provider.CalendarContract.Instances.END, android.provider.CalendarContract.Instances.ALL_DAY,
+                    android.provider.CalendarContract.Instances.EVENT_LOCATION, android.provider.CalendarContract.Instances.VISIBLE,
+                ), null, null, android.provider.CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
+                    var n = 0
+                    while (c.moveToNext() && n < 50) {
+                        if (c.getInt(5) == 0) continue
+                        n++
+                        val allDay = c.getInt(3) == 1
+                        // All-day events are stored in UTC midnights.
+                        val b = if (allDay) Instant.ofEpochMilli(c.getLong(1)).atZone(ZoneId.of("UTC")) else at(c.getLong(1))
+                        add(obj("title" to c.getString(0).orEmpty().ifBlank { "Busy" }, "day" to b.format(d),
+                            "start" to if (allDay) "all day" else b.format(f), "end" to if (allDay) "" else at(c.getLong(2)).format(f),
+                            "location" to c.getString(4).orEmpty()))
+                    }
+                }
+            }
+            obj("events" to list, "from" to start.format(d), "days" to days,
+                "say" to if (list.isEmpty()) (if (days == 1) "Nothing on your calendar today." else "Nothing on your calendar in the next $days days.") else "")
+        }
     }
 
     private var tts: TextToSpeech? = null
