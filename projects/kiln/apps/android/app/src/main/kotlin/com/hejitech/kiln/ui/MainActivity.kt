@@ -227,7 +227,7 @@ fun Shell(
     Box(Modifier.fillMaxSize().background(K.bg)) {
         if (screen == Screen.Settings) {
             Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding()) {
-                Box(Modifier.readable(820.dp).fillMaxHeight()) {
+                Box(Modifier.readable(1160.dp).fillMaxHeight()) {
                     SettingsScreen(kiln, onBack = { screen = Screen.Home }, onEditHome = { screen = Screen.EditHome }, requestHomeRole = requestHomeRole)
                 }
             }

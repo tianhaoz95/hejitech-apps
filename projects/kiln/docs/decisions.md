@@ -810,3 +810,17 @@ phone) and phase 2 (an AOSP build) autonomously.*
     with `--no-resource-deduping` (aapt2 drops a night value equal to the default, which is the
     entry that does the overriding) in both `aosp_prebuilt.sh` and the Soong module. On the Yoga Tab
     (overlay pushed by hand; the next image carries it): clear in dark and in light.
+
+88. **Plugins, Activity, Settings and Edit Home use a tablet's width.** On the Yoga Tab these
+    screens were narrow phone columns in a wide, mostly empty screen. Now:
+    - **Plugins**: cards (3–4 across, 2 on a phone, ≤960dp) with the icon on the plugin's tint, the
+      version, the manifest's description and its glance (value, text, progress); ⋯ opens details.
+    - **Activity**: one panel per day (Today, Yesterday, a date), back-to-back identical entries
+      folded into one row with ×N and the time range, callers by plugin name, an outcome dot, and a
+      coloured label only when it wasn't a plain "allowed". Removing a plugin logged its name as the
+      grant: fixed.
+    - **Settings**: two columns from 760dp (models, agent, voice | look, this phone, agent runtime)
+      under one heading style; the screen's cap went from 820 to 1160dp.
+    - **Edit Home**: two panels ("Your phone", "Made by Origami") at ≤760dp, icon tiles, a "live" tag
+      on the plugin Home runs, and on a tablet a sketch of Home that follows the switches.
+    Built by three agents in parallel, one file each; checked on the Yoga Tab in light and dark.

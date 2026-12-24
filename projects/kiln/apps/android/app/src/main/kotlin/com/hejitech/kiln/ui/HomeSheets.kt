@@ -1,6 +1,13 @@
 package com.hejitech.kiln.ui
 
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.outlined.BatteryStd
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.WbCloudy
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -183,33 +190,92 @@ fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (Str
 
 private fun lerp(a: Float, b: Float, f: Float) = a + (b - a) * f
 
-/** Which phone widgets Home shows, and which plugins. */
+/**
+ * Which phone widgets Home shows, and which plugins. Two paper panels at a readable width (like
+ * Settings), each row with its icon in a small tile and its switch close by. Plugins are listed in
+ * Home's order (most recently used first); the first one shown is tagged "live". On a wide screen a
+ * small sketch of Home sits beside the list and follows the switches.
+ */
 @Composable
 fun EditHomeScreen(kiln: Kiln) {
     val choices by kiln.home.choices.collectAsState()
     val changes by kiln.store.changes.collectAsState()
     val plugins = remember(changes, choices.opened) { homePlugins(kiln, choices.opened) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Header(Icons.Outlined.Shield, "Your phone", "Drawn by Origami from what's on the phone")
-        Fixed.entries.forEach { w ->
-            ToggleRow(w.label, w.note, w in choices.fixed) { kiln.home.setFixed(w, it); kiln.facts.refresh() }
+    // Home runs the first plugin that isn't hidden live (HomeScreen's `shown.first()`).
+    val liveId = plugins.firstOrNull { it.id !in choices.hidden }?.id
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val side = maxWidth >= 840.dp
+        val list: @Composable (Modifier) -> Unit = { m ->
+            Column(m.verticalScroll(rememberScrollState())) {
+                Header(Icons.Outlined.Shield, "Your phone", "Drawn by Origami from what's on the phone")
+                EditPanel {
+                    Fixed.entries.forEachIndexed { i, w ->
+                        if (i > 0) RowDivider()
+                        ToggleRow(
+                            title = w.label, sub = w.note, on = w in choices.fixed,
+                            tile = { Icon(fixedIcon(w), null, tint = K.ember, modifier = Modifier.size(18.dp)) },
+                        ) { kiln.home.setFixed(w, it); kiln.facts.refresh() }
+                    }
+                }
+                Header(Icons.Outlined.AutoAwesome, "Made by Origami", "Most recently used first; the first one runs live")
+                EditPanel {
+                    if (plugins.isEmpty()) Text("Nothing built yet.", color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp))
+                    plugins.forEachIndexed { i, p ->
+                        if (i > 0) RowDivider()
+                        val g = p.glance?.let { listOf(it.value, it.text).filter(String::isNotEmpty).joinToString(" · ") } ?: p.manifest.description
+                        ToggleRow(
+                            title = p.manifest.name, sub = g, on = p.id !in choices.hidden, live = p.id == liveId,
+                            tile = { Text(p.manifest.icon, fontSize = 17.sp) }, tileTint = pluginTint(p.id),
+                        ) { kiln.home.setShown(p.id, it) }
+                    }
+                }
+                Text(
+                    "A plugin's card shows what it publishes about itself (plain text, under its own name). Weather sends your rough location to open-meteo.com at most once an hour; it's in Activity as \"kiln\".",
+                    color = K.faint, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 40.dp),
+                )
+            }
         }
-        Header(Icons.Outlined.AutoAwesome, "Made by Origami", "Most recently used first; the first one runs live")
-        if (plugins.isEmpty()) Text("Nothing built yet.", color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(vertical = 10.dp))
-        plugins.forEach { p ->
-            val g = p.glance?.let { listOf(it.value, it.text).filter(String::isNotEmpty).joinToString(" · ") } ?: p.manifest.description
-            ToggleRow("${p.manifest.icon}  ${p.manifest.name}", g, p.id !in choices.hidden) { kiln.home.setShown(p.id, it) }
+        if (side) {
+            Row(Modifier.readable(760.dp).fillMaxHeight().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                list(Modifier.weight(1f).fillMaxHeight())
+                Column(Modifier.width(232.dp).padding(top = 20.dp)) {
+                    Text("Home, roughly", color = K.dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+                    HomeSketch(choices.fixed, plugins.filter { it.id !in choices.hidden })
+                    val nFixed = Fixed.entries.count { it in choices.fixed }
+                    val nShown = plugins.count { it.id !in choices.hidden }
+                    Text(
+                        "$nFixed phone ${if (nFixed == 1) "widget" else "widgets"} · $nShown ${if (nShown == 1) "plugin" else "plugins"}",
+                        color = K.faint, fontSize = 11.sp, modifier = Modifier.padding(start = 2.dp, top = 10.dp),
+                    )
+                }
+            }
+        } else {
+            list(Modifier.readable(760.dp).fillMaxHeight().padding(horizontal = 16.dp))
         }
-        Text(
-            "A plugin's card shows what it publishes about itself (plain text, under its own name). Weather sends your rough location to open-meteo.com at most once an hour; it's in Activity as \"kiln\".",
-            color = K.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp, bottom = 40.dp),
-        )
     }
+}
+
+/** The icons Home's own widget cards use. */
+private fun fixedIcon(w: Fixed): ImageVector = when (w) {
+    Fixed.Event -> Icons.Outlined.Event
+    Fixed.Weather -> Icons.Outlined.WbCloudy
+    Fixed.Messages -> Icons.Outlined.ChatBubbleOutline
+    Fixed.Battery -> Icons.Outlined.BatteryStd
+}
+
+@Composable
+private fun EditPanel(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().paper(16.dp)) { content() }
+}
+
+@Composable
+private fun RowDivider() {
+    Box(Modifier.fillMaxWidth().padding(start = 62.dp).height(1.dp).background(K.line.copy(alpha = 0.6f)))
 }
 
 @Composable
 private fun Header(icon: ImageVector, title: String, note: String) {
-    Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = K.ember, modifier = Modifier.size(15.dp))
         Text(" $title", color = K.ember, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Text("  $note", color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -217,14 +283,88 @@ private fun Header(icon: ImageVector, title: String, note: String) {
 }
 
 @Composable
-private fun ToggleRow(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onChange(!on) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = K.text, fontSize = 15.sp)
+private fun ToggleRow(
+    title: String, sub: String, on: Boolean, live: Boolean = false,
+    tile: @Composable () -> Unit, tileTint: androidx.compose.ui.graphics.Color = K.ember,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(tileTint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { tile() }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = if (on) K.text else K.dim, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (live) {
+                    Text(
+                        "live", color = K.ember, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(K.emberDim).padding(horizontal = 7.dp, vertical = 1.dp),
+                    )
+                }
+            }
             if (sub.isNotEmpty()) Text(sub, color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+        androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
         Switch(on)
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(K.line.copy(alpha = 0.6f)))
+}
+
+/**
+ * A schematic of the landscape Home: the phone's widgets stacked on the left, the live plugin as a
+ * large card and the others as small glance cards on the right. Only what's switched on is drawn.
+ */
+@Composable
+private fun HomeSketch(fixed: Set<Fixed>, shown: List<HomePlugin>) {
+    val bar = K.text.copy(alpha = if (K.palette.dark) 0.10f else 0.07f)
+    Box(Modifier.fillMaxWidth().height(146.dp).paper(14.dp).background(homeBrush).padding(8.dp)) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(0.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.fillMaxWidth(0.62f).height(11.dp).clip(RoundedCornerShape(3.dp)).background(K.text.copy(alpha = 0.22f)))
+                Box(Modifier.fillMaxWidth(0.8f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(bar))
+                Fixed.entries.filter { it in fixed }.forEach { w ->
+                    Row(
+                        Modifier.fillMaxWidth().height(17.dp).clip(RoundedCornerShape(4.dp)).background(glass).padding(horizontal = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(fixedIcon(w), null, tint = K.dim, modifier = Modifier.size(9.dp))
+                        Box(Modifier.padding(start = 3.dp).weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(bar))
+                    }
+                }
+            }
+            Column(Modifier.weight(0.64f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (shown.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(5.dp)).background(bar), contentAlignment = Alignment.Center) {
+                        Text("Nothing on Home", color = K.faint, fontSize = 9.sp)
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SketchCard(shown[0], live = true, modifier = Modifier.weight(1.6f).fillMaxHeight())
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            shown.drop(1).take(2).forEach { SketchCard(it, live = false, modifier = Modifier.fillMaxWidth().weight(1f)) }
+                            if (shown.size < 3) Box(Modifier.weight((3 - shown.size).toFloat()))
+                        }
+                    }
+                    val more = shown.drop(3).take(3)
+                    if (more.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().height(24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            more.forEach { SketchCard(it, live = false, modifier = Modifier.weight(1f).fillMaxHeight()) }
+                            repeat(3 - more.size) { Box(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                // The ask bar.
+                Box(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(glass))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SketchCard(p: HomePlugin, live: Boolean, modifier: Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(5.dp)).background(glass)
+            .then(if (live) Modifier.border(1.dp, K.ember.copy(alpha = 0.7f), RoundedCornerShape(5.dp)) else Modifier)
+            .padding(3.dp),
+    ) {
+        Text(p.manifest.icon, fontSize = if (live) 11.sp else 8.sp, modifier = Modifier.align(Alignment.TopStart))
+        if (live) Text("live", color = K.ember, fontSize = 7.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.BottomEnd))
+    }
 }

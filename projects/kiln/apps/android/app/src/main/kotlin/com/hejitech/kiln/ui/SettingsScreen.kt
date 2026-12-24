@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -111,121 +112,155 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
     val dsh = remember { runCatching { java.io.File(kiln.runtime.runtimeDir, "runtime.version").readText().trim() }.getOrDefault("not installed") }
     val apply: (ModelSettings) -> Unit = { n -> s = n; kiln.settings.save(n); kiln.runtime.restart() }
 
+    // The cards, as groups: one column on a phone, two side by side from ~760 dp (a tablet in
+    // landscape), so nothing a person looks for is below the fold while two-thirds of it is empty.
+    val models: @Composable () -> Unit = {
+        SectionLabel("Models", first = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ModelCard(
+                Icons.Outlined.Bolt, "Quick actions", PhoneModel.LABEL,
+                dot = phoneDot(phoneStatus, s.phoneModel), state = phoneText(phoneStatus, s.phoneModel), modifier = Modifier.weight(1f),
+                onClick = { apply(s.copy(phoneModel = !s.phoneModel)) },
+            ) { Switch(s.phoneModel) }
+            ModelCard(
+                Icons.Outlined.AutoAwesome, "Main model", if (s.mainReady) s.label else "Not set up",
+                dot = mainDot(status, s.mainReady), state = if (s.provider != "kiln-local") "DeepSeek" else if (s.cloud) "cloud" else "local", modifier = Modifier.weight(1f),
+                onClick = { sheet = "model" },
+            ) { Text(if (s.mainReady) "Change" else "Set up", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+    val agent: @Composable () -> Unit = {
+        SectionLabel("Agent")
+        Glass {
+            SubagentsRow(s) { apply(s.copy(subagents = !s.subagents)) }
+            Divider()
+            TerminalRow(s, kiln.terminal.installed) { apply(s.copy(terminal = !s.terminal)) }
+            Divider()
+            val conns by kiln.connectors.list.collectAsState()
+            ListRow(Icons.Outlined.Cable, "Connectors", { sheet = "connectors" }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(conns.count { it.enabled }.let { if (it == 0) "Add" else "$it on" }, color = K.dim, fontSize = 13.sp); Chevron()
+                }
+            }
+        }
+    }
+    // Voice (decision #40): what happens after ✓, each a trade of time for better words.
+    val voice: @Composable () -> Unit = {
+        SectionLabel("Voice")
+        Glass {
+            val passes by kiln.dictation.passes.collectAsState()
+            VoiceRow(
+                "Listen again when you stop",
+                "Reads the whole recording once more on the phone. Better words; about a second more for every 10 seconds you spoke.",
+                true, passes.fullPass,
+            ) { kiln.dictation.setPasses(passes.copy(fullPass = !passes.fullPass)) }
+            Divider()
+            val canTidy = s.mainReady
+            VoiceRow(
+                "Tidy with ${if (canTidy) s.label else "the main model"}",
+                if (canTidy) "Your main model fixes misheard names and words before you send. Sends the words to it (${if (s.cloud) "in the cloud" else "on your computer"}); adds a round trip."
+                else "Set up a main model to fix misheard names and words.",
+                canTidy, passes.tidy,
+            ) { kiln.dictation.setPasses(passes.copy(tidy = !passes.tidy)) }
+            Divider()
+            WakeRows(kiln)
+        }
+    }
+    val look: @Composable () -> Unit = {
+        SectionLabel("Look")
+        Glass {
+            // Each a small Home in proportion, at most 220 dp wide (a tablet's row would stretch them flat).
+            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                ThemeMode.entries.forEach { m -> ThemePreview(m, theme == m.name, Modifier.weight(1f, fill = false).widthIn(max = 220.dp)) { kiln.settings.setTheme(m.name) } }
+            }
+        }
+    }
+    val phone: @Composable () -> Unit = {
+        SectionLabel("This phone")
+        Glass {
+            ListRow(Icons.Outlined.Home, "Home screen", if (isHome) null else requestHomeRole) {
+                if (isHome) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Origami ", color = K.dim, fontSize = 13.sp); Icon(Icons.Outlined.Check, null, tint = K.ok, modifier = Modifier.size(15.dp))
+                } else Text("Make Origami home", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Divider()
+            ListRow(Icons.Outlined.GridView, "Edit Home", onEditHome) { Chevron() }
+            Divider()
+            // The lock screen (decision #38): the ranked stack over Android's own lock.
+            val lockOn by kiln.lock.enabled.collectAsState()
+            val titles by kiln.lock.eventTitles.collectAsState()
+            ListRow(Icons.Outlined.Lock, "Lock screen", { kiln.lock.setEnabled(!lockOn) }) { Switch(lockOn) }
+            if (lockOn) {
+                Divider()
+                ListRow(Icons.Outlined.Event, "Show event titles while locked", { kiln.lock.setEventTitles(!titles) }) { Switch(titles) }
+            }
+            Divider()
+            val kbOn = remember(resumes) { com.hejitech.kiln.keyboard.KeyboardSetup.isDefault(context) }
+            // On the image Origami Keyboard is the only keyboard (decision #55): nothing to choose.
+            if (!com.hejitech.kiln.keyboard.KeyboardSetup.onlyKeyboard(context)) {
+                ListRow(Icons.Outlined.Keyboard, "Keyboard", { com.hejitech.kiln.keyboard.KeyboardSetup.open(context) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (kbOn) "Origami" else "Choose", color = K.dim, fontSize = 13.sp); Chevron()
+                    }
+                }
+                Divider()
+            }
+            ListRow(Icons.Outlined.Person, "About you", { sheet = "about" }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (kiln.runtime.aboutYou().isBlank()) "Add" else "Set", color = K.dim, fontSize = 13.sp); Chevron()
+                }
+            }
+            Divider()
+            val skillCount = remember(sheet) { com.hejitech.kiln.core.skills.Skills.list(kiln.runtime.skillRoots()).size }
+            ListRow(Icons.Outlined.School, "Skills", { sheet = "skills" }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (skillCount == 0) "None yet" else "$skillCount", color = K.dim, fontSize = 13.sp); Chevron()
+                }
+            }
+        }
+        SectionLabel("Agent runtime")
+        Glass {
+            ListRow(Icons.Outlined.ChatBubbleOutline, "New conversation", { kiln.runtime.newConversation(); restarted = true }) {
+                if (restarted) Text("Started", color = K.dim, fontSize = 13.sp)
+            }
+            Divider()
+            ListRow(Icons.Outlined.Terminal, "Runtime log", { sheet = "log" }) { Chevron() }
+        }
+    }
+    val footer: @Composable () -> Unit = {
+        Text("dsh $dsh", style = K.monoSmall.copy(color = K.faint, fontSize = 11.sp), modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).paper(Dp.Infinity).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = K.text, modifier = Modifier.size(19.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                LiveUse(kiln)
-            }
-            Text("Settings", color = K.text, fontSize = 38.sp, fontWeight = FontWeight.Light, letterSpacing = (-1).sp, modifier = Modifier.padding(top = 12.dp))
-            Text("Origami ${BuildConfig.VERSION_NAME} on this phone", color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 16.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ModelCard(
-                    Icons.Outlined.Bolt, "Quick actions", PhoneModel.LABEL,
-                    dot = phoneDot(phoneStatus, s.phoneModel), state = phoneText(phoneStatus, s.phoneModel), modifier = Modifier.weight(1f),
-                    onClick = { apply(s.copy(phoneModel = !s.phoneModel)) },
-                ) { Switch(s.phoneModel) }
-                ModelCard(
-                    Icons.Outlined.AutoAwesome, "Main model", if (s.mainReady) s.label else "Not set up",
-                    dot = mainDot(status, s.mainReady), state = if (s.provider != "kiln-local") "DeepSeek" else if (s.cloud) "cloud" else "local", modifier = Modifier.weight(1f),
-                    onClick = { sheet = "model" },
-                ) { Text(if (s.mainReady) "Change" else "Set up", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-            }
-
-            Glass(Modifier.padding(top = 14.dp)) {
-                SubagentsRow(s) { apply(s.copy(subagents = !s.subagents)) }
-                Divider()
-                TerminalRow(s, kiln.terminal.installed) { apply(s.copy(terminal = !s.terminal)) }
-                Divider()
-                val conns by kiln.connectors.list.collectAsState()
-                ListRow(Icons.Outlined.Cable, "Connectors", { sheet = "connectors" }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(conns.count { it.enabled }.let { if (it == 0) "Add" else "$it on" }, color = K.dim, fontSize = 13.sp); Chevron()
-                    }
-                }
-            }
-
-            // Voice (decision #40): what happens after ✓, each a trade of time for better words.
-            Glass(Modifier.padding(top = 14.dp)) {
-                val passes by kiln.dictation.passes.collectAsState()
-                Text("Voice", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, top = 12.dp))
-                VoiceRow(
-                    "Listen again when you stop",
-                    "Reads the whole recording once more on the phone. Better words; about a second more for every 10 seconds you spoke.",
-                    true, passes.fullPass,
-                ) { kiln.dictation.setPasses(passes.copy(fullPass = !passes.fullPass)) }
-                Divider()
-                val canTidy = s.mainReady
-                VoiceRow(
-                    "Tidy with ${if (canTidy) s.label else "the main model"}",
-                    if (canTidy) "Your main model fixes misheard names and words before you send. Sends the words to it (${if (s.cloud) "in the cloud" else "on your computer"}); adds a round trip."
-                    else "Set up a main model to fix misheard names and words.",
-                    canTidy, passes.tidy,
-                ) { kiln.dictation.setPasses(passes.copy(tidy = !passes.tidy)) }
-                Divider()
-                WakeRows(kiln)
-            }
-
-            Glass(Modifier.padding(top = 14.dp)) {
-                Text("Look", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, top = 12.dp))
-                // Each a small Home in proportion, at most 220 dp wide (a tablet's row would stretch them flat).
-                Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ThemeMode.entries.forEach { m -> ThemePreview(m, theme == m.name, Modifier.weight(1f, fill = false).widthIn(max = 220.dp)) { kiln.settings.setTheme(m.name) } }
-                }
-            }
-
-            Glass(Modifier.padding(top = 14.dp)) {
-                ListRow(Icons.Outlined.Home, "Home screen", if (isHome) null else requestHomeRole) {
-                    if (isHome) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Origami ", color = K.dim, fontSize = 13.sp); Icon(Icons.Outlined.Check, null, tint = K.ok, modifier = Modifier.size(15.dp))
-                    } else Text("Make Origami home", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Divider()
-                ListRow(Icons.Outlined.GridView, "Edit Home", onEditHome) { Chevron() }
-                Divider()
-                // The lock screen (decision #38): the ranked stack over Android's own lock.
-                val lockOn by kiln.lock.enabled.collectAsState()
-                val titles by kiln.lock.eventTitles.collectAsState()
-                ListRow(Icons.Outlined.Lock, "Lock screen", { kiln.lock.setEnabled(!lockOn) }) { Switch(lockOn) }
-                if (lockOn) {
-                    Divider()
-                    ListRow(Icons.Outlined.Event, "Show event titles while locked", { kiln.lock.setEventTitles(!titles) }) { Switch(titles) }
-                }
-                Divider()
-                val kbOn = remember(resumes) { com.hejitech.kiln.keyboard.KeyboardSetup.isDefault(context) }
-                // On the image Origami Keyboard is the only keyboard (decision #55): nothing to choose.
-                if (!com.hejitech.kiln.keyboard.KeyboardSetup.onlyKeyboard(context)) {
-                    ListRow(Icons.Outlined.Keyboard, "Keyboard", { com.hejitech.kiln.keyboard.KeyboardSetup.open(context) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (kbOn) "Origami" else "Choose", color = K.dim, fontSize = 13.sp); Chevron()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 760.dp // the tablet in landscape; MainActivity sets the outer cap
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 28.dp else 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Wide screens: one centred block at most 1100 dp, so the cards never stretch flat.
+                Column(Modifier.widthIn(max = if (wide) 1100.dp else 640.dp).fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(38.dp).paper(Dp.Infinity).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = K.text, modifier = Modifier.size(19.dp))
                         }
+                        Spacer(Modifier.weight(1f))
+                        LiveUse(kiln)
                     }
-                    Divider()
-                }
-                ListRow(Icons.Outlined.Person, "About you", { sheet = "about" }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (kiln.runtime.aboutYou().isBlank()) "Add" else "Set", color = K.dim, fontSize = 13.sp); Chevron()
+                    Text("Settings", color = K.text, fontSize = 38.sp, fontWeight = FontWeight.Light, letterSpacing = (-1).sp, modifier = Modifier.padding(top = 12.dp))
+                    Text("Origami ${BuildConfig.VERSION_NAME} on this phone", color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+
+                    if (wide) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            Column(Modifier.weight(1f)) { models(); agent(); voice() }
+                            Column(Modifier.weight(1f)) { look(); phone() }
+                        }
+                    } else {
+                        models(); agent(); voice(); look(); phone()
                     }
+                    footer()
                 }
-                Divider()
-                val skillCount = remember(sheet) { com.hejitech.kiln.core.skills.Skills.list(kiln.runtime.skillRoots()).size }
-                ListRow(Icons.Outlined.School, "Skills", { sheet = "skills" }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (skillCount == 0) "None yet" else "$skillCount", color = K.dim, fontSize = 13.sp); Chevron()
-                    }
-                }
-                Divider()
-                ListRow(Icons.Outlined.ChatBubbleOutline, "New conversation", { kiln.runtime.newConversation(); restarted = true }) {
-                    if (restarted) Text("Started", color = K.dim, fontSize = 13.sp)
-                }
-                Divider()
-                ListRow(Icons.Outlined.Terminal, "Runtime log", { sheet = "log" }) { Chevron() }
             }
-            Text("dsh $dsh", style = K.monoSmall.copy(color = K.faint, fontSize = 11.sp), modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
 
         when (sheet) {
@@ -408,6 +443,12 @@ private fun VoiceRow(title: String, note: String, available: Boolean, on: Boolea
         Box(Modifier.alpha(if (available) 1f else 0.4f)) { Switch(available && on) }
     }
 }
+
+/** A group's heading above its card, the same everywhere (the first one sits closer to the title). */
+@Composable
+private fun SectionLabel(text: String, first: Boolean = false) =
+    Text(text, color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp,
+        modifier = Modifier.padding(start = 6.dp, top = if (first) 10.dp else 22.dp, bottom = 8.dp))
 
 @Composable private fun Divider() = Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(K.line.copy(alpha = 0.5f)))
 @Composable private fun Chevron() = Icon(Icons.Outlined.ChevronRight, null, tint = K.faint, modifier = Modifier.size(18.dp))

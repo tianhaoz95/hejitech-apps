@@ -62,33 +62,109 @@ import com.hejitech.kiln.runtime.ModelSettings
 import com.hejitech.kiln.runtime.PhoneModel
 import com.hejitech.kiln.runtime.PhoneModelStatus
 import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlinx.coroutines.delay
+import com.hejitech.kiln.broker.AuditEntry
+import com.hejitech.kiln.core.plugins.Glance
+import com.hejitech.kiln.core.plugins.Glances
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableLongStateOf
 import java.util.Date
 
-/** The plugins the agent built: Kiln's answer to an app drawer. */
+/**
+ * The plugins the agent built: Kiln's answer to an app drawer. A library of cards (icon, name, what
+ * it is, its glance), held to a readable width on a tablet, two to a row on a phone. Tap opens;
+ * long press or ⋯ opens the plugin's sheet.
+ */
 @Composable
 fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit, onMenu: (String) -> Unit) {
     val changes by kiln.store.changes.collectAsState()
-    val plugins = remember(changes) { kiln.store.list().filter { it.currentVersion != null } }
+    val plugins = remember(changes) {
+        kiln.store.list().filter { it.currentVersion != null }.sortedBy { it.currentVersion!!.manifest.name.lowercase() }
+    }
+    val glances = remember(changes) { plugins.associate { it.id to kiln.store.glance(it.id) } }
     if (plugins.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Nothing built yet", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text("Ask the agent for something you'll come back to (a timer, a list, a tracker) and it lands here.", color = K.dim, modifier = Modifier.padding(top = 6.dp))
+            Text("Ask the agent for something you'll come back to (a timer, a list, a tracker) and it lands here.", color = K.dim, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp).widthIn(max = 420.dp))
         }
         return
     }
-    Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(GridCells.Adaptive(minSize = 104.dp), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Countdowns (a glance with `until`) tick; nothing else needs a clock.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val ticking = glances.values.any { it?.until != null }
+    if (ticking) LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = minOf(maxWidth, 960.dp)
+        val columns = if (w < 600.dp) 2 else (w / 300.dp).toInt().coerceIn(3, 4)
+        LazyVerticalGrid(
+            GridCells.Fixed(columns),
+            modifier = Modifier.readable(960.dp).testTag("plugins-grid"),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (plugins.size == 1) "1 plugin" else "${plugins.size} plugins", color = K.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("  ·  long press for details", style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             items(plugins, key = { it.id }) { p ->
-                val m = p.currentVersion!!.manifest
-                Column(
-                    Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onLongClick = { onMenu(p.id) }) { onOpen(p.id) }.padding(4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).background(K.panel).border(1.dp, K.line, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                        Text(m.icon, fontSize = 34.sp)
-                    }
-                    Text(m.name, color = K.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-                    Text("details", style = K.monoSmall.copy(fontSize = 10.sp), modifier = Modifier.clickable { onMenu(p.id) }.padding(2.dp))
+                PluginCard(p, glances[p.id], now, compact = columns == 2 && w < 600.dp, onOpen = { onOpen(p.id) }, onMenu = { onMenu(p.id) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginCard(p: PluginState, g: Glance?, now: Long, compact: Boolean, onOpen: () -> Unit, onMenu: () -> Unit) {
+    val v = p.currentVersion!!
+    val m = v.manifest
+    val tint = pluginTint(p.id)
+    Column(
+        Modifier.fillMaxWidth().height(if (compact) 206.dp else 216.dp).paper(18.dp)
+            .combinedClickable(onLongClick = onMenu, onClick = onOpen).padding(start = 16.dp, top = 16.dp, end = 6.dp, bottom = 16.dp)
+            .testTag("plugin-card-${p.id}"),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier.size(if (compact) 48.dp else 56.dp).clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.14f))
+                    .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Text(m.icon, fontSize = if (compact) 24.sp else 28.sp) }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMenu).testTag("plugin-menu-${p.id}"), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.MoreHoriz, "Details for ${m.name}", tint = K.dim, modifier = Modifier.size(20.dp))
+            }
+        }
+        Row(Modifier.padding(top = 12.dp, end = 10.dp), verticalAlignment = Alignment.Bottom) {
+            Text(m.name, color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text("  v${v.version}", style = K.monoSmall.copy(fontSize = 11.sp, color = K.faint), maxLines = 1)
+        }
+        if (m.description.isNotBlank()) {
+            Text(m.description, color = K.dim, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, end = 10.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        if (g != null) {
+            Box(Modifier.padding(top = 10.dp, end = 10.dp).fillMaxWidth().height(1.dp).background(K.line.copy(alpha = 0.6f)))
+            Row(Modifier.padding(top = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(Glances.display(g, now), color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (g.text.isNotEmpty()) Text("  " + g.text, color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            g.progress?.let {
+                Box(Modifier.padding(top = 8.dp, end = 10.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(K.line)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(it / 100f).clip(CircleShape).background(tint))
                 }
             }
         }
@@ -146,7 +222,7 @@ fun PluginSheet(kiln: Kiln, id: String, onOpen: (String) -> Unit, onClose: () ->
                     SheetButton("Keep", K.panel2, K.text, Modifier.weight(1f)) { confirm = false }
                     SheetButton("Remove", K.bad, Color.White, Modifier.weight(1f).testTag("plugin-remove-confirm")) {
                         kiln.store.remove(id); kiln.home.forget(id)
-                        kiln.audit.record(com.hejitech.kiln.broker.AuditEntry(System.currentTimeMillis(), "you", "plugin.remove", cur.manifest.name, "allowed", id))
+                        kiln.audit.record(com.hejitech.kiln.broker.AuditEntry(System.currentTimeMillis(), "you", "plugin.remove", "plugin:$id", "allowed", "Removed ${cur.manifest.name}"))
                         onClose()
                     }
                 }
@@ -162,7 +238,47 @@ private fun SheetButton(label: String, bg: Color, fg: Color, modifier: Modifier,
     }
 }
 
-/** Everything the broker did, newest first: who, what, and whether it was allowed. */
+/** One row of Activity: a run of identical entries (same caller, summary, grant, outcome) in a row. */
+private data class ActivityRun(val first: AuditEntry, val count: Int, val oldest: Long)
+
+private sealed interface ActivityItem {
+    data class Day(val label: String, val count: Int) : ActivityItem
+    data class Line(val run: ActivityRun, val top: Boolean, val bottom: Boolean) : ActivityItem
+}
+
+private fun dayKey(t: Long): Int = Calendar.getInstance().run { timeInMillis = t; get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) }
+
+private fun dayLabel(t: Long, now: Long): String {
+    val k = dayKey(t)
+    if (k == dayKey(now)) return "Today"
+    if (k == dayKey(Calendar.getInstance().run { timeInMillis = now; add(Calendar.DAY_OF_YEAR, -1); timeInMillis })) return "Yesterday"
+    val sameYear = Calendar.getInstance().run { timeInMillis = t; get(Calendar.YEAR) } == Calendar.getInstance().run { timeInMillis = now; get(Calendar.YEAR) }
+    val skeleton = if (sameYear) "EEEEMMMMd" else "EEEMMMdyyyy"
+    return SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton), Locale.getDefault()).format(Date(t))
+}
+
+/** Newest first in, day headings and collapsed runs out. */
+private fun activityItems(entries: List<AuditEntry>, now: Long): List<ActivityItem> {
+    val out = ArrayList<ActivityItem>()
+    entries.groupBy { dayKey(it.at) }.values.forEach { day ->
+        val runs = ArrayList<ActivityRun>()
+        day.forEach { e ->
+            val last = runs.lastOrNull()
+            if (last != null && last.first.caller == e.caller && last.first.summary == e.summary && last.first.grant == e.grant && last.first.outcome == e.outcome) {
+                runs[runs.size - 1] = last.copy(count = last.count + 1, oldest = e.at)
+            } else runs += ActivityRun(e, 1, e.at)
+        }
+        out += ActivityItem.Day(dayLabel(day.first().at, now), day.size)
+        runs.forEachIndexed { i, r -> out += ActivityItem.Line(r, top = i == 0, bottom = i == runs.lastIndex) }
+    }
+    return out
+}
+
+/**
+ * Everything the broker did, newest first: who, what, and whether it was allowed. Grouped by day;
+ * the same thing done again and again (a plugin reading its list each time it opens) is one row
+ * with a count and the time it spans.
+ */
 @Composable
 fun ActivityScreen(kiln: Kiln) {
     val entries by kiln.audit.entries.collectAsState()
@@ -170,25 +286,66 @@ fun ActivityScreen(kiln: Kiln) {
         Text("Nothing yet. Every use of the phone's hardware and your data shows up here.", color = K.dim, modifier = Modifier.padding(24.dp))
         return
     }
+    val changes by kiln.store.changes.collectAsState()
+    val names = remember(changes) { kiln.store.list().mapNotNull { s -> s.currentVersion?.manifest?.let { s.id to it } }.toMap() }
+    val items = remember(entries) { activityItems(entries.take(500), System.currentTimeMillis()) }
     val fmt = remember { DateFormat.getTimeInstance(DateFormat.SHORT) }
-    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(entries.take(300)) { e ->
-            val color = when {
-                e.outcome == "denied" || e.outcome == "asked-denied" -> K.bad
-                e.outcome == "failed" -> K.warn
-                else -> K.ok
-            }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.panel).padding(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(fmt.format(Date(e.at)), style = K.monoSmall)
-                    Spacer(Modifier.width(8.dp))
-                    Text(e.caller, color = K.text, fontFamily = K.mono, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(e.outcome, color = color, fontFamily = K.mono, fontSize = 11.sp)
+    LazyColumn(Modifier.readable(760.dp).testTag("activity-list"), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 24.dp)) {
+        items(items) { item ->
+            when (item) {
+                is ActivityItem.Day -> Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.label, color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(if (item.count == 1) "1 event" else "${item.count} events", style = K.monoSmall.copy(fontSize = 11.sp, color = K.faint))
                 }
-                Text(e.summary, color = K.text, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
-                Text(e.grant, style = K.monoSmall)
+                is ActivityItem.Line -> ActivityRow(item, names, fmt)
             }
         }
     }
 }
 
+@Composable
+private fun ActivityRow(item: ActivityItem.Line, names: Map<String, com.hejitech.kiln.core.caps.PluginManifest>, fmt: DateFormat) {
+    val r = item.run
+    val e = r.first
+    val (color, label) = when (e.outcome) {
+        "denied" -> K.bad to "denied"
+        "asked-denied" -> K.bad to "you said no"
+        "asked-allowed" -> K.ok to "you allowed"
+        "failed" -> K.warn to "failed"
+        else -> K.ok to null
+    }
+    val pluginId = e.caller.takeIf { it.startsWith("plugin:") }?.removePrefix("plugin:")?.substringBefore('@')
+    val m = pluginId?.let { names[it] }
+    val who = when {
+        m != null -> m.name
+        pluginId != null -> pluginId
+        else -> e.caller
+    }
+    val r16 = 16.dp
+    val shape = RoundedCornerShape(topStart = if (item.top) r16 else 0.dp, topEnd = if (item.top) r16 else 0.dp, bottomStart = if (item.bottom) r16 else 0.dp, bottomEnd = if (item.bottom) r16 else 0.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(K.panel)) {
+        if (!item.top) Box(Modifier.padding(start = 40.dp).fillMaxWidth().height(1.dp).background(K.line.copy(alpha = 0.55f)))
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+            Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (m != null) Text(m.icon + " ", fontSize = 13.sp)
+                    Text(who, color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text("  " + e.summary, color = K.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                }
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (label != null) Text(label + "  ·  ", color = color, fontFamily = K.mono, fontSize = 11.sp)
+                    Text(e.grant, style = K.monoSmall.copy(fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
+                val time = if (r.count > 1 && fmt.format(Date(r.oldest)) != fmt.format(Date(e.at))) fmt.format(Date(r.oldest)) + " – " + fmt.format(Date(e.at)) else fmt.format(Date(e.at))
+                Text(time, style = K.monoSmall.copy(fontSize = 11.sp), maxLines = 1)
+                if (r.count > 1) Text(
+                    "×${r.count}", color = K.dim, fontFamily = K.mono, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 3.dp).clip(CircleShape).background(K.panel2).padding(horizontal = 7.dp, vertical = 1.dp),
+                )
+            }
+        }
+    }
+}
