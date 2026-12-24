@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
@@ -109,7 +110,7 @@ fun PluginSheet(kiln: Kiln, id: String, onOpen: (String) -> Unit, onClose: () ->
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().navigationBarsPadding().padding(10.dp).paper(22.dp)
+            Modifier.systemBarsPadding().widthIn(max = 560.dp).fillMaxWidth().padding(10.dp).paper(22.dp)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}.padding(18.dp).testTag("plugin-sheet"),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -521,3 +521,24 @@ phone) and phase 2 (an AOSP build) autonomously.*
     (clock, two cards, the ask bar) at 3:2, at most 220 dp wide, System split on the diagonal.
     Checked on the Yoga Tab (image 10, by remount pushes, which a reboot loses): the shade reaches
     every edge, Home's colours run under the buttons, the previews are in proportion.
+
+58. **Tool calls wait as long as the person does; a silent turn is noticed.** The first run of the
+    8-hour loop (the owner away, decision log as the record) asked qwen3-14b on the Mac for a tea
+    timer and a water tracker on the Yoga Tab and found three ways the agent loop broke:
+    - *The approval outlived the call.* dsh gives an MCP tool call 60 s, so `plugin_install` failed
+      ("Request timed out") while its install sheet was still open; Node's HTTP client also gives
+      up after 5 minutes without response headers. Origami's server now answers `tools/call` as
+      an event stream (headers at once, a comment every 15 s, then the result:
+      `mcp/McpHttpServer.stream`), and Kiln's dsh-acp patch gives the server named `kiln` 31
+      minutes (`patch-acp-mcp-timeout.mjs`), longer than an approval (10) or `terminal_run` (30).
+      Connectors keep dsh's 60 s.
+    - *Orphaned sheets piled up.* Each failed call left its approval queued, so tapping Install
+      answered a dead call and the next sheet appeared. A keep-alive that can't be written now
+      cancels the call, and cancelling withdraws its sheet (`Approvals.ask`'s `finally`).
+    - *A turn that only thought.* The model planned the plugin in its thinking and stopped: no
+      reply, no tool call, and Origami sat at "ready". Origami now checks (`Timeline.silentSince`),
+      asks the model once to go on (a hidden prompt, with a notice), and if it stops again says
+      "The model stopped without answering. Try again, or pick another model."
+    Also: the approval and plugin sheets now shade the whole screen like Settings' (#57).
+    Checked on the Yoga Tab: a `tools/call` comes back as `text/event-stream`; the water tracker
+    went through three self-test failures the agent fixed itself, then its install sheet.

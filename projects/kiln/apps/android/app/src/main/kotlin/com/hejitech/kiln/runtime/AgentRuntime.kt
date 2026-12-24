@@ -264,7 +264,17 @@ class AgentRuntime(
                 val sent = if (notes.isEmpty()) withFiles else
                     "(Since your last turn, Origami's on-phone model handled: ${notes.joinToString("; ")})\n\n$withFiles"
                 val images = withContext(Dispatchers.IO) { photos.map { AcpImage("image/jpeg", Photos.base64(it)) } }
-                val stop = client.prompt(sid, sent, images)
+                val from = _timeline.value.items.size
+                var stop = client.prompt(sid, sent, images)
+                // A local model can plan in its thinking and stop there: no reply, no tool call
+                // (decision #58). Ask it once to go on, then say so rather than sit at "ready".
+                if (stop == "end_turn" && !command && _timeline.value.silentSince(from)) {
+                    _timeline.update { it.withNotice("The model stopped after thinking; asking it to go on.") }
+                    val again = _timeline.value.items.size
+                    stop = client.prompt(sid, NUDGE, emptyList())
+                    if (stop == "end_turn" && _timeline.value.silentSince(again))
+                        _timeline.update { it.withNotice("The model stopped without answering. Try again, or pick another model.", error = true) }
+                }
                 if (stop == "max_tokens") _timeline.update { it.withNotice("Stopped: the reply hit the model's length limit.") }
                 if (stop == "refusal") _timeline.update { it.withNotice("The model declined to answer.") }
             } catch (t: Throwable) {
@@ -552,7 +562,12 @@ class AgentRuntime(
 
     fun tail(lines: Int = 30): String = runCatching { logFile.readLines().takeLast(lines).joinToString("\n") }.getOrDefault("")
 
-    private companion object { const val TAG = "KilnRuntime" }
+    private companion object {
+        const val TAG = "KilnRuntime"
+        /** Sent, unseen, when a turn ended with only a thought (#58). */
+        const val NUDGE = "(Origami: your last turn ended after thinking, with no reply and no tool call. " +
+            "Carry out your plan now with your tools, or answer in words.)"
+    }
 }
 
 private const val SYSTEM_NODE = "/system/bin/kiln-node"

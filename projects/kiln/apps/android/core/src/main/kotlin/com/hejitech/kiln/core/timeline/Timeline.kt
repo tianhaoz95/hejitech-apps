@@ -61,6 +61,13 @@ data class Timeline(
         ?.replace(Regex("\\s+"), " ")?.trim()?.let { if (it.length > 80) it.take(79) + "…" else it }
         ?: if (items.any { it is Item.User }) "Photo" else "New conversation"
 
+    /**
+     * Whether the agent did nothing the person can see after item [from]: no reply, no tool call,
+     * no plan, nothing presented; at most a thought. Small local models sometimes plan in their
+     * thinking and stop there (decision #58).
+     */
+    fun silentSince(from: Int): Boolean = items.drop(from).none { it is Item.Agent && it.text.isNotBlank() || it is Item.Tool || it is Item.Plan || it is Item.Surface }
+
     fun withUser(text: String, images: List<String> = emptyList(), attachments: List<String> = emptyList()): Timeline =
         copy(items = items + Item.User(nextKey("u"), text, images, attachments), seq = seq + 1)
 

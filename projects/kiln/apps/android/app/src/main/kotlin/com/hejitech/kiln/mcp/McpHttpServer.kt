@@ -5,6 +5,7 @@ import com.hejitech.kiln.core.mcp.McpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -22,7 +23,8 @@ import java.util.Locale
 
 /**
  * Kiln's MCP server over Streamable HTTP, bound to 127.0.0.1 on a random port: POST /mcp with one
- * JSON-RPC message, answered with `application/json` (202 for notifications). Only the agent
+ * JSON-RPC message, answered with `application/json` (202 for notifications); a tool call, which can
+ * wait on the person, as an event stream (see [stream]). Only the agent
  * runtime knows the port and the bearer token (passed in session/new); every other local app is
  * refused. Plain HTTP/1.1 with keep-alive; no TLS (the traffic never leaves the loopback device).
  */
@@ -71,6 +73,10 @@ class McpHttpServer(private val server: McpServer) {
                     val text = body.decodeToString()
                     Log.i("KilnMcp", Regex("\"method\"\\s*:\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1) +
                         (Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1)?.let { " $it" } ?: ""))
+                    if (text.contains("\"tools/call\"") && headers["accept"]?.contains("text/event-stream") == true) {
+                        stream(out, text)
+                        return
+                    }
                     val reply = runBlocking { server.handle(text) }
                     if (reply == null) respond(out, 202, null, keepAlive) else respond(out, 200, reply, keepAlive)
                 }
@@ -79,6 +85,30 @@ class McpHttpServer(private val server: McpServer) {
                 else -> respond(out, 405, null, keepAlive, extra = "Allow: POST, DELETE\r\n")
             }
             if (!keepAlive) return
+        }
+    }
+
+    /**
+     * A tool call answered as an event stream (decision #58): the headers go out at once and a
+     * comment every [KEEP_ALIVE_MS], so the agent's HTTP client (Node's: no headers for 5 minutes
+     * is an error) waits as long as the tool does, an approval sheet included. A keep-alive that
+     * can't be written means the agent stopped waiting: the call is cancelled, and with it any
+     * approval sheet it had open. The connection closes after the reply.
+     */
+    private fun stream(out: OutputStream, text: String) {
+        out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n" +
+            "Connection: close\r\n\r\n").toByteArray())
+        out.flush()
+        val call = scope.async { server.handle(text) }
+        runBlocking {
+            while (!call.isCompleted) {
+                kotlinx.coroutines.withTimeoutOrNull(KEEP_ALIVE_MS) { call.join() }
+                if (call.isCompleted) break
+                val alive = runCatching { out.write(": keep-alive\n\n".toByteArray()); out.flush() }.isSuccess
+                if (!alive) { Log.i("KilnMcp", "agent stopped waiting: tool call cancelled"); call.cancel(); return@runBlocking }
+            }
+            val reply = runCatching { call.await() }.getOrNull() ?: return@runBlocking
+            runCatching { out.write("event: message\ndata: $reply\n\n".toByteArray()); out.flush() }
         }
     }
 
@@ -129,5 +159,5 @@ class McpHttpServer(private val server: McpServer) {
         return input.readNBytes(len.coerceAtMost(MAX_BODY))
     }
 
-    private companion object { const val MAX_BODY = 4 * 1024 * 1024 }
+    private companion object { const val MAX_BODY = 4 * 1024 * 1024; const val KEEP_ALIVE_MS = 15_000L }
 }

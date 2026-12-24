@@ -254,11 +254,12 @@ fun Shell(
         }
         // Kept composed while it animates closed, back into the ask bar (only from Home).
         ConversationSheet(kiln, open = sheet, from = askBounds.takeIf { screen == Screen.Home }, onOpenPlugin = open, onSettings = { sheet = false; screen = Screen.Settings }, onClose = { sheet = false })
-        pluginMenu?.let { id -> Box(Modifier.fillMaxSize().systemBarsPadding()) { PluginSheet(kiln, id, onOpen = open, onClose = { pluginMenu = null }) } }
+        // Both sheets shade the whole edge-to-edge window and keep their panels out of the bars themselves (#57).
+        pluginMenu?.let { id -> PluginSheet(kiln, id, onOpen = open, onClose = { pluginMenu = null }) }
         openPlugin?.let { id -> Box(Modifier.fillMaxSize().systemBarsPadding()) { PluginSurface(kiln, id, onClose = { openPlugin = null }) } }
         SheetLayer.Host()
         // Drawn by Kiln above every surface: a plugin can't draw over or imitate it.
-        pending.firstOrNull()?.let { Box(Modifier.fillMaxSize().systemBarsPadding()) { ApprovalSheet(it) { choice -> kiln.approvals.answer(it.id, choice) } } }
+        pending.firstOrNull()?.let { ApprovalSheet(it) { choice -> kiln.approvals.answer(it.id, choice) } }
     }
 }
 

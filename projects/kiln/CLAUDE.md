@@ -249,6 +249,10 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - Sheets (decision #57): a Compose `Dialog` window is sized inside the system bars whatever its
   flags; Settings' sheets draw at the shell's root through `SheetLayer` (`GlassSheet`). The taskbar
   is clear by the launcher overlay plus `launcher3-taskbar-clear.patch`; a clear colour alone draws black.
+- MCP tool calls (decision #58): dsh gives each one 60 s and Node's HTTP client 5 minutes without
+  headers. Origami's server streams `tools/call` (keep-alives every 15 s) and `patch-acp-mcp-timeout.mjs`
+  gives the `kiln` server 31 minutes; an approval waits 10. A local model can end a turn after only
+  thinking: AgentRuntime nudges it once (`Timeline.silentSince`).
 - Gradle's incremental packager can leave a removed 1 GB model's space inside the APK: after
   switching to `-PkilnSystem`, delete `app/build/intermediates/apk/debug` before building.
 

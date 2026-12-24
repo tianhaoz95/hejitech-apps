@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -134,7 +135,7 @@ fun StatusDot(s: RuntimeStatus) {
 fun ApprovalSheet(a: Approval, onAnswer: (String?) -> Unit) {
     Box(Modifier.fillMaxSize().background(K.scrim).clickable(enabled = false) {}, contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.readable(600.dp).padding(10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel)
+            Modifier.systemBarsPadding().readable(600.dp).padding(10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel)
                 .border(1.dp, K.ember.copy(alpha = 0.6f), RoundedCornerShape(18.dp)).padding(18.dp),
         ) {
             Text("KILN · ${a.who.uppercase()}", color = K.ember, fontFamily = K.mono, fontSize = 11.sp, letterSpacing = 1.sp)

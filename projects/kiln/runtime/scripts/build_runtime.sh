@@ -101,6 +101,8 @@ printf 'export { default } from "./index.cjs";\n' > "$NM/sharp/dist/index.mjs"
 node patches/patch-sync-directory.mjs "$NM/@deepseek-ai/dsh-attachment-local/lib/index.js"
 # 5. dsh-acp neither lists nor runs dsh's slash commands: advertise them and route /name prompts (#36).
 node patches/patch-acp-commands.mjs "$NM/@deepseek-ai/dsh-acp/lib/index.js"
+# 6. MCP tool calls time out at 60 s; Origami's own tools wait on the person for longer (#58).
+node patches/patch-acp-mcp-timeout.mjs "$NM/@deepseek-ai/dsh-acp/lib/index.js"
 
 echo "== Prune what the phone never loads"
 find "$NM" \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name 'README*' -o -name 'CHANGELOG*' -o -name '*.i18n.yaml' \) -type f -delete
