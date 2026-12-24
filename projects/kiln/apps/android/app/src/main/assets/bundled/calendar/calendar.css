@@ -1,0 +1,43 @@
+/* The calendar's layout; every colour is the kit's (decision #45). */
+.cal { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
+@media (min-width: 760px) { .cal { grid-template-columns: 1.25fr 1fr; } }
+.head { margin-bottom: 10px; }
+.head h1 { margin: 0; }
+.nav { width: 44px; padding: 0; font-size: 22px; }
+.grid-card { padding: 8px; }
+.weekdays, .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.weekdays span { text-align: center; color: var(--o-faint); font-size: 12px; padding: 6px 0; }
+.cell { min-height: 54px; padding: 4px 2px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; cursor: pointer; min-width: 0; }
+@media (min-width: 760px) { .cell { min-height: 72px; } }
+.cell.sel { background: var(--o-accent-soft); }
+.cell .n { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.cell.out .n { color: var(--o-faint); }
+.cell.today .n { background: var(--o-accent); color: var(--o-on-accent); font-weight: 600; }
+.cell .t { font-size: 10.5px; color: var(--o-dim); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 3px; }
+.dots { display: flex; gap: 3px; margin-top: 2px; }
+.dot { width: 5px; height: 5px; border-radius: 50%; background: var(--o-tint); }
+.cals-label { margin-top: 18px; }
+.cal-row .swatch { width: 12px; height: 12px; border-radius: 50%; background: var(--o-tint); flex: none; }
+.note { margin-top: 8px; }
+.day { position: relative; min-height: 300px; padding-bottom: 90px; }
+.day-head { margin: 6px 0 12px; }
+.ev { display: flex; gap: 12px; align-items: center; padding: 12px 14px; cursor: pointer; }
+.ev .time { width: 76px; flex: none; font-size: 13px; }
+.ev .time b { display: block; font-weight: 500; color: var(--o-text); }
+.ev .time span { color: var(--o-faint); }
+.ev .bar { width: 4px; align-self: stretch; border-radius: 2px; background: var(--o-tint); flex: none; }
+.ev .what { min-width: 0; }
+.ev .what b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.add { position: fixed; right: 24px; bottom: 24px; font-size: 30px; }
+.sheet-shade { position: fixed; inset: 0; background: color-mix(in srgb, var(--o-text) 35%, transparent); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.sheet-shade[hidden] { display: none; }
+.sheet { width: 100%; max-width: 640px; background: var(--o-bg); border-radius: var(--o-radius-lg) var(--o-radius-lg) 0 0; padding: 20px; max-height: 92%; overflow: auto; }
+.sheet label:not(.o-row) { display: block; }
+.sheet [hidden] { display: none !important; }
+.sheet .when label { display: flex; flex-direction: column; gap: 4px; }
+.sheet h2 { margin: 0; }
+@media (max-height: 420px) {
+  :root:not([data-surface=page]) .day { padding-bottom: 0; min-height: 0; }
+  :root:not([data-surface=page]) .add { display: none; }
+  :root:not([data-surface=page]) .day-head { margin: 0 0 6px; }
+}

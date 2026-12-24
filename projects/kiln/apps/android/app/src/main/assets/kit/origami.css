@@ -151,10 +151,11 @@ body {
 .o-ok { color: var(--o-ok); } .o-bad { color: var(--o-bad); } .o-warn { color: var(--o-warn); }
 
 /* Home's live card: the plugin may be drawn as small as ~250px tall. */
+/* Not on a full-screen page (data-surface="page"): a WebView there can match max-height wrongly. */
 @media (max-height: 420px) {
-  .o-page { padding: 12px; gap: 8px; min-height: 100vh; }
-  .o-big { font-size: 44px; }
-  .o-title { font-size: 20px; }
-  .o-ring { --size: 150px; }
-  .o-hide-small { display: none !important; }
+  :root:not([data-surface=page]) .o-page { padding: 12px; gap: 8px; min-height: 100vh; }
+  :root:not([data-surface=page]) .o-big { font-size: 44px; }
+  :root:not([data-surface=page]) .o-title { font-size: 20px; }
+  :root:not([data-surface=page]) .o-ring { --size: 150px; }
+  :root:not([data-surface=page]) .o-hide-small { display: none !important; }
 }

@@ -58,7 +58,16 @@
     volume: (args) => call('volume', args || {}),
     brightness: (args) => call('brightness', args || {}),
     wifi: (turn) => call('wifi', { turn: turn === undefined ? 'status' : (turn === true ? 'on' : turn === false ? 'off' : turn) }),
-    calendar: (days) => call('calendar.events', { days: days || 1 }),
+    // kiln.calendar(days) as before; and kiln.calendar.events({from, days}), .calendars(), .add({...}),
+    // .change({id, ...}), .remove(id), .setDefault(id): Origami's calendar (decision #96).
+    calendar: Object.assign((days) => call('calendar.events', { days: days || 1 }), {
+      events: (opts) => call('calendar.events', opts || {}),
+      calendars: () => call('calendar.calendars', {}),
+      add: (event) => call('calendar.add', event),
+      change: (event) => call('calendar.change', event),
+      remove: (id) => call('calendar.remove', { id }),
+      setDefault: (id) => call('calendar.default', { id }),
+    }),
     location: (precise) => call('location.get', { precise: !!precise }),
     photo: (front) => call('camera.photo', { front: !!front }),
     alarm: (label, when) => call('alarm.set', Object.assign({ label }, when)),

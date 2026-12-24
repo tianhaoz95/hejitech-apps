@@ -82,7 +82,35 @@ class Kiln(val app: Context) {
     val lock = com.hejitech.kiln.lock.Lock(app, facts, store, phoneModel, { runtime.warmQuickLane() }, files)
 
     private val tools = KilnTools(broker, store, approvals, runtime.workspace, presentDir, runtime,
-        terminal, { settings.load().terminal && terminal.installed }, audit, lock, callAudio, calls)
+        terminal, { settings.load().terminal && terminal.installed }, audit, lock, callAudio, calls,
+        resetBundled = { resetBundled(it) })
+
+    /**
+     * Plugins that come with Origami (decision #96: the calendar's view): assets/bundled/<id>/.
+     * The first time one is needed it is copied into the workspace and installed like any plugin
+     * (the test, then the person approves its capabilities), so the person and the agent can
+     * change it; `plugin_reset` puts the original back as a new version.
+     */
+    suspend fun ensureBundled(id: String): Boolean {
+        if (store.state(id)?.currentVersion != null) return true
+        val (ok, text) = resetBundled(id)
+        if (!ok) {
+            android.util.Log.w("KilnPlugins", "bundled $id: $text")
+            if (!text.contains("did not approve")) android.widget.Toast.makeText(app, "Couldn't set up $id: ${text.take(140)}", android.widget.Toast.LENGTH_LONG).show()
+        }
+        return ok
+    }
+
+    suspend fun resetBundled(id: String): Pair<Boolean, String> {
+        val files = bundledFiles(id) ?: return false to "$id is not one of the plugins that come with Origami"
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.putSource(id, files) }
+        return tools.installPlugin(id, who = "Origami", showOnHome = false)
+    }
+
+    private fun bundledFiles(id: String): Map<String, ByteArray>? {
+        val names = runCatching { app.assets.list("bundled/$id") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        return names.associateWith { n -> app.assets.open("bundled/$id/$n").use { it.readBytes() } }
+    }
 
     val mcpHttp: McpHttpServer = McpHttpServer(
         McpServer(

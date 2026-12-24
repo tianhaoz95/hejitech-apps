@@ -1036,3 +1036,27 @@ phone) and phase 2 (an AOSP build) autonomously.*
     calendar, dialed with a brief, agreed Tuesday at 2:30 and then moved the event itself
     (`phone_calendar_change`); the screen and Home showed it at once. WRITE_CALENDAR is in the
     image's default permissions; a device flashed earlier needs `pm grant` or the screen's button.
+
+97. **The calendar's view is a plugin; its data stays Origami's.** #96 drew the calendar natively.
+    Origami has no apps: what the person looks at again is a plugin they can change by asking. So
+    the data (the calendar store, sync, the agent's `phone_calendar_*` tools, Home's day card) stays
+    in Origami, and the view became **Calendar**, a plugin that comes with Origami
+    (`assets/bundled/calendar/`):
+
+    - The first time it's needed (Home's day card, `--es screen calendar`) Origami copies it into
+      `workspace/plugins/calendar/` and installs it like any plugin: the test, then the person
+      approves "calendar" and "calendar.write". From then on it is theirs: "show a week view" is an
+      ordinary plugin edit, `plugin_rollback` goes back one version and the new `plugin_reset` puts
+      the original back as a new version.
+    - Plugins reach the calendar through `kiln.calendar.events({from, days})`, `.calendars()`,
+      `.add()`, `.change()`, `.remove()`, `.setDefault()` (new broker actions `calendar.calendars`
+      and `calendar.default`; `calendar.events` takes `from` and returns `until`, `allDay`, `notes`,
+      `color`). Any number of views can share the same events: each is approved separately (read
+      only or read and edit), every call is in Activity, and removing a view never touches the events.
+    - Its glance is the next event, for Home and the lock screen.
+
+    Found on the Yoga Tab: in a full-screen plugin's WebView, CSS `vh` is 0 and height media
+    queries match as if the page were 0 px tall (`innerHeight` is right). The kit's small-card rules
+    (`max-height: 420px`) hid `.o-hide-small` on every full-screen page; they now apply only off
+    `data-surface="page"`. The install test taps buttons, so a hidden form's `required` field
+    failed it ("invalid form control … not focusable"): the calendar validates in script.

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="calendar.css">
+</head>
+<body>
+<main class="o-page wide cal">
+  <section class="month o-hide-small">
+    <div class="o-row head">
+      <h1 id="month" class="o-grow">Month</h1>
+      <button class="o-btn small quiet" id="today">Today</button>
+      <button class="o-btn small nav" id="prev" aria-label="Previous month">‹</button>
+      <button class="o-btn small nav" id="next" aria-label="Next month">›</button>
+    </div>
+    <div class="o-card grid-card">
+      <div class="weekdays" id="weekdays"></div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <div class="o-label cals-label">Calendars</div>
+    <div class="o-list" id="cals"></div>
+    <p class="o-faint note">Syncing with iCloud, Google or another calendar service is coming; until then Origami's calendar stays on this device.</p>
+  </section>
+  <section class="day">
+    <div class="day-head">
+      <h2 id="dayTitle">Today</h2>
+      <div class="o-sub" id="daySub"></div>
+    </div>
+    <div class="o-stack" id="events"></div>
+    <button class="o-btn primary round add" id="add" aria-label="Add an event">+</button>
+  </section>
+</main>
+
+<div class="sheet-shade" id="shade" hidden>
+  <form class="sheet o-stack" id="sheet" autocomplete="off" novalidate>
+    <h2 id="sheetTitle">New event</h2>
+    <input id="fTitle" placeholder="Title, e.g. Dentist">
+    <label class="o-row"><span class="o-grow">All day</span><input type="checkbox" class="o-switch" id="fAllDay"></label>
+    <div class="o-row when">
+      <label class="o-grow"><span class="o-faint">Date</span><input type="date" id="fDate"></label>
+      <label class="o-grow timed"><span class="o-faint">Starts</span><input type="time" id="fStart"></label>
+      <label class="o-grow timed"><span class="o-faint">Ends</span><input type="time" id="fEnd"></label>
+    </div>
+    <input id="fWhere" placeholder="Where (optional)">
+    <textarea id="fNotes" rows="2" placeholder="Notes (optional)"></textarea>
+    <label id="fCalRow"><span class="o-faint">Calendar</span><select id="fCal"></select></label>
+    <div class="o-bad" id="fError"></div>
+    <div class="o-row">
+      <button type="button" class="o-btn quiet danger" id="fDelete">Delete</button>
+      <span class="o-grow"></span>
+      <button type="button" class="o-btn quiet" id="fCancel">Cancel</button>
+      <button type="submit" class="o-btn primary" id="fSave">Save</button>
+    </div>
+  </form>
+</div>
+<script src="calendar.js"></script>
+</body>
+</html>

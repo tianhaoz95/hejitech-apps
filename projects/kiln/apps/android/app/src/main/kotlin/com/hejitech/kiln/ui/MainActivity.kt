@@ -1,5 +1,6 @@
 package com.hejitech.kiln.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 
 import android.app.role.RoleManager
@@ -37,7 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.hejitech.kiln.Kiln
 
 /** Where the shell is. Home is the start; the conversation is a sheet over it, not a screen. */
-enum class Screen(val title: String) { Home("Home"), Plugins("Plugins"), Activity("Activity"), Settings("Settings"), EditHome("Edit Home"), Calendar("Calendar") }
+enum class Screen(val title: String) { Home("Home"), Plugins("Plugins"), Activity("Activity"), Settings("Settings"), EditHome("Edit Home") }
 
 /**
  * The only activity, and the home screen: the agent shell. Everything else on Kiln (plugins,
@@ -209,6 +210,9 @@ fun Shell(
     var askBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val pending by kiln.approvals.pending.collectAsState()
     val open: (String) -> Unit = { kiln.home.opened(it); openPlugin = it }
+    // The calendar's view is a plugin that comes with Origami (decision #96): installed the first time.
+    val shellScope = rememberCoroutineScope()
+    val openCalendar: () -> Unit = { shellScope.launch { if (kiln.ensureBundled("calendar")) open("calendar") } }
 
     // The Home button (or a `screen` extra) while Kiln is in front.
     LaunchedEffect(Unit) {
@@ -216,6 +220,7 @@ fun Shell(
             openPlugin = null
             sheet = t.equals("agent", true)
             screen = Screen.entries.firstOrNull { it.name.equals(t, true) } ?: Screen.Home
+            if (t.equals("calendar", true)) openCalendar()
         }
     }
     // The agent opened a plugin (plugin_open): show it over whatever is on screen.
@@ -246,7 +251,7 @@ fun Shell(
                     onOpenPlugin = open,
                     onAll = { screen = Screen.Plugins },
                     onActivity = { screen = Screen.Activity },
-                    onCalendar = { screen = Screen.Calendar },
+                    onCalendar = openCalendar,
                     onSettings = { screen = Screen.Settings },
                     onEdit = { screen = Screen.EditHome },
                     onAskBounds = { askBounds = it },
@@ -255,13 +260,12 @@ fun Shell(
             }
         } else {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-                val width = if (screen == Screen.Plugins || screen == Screen.Calendar) 1160.dp else 760.dp
+                val width = if (screen == Screen.Plugins) 1160.dp else 760.dp
                 SystemStrip(kiln, screen.title, onBack = { screen = Screen.Home }, width = width)
                 Box(Modifier.readable(width).weight(1f)) {
                     when (screen) {
                         Screen.Plugins -> PluginsScreen(kiln, onOpen = open, onMenu = { pluginMenu = it })
                         Screen.Activity -> ActivityScreen(kiln)
-                        Screen.Calendar -> CalendarScreen(kiln)
                         Screen.EditHome -> EditHomeScreen(kiln)
                         Screen.Home, Screen.Settings -> {}
                     }

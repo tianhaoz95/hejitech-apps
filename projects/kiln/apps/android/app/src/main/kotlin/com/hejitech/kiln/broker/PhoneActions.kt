@@ -111,7 +111,7 @@ class PhoneActions(
     private val io = Dispatchers.IO
 
     fun all(): Map<String, Action> = listOf(
-        device(), vibrate(), torch(), volume(), brightness(), wifi(), calendar(), calendarAdd(), calendarChange(), calendarRemove(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
+        device(), vibrate(), torch(), volume(), brightness(), wifi(), calendar(), calendarAdd(), calendarChange(), calendarRemove(), calendarList(), calendarDefault(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
         alarmSet(), alarmList(), alarmCancel(), location(), camera(), contacts(), smsSend(), smsRead(),
         call(), dataGet(), dataList(), dataPut(), dataDelete(), netFetch(),
     ).associateBy { it.name }
@@ -282,31 +282,68 @@ class PhoneActions(
 
     /** #81: today's (or the next days') events; Home showed them, the agent couldn't read them. With ids since #96. */
     private fun calendar() = Action(
-        "calendar.events", "Events on the phone's calendars (Origami's own and any synced ones), from the start of today for " +
-            "this many days, each with its `id` (to change or remove it) and `start` in the form the calendar tools take.",
-        Schema.obj(props = mapOf("days" to Schema.int("1 = today (default), 2 = today and tomorrow, up to 60"))),
-        { "calendar" }, { a -> (a.int("days") ?: 1).coerceIn(1, 60).let { if (it == 1) "Read today's calendar" else "Read your calendar for the next $it days" } },
+        "calendar.events", "Events on the phone's calendars (Origami's own and any synced ones), from the start of today (or " +
+            "`from`) for this many days, each with its `id` (to change or remove it) and `when` in the form the calendar tools take.",
+        Schema.obj(props = mapOf(
+            "days" to Schema.int("1 = today (default), 2 = today and tomorrow, up to 62"),
+            "from" to Schema.str("Optional first day, like 2026-12-01 (default today)"),
+        )),
+        { "calendar" }, { a -> (a.int("days") ?: 1).coerceIn(1, 62).let { if (it == 1) "Read today's calendar" else "Read your calendar for $it days" } },
     ) { a ->
         if (!perms.ensure(Manifest.permission.READ_CALENDAR)) throw BrokerException("calendar permission is off for Origami")
-        val days = (a.int("days") ?: 1).coerceIn(1, 60)
-        val start = java.time.LocalDate.now().atStartOfDay(ZoneId.systemDefault())
+        val days = (a.int("days") ?: 1).coerceIn(1, 62)
+        val first = a.str("from")?.takeIf { it.isNotBlank() }?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrElse { throw BrokerException("from looks like 2026-12-01") } }
+        val start = (first ?: java.time.LocalDate.now()).atStartOfDay(ZoneId.systemDefault())
         val from = start.toInstant().toEpochMilli(); val to = start.plusDays(days.toLong()).toInstant().toEpochMilli()
         val f = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US)
         val d = java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.US)
         withContext(io) {
             val names = cal.calendars().associate { it.id to it.name }
             val list = buildJsonArray {
-                cal.events(from, to, limit = 100).forEach { e ->
+                cal.events(from, to, limit = 1000).forEach { e ->
                     val b = if (e.allDay) Instant.ofEpochMilli(e.begin).atZone(ZoneId.of("UTC")) else Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault())
                     add(obj("id" to e.id, "title" to e.title, "day" to b.format(d),
                         "start" to if (e.allDay) "all day" else b.format(f),
                         "end" to if (e.allDay) "" else Instant.ofEpochMilli(e.end).atZone(ZoneId.systemDefault()).format(f),
-                        "when" to EventTime.iso(e.begin, e.allDay), "minutes" to ((e.end - e.begin) / 60_000),
-                        "location" to e.location, "calendar" to names[e.calendarId].orEmpty()))
+                        "when" to EventTime.iso(e.begin, e.allDay), "until" to EventTime.iso(if (e.allDay) e.end - 86_400_000L else e.end, e.allDay),
+                        "allDay" to e.allDay, "minutes" to ((e.end - e.begin) / 60_000),
+                        "location" to e.location, "notes" to e.notes, "calendar" to names[e.calendarId].orEmpty(), "calendarId" to e.calendarId,
+                        "color" to "#%06x".format(e.color and 0xFFFFFF)))
                 }
             }
             obj("events" to list, "from" to start.format(d), "days" to days,
                 "say" to if (list.isEmpty()) (if (days == 1) "Nothing on your calendar today." else "Nothing on your calendar in the next $days days.") else "")
+        }
+    }
+
+    /** #96: the calendars in the store and which one takes new events. */
+    private fun calendarList() = Action(
+        "calendar.calendars", "The calendars on the phone (Origami's own and any synced ones), and which one takes new events.",
+        Schema.obj(props = emptyMap()), { "calendar" }, { "See which calendars you have" },
+    ) {
+        if (!perms.ensure(Manifest.permission.READ_CALENDAR)) throw BrokerException("calendar permission is off for Origami")
+        withContext(io) {
+            val def = runCatching { cal.defaultCalendar().id }.getOrDefault(-1L)
+            obj("calendars" to buildJsonArray {
+                cal.calendars().forEach { c ->
+                    add(obj("id" to c.id, "name" to c.name, "account" to if (c.local) "On this device only" else c.account, "local" to c.local,
+                        "writable" to c.writable, "default" to (c.id == def), "color" to "#%06x".format(c.color and 0xFFFFFF)))
+                }
+            })
+        }
+    }
+
+    private fun calendarDefault() = Action(
+        "calendar.default", "Choose the calendar new events go to (an id from calendar.calendars).",
+        Schema.obj(listOf("id"), mapOf("id" to Schema.int("The calendar's id"))), { "calendar.write" },
+        { a -> "Put new events in ${a.long("id")?.let { id -> cal.calendars().firstOrNull { it.id == id }?.name } ?: "another calendar"}" },
+    ) { a ->
+        writable()
+        val id = a.long("id") ?: throw BrokerException("missing \"id\"")
+        withContext(io) {
+            val c = cal.calendars().firstOrNull { it.id == id && it.writable } ?: throw BrokerException("no calendar $id that takes events")
+            cal.setDefault(id)
+            obj("default" to c.name, "say" to "New events go to ${c.name}.")
         }
     }
 
@@ -331,14 +368,14 @@ class PhoneActions(
     private fun calendarAdd() = Action(
         "calendar.add", "Add an event to the person's calendar (Origami's own calendar unless they picked another).",
         Schema.obj(listOf("title", "start"), mapOf("title" to Schema.str("e.g. Dentist")) + timeProps +
-            mapOf("location" to Schema.str("Where"), "notes" to Schema.str("Anything to remember"))),
+            mapOf("location" to Schema.str("Where"), "notes" to Schema.str("Anything to remember"), "calendar" to Schema.int("Optional calendar id (default: the default calendar)"))),
         { "calendar.write" },
         { a -> "Add \"${a.str("title").orEmpty()}\" to your calendar on " + (runCatching { a.eventTime()?.let { EventTime.spoken(it.start, it.allDay) } }.getOrNull() ?: a.str("start").orEmpty()) },
     ) { a ->
         writable()
         val t = a.eventTime() ?: throw BrokerException("missing \"start\"")
         withContext(io) {
-            val e = runCatching { cal.add(a.need("title"), t, a.str("location").orEmpty(), a.str("notes").orEmpty()) }.getOrElse { throw BrokerException(it.message ?: "couldn't add it") }
+            val e = runCatching { cal.add(a.need("title"), t, a.str("location").orEmpty(), a.str("notes").orEmpty(), a.long("calendar")) }.getOrElse { throw BrokerException(it.message ?: "couldn't add it") }
             obj("added" to eventObj(e), "say" to "Added ${e.title} on ${cal.spoken(e)}.")
         }
     }

@@ -60,6 +60,8 @@ class KilnTools(
     private val lock: com.hejitech.kiln.lock.Lock? = null,
     private val call: com.hejitech.kiln.broker.CallAudio? = null,
     private val sip: com.hejitech.kiln.broker.SipPhone? = null,
+    /** Puts a plugin that comes with Origami back to its original (decision #96). */
+    private val resetBundled: (suspend (String) -> Pair<Boolean, String>)? = null,
 ) {
     fun all(): List<McpTool> = phoneTools() + pluginTools() + present() + lockTools() + callTools() + (if (terminalOn()) terminalTools() else emptyList())
 
@@ -251,6 +253,55 @@ class KilnTools(
     }
 
     /** Writes [files] (relative path → text; a JSON value is written as JSON) into the plugin's source folder. */
+    /**
+     * Installs plugins/<id>/ from the workspace as a new version: snapshot, the off-screen test, the
+     * kit check, then the person's approval of its capabilities. The agent's plugin_install and the
+     * plugins that come with Origami (decision #96) both go through here. (ok, message).
+     */
+    suspend fun installPlugin(id: String, who: String = "Origami agent", showOnHome: Boolean = true): Pair<Boolean, String> {
+        val v = try { store.snapshot(pluginSource(id)) } catch (e: PluginException) { return false to (e.message ?: "invalid plugin") }
+        val tested = host.testPlugin(id, v.version)
+        // Plugins are part of the OS: their colours must follow its theme (decision #45).
+        val style = com.hejitech.kiln.core.plugins.PluginStyle.check(
+            store.versionDir(id, v.version).walkTopDown().filter { it.isFile && it.extension.lowercase() in setOf("html", "htm", "css") }
+                .associate { it.relativeTo(store.versionDir(id, v.version)).path to it.readText() },
+        )
+        val test = tested.copy(errors = tested.errors + style)
+        store.recordTest(id, v.version, test.summary())
+        if (test.errors.isNotEmpty()) {
+            store.prune(id)
+            return false to "version ${v.version} of $id was not installed: the test ${test.summary()}"
+        }
+        val m = v.manifest
+        val old = store.state(id)?.currentVersion
+        val newGrants = m.capabilities.filterNot { it in old?.approved.orEmpty() }
+        val details = if (m.capabilities.isEmpty()) listOf("Needs no access to your phone or data")
+        else m.capabilities.map { (if (it in newGrants && old != null) "New: " else "") + Capabilities.describe(it) }
+        val onHome = if (old == null) Toggle("Show on Home", showOnHome) else null
+        val answer = approvals.ask(
+            who = who,
+            title = if (old == null) "Install ${m.icon} ${m.name}?" else "Update ${m.icon} ${m.name} to version ${v.version}?",
+            details = listOfNotNull(m.description.takeIf { it.isNotBlank() }) + details,
+            choices = listOf(Choice("install", if (old == null) "Install" else "Update", primary = true), Choice("no", "Not now", destructive = true)),
+            toggle = onHome,
+        )
+        if (answer != "install") {
+            store.prune(id)
+            return false to "the person did not approve ${m.name} version ${v.version}"
+        }
+        onHome?.let { host.showOnHome(id, it.value) }
+        store.approve(id, v.version, m.capabilities)
+        store.prune(id)
+        return true to "installed ${m.name} ($id) version ${v.version}; test ${test.summary()}. Open it with plugin_open."
+    }
+
+    /** Copies a plugin's files into plugins/<id>/ in the workspace (replacing what's there). */
+    fun putSource(id: String, files: Map<String, ByteArray>) {
+        val dir = pluginSource(id)
+        dir.deleteRecursively(); dir.mkdirs()
+        files.forEach { (path, bytes) -> File(dir, path).also { it.parentFile?.mkdirs() }.writeBytes(bytes) }
+    }
+
     private fun writeSource(id: String, files: JsonObject) {
         if (files.size > 200) throw PluginException("a plugin may have at most 200 files")
         val dir = pluginSource(id)
@@ -286,40 +337,17 @@ class KilnTools(
             a.obj("files")?.let { files ->
                 try { writeSource(id, files) } catch (e: PluginException) { return@McpTool ToolResult.error(e.message ?: "invalid files") }
             }
-            val v = try { store.snapshot(pluginSource(id)) } catch (e: PluginException) { return@McpTool ToolResult.error(e.message ?: "invalid plugin") }
-            val tested = host.testPlugin(id, v.version)
-            // Plugins are part of the OS: their colours must follow its theme (decision #45).
-            val style = com.hejitech.kiln.core.plugins.PluginStyle.check(
-                store.versionDir(id, v.version).walkTopDown().filter { it.isFile && it.extension.lowercase() in setOf("html", "htm", "css") }
-                    .associate { it.relativeTo(store.versionDir(id, v.version)).path to it.readText() },
-            )
-            val test = tested.copy(errors = tested.errors + style)
-            store.recordTest(id, v.version, test.summary())
-            if (test.errors.isNotEmpty()) {
-                store.prune(id)
-                return@McpTool ToolResult.error("version ${v.version} of $id was not installed: the test ${test.summary()}")
-            }
-            val m = v.manifest
-            val old = store.state(id)?.currentVersion
-            val newGrants = m.capabilities.filterNot { it in old?.approved.orEmpty() }
-            val details = if (m.capabilities.isEmpty()) listOf("Needs no access to your phone or data")
-            else m.capabilities.map { (if (it in newGrants && old != null) "New: " else "") + Capabilities.describe(it) }
-            val onHome = if (old == null) Toggle("Show on Home", true) else null
-            val answer = approvals.ask(
-                who = "Origami agent",
-                title = if (old == null) "Install ${m.icon} ${m.name}?" else "Update ${m.icon} ${m.name} to version ${v.version}?",
-                details = listOfNotNull(m.description.takeIf { it.isNotBlank() }) + details,
-                choices = listOf(Choice("install", if (old == null) "Install" else "Update", primary = true), Choice("no", "Not now", destructive = true)),
-                toggle = onHome,
-            )
-            if (answer != "install") {
-                store.prune(id)
-                return@McpTool ToolResult.error("the person did not approve ${m.name} version ${v.version}")
-            }
-            onHome?.let { host.showOnHome(id, it.value) }
-            store.approve(id, v.version, m.capabilities)
-            store.prune(id)
-            ToolResult.ok("installed ${m.name} ($id) version ${v.version}; test ${test.summary()}. Open it with plugin_open.")
+            installPlugin(id).let { (ok, text) -> if (ok) ToolResult.ok(text) else ToolResult.error(text) }
+        },
+        McpTool(
+            "plugin_reset",
+            "Put a plugin that comes with Origami (\"calendar\") back to its original, as a new version (the person approves it). " +
+                "Use when the person asks to undo all their changes to it; plugin_rollback goes back one version.",
+            Schema.obj(listOf("id"), mapOf("id" to Schema.str("The plugin id, e.g. calendar"))),
+        ) { a ->
+            val id = a.str("id") ?: return@McpTool ToolResult.error("missing id")
+            val r = resetBundled ?: return@McpTool ToolResult.error("not available")
+            r(id).let { (ok, text) -> if (ok) ToolResult.ok(text) else ToolResult.error(text) }
         },
         McpTool(
             "plugin_open",

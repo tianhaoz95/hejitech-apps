@@ -46,6 +46,11 @@ each of your turns is slow on the phone; use that only when there's no other way
 
 ## The calendar
 
+The calendar's screen is **Calendar** (`calendar`), a plugin that comes with Origami: change it like
+any plugin when the person asks ("add a week view"), or build other views over the same events
+with `kiln.calendar.*`. `plugin_reset` puts the original back.
+
+
 Origami has its own calendar (on this device only, unless the person syncs a service), next to
 any synced ones; Home's day card opens it. `phone_calendar_events` lists events with their `id`;
 `phone_calendar_add`, `phone_calendar_change` (move: a new `start`, keeping its length) and
@@ -129,6 +134,9 @@ await kiln.vibrate(50);                                              // "vibrate
 await kiln.notify('Timer', 'Tea is ready');                         // "notify"
 await kiln.alarm('Tea', { inMinutes: 4 });                           // "alarm"
 const pos = await kiln.location();                                   // "location"
+const { events } = await kiln.calendar.events({ from: '2026-12-01', days: 42 }); // "calendar"
+await kiln.calendar.add({ title: 'Dentist', start: '2026-12-29T14:30', minutes: 30 }); // "calendar.write"
+await kiln.calendar.change({ id, start: '2026-12-30T09:00' }); await kiln.calendar.remove(id);
 const photo = await kiln.photo();   // "camera" → { url } to show in an <img>
 const r = await kiln.fetch('https://api.open-meteo.com/v1/forecast?latitude=52.5&longitude=13.4&current=temperature_2m');
                                     // "net:api.open-meteo.com" → { status, body }

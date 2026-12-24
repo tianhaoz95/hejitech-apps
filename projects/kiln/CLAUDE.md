@@ -62,7 +62,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/lock            Lock (sources, the on-phone composer, triggers) and LockActivity (decision #38)
   core/…/lock           LockLayouts: the ranked stack's grammar, validation, fallback
   app/…/calendar        OrigamiCalendar: Origami's own local calendar in Android's calendar store, read/add/change/remove (#96);
-                        ui/CalendarScreen shows it; core/…/calendar/EventTime: times as the agent writes them
+                        core/…/calendar/EventTime: times as the agent writes them. Its view is a plugin (#97)
   app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
   app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet (+ HistorySheet), Edit Home,
                         SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
@@ -70,7 +70,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/term            Terminal: Origami's client for Origami Terminal (binder, copy in/out)
   app/…/connectors      Connectors: the person's MCP servers (encrypted list, check, OAuth sign-in)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md),
-                        kit/origami.css (the plugin kit, served at kit.kiln.local, decision #45)
+                        kit/origami.css (the plugin kit, served at kit.kiln.local, decision #45),
+                        bundled/<id>/ (plugins that come with Origami: calendar; Kiln.ensureBundled, #97)
   terminal/             Origami Terminal (com.hejitech.kiln.terminal): a second app, targetSdk 28,
                         only INTERNET; TerminalService runs commands in Alpine under proot
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
@@ -125,7 +126,7 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   dsh/lib/bin.js --profile kiln` (cwd = `files/workspace`, `DSH_HOME=files/dsh-home`) and speaks
   ACP. `session/new` passes Kiln's MCP server as an HTTP server named `kiln` with the bearer token.
 - Tools: `phone_*` (one per broker action), `call_transcript`/`call_stop` (the call `phone_call_audio`
-  started listening to, agent-only, decision #91), `call_say`/`call_keys`/`call_hang_up`/`call_continue` (a call Origami holds over SIP, `phone_call_dial`, #93; with a `goal` its fast call worker holds the conversation, #95), `plugin_install/open/list/rollback/remove`, `present`,
+  started listening to, agent-only, decision #91), `call_say`/`call_keys`/`call_hang_up`/`call_continue` (a call Origami holds over SIP, `phone_call_dial`, #93; with a `goal` its fast call worker holds the conversation, #95), `plugin_install/open/list/rollback/remove/reset`, `present`,
   and `terminal_run/copy_in/copy_out/reset` when Origami Terminal is installed and Settings →
   Terminal is on (decision #30). Commands run as the terminal app's own Linux user (no permissions
   but INTERNET, no access to Origami's files); every call is in the audit log.
@@ -274,6 +275,9 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   thinking: AgentRuntime nudges it, up to twice, whenever the turn ends in a thought (`Timeline.endedInThought`, #64).
 - Live replies (decision #60): stock dsh-acp streams nothing; `patch-acp-stream.mjs` sends `_kiln/stream`
   (AcpUpdate.Live → `AgentRuntime.live`). The live row is not part of the timeline: don't save it.
+- Plugin WebViews (#97): CSS `vh` is 0 and height media queries see a 0 px page on full-screen
+  plugins (`innerHeight` is right): size with %/flex, and gate small-card rules on `data-surface`.
+  A bundled plugin already installed isn't replaced by a new app build: `plugin_reset` it.
 - Gradle's incremental packager can leave a removed 1 GB model's space inside the APK: after
   switching to `-PkilnSystem`, delete `app/build/intermediates/apk/debug` before building.
 
