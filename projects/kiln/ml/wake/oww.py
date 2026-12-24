@@ -6,6 +6,7 @@ an error page. Ours lack two: "hey," (the comma of "hey, ori" stays on the word 
 split) and "orrie". They get their pronunciations here, so the phonemizer is never needed.
 It also reads audio with soundfile (see soundfile_audio). Usage: python oww.py <openWakeWord's train.py> <args…>
 """
+import os
 import runpy
 import sys
 
@@ -57,3 +58,22 @@ except ModuleNotFoundError as e:
     if e.name not in ("onnx_tf", "tensorflow", "onnx2tf"):
         raise
     print(f"oww.py: skipped the TFLite conversion ({e.name} isn't installed); the ONNX model is the output")
+
+
+def inline_weights():
+    """torch's ONNX export writes the weights to <model>.onnx.data next to the graph; the app and
+    fetch take one file, so the model is saved again with its weights inside."""
+    import onnx
+    import yaml
+    args = sys.argv[1:]
+    if "--training_config" not in args:
+        return
+    config = yaml.safe_load(open(args[args.index("--training_config") + 1]))
+    path = os.path.join(config["output_dir"], config["model_name"] + ".onnx")
+    if os.path.exists(path + ".data"):
+        onnx.save(onnx.load(path), path, save_as_external_data=False)
+        os.remove(path + ".data")
+        print(f"oww.py: {path} now holds its weights ({os.path.getsize(path)} bytes)")
+
+
+inline_weights()

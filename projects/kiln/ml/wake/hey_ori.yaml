@@ -24,9 +24,12 @@ feature_data_files:
   speech: /data/features/negative_speech.npy
   noise: /data/features/negative_noise.npy
 false_positive_validation_data_path: /data/features/validation_speech.npy
-batch_n_per_class: {speech: 1024, noise: 256, adversarial_negative: 64, positive: 64}
+batch_n_per_class: {speech: 1024, noise: 256, adversarial_negative: 8, positive: 64}
 model_type: dnn
-layer_size: 32
+layer_size: 128
 steps: 50000
-max_negative_weight: 1500
-target_false_positives_per_hour: 0.2
+# Recall first: every candidate is re-read by Moonshine and must contain "hey Ori" (WakePhrase,
+# decision #44), which removes most false wakes. At 1500 / 0.2 the trainer kept raising the
+# negatives' weight and stopped at 32% recall (0.09 false wakes an hour).
+max_negative_weight: 500
+target_false_positives_per_hour: 1.0

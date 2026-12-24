@@ -1,0 +1,15 @@
+{
+  "model": "hey_ori.onnx",
+  "synthetic_recall": {
+    "Low": 0.4075,
+    "Normal": 0.497,
+    "High": 0.5725
+  },
+  "synthetic_clips": 4000,
+  "validation_hours": 9.99,
+  "false_wakes_per_hour": {
+    "Low": 0.601,
+    "Normal": 0.901,
+    "High": 1.302
+  }
+}

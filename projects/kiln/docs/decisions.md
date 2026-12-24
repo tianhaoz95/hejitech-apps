@@ -695,3 +695,21 @@ phone) and phase 2 (an AOSP build) autonomously.*
 74. **The status line says the phone does the quick actions.** "ready · ⚡ on-phone" sat next to the
     main model's name (kiln-gemma4-26b, on a computer) and read as if that model ran on the phone.
     It now says "⚡ quick actions on the phone", the words Settings uses for the on-phone model.
+
+75. **A better "hey Ori", tested on the tablet.** Four runs on the Spark, the same data (#71):
+
+    | Run | Change | Recall Low / Normal / High | False wakes an hour |
+    |---|---|---|---|
+    | v1 | first model | 27% / 32% / 37% | 0 / 0.1 / 0.4 |
+    | v2 | negatives weigh 500 (was 1500), aim 1 false wake an hour | 32% / 38% / 44% | 0.2 / 0.5 / 0.5 |
+    | v3 | classifier 128 wide (was 32) | 42% / 47% / 50% | 0.9 / 1.2 / 1.4 |
+    | v4 | 8 near-rhymes a batch (was 64: "hey Tori", "hey Rory"…) | 41% / 50% / 57% | 0.6 / 0.9 / 1.3 |
+
+    Recall is on 4,000 held-out synthetic clips; false wakes are counted over 10 h of LibriSpeech before
+    Moonshine's double check, which drops any wake whose words aren't "hey Ori". v4 ships (the listener
+    is still off by default). On 24 clips in the Mac's own voices it woke on 16 at Normal: every
+    American, British, Australian and Irish voice, not the two Indian English voices and one of three
+    South African ones; never on 9 other sentences ("hey Tori, are you coming tonight?"). On the Yoga
+    Tab, a "hey Ori, set a timer…" clip played as the listener's microphone scored 0.96 and Moonshine
+    confirmed it. Next: real recordings in `ml/wake/real`, and more accents among the synthetic voices.
+    `oww.py` now saves the model with its weights inside (torch's export writes them next to it).
