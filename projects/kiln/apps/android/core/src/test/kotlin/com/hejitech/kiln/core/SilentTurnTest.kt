@@ -39,4 +39,11 @@ class SilentTurnTest {
 
     @Test fun noticesDontCount() =
         assertTrue(asked.copy(items = asked.items + Item.Thought("t-1", "plan")).withNotice("asking it to go on").endedInThought(1))
+
+    @Test fun aTurnThatInstalledBuilt() {
+        val built = asked.copy(items = asked.items + Item.Tool("x-1", "mcp__kiln__plugin_install", "other", "completed", null, null))
+        assertTrue(built.lastTurnBuilt())
+        assertFalse(built.withUser("again").lastTurnBuilt())
+        assertFalse(asked.copy(items = asked.items + Item.Tool("x-2", "mcp__kiln__phone_torch", "other", "completed", null, null)).lastTurnBuilt())
+    }
 }

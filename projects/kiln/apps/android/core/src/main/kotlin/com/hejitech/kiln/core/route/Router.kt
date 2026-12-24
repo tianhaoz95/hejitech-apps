@@ -22,17 +22,28 @@ object Router {
     /** Connectors (the person's MCP servers) are only the main agent's; naming one, or them, goes there. */
     private val CONNECTOR = Regex("""\b(connectors?|mcp)\b""", RegexOption.IGNORE_CASE)
 
+    /**
+     * Right after the main agent changed a plugin, "add a white tea preset too", "make the text
+     * bigger" are about that plugin (decision #69). Not the quick verbs (turn on, set, call).
+     */
+    private val FOLLOW_UP = Regex(
+        """^\s*(please\s+)?(also\s+|and\s+|now\s+)?(add|remove|delete|drop|change|make|put|use|move|rename|replace|swap|give|include|allow|support|let|also)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** "open my tea timer", "show the habit tracker": the phone's model opens a plugin by itself. */
     private val OPEN = Regex("""^\s*(please\s+)?(open|show|launch|start)\b""", RegexOption.IGNORE_CASE)
 
     /**
      * [connectors]: the names of the person's enabled connectors (decision #31). [plugins]: the
      * installed plugins' names and ids. A request naming one, other than opening it, goes to the
-     * main agent: it can change the plugin and read its data (decision #62).
+     * main agent: it can change the plugin and read its data (decision #62). [afterBuild]: the
+     * conversation's last turn wrote or installed a plugin.
      */
     fun lane(
         text: String, phoneModel: Boolean, mainModel: Boolean,
         connectors: Collection<String> = emptyList(), plugins: Collection<String> = emptyList(),
+        afterBuild: Boolean = false,
     ): Lane {
         if (!phoneModel) return Lane.Main
         if (!mainModel) return Lane.Phone
@@ -41,6 +52,7 @@ object Router {
             t.startsWith("[") -> Lane.Main            // kiln.agent(...) from a plugin: "[Tea Timer] …"
             t.length > 280 -> Lane.Main
             BUILD.containsMatchIn(t) -> Lane.Main
+            afterBuild && FOLLOW_UP.containsMatchIn(t) -> Lane.Main
             WEB.containsMatchIn(t) -> Lane.Main
             CONNECTOR.containsMatchIn(t) -> Lane.Main
             connectors.any { n -> n.isNotBlank() && Regex("""\b${Regex.escape(n)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(t) } -> Lane.Main

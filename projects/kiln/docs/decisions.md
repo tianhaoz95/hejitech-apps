@@ -646,3 +646,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     Origami: tonight's "Update Tea Timer to version 3?" stayed after the update was approved.
     `Approvals.onSettled` now cancels it when no question is left, or shows the next one. Checked on
     the Yoga Tab: a location request's notification is gone once "Don't allow" is tapped.
+
+69. **A follow-up to a build goes to the main agent.** "Add a white tea preset too, 3 minutes"
+    names no plugin and no thing to build, so it went to the quick lane, which handed it off: a
+    detour on the phone's CPU before the real work. When the conversation's last turn wrote,
+    edited or installed a plugin (`Timeline.lastTurnBuilt`), a request that starts with an edit
+    verb (add, remove, change, make, put, use, rename, also…) now goes straight to the main
+    agent. The quick verbs (turn on, set, call) still go to the phone's model. Checked on the Yoga
+    Tab: "Also add a rooibos preset, 5 minutes." went to gemma4:26b directly; update sheet at 58 s.

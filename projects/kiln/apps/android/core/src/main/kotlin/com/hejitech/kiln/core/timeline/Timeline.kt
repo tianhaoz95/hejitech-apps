@@ -66,6 +66,12 @@ data class Timeline(
      * after its last reply, tool call, plan or surface. Local models plan the next step in their
      * thinking and stop there, at the start (decision #58) or after a tool call (gemma4, #64).
      */
+    /** Whether the turn since the last request wrote, edited or installed a plugin (decision #69). */
+    fun lastTurnBuilt(): Boolean {
+        val from = items.indexOfLast { it is Item.User } + 1
+        return items.drop(from).any { it is Item.Tool && it.title.substringAfterLast("__") in BUILD_TOOLS }
+    }
+
     fun endedInThought(from: Int): Boolean =
         items.drop(from).filterNot { it is Item.Notice || it is Item.Agent && it.text.isBlank() }.lastOrNull().let { it == null || it is Item.Thought }
 
@@ -139,3 +145,6 @@ data class Timeline(
 }
 
 fun List<PlanEntry>.toItems() = map { Item.Plan.Entry(it.content, it.status) }
+
+/** dsh's file tools and Origami's install: a turn that used one changed a plugin. */
+private val BUILD_TOOLS = setOf("write", "edit", "apply_patch", "plugin_install")

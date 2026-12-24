@@ -42,4 +42,12 @@ class RouterTest {
         assertEquals(Lane.Main, Router.lane("what can my connectors do?", true, true))
         assertEquals(Lane.Phone, Router.lane("turn on the torch", true, true, names))
     }
+
+    @Test fun aFollowUpToABuildGoesToTheMainModel() {
+        assertEquals(Lane.Main, Router.lane("Add a white tea preset too, 3 minutes.", true, true, afterBuild = true))
+        assertEquals(Lane.Main, Router.lane("also make the numbers bigger", true, true, afterBuild = true))
+        assertEquals(Lane.Phone, Router.lane("Add a white tea preset too, 3 minutes.", true, true))
+        assertEquals(Lane.Phone, Router.lane("turn on the flashlight", true, true, afterBuild = true))
+        assertEquals(Lane.Phone, Router.lane("set an alarm for 7", true, true, afterBuild = true))
+    }
 }

@@ -235,12 +235,13 @@ class AgentRuntime(
     fun prompt(text: String, photos: List<File> = emptyList(), attached: List<Attachment> = emptyList()) {
         val sid = sessionId ?: return
         val docs = attached.filter { it !is Attachment.Photo }
+        val afterBuild = _timeline.value.lastTurnBuilt()
         _timeline.update { it.withUser(text, photos.map { it.absolutePath }, docs.map { it.label }) }
         save()
         _status.value = RuntimeStatus.Working
         val phoneUp = phone.status.value.let { it == PhoneModelStatus.Ready || it == PhoneModelStatus.Warming }
         val lane = if (photos.isNotEmpty() || docs.isNotEmpty() || isCommand(text)) Lane.Main
-            else Router.lane(text, phoneModel = phoneUp, mainModel = acp != null, connectors = connectorNames(), plugins = pluginNames())
+            else Router.lane(text, phoneModel = phoneUp, mainModel = acp != null, connectors = connectorNames(), plugins = pluginNames(), afterBuild = afterBuild)
         promptJob = scope.launch {
             try {
                 if (lane == Lane.Phone) {

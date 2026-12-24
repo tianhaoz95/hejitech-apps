@@ -194,6 +194,7 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - The quick lane's 2B model will claim it used a tool it doesn't have (it "used" DeepWiki). The
   router sends anything naming a connector, "connector" or "MCP" to the main agent.
   It also sends anything naming an installed plugin (name or id), except opening it (decision #62).
+  Right after a turn that changed a plugin, a request starting with an edit verb goes there too (#69).
 
 - Real devices (GSI): the Android version must still support the vendor's level and kernel
   (`kernel/configs/<release>/r` for an Android 11 vendor): the Yoga Tab 13's 4.19 kernel needs
