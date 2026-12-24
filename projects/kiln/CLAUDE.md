@@ -198,7 +198,7 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   fails with "could not be converted". Origami strips those itself (`core/…/media/Jpeg.kt`);
   Android's encoder always writes an ICC profile. The photo button shows only when dsh reports
   `promptCapabilities.image` (a local model: Ollama says "vision", e.g. `lfm3-omni`), then follows
-  the model chosen on the status line (decision #35).
+  the model chosen in the picker (decisions #35, #56).
 - Slash commands (decision #36) need Kiln's dsh-acp patch (`patch-acp-commands.mjs`): stock dsh-acp
   neither lists nor runs commands, and without it dsh's user questions (ask_user_question, the
   plan review) have no answerer and small models retry them for ever.
