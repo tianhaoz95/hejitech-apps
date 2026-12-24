@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same clear taskbar in the dark theme: Launcher3 has its own res/color-night-v31/
+     taskbar_background.xml, which an overlay of the default configuration alone doesn't reach, so
+     the taskbar drew near-black under every dark screen (decision #87). -->
+<resources>
+    <color name="taskbar_background">#00000000</color>
+</resources>

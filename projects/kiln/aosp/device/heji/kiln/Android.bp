@@ -115,6 +115,8 @@ runtime_resource_overlay {
     product_specific: true,
     manifest: "overlay/launcher/AndroidManifest.xml",
     resource_dirs: ["overlay/launcher/res"],
+    // Keep the night colour that equals the default: it overrides Launcher3's own (decision #87).
+    aaptflags: ["--no-resource-deduping"],
 }
 
 // Origami Terminal (decision #30): Alpine in proot, as its own app with only INTERNET. Presigned

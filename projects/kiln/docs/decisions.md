@@ -802,3 +802,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     server's cached prompt prefix. An echoed date stamp is stripped from replies. The debug extra
     `newConversation` now starts a new conversation on its own too (it only did with `provider`).
     `scripts/test-quick-lane.sh` checks both cases: 12 passed on the Yoga Tab.
+
+87. **A clear taskbar in the dark theme too.** In dark mode the taskbar drew a near-black band under
+    every screen (Home, Settings, plugins), while in light mode it was clear (#57). Launcher3 has a
+    separate `res/color-night-v31/taskbar_background.xml`, and an overlay of the default
+    configuration doesn't reach it; the launcher overlay now has a `values-night` colour too, built
+    with `--no-resource-deduping` (aapt2 drops a night value equal to the default, which is the
+    entry that does the overriding) in both `aosp_prebuilt.sh` and the Soong module. On the Yoga Tab
+    (overlay pushed by hand; the next image carries it): clear in dark and in light.

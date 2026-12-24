@@ -38,7 +38,9 @@ for OVN in settings:KilnSettingsOverlay launcher:KilnLauncherOverlay; do
   OV=aosp/device/heji/kiln/overlay/${OVN%%:*}
   TMPO=$(mktemp -d)
   "$BT/aapt2" compile --dir "$OV/res" -o "$TMPO/res.zip"
-  "$BT/aapt2" link -I "$PLATFORM/android.jar" --manifest "$OV/AndroidManifest.xml" -o "$TMPO/unsigned.apk" "$TMPO/res.zip"
+  # --no-resource-deduping: a night value equal to the default is what overrides the target's own
+  # night value (decision #87); aapt2 would drop it.
+  "$BT/aapt2" link --no-resource-deduping -I "$PLATFORM/android.jar" --manifest "$OV/AndroidManifest.xml" -o "$TMPO/unsigned.apk" "$TMPO/res.zip"
   "$BT/zipalign" -f 4 "$TMPO/unsigned.apk" "$TMPO/aligned.apk"
   "$BT/apksigner" sign --v4-signing-enabled false --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out "$OUT/overlay/${OVN##*:}.apk" "$TMPO/aligned.apk"
   rm -rf "$TMPO"
