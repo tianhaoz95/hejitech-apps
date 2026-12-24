@@ -675,3 +675,12 @@ phone) and phase 2 (an AOSP build) autonomously.*
     First model (60,000 synthetic clips, 10 h of LibriSpeech for false wakes): recall on 4,000
     held-out synthetic clips 27% / 32% / 37% at Low / Normal / High, 0 / 0.1 / 0.4 false wakes
     an hour. Not good enough to ship; the model isn't in the app yet.
+
+72. **A failed turn says what happened and what to do.** With the model's server unreachable the
+    conversation showed dsh's "Internal error: turn failed: Connection error.: other side closed
+    (UND_ERR_SOCKET)". `core/…/acp/TurnError` turns the common failures into a sentence that names
+    the model and where it runs: can't reach it, key refused, busy, conversation too long, model
+    missing, with the technical cause in brackets; anything else keeps its own words without the
+    "Internal error: turn failed" prefix. Checked on the Yoga Tab with its model port pointed at
+    nothing: "Couldn't reach kiln-gemma4-26b (127.0.0.1:11434). Check that it's running and this
+    phone can reach it, then send again. (Connection error.: other side closed (UND_ERR_SOCKET))".

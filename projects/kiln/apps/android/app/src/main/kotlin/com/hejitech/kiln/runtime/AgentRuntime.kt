@@ -288,7 +288,8 @@ class AgentRuntime(
                 if (stop == "max_tokens") _timeline.update { it.withNotice("Stopped: the reply hit the model's length limit.") }
                 if (stop == "refusal") _timeline.update { it.withNotice("The model declined to answer.") }
             } catch (t: Throwable) {
-                _timeline.update { it.withNotice(t.message ?: "the request failed", error = true) }
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _timeline.update { it.withNotice(com.hejitech.kiln.core.acp.TurnError.explain(t.message, _model.value, modelPlace()), error = true) }
             } finally {
                 if (_status.value == RuntimeStatus.Working) _status.value = RuntimeStatus.Ready
                 _live.value = null
@@ -484,6 +485,13 @@ class AgentRuntime(
     }
 
     /** Every installed plugin's name and id, for the router (decision #62). */
+    /** Where the main model runs, for error messages: "DeepSeek", or the local server's host:port. */
+    private fun modelPlace(): String? = runCatching {
+        val m = settings.load()
+        if (m.provider == "kiln-local") java.net.URI(m.localUrl).let { u -> u.host + if (u.port > 0) ":${u.port}" else "" }
+        else if (m.provider.startsWith("deepseek")) "DeepSeek" else null
+    }.getOrNull()
+
     private fun pluginNames(): List<String> = runCatching {
         com.hejitech.kiln.Kiln.get(context).store.list().flatMap { listOfNotNull(it.id, it.currentVersion?.manifest?.name) }
     }.getOrDefault(emptyList())
