@@ -63,5 +63,20 @@ object Router {
     }
 
     /** "habit-tracker" → "habit-tracker", "habit tracker"; names under 4 letters are ignored. */
+    private val OPEN_WHOLE = Regex("""^\s*(please\s+)?(open|show|launch|start)\s+(me\s+)?(up\s+)?(my\s+|the\s+)?(.+?)(\s+(app|plugin))?(\s+please)?\s*[.!?]*\s*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * "open the shopping list": the id of the one plugin ([plugins]: id to name) the request opens,
+     * or null when it names none or several (#79). The phone's 2B model didn't know which plugins
+     * there are ("I don't have a shopping list"), so this needs no model at all.
+     */
+    fun opens(text: String, plugins: Map<String, String>): String? {
+        val what = OPEN_WHOLE.matchEntire(text)?.groupValues?.get(6)?.let(::plain) ?: return null
+        val hits = plugins.filter { (id, name) -> (names(id) + names(name)).any { plain(it) == what } }.keys
+        return hits.singleOrNull()
+    }
+
+    private fun plain(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
     private fun names(n: String): List<String> = listOf(n.trim(), n.trim().replace(Regex("[-_]+"), " ")).distinct().filter { it.length >= 4 }
 }

@@ -134,7 +134,9 @@ class PhoneActions(
             "charging" to bm.isCharging,
             "network" to net,
             "freeStorageMb" to stat.availableBytes / 1_000_000,
-            "localTime" to LocalDateTime.now().toString(),
+            // Spoken form first: the phone's model read the ISO string out ("12:52 PM (2026-12-24T12:52:32.75)").
+            "time" to LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("h:mm a, EEEE, MMMM d", java.util.Locale.US)),
+            "localTime" to LocalDateTime.now().withNano(0).toString(),
             "timeZone" to ZoneId.systemDefault().id,
             "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
             "android" to Build.VERSION.RELEASE,

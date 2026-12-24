@@ -736,3 +736,15 @@ phone) and phase 2 (an AOSP build) autonomously.*
     `initialCapsMode` and then asked on a background thread (Compose leaves `initialCapsMode` 0).
     On the Yoga Tab: the plugin's keyboard is up with the focus ring (40 ms apart), "eggs" typed with
     a backspace, and "hi" in the conversation still starts with a capital.
+
+79. **"Open the shopping list" opens it, without the model.** The router keeps opening a plugin on
+    the phone (#62), but the phone's 2B model didn't know which plugins there are and answered "I
+    don't have a shopping list". `Router.opens` takes a request that is only "open/show/launch/start
+    (my|the) X (app)" where X is one installed plugin's name or id, and the quick lane opens it
+    straight away ("Opened Shopping list." · "on this phone", no model). Anything more ("…and add
+    eggs") still goes to the model, which now gets the installed plugins (names and ids) with the
+    date in each message. On the Yoga Tab: the shopping list, tea timer and habit tracker opened at once.
+
+80. **The time, as a person says it.** `phone_device_status` gave only `localTime`, an ISO string the
+    phone's model read out: "It is 12:52 PM (2026-12-24T12:52:32.752679)". It now leads with `time`
+    ("1:00 PM, Thursday, December 24"); "What time is it?" gets "It is 1:00 PM."

@@ -246,10 +246,10 @@ class AgentRuntime(
             try {
                 if (lane == Lane.Phone) {
                     val t0 = System.currentTimeMillis()
-                    when (val r = quick.run(text, ::onUpdate)) {
+                    when (val r = quick.run(text, ::onUpdate, pluginTitles())) {
                         is QuickLane.Outcome.Done -> {
                             quickNotes += "\"$text\" → ${r.summary}"
-                            _timeline.update { it.withNotice("on this phone · ${PhoneModel.LABEL} · ${"%.1f".format((System.currentTimeMillis() - t0) / 1000f)} s") }
+                            _timeline.update { it.withNotice(if (r.byModel) "on this phone · ${PhoneModel.LABEL} · ${"%.1f".format((System.currentTimeMillis() - t0) / 1000f)} s" else "on this phone") }
                             return@launch
                         }
                         is QuickLane.Outcome.HandOff -> if (acp != null) _timeline.update { it.withNotice("→ main model" + r.reason.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()) }
@@ -491,6 +491,10 @@ class AgentRuntime(
         if (m.provider == "kiln-local") java.net.URI(m.localUrl).let { u -> u.host + if (u.port > 0) ":${u.port}" else "" }
         else if (m.provider.startsWith("deepseek")) "DeepSeek" else null
     }.getOrNull()
+
+    private fun pluginTitles(): Map<String, String> = runCatching {
+        com.hejitech.kiln.Kiln.get(context).store.list().associate { it.id to (it.currentVersion?.manifest?.name ?: it.id) }
+    }.getOrDefault(emptyMap())
 
     private fun pluginNames(): List<String> = runCatching {
         com.hejitech.kiln.Kiln.get(context).store.list().flatMap { listOfNotNull(it.id, it.currentVersion?.manifest?.name) }

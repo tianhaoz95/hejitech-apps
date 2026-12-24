@@ -34,7 +34,7 @@ import java.util.Locale
 class QuickLane(private val phone: PhoneModel, private val tools: () -> List<McpTool>) {
     sealed interface Outcome {
         /** Answered here; [summary] tells the main agent what happened, on its next turn. */
-        data class Done(val summary: String) : Outcome
+        data class Done(val summary: String, val byModel: Boolean = true) : Outcome
         data class HandOff(val reason: String) : Outcome
         data class Failed(val message: String) : Outcome
     }
@@ -89,13 +89,29 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
         phone.chat(body(buildJsonArray { add(system()); add(msg("user", "[warm-up] hello")) }, toolSpecs(laneTools()), maxTokens = 1))
     }
 
-    suspend fun run(text: String, emit: (AcpUpdate) -> Unit): Outcome {
+    /** [plugins]: the installed plugins, id to name: opened directly, and named to the model (#79). */
+    suspend fun run(text: String, emit: (AcpUpdate) -> Unit, plugins: Map<String, String> = emptyMap()): Outcome {
         val list = laneTools()
+        val replyId0 = "quick-${System.nanoTime()}"
+        com.hejitech.kiln.core.route.Router.opens(text, plugins)?.let { id ->
+            val tool = list.firstOrNull { it.name == "plugin_open" } ?: return@let
+            val args = buildJsonObject { put("id", id) }
+            emit(AcpUpdate.ToolCall("$replyId0-open", tool.name, "other", "in_progress", args))
+            val (ok, output) = runCatching { tool.handler(args) }.fold({ !it.isError to it.text }, { false to (it.message ?: it.toString()) })
+            emit(AcpUpdate.ToolCallUpdate("$replyId0-open", if (ok) "completed" else "failed", output.take(2000), null))
+            if (ok) {
+                val reply = "Opened ${plugins[id]}."
+                emit(AcpUpdate.MessageChunk(replyId0, reply))
+                remember(text, reply)
+                return Outcome.Done("plugin_open $id → ok", byModel = false)
+            }
+        }
         val specs = toolSpecs(list)
         val now = SimpleDateFormat("EEE d MMM yyyy, HH:mm", Locale.US).format(Date())
         val messages = mutableListOf<JsonElement>(system())
         history.forEach { (u, a) -> messages += msg("user", u); messages += msg("assistant", a) }
-        messages += msg("user", "[$now] $text")
+        val installed = plugins.entries.take(20).joinToString(", ") { (id, name) -> "$name (id $id)" }
+        messages += msg("user", "[$now]" + (if (installed.isNotEmpty()) " [plugins: $installed]" else "") + " $text")
         val done = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         var failures = 0
@@ -174,7 +190,7 @@ class QuickLane(private val phone: PhoneModel, private val tools: () -> List<Mcp
         private val SYSTEM = """
             You are Origami, the agent that is this phone's operating system, running on the phone itself.
             Do what the person asks right away with your tools, then answer in one short sentence.
-            Each message starts with the current date and time in brackets.
+            Each message starts with the current date and time in brackets, then the installed plugins.
             Call hand_off when the request needs building, changing or fixing a plugin (the phone's apps),
             several steps of work, the web, or anything your tools can't do, and when you're unsure.
         """.trimIndent()
