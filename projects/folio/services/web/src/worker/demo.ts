@@ -2,9 +2,9 @@
 // that different agents worked on, an open suggestion with a comment on it, and history to compare,
 // so every screen of the iPhone app shows something. Seeded through the service layer, so the data
 // is valid by construction.
-import { addComment, agentActor, createArtifact, deleteArtifactRow, editArtifact, suggestEdit } from "./service.ts";
+import { addComment, agentActor, createArtifact, editArtifact, suggestEdit } from "./service.ts";
 import { cacheProStatus } from "./billing.ts";
-import type { Db } from "./store.ts";
+import { BUCKET, type Db } from "./store.ts";
 
 const TRIP = `<!doctype html>
 <html lang="en">
@@ -83,20 +83,26 @@ const DESKS = `<!doctype html>
 `;
 
 /**
- * Clears what the demo account can have (its artifacts, favorites, settings, usage and any
+ * Clears the demo account (its artifacts, with their stored files, favorites and comments, and any
  * purchase a reviewer made, so every review starts without Pro), then seeds the demo artifacts.
  * Leaner than deleteAccountData on purpose: a Worker invocation may make at most 50 subrequests,
- * and the sign-in, this reset and the seeding below must fit together (since the free-plan
- * retention checks, each createArtifact costs a few more). Check with a real review sign-in after
- * changing anything here: over the limit it answers 500 "Too many subrequests".
+ * and the sign-in (about 3), this reset and the seeding below must fit together. Measured on the
+ * local stack: 43 for this function on 2026-12-23. Check with a real review sign-in after changing
+ * anything here: over the limit it answers 500 "Too many subrequests".
  */
 export async function resetDemo(db: Db, userId: string): Promise<void> {
-  const { data } = await db.from("artifacts").select("id").eq("owner_id", userId);
-  for (const r of data ?? []) await deleteArtifactRow(db, r.id as string);
-  for (const t of ["purchases", "favorites", "user_settings", "monthly_usage"]) {
-    const { error } = await db.from(t).delete().eq("user_id", userId);
-    if (error) throw new Error(`delete ${t}: ${error.message}`);
+  const { data: owned } = await db.from("artifacts").select("id").eq("owner_id", userId);
+  const ids = (owned ?? []).map((r) => r.id as string);
+  if (ids.length) {
+    // Photos shared into Folio live in Storage; the rows go with the artifacts (on delete cascade).
+    const { data: files } = await db.from("blobs").select("artifact_id, hash").in("artifact_id", ids).eq("in_storage", true);
+    const paths = (files ?? []).map((f) => `${f.artifact_id}/${f.hash}`);
+    if (paths.length) await db.storage.from(BUCKET).remove(paths);
+    const { error } = await db.from("artifacts").delete().in("id", ids);
+    if (error) throw new Error(`delete artifacts: ${error.message}`);
   }
+  const { error } = await db.from("purchases").delete().eq("user_id", userId);
+  if (error) throw new Error(`delete purchases: ${error.message}`);
   // Every seeded change below checks the plan; it's the free plan throughout, so ask once.
   cacheProStatus(db);
   const quiet = (a: ReturnType<typeof agentActor>) => ({ ...a, quiet: true });

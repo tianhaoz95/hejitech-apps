@@ -593,7 +593,7 @@ export async function updateArtifact(
   return data as ArtifactRow;
 }
 
-export async function deleteArtifactRow(db: Db, id: string): Promise<void> {
+async function deleteArtifactRow(db: Db, id: string): Promise<void> {
   const { data } = await db.from("blobs").select("hash").eq("artifact_id", id).eq("in_storage", true);
   const paths = (data ?? []).map((r) => `${id}/${r.hash}`);
   // Link-preview pictures (og.ts) live beside the blobs.
