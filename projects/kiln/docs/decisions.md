@@ -609,3 +609,12 @@ phone) and phase 2 (an AOSP build) autonomously.*
     since libraries next to a system APK are 0644 and can't be run). AgentRuntime passes the path
     as `KILN_RG`; `patch-ripgrep-path.mjs` makes `@vscode/ripgrep` use it. Checked on the Yoga Tab:
     "use grep to find which files in my plugins folder mention streak" lists both files with lines.
+
+64. **A turn that ends in thinking is nudged wherever it stops, at most twice.** #58 only noticed a
+    turn with nothing visible at all. gemma4:26b (on the Spark) planned, called `todo_write`, then
+    thought "I'll write the code now" and stopped: not silent, so it sat at "ready" with nothing
+    built. `Timeline.endedInThought` asks whether the last thing after the request (notices and
+    blank replies aside) is a thought; AgentRuntime then asks the model to go on, twice at most,
+    and the nudge says to write long files with `write` first and install by id. Checked on the
+    Yoga Tab with gemma4:26b: nudged twice, wrote kiln.json and index.html, installed, answered;
+    the tracker adds habits on Home.

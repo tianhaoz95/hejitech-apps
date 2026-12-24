@@ -269,14 +269,20 @@ class AgentRuntime(
                 val images = withContext(Dispatchers.IO) { photos.map { AcpImage("image/jpeg", Photos.base64(it)) } }
                 val from = _timeline.value.items.size
                 var stop = client.prompt(sid, sent, images)
-                // A local model can plan in its thinking and stop there: no reply, no tool call
-                // (decision #58). Ask it once to go on, then say so rather than sit at "ready".
-                if (stop == "end_turn" && !command && _timeline.value.silentSince(from)) {
-                    _timeline.update { it.withNotice("The model stopped after thinking; asking it to go on.") }
-                    val again = _timeline.value.items.size
-                    stop = client.prompt(sid, NUDGE, emptyList())
-                    if (stop == "end_turn" && _timeline.value.silentSince(again))
+                // A local model can plan the next step in its thinking and stop there, at the start
+                // or after a tool call (decisions #58, #64). Ask it to go on, at most twice per
+                // request, then say so rather than sit at "ready".
+                var nudges = 0
+                var since = from
+                while (stop == "end_turn" && !command && _timeline.value.endedInThought(since)) {
+                    if (nudges == 2) {
                         _timeline.update { it.withNotice("The model stopped without answering. Try again, or pick another model.", error = true) }
+                        break
+                    }
+                    nudges++
+                    _timeline.update { it.withNotice("The model stopped after thinking; asking it to go on.") }
+                    since = _timeline.value.items.size
+                    stop = client.prompt(sid, NUDGE, emptyList())
                 }
                 if (stop == "max_tokens") _timeline.update { it.withNotice("Stopped: the reply hit the model's length limit.") }
                 if (stop == "refusal") _timeline.update { it.withNotice("The model declined to answer.") }
@@ -580,7 +586,8 @@ class AgentRuntime(
         const val TAG = "KilnRuntime"
         /** Sent, unseen, when a turn ended with only a thought (#58). */
         const val NUDGE = "(Origami: your last turn ended after thinking, with no reply and no tool call. " +
-            "Carry out your plan now with your tools, or answer in words.)"
+            "Carry out your plan now with your tools, or answer in words. If a call would be long, " +
+            "write each file with the write tool first, then call plugin_install with only the id.)"
     }
 }
 

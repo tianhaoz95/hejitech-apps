@@ -62,11 +62,12 @@ data class Timeline(
         ?: if (items.any { it is Item.User }) "Photo" else "New conversation"
 
     /**
-     * Whether the agent did nothing the person can see after item [from]: no reply, no tool call,
-     * no plan, nothing presented; at most a thought. Small local models sometimes plan in their
-     * thinking and stop there (decision #58).
+     * Whether the agent's turn since item [from] ended in thinking: nothing at all, or a thought
+     * after its last reply, tool call, plan or surface. Local models plan the next step in their
+     * thinking and stop there, at the start (decision #58) or after a tool call (gemma4, #64).
      */
-    fun silentSince(from: Int): Boolean = items.drop(from).none { it is Item.Agent && it.text.isNotBlank() || it is Item.Tool || it is Item.Plan || it is Item.Surface }
+    fun endedInThought(from: Int): Boolean =
+        items.drop(from).filterNot { it is Item.Notice || it is Item.Agent && it.text.isBlank() }.lastOrNull().let { it == null || it is Item.Thought }
 
     fun withUser(text: String, images: List<String> = emptyList(), attachments: List<String> = emptyList()): Timeline =
         copy(items = items + Item.User(nextKey("u"), text, images, attachments), seq = seq + 1)

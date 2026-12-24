@@ -259,7 +259,7 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - MCP tool calls (decision #58): dsh gives each one 60 s and Node's HTTP client 5 minutes without
   headers. Origami's server streams `tools/call` (keep-alives every 15 s) and `patch-acp-mcp-timeout.mjs`
   gives the `kiln` server 31 minutes; an approval waits 10. A local model can end a turn after only
-  thinking: AgentRuntime nudges it once (`Timeline.silentSince`).
+  thinking: AgentRuntime nudges it, up to twice, whenever the turn ends in a thought (`Timeline.endedInThought`, #64).
 - Live replies (decision #60): stock dsh-acp streams nothing; `patch-acp-stream.mjs` sends `_kiln/stream`
   (AcpUpdate.Live → `AgentRuntime.live`). The live row is not part of the timeline: don't save it.
 - Gradle's incremental packager can leave a removed 1 GB model's space inside the APK: after
