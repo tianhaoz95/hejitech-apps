@@ -28,6 +28,8 @@ android_app_import {
         "Launcher3",
         // The emulator's setup app in Google's GSI: Origami marks the device set up itself (#43).
         "SdkSetup",
+        // Android's keyboard: Origami Keyboard is the only one on the image (decision #55).
+        "LatinIME",
         "Calendar",
         "Camera2",
         "Contacts",

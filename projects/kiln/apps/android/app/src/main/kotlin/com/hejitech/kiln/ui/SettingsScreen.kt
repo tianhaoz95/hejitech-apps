@@ -193,12 +193,15 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                 }
                 Divider()
                 val kbOn = remember(resumes) { com.hejitech.kiln.keyboard.KeyboardSetup.isDefault(context) }
-                ListRow(Icons.Outlined.Keyboard, "Keyboard", { com.hejitech.kiln.keyboard.KeyboardSetup.open(context) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (kbOn) "Origami" else "Choose", color = K.dim, fontSize = 13.sp); Chevron()
+                // On the image Origami Keyboard is the only keyboard (decision #55): nothing to choose.
+                if (!com.hejitech.kiln.keyboard.KeyboardSetup.onlyKeyboard(context)) {
+                    ListRow(Icons.Outlined.Keyboard, "Keyboard", { com.hejitech.kiln.keyboard.KeyboardSetup.open(context) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (kbOn) "Origami" else "Choose", color = K.dim, fontSize = 13.sp); Chevron()
+                        }
                     }
+                    Divider()
                 }
-                Divider()
                 ListRow(Icons.Outlined.Person, "About you", { sheet = "about" }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (kiln.runtime.aboutYou().isBlank()) "Add" else "Set", color = K.dim, fontSize = 13.sp); Chevron()

@@ -50,8 +50,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/voice           Dictation (mic → Moonshine v2 streaming small, bundled), SpeechModel, Tidy
                         (the main model's pass over what was heard, decision #40), ReadAloud (#52;
                         core/…/voice/Spoken: a reply as it should sound)
-  app/…/keyboard        Origami Keyboard (#54): the input method (OrigamiKeyboard), its panel (KeyboardUi),
-                        KeyboardSetup (default on the image); core/…/keyboard: layouts and typing rules
+  app/…/keyboard        Origami Keyboard (#54; the image's only keyboard, #55): the input method
+                        (OrigamiKeyboard), its panel (KeyboardUi), KeyboardSetup; core/…/keyboard: layouts, typing rules
   app/…/wake            "Hey Ori": Wake (settings, the hand-off), WakeService (the listener), WakeModel
                         (ONNX Runtime); core/…/wake: WakeStream, WakeGate, WakePhrase (decision #44)
   app/…/lock            Lock (sources, the on-phone composer, triggers) and LockActivity (decision #38)

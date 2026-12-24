@@ -478,3 +478,14 @@ phone) and phase 2 (an AOSP build) autonomously.*
     list. The AI half (rewrite, reply, ask Origami from any field) comes next, in the strip.
     Checked on the Yoga Tab: typing with shift, ". " and delete, the numbers page, auto-capitals,
     and dictation streaming into the conversation's box.
+
+55. **Origami Keyboard is the image's only keyboard.** The owner asked for it to be the only option
+    and Android's keyboard gone from Settings, which replaces #54's "Android's keyboard stays as the
+    fallback". LatinIME joins the Kiln module's `overrides` (gsi_overlay.sh removes it from
+    `/system/product/app`). Android then lists one on-screen keyboard and won't let it be turned
+    off, so there's no switch button under the keys, and Origami's own Settings → Keyboard row is
+    hidden where it is the only one. The price: if Origami Keyboard fails, the image has no
+    keyboard until it's fixed (a hardware keyboard still types), which is why it is direct-boot
+    aware and its voice can fail without taking the keys with it. Checked on the Yoga Tab with
+    LatinIME removed: Settings → On-screen keyboard shows only Origami Keyboard; typing and Enter
+    (Search) work in Android's Settings.

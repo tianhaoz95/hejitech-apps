@@ -17,6 +17,10 @@ object KeyboardSetup {
     fun enabled(c: Context): Boolean =
         c.getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.id == id(c) }
 
+    /** No other keyboard is installed (the Origami image, decision #55). */
+    fun onlyKeyboard(c: Context): Boolean =
+        c.getSystemService(InputMethodManager::class.java).inputMethodList.all { it.id == id(c) }
+
     fun isDefault(c: Context): Boolean =
         Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) == id(c)
 
@@ -27,9 +31,10 @@ object KeyboardSetup {
     }
 
     /**
-     * On the image: Origami Keyboard on and chosen, once per device (a device-protected flag, so a
-     * person who switches back to Android's keyboard keeps it). Android's stays installed as the
-     * fallback. A phone (not a system app, no WRITE_SECURE_SETTINGS) is left to the person.
+     * On the image: Origami Keyboard on and chosen, once per device (a device-protected flag). It is
+     * the image's only keyboard (decision #55), so Android would pick it anyway; this makes it so at
+     * once, before any field asks. A phone (not a system app, no WRITE_SECURE_SETTINGS) is left to
+     * the person.
      */
     fun makeDefaultOnce(c: Context) {
         if (c.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0) return
