@@ -824,3 +824,14 @@ phone) and phase 2 (an AOSP build) autonomously.*
     - **Edit Home**: two panels ("Your phone", "Made by Origami") at ≤760dp, icon tiles, a "live" tag
       on the plugin Home runs, and on a tablet a sketch of Home that follows the switches.
     Built by three agents in parallel, one file each; checked on the Yoga Tab in light and dark.
+
+89. **A second training voice for "hey Ori": VCTK.** piper-sample-generator ships one voice
+    (LibriTTS-R, mostly American readers). `ml/wake/export_voice.py` turns a Piper training
+    checkpoint into the generator file it loads (the checkpoint's VITS generator, weight norm
+    removed, plus the voice's config); Piper's VCTK checkpoint (109 speakers from across the UK and
+    Ireland, with a few from elsewhere; data CC BY 4.0, checkpoint MIT) exports with nothing missing.
+    v4 on 327 clean VCTK "hey Ori" clips (no noise or reverb mixed in, unlike the 4,000-clip test
+    set): recall 67% / 79% / 86% at Low / Normal / High. So British and Irish accents aren't where v4
+    is weak; Indian English is (Mac voices, #75), and VCTK has only a handful of such speakers.
+    `evaluate.py` now fetches the feature models itself (a fresh `train.sh evaluate` failed without
+    them). Next: train with VCTK voices added and keep some of its speakers out for testing.

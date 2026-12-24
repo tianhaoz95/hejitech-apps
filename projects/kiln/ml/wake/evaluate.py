@@ -13,6 +13,9 @@ import numpy as np
 import onnxruntime as ort
 import soundfile as sf
 from openwakeword.model import Model
+from feature_models import ensure_feature_models
+
+ensure_feature_models()  # a fresh container has none (train.sh evaluate on its own)
 
 model_path, data, real_dir, out = sys.argv[1:5]
 sess = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
