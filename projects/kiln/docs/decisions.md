@@ -618,3 +618,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
     and the nudge says to write long files with `write` first and install by id. Checked on the
     Yoga Tab with gemma4:26b: nudged twice, wrote kiln.json and index.html, installed, answered;
     the tracker adds habits on Home.
+
+65. **A todo list reads as progress, not JSON.** A tool row shows one argument after the tool's name;
+    for `todo_write` that was the raw `todos` array. `core/…/timeline/ToolGist` (moved from the
+    screen so it has tests) shows a todo list as "4 steps · 1 done · now: Write index.html" and any
+    other array as its count. Checked on the Yoga Tab with gemma4:26b's habit tracker conversation.

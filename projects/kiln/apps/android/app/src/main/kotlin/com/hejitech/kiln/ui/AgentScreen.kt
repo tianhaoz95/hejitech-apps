@@ -217,14 +217,7 @@ private fun Detail(label: String, text: String) {
 /** `mcp__kiln__phone_location_get` → `phone location get`; dsh's own tools keep their names. */
 fun prettyTool(title: String): String = title.substringAfterLast("__").replace('_', ' ')
 
-fun gist(input: String?): String {
-    if (input == null) return ""
-    val o = runCatching { KilnJson.parseToJsonElement(input) as? JsonObject }.getOrNull() ?: return input.take(80)
-    val preferred = listOf("file_path", "path", "id", "title", "label", "to", "number", "query", "url", "pattern", "text", "collection")
-    val key = preferred.firstOrNull { o.containsKey(it) } ?: o.keys.firstOrNull() ?: return ""
-    val v = o[key]
-    return (if (v is JsonPrimitive) v.content else v.toString()).replace('\n', ' ').take(100)
-}
+fun gist(input: String?): String = com.hejitech.kiln.core.timeline.ToolGist.of(input)
 
 @Composable
 private fun SurfaceCard(kiln: Kiln, s: Item.Surface, onOpenPlugin: (String) -> Unit) {
