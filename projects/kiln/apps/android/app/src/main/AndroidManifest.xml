@@ -131,6 +131,18 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Origami's voice (decision #59): Kokoro as the system's speech engine. -->
+        <service
+            android:name=".voice.OrigamiVoice"
+            android:label="Origami voice"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="android.speech.tts" android:resource="@xml/tts_engine" />
+        </service>
+
         <receiver android:name=".broker.AlarmReceiver" android:exported="false" />
         <!-- Decision #46: the lock screen before the first unlock after a restart. -->
         <receiver android:name=".lock.LockedBootReceiver" android:exported="false" android:directBootAware="true">

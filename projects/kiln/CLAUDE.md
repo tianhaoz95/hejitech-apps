@@ -27,6 +27,8 @@ runtime/                 dsh for android-arm64, packaged into the app
                              build_voice_model.sh) → jniLibs/libkilnstt-*.so (all git-ignored output)
   profile/                   the "kiln" dsh profile: ACP app, persona, providers, disabled tools
   shims/ patches/ kiln-preload.mjs   what makes dsh run on Android (see Pitfalls)
+runtime/tts-model.lock + scripts/build_tts_model.sh   Origami's voice: Kokoro → jniLibs/libkilntts-*.so,
+                             misaki's lexicons → assets/tts/lexicon.tsv (git-ignored output)
 runtime/wake-model.lock + scripts/build_wake_model.sh   the wake word's models → assets/wake/, and
                              Microsoft's libonnxruntime.so → jniLibs; runtime/wake/hey_ori.onnx (ml/wake)
 runtime/terminal.lock + scripts/build_terminal.sh   Origami Terminal's Linux: Termux's proot (+ libtalloc,
@@ -49,7 +51,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/runtime         also Attachments (the composer's "+": photos, files into workspace/attachments, links; ui/AttachSheet, #48)
   app/…/voice           Dictation (mic → Moonshine v2 streaming small, bundled), SpeechModel, Tidy
                         (the main model's pass over what was heard, decision #40), ReadAloud (#52;
-                        core/…/voice/Spoken: a reply as it should sound)
+                        core/…/voice/Spoken: a reply as it should sound), OrigamiVoice + Kokoro: the
+                        system's speech engine (#59; core/…/voice/G2p: words → phonemes)
   app/…/keyboard        Origami Keyboard (#54; the image's only keyboard, #55): the input method
                         (OrigamiKeyboard), its panel (KeyboardUi), KeyboardSetup; core/…/keyboard: layouts, typing rules
   app/…/wake            "Hey Ori": Wake (settings, the hand-off), WakeService (the listener), WakeModel
@@ -215,8 +218,9 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   positions from a screenshot. Its first-boot default is a device-protected flag (`keyboard`
   prefs): clear Origami's data, or wipe, to see it again. `adb root` on the Yoga Tab makes files
   you copy in (debug-voice.wav) root's: chown them to the app.
-- Google's GSI ships no text-to-speech engine: read aloud (#52) and the agent's `speak` action have
-  nothing to talk to on the image. The image carries Origami Terminal (#53) from `prebuilt/terminal/`:
+- Google's GSI ships no text-to-speech engine: Origami is one (#59, `OrigamiVoice`). Debug builds:
+  `files/debug-tts-model.onnx` replaces its model (to time another export; log tag OrigamiVoice).
+  A remount push of the APK alone keeps the old `libkilntts-*.so`: push those next to it too. The image carries Origami Terminal (#53) from `prebuilt/terminal/`:
   rebuild the prebuilt after `build_terminal.sh`, or it's left out. Its libraries land 0644 on the
   image; TerminalService copies them to its code cache to run proot.
 - Google's GSI ships the emulator's setup app (`com.android.sdksetup`), which turned the lock screen

@@ -168,10 +168,13 @@ class PhoneActions(
     private var tts: TextToSpeech? = null
     private suspend fun ttsReady(): TextToSpeech = tts ?: suspendCancellableCoroutine { c ->
         var engine: TextToSpeech? = null
-        engine = TextToSpeech(context) { status ->
+        val listener = TextToSpeech.OnInitListener { status ->
             if (status == TextToSpeech.SUCCESS) { tts = engine; c.resume(engine!!) }
             else c.resumeWithException(BrokerException("text to speech is not available"))
         }
+        // Origami's own voice when the app has it (decision #59).
+        engine = if (com.hejitech.kiln.voice.Kokoro.available(context)) TextToSpeech(context, listener, context.packageName)
+            else TextToSpeech(context, listener)
     }
 
     private fun speak() = Action(

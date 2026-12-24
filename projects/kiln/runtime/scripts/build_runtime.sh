@@ -51,6 +51,7 @@ done
 node scripts/rename-sonames.mjs "$LIBS"
 
 "$RT/scripts/build_voice_model.sh"
+"$RT/scripts/build_tts_model.sh"
 
 echo "== On-phone model (phone-model.lock)"
 # llama.cpp's server is an executable, so like node it ships as a lib*.so; its CPU backends

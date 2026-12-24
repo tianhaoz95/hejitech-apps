@@ -542,3 +542,22 @@ phone) and phase 2 (an AOSP build) autonomously.*
     Also: the approval and plugin sheets now shade the whole screen like Settings' (#57).
     Checked on the Yoga Tab: a `tools/call` comes back as `text/event-stream`; the water tracker
     went through three self-test failures the agent fixed itself, then its install sheet.
+
+59. **Origami has its own voice.** Google's GSI ships no text-to-speech engine, so read aloud (#52)
+    and the agent's `speak` action were silent on the image. Origami now is one: `voice/OrigamiVoice`
+    is a `TextToSpeechService` (English, US) that the system lists like any engine, and Origami's
+    own read aloud and `phone_speak` ask for it by package when it's there (a phase 1 phone keeps
+    its own engine otherwise). The voice is Kokoro-82M (Apache-2.0) as ONNX, voice `af_heart`, on
+    the ONNX Runtime the app already carries. Phonemes come from misaki's US lexicons (Apache-2.0,
+    183k words, `core/…/voice/G2p`) plus Origami's own rules: suffixes, compounds, acronyms spelled,
+    numbers, times, money, and the words Origami says (Origami, Ori, plugin, Ollama…). No espeak-ng:
+    it is GPL. A word the rules can't read is spelled out; better letter-to-sound is open.
+    - *Which export.* Timed on the Yoga Tab (8 cores, 4 threads, warm): int8 0.9× real time, fp32
+      and fp16 0.66×, uint8 0.49× (5.5 s of speech in 7.6 s wall time including playback start). The
+      uint8 one ships (170 MB, `tts-model.lock`); dynamic int8 convolutions are slow on these cores.
+      The Spark's ARM cores agree (uint8 0.12, int8 0.07: there int8 wins, so measure on the device).
+    - *Start fast.* Text is cut into sentences before phonemes, so the first audio comes after
+      0.8 s however long the reply; synthesis runs ahead of playback at about 0.5× real time.
+    - Checked on the Yoga Tab: `pm query-services` lists Origami's engine; `phone_speak` plays; a
+      sentence synthesized by the same model, played into Origami's dictation (Moonshine), came back
+      word for word ("Remind me to water the plants tomorrow morning and turn on the flashlight").

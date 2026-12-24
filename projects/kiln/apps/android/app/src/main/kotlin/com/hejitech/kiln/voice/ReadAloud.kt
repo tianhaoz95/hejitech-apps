@@ -10,9 +10,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Read aloud (decision #52): the speaker under a reply reads it with the phone's speech engine.
- * Nothing leaves the phone that the engine itself doesn't send. Where there is no engine (Google's
- * GSI ships none) [available] stays false and the button isn't drawn.
+ * Read aloud (decision #52): the speaker under a reply reads it with Origami's own voice (#59), or
+ * the phone's speech engine in a build without it. Nothing leaves the phone that the engine itself
+ * doesn't send. With no engine at all [available] stays false and the button isn't drawn.
  */
 class ReadAloud(private val context: Context) {
     private val _available = MutableStateFlow(false)
@@ -29,10 +29,12 @@ class ReadAloud(private val context: Context) {
         if (started) return
         started = true
         var engine: TextToSpeech? = null
-        engine = TextToSpeech(context.applicationContext) { status ->
+        // Origami's own voice when the app has it (decision #59), so replies sound the same on every phone.
+        val own = Kokoro.available(context)
+        val listener = TextToSpeech.OnInitListener { status ->
             val ok = status == TextToSpeech.SUCCESS && engine?.engines?.isNotEmpty() == true
             Log.i(TAG, "engine ${engine?.defaultEngine}: ${if (ok) "ready" else "none ($status)"}")
-            if (!ok) { engine?.shutdown(); return@TextToSpeech }
+            if (!ok) { engine?.shutdown(); return@OnInitListener }
             engine!!.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String) {}
                 override fun onDone(id: String) { if (id == lastPiece) _reading.value = null }
@@ -43,6 +45,7 @@ class ReadAloud(private val context: Context) {
             tts = engine
             _available.value = true
         }
+        engine = if (own) TextToSpeech(context.applicationContext, listener, context.packageName) else TextToSpeech(context.applicationContext, listener)
     }
 
     /** Reads the reply, or stops if it is the one being read. */
