@@ -287,7 +287,7 @@ phone) and phase 2 (an AOSP build) autonomously.*
     pass and are sometimes wrong. After ✓ (Settings → Voice): "Listen again when you stop" runs
     the same model over the whole recording at once (`transcribeWithoutStreaming`, on the phone,
     about 1.6 s for 12 s of speech; up to 10 minutes are kept in memory, nothing is stored), then
-    "Tidy with <main model>" sends the words to the main model (OpenAI-compatible chat, not
+    "Tidy with `<main model>`" sends the words to the main model (OpenAI-compatible chat, not
     through dsh) to fix misheard words, punctuation and capitals (`voice/Tidy.kt`). The transcript
     is fenced as data in `<transcript>` tags, because without that qwen3 answered the request
     (Python code for a tea timer); thinking is turned off for local models; an answer much
