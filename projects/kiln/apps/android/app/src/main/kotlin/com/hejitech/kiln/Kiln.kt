@@ -83,13 +83,23 @@ class Kiln(val app: Context) {
             if (app.checkSelfPermission("android.permission.START_ACTIVITIES_FROM_BACKGROUND") == PackageManager.PERMISSION_GRANTED) {
                 runCatching { app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
-            askNotification(a)
+            // In front, the sheet is the question: a heads-up over it would only repeat it (#73).
+            if (!front) askNotification(a)
         }
         // Answered in Origami (or withdrawn): the notification goes too, or shows the next question.
         approvals.onSettled = { left ->
             if (left.isEmpty()) app.getSystemService(NotificationManager::class.java).cancel(ASK_NOTIFICATION)
             else askNotification(left.first())
         }
+    }
+
+    @Volatile private var front = false
+
+    /** MainActivity resumed or paused. Leaving with a question open posts its notification. */
+    fun inFront(on: Boolean) {
+        front = on
+        if (!on) approvals.pending.value.firstOrNull()?.let { askNotification(it) }
+        else app.getSystemService(NotificationManager::class.java).cancel(ASK_NOTIFICATION)
     }
 
     private fun askNotification(a: com.hejitech.kiln.broker.Approval) {

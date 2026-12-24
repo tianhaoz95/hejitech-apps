@@ -684,3 +684,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
     "Internal error: turn failed" prefix. Checked on the Yoga Tab with its model port pointed at
     nothing: "Couldn't reach kiln-gemma4-26b (127.0.0.1:11434). Check that it's running and this
     phone can reach it, then send again. (Connection error.: other side closed (UND_ERR_SOCKET))".
+
+73. **No "needs you" notification over the sheet itself.** On our image Origami is Home, so a
+    question usually arrives while it is in front, and its high-priority notification popped up
+    over the very sheet that asks it. The notification is now posted only when Origami isn't in
+    front, or when the person leaves with a question still open, and withdrawn when they come
+    back (MainActivity tells `Kiln.inFront`). Checked on the Yoga Tab: a location request in front,
+    no notification; Android's Settings opened, one; back on Home, none, and the sheet answered.

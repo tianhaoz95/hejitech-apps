@@ -89,8 +89,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Kiln.get(this).inFront(true)
         // A listener Android wouldn't start from the background starts now Origami is in front.
         Kiln.get(this).wake.let { if (it.status.value is com.hejitech.kiln.wake.WakeStatus.Paused || it.status.value == com.hejitech.kiln.wake.WakeStatus.Off) it.sync() }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Kiln.get(this).inFront(false)
     }
 
     /**
