@@ -654,3 +654,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     verb (add, remove, change, make, put, use, rename, also…) now goes straight to the main
     agent. The quick verbs (turn on, set, call) still go to the phone's model. Checked on the Yoga
     Tab: "Also add a rooibos preset, 5 minutes." went to gemma4:26b directly; update sheet at 58 s.
+
+70. **A relative alarm says when it really rings.** `alarm.set` with `inMinutes` counts from when
+    it runs, after the person approves, but the sheet showed the time worked out when the
+    request arrived ("for 11:21") and the result gave only `ringsAt`: approved five minutes later,
+    the alarm rang at 11:27 while the on-phone model told the person "11:21 (2 minutes from now)".
+    The sheet now says "in 2 minutes" for a relative time, and the result carries a `say` line
+    ("It rings at 11:30 AM, in 2 minutes.") for the model to repeat. Checked on the Yoga Tab
+    through the debug MCP server: "Set an alarm "tea" in 1 hour 30 minutes"; the result as above.

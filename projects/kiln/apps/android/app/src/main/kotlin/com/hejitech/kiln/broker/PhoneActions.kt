@@ -276,6 +276,17 @@ class PhoneActions(
         }
     }
 
+    /** "in 2 minutes", "in 90 seconds", "in 1 hour 30 minutes" for a relative time, else null. */
+    private fun relative(a: JsonObject): String? {
+        a.long("inMinutes")?.let { m ->
+            val h = m / 60; val r = m % 60
+            fun unit(n: Long, w: String) = "$n $w${if (n == 1L) "" else "s"}"
+            return "in " + listOfNotNull(unit(h, "hour").takeIf { h > 0 }, unit(r, "minute").takeIf { r > 0 || h == 0L }).joinToString(" ")
+        }
+        a.int("inSeconds")?.let { return "in $it second${if (it == 1) "" else "s"}" }
+        return null
+    }
+
     private fun alarmSet() = Action(
         "alarm.set", "Set an alarm or reminder that rings and notifies at a time, even if the phone sleeps. Give \"at\" (local ISO time like 2026-12-22T07:30), \"inMinutes\" or \"inSeconds\".",
         Schema.obj(
@@ -288,7 +299,8 @@ class PhoneActions(
             ),
         ),
         { "alarm" },
-        { a -> "Set an alarm \"${a.str("label")}\" for ${runCatching { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(parseWhen(a))) }.getOrDefault("?")}" },
+        // A relative time counts from when the person approves, so the sheet says "in 2 minutes" (#70).
+        { a -> "Set an alarm \"${a.str("label")}\" " + (relative(a) ?: "for ${runCatching { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(parseWhen(a))) }.getOrDefault("?")}") },
     ) { a ->
         val at = parseWhen(a)
         if (at < System.currentTimeMillis() - 60_000) throw BrokerException("that time is in the past")
@@ -296,7 +308,11 @@ class PhoneActions(
         val entry = AlarmEntry((list.maxOfOrNull { it.id } ?: 0) + 1, at, a.need("label").take(100), "kiln")
         saveAlarms(list + entry)
         schedule(context, entry)
-        obj("id" to entry.id, "ringsAt" to Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime().toString())
+        val local = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        obj(
+            "id" to entry.id, "ringsAt" to local.toString(),
+            "say" to "It rings at ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))}" + (relative(a)?.let { ", $it" } ?: "") + ".",
+        )
     }
 
     private fun alarmList() = Action(
