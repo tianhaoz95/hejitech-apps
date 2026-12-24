@@ -71,8 +71,10 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
     val list = rememberLazyListState()
     LaunchedEffect(Unit) { kiln.readAloud.prepare() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { kiln.readAloud.stop() } }
-    LaunchedEffect(timeline.items.size, (timeline.items.lastOrNull() as? Item.Agent)?.text?.length) {
-        if (timeline.items.isNotEmpty()) list.animateScrollToItem(timeline.items.lastIndex)
+    val live by kiln.runtime.live.collectAsState()
+    val showLive = live != null && status == RuntimeStatus.Working
+    LaunchedEffect(timeline.items.size, (timeline.items.lastOrNull() as? Item.Agent)?.text?.length, showLive, live?.text?.length, live?.tool) {
+        if (timeline.items.isNotEmpty()) list.animateScrollToItem(timeline.items.lastIndex + if (showLive) 1 else 0)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -89,6 +91,7 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
                     val lastKey = timeline.items.lastOrNull()?.key
                     val working = status == RuntimeStatus.Working
                     items(timeline.items, key = { it.key }) { item -> TimelineItem(kiln, item, onOpenPlugin, done = !(working && item.key == lastKey)) }
+                    if (showLive) item(key = "live") { live?.let { LiveRow(it) } }
                 }
             }
         }
@@ -141,6 +144,30 @@ private fun TimelineItem(kiln: Kiln, item: Item, onOpenPlugin: (String) -> Unit,
         is Item.Notice -> Text(item.text, color = if (item.error) K.bad else K.dim, fontFamily = K.mono, fontSize = 12.sp)
     }
 }
+
+/**
+ * What the model is writing now (decision #60): the reply as it streams, or a line saying what it is
+ * doing (thinking, or writing a tool call and how big it is) so a long plugin never looks stuck.
+ */
+@Composable
+private fun LiveRow(l: com.hejitech.kiln.core.acp.LiveReply) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (l.text.isNotBlank()) MarkdownText(l.text)
+        val line = when {
+            l.tool.isNotBlank() -> "✎ ${prettyTool(l.tool)} ${l.toolTarget.substringAfterLast('/').ifBlank { "…" }} · ${size(l.toolChars)}"
+            l.text.isBlank() && l.reasoningChars > 0 -> "∴ thinking · ${size(l.reasoningChars)}  " +
+                l.reasoningTail.replace('\n', ' ').trim().takeLast(90)
+            else -> null
+        }
+        if (line != null) Text(
+            line, color = if (l.tool.isNotBlank()) K.ember else K.faint, fontFamily = if (l.tool.isNotBlank()) K.mono else null,
+            fontStyle = if (l.tool.isNotBlank()) FontStyle.Normal else FontStyle.Italic, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 840 → "840 chars", 12_400 → "12.4 KB" (characters, close enough to bytes for code). */
+private fun size(chars: Int) = if (chars < 1000) "$chars chars" else "%.1f KB".format(chars / 1000f)
 
 @Composable
 private fun Thought(text: String) {

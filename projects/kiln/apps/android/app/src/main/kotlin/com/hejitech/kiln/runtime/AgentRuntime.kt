@@ -104,6 +104,9 @@ class AgentRuntime(
     val status: StateFlow<RuntimeStatus> = _status.asStateFlow()
     private val _timeline = MutableStateFlow(Timeline())
     val timeline: StateFlow<Timeline> = _timeline.asStateFlow()
+    private val _live = MutableStateFlow<com.hejitech.kiln.core.acp.LiveReply?>(null)
+    /** The reply being written (decision #60): drawn after the timeline until the real message lands. */
+    val live: StateFlow<com.hejitech.kiln.core.acp.LiveReply?> = _live.asStateFlow()
     private val _model = MutableStateFlow<String?>(null)
     val model: StateFlow<String?> = _model.asStateFlow()
     private val _options = MutableStateFlow<List<ConfigOption>>(emptyList())
@@ -281,6 +284,7 @@ class AgentRuntime(
                 _timeline.update { it.withNotice(t.message ?: "the request failed", error = true) }
             } finally {
                 if (_status.value == RuntimeStatus.Working) _status.value = RuntimeStatus.Ready
+                _live.value = null
                 save()
             }
         }
@@ -425,6 +429,7 @@ class AgentRuntime(
     private fun onUpdate(u: AcpUpdate) {
         if (u is AcpUpdate.ConfigOptions) { setOptions(u.options); return }
         if (u is AcpUpdate.Commands) { _commands.value = u.commands; return }
+        if (u is AcpUpdate.Live) { _live.value = u.live; return }
         _timeline.update { it.apply(u) }
         if (u is AcpUpdate.ToolCallUpdate && u.status == "completed") save()
     }

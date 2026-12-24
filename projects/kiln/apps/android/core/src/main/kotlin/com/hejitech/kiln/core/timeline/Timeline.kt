@@ -109,7 +109,7 @@ data class Timeline(
         }
         is AcpUpdate.Usage -> copy(usedTokens = update.used, contextSize = update.size)
         is AcpUpdate.CommandResult -> withNotice("/${update.command} · ${update.text}", error = update.error)
-        is AcpUpdate.Commands, is AcpUpdate.ConfigOptions, is AcpUpdate.Other -> this
+        is AcpUpdate.Commands, is AcpUpdate.ConfigOptions, is AcpUpdate.Other, is AcpUpdate.Live -> this
     }
 
     private fun appendText(messageId: String?, text: String, thought: Boolean): Timeline {

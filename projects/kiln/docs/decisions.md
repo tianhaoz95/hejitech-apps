@@ -561,3 +561,15 @@ phone) and phase 2 (an AOSP build) autonomously.*
     - Checked on the Yoga Tab: `pm query-services` lists Origami's engine; `phone_speak` plays; a
       sentence synthesized by the same model, played into Origami's dictation (Moonshine), came back
       word for word ("Remind me to water the plants tomorrow morning and turn on the flashlight").
+
+60. **The conversation shows what the model is writing.** dsh-acp sends only committed messages:
+    while qwen3-14b spent minutes writing a plugin, Origami showed nothing but "working". dsh does
+    emit every streamed chunk (`agent/assistant-stream`); Kiln's patch (`patch-acp-stream.mjs`)
+    forwards a summary of the live attempt as the vendor notification `_kiln/stream`, at most
+    every 250 ms: the reply so far, the thinking's size and last words, and the tool being written
+    with its size and target. Origami keeps it outside the timeline (`AgentRuntime.live`, never
+    saved) and draws it after the last item: the reply streams in as text; otherwise one line,
+    "∴ thinking · 2.1 KB …" or "✎ write index.html · 3.4 KB". The end frame rides the same queue as
+    the committed updates, so the live row gives way to the real message without a gap.
+    Checked on the Yoga Tab with qwen3-14b (habit tracker): thinking 1.6 KB → write 405 chars → 3.4 KB,
+    then the install sheet; installed first time.

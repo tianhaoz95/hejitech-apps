@@ -47,6 +47,20 @@ sealed interface AcpUpdate {
     /** `config_option_update`: the session's model/reasoning options changed (all of them, current values). */
     data class ConfigOptions(val options: List<ConfigOption>) : AcpUpdate
     data class Other(val kind: String, val raw: JsonObject) : AcpUpdate
+    /** `_kiln/stream` (Kiln's dsh-acp patch, decision #60): the model's reply as it is written; null once it lands. */
+    data class Live(val live: LiveReply?) : AcpUpdate
+}
+
+/** What the model is writing right now: [text] so far, how much it has thought, the tool it is writing. */
+data class LiveReply(val text: String, val reasoningChars: Int, val reasoningTail: String, val tool: String, val toolChars: Int, val toolTarget: String = "") {
+    companion object {
+        fun parse(p: JsonObject): LiveReply? {
+            fun s(k: String) = p[k]?.jsonPrimitive?.contentOrNull ?: ""
+            fun i(k: String) = p[k]?.jsonPrimitive?.intOrNull ?: 0
+            if (p["end"]?.jsonPrimitive?.booleanOrNull == true) return null
+            return LiveReply(s("text"), i("reasoningChars"), s("reasoningTail"), s("tool"), i("toolChars"), s("toolTarget"))
+        }
+    }
 }
 
 data class PlanEntry(val content: String, val status: String)
@@ -168,6 +182,11 @@ class AcpClient(
     }
 
     private suspend fun handleNotification(method: String, params: JsonObject) {
+        if (method == "_kiln/stream") {
+            val sid = params["sessionId"]?.jsonPrimitive?.contentOrNull ?: return
+            onUpdate(sid, AcpUpdate.Live(LiveReply.parse(params)))
+            return
+        }
         if (method != "session/update") return
         val sessionId = params["sessionId"]?.jsonPrimitive?.contentOrNull ?: return
         val update = params["update"] as? JsonObject ?: return

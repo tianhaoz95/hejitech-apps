@@ -257,6 +257,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   headers. Origami's server streams `tools/call` (keep-alives every 15 s) and `patch-acp-mcp-timeout.mjs`
   gives the `kiln` server 31 minutes; an approval waits 10. A local model can end a turn after only
   thinking: AgentRuntime nudges it once (`Timeline.silentSince`).
+- Live replies (decision #60): stock dsh-acp streams nothing; `patch-acp-stream.mjs` sends `_kiln/stream`
+  (AcpUpdate.Live → `AgentRuntime.live`). The live row is not part of the timeline: don't save it.
 - Gradle's incremental packager can leave a removed 1 GB model's space inside the APK: after
   switching to `-PkilnSystem`, delete `app/build/intermediates/apk/debug` before building.
 
