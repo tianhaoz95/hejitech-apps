@@ -623,3 +623,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     for `todo_write` that was the raw `todos` array. `core/…/timeline/ToolGist` (moved from the
     screen so it has tests) shows a todo list as "4 steps · 1 done · now: Write index.html" and any
     other array as its count. Checked on the Yoga Tab with gemma4:26b's habit tracker conversation.
+
+66. **The guide says to write a plugin's files first, then install by id.** It used to offer
+    `plugin_install({id, files})` as the way to skip the file tools. One call carrying a whole
+    `index.html` is where local models stall: gemma4:26b planned exactly that and ended its turn in
+    thinking (#64). The guide now says to `write` each file, `plugin_install` with only the id,
+    and `edit` after a failed test; the inline form stays for a plugin of a few short files.
+    Checked on the Yoga Tab with gemma4:26b: a tea timer written file by file, one `edit` fixing
+    its own bug, at the install sheet after 248 s; installed and opened.

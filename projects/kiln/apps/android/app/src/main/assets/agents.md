@@ -61,9 +61,11 @@ answering or needs signing in: say so and point to Settings → Connectors.
      uses; the person approves them in plain language.
    - `index.html` and any other files (CSS/JS/images, at most 200 files, 8 MB). No external
      scripts, fonts or images: everything must be in the folder (the web is blocked in plugins).
-2. Call `plugin_install` with the id. You can skip the file tools and pass the files in the same
-   call: `plugin_install({"id": "tea-timer", "files": {"kiln.json": "…", "index.html": "…"}})`
-   writes them into `plugins/<id>/` first (replacing those files). Origami copies the folder into a new version, loads it off
+2. Write each file with `write` (one call per file), then call `plugin_install` with only the id:
+   `plugin_install({"id": "tea-timer"})`. After a failed test, fix the file with `edit` rather
+   than writing it all again. (A plugin of a few short files may instead pass them in the same
+   call, `plugin_install({"id": "tea-timer", "files": {"kiln.json": "…", "index.html": "…"}})`,
+   which writes them into `plugins/<id>/` first; one long call is where models stall.) Origami copies the folder into a new version, loads it off
    screen with mocked capabilities, and fails the install on console errors, unhandled
    rejections or a capability used without being declared. Then the person approves. Fix what a
    failed test reports and install again.
