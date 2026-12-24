@@ -231,7 +231,7 @@ private fun SurfaceCard(kiln: Kiln, s: Item.Surface, onOpenPlugin: (String) -> U
 }
 
 private fun phoneLabel(p: PhoneModelStatus, model: String?) = when (p) {
-    PhoneModelStatus.Ready -> if (model?.contains("on this phone") == true) " · on-phone model" else " · ⚡ on-phone"
+    PhoneModelStatus.Ready -> if (model?.contains("on this phone") == true) " · on-phone model" else " · ⚡ quick actions on the phone"
     PhoneModelStatus.Starting, PhoneModelStatus.Warming -> " · on-phone model loading"
     is PhoneModelStatus.Failed -> " · on-phone model failed"
     else -> ""

@@ -691,3 +691,7 @@ phone) and phase 2 (an AOSP build) autonomously.*
     front, or when the person leaves with a question still open, and withdrawn when they come
     back (MainActivity tells `Kiln.inFront`). Checked on the Yoga Tab: a location request in front,
     no notification; Android's Settings opened, one; back on Home, none, and the sheet answered.
+
+74. **The status line says the phone does the quick actions.** "ready · ⚡ on-phone" sat next to the
+    main model's name (kiln-gemma4-26b, on a computer) and read as if that model ran on the phone.
+    It now says "⚡ quick actions on the phone", the words Settings uses for the on-phone model.
