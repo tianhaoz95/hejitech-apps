@@ -935,3 +935,29 @@ phone) and phase 2 (an AOSP build) autonomously.*
     clinic's "you're all set" without repeating the new time back; the calendar isn't written yet.
     Still to do toward #91's end state: a fast turn loop, writing the calendar, a live view to
     listen in or take over, and a real provider account (the person's to create).
+
+94. **Permission modes: Ask, Auto review, Full access.** As in desktop dsh, the person picks how the
+    agent's requests are approved: a default in Settings → Agent → Permissions, and a per-conversation
+    override from a chip next to the model in every input (Home's ask bar, the voice recorder, the
+    conversation). The chip is a quiet shield for Ask and shows the name otherwise ("Auto review",
+    "Full access" in amber), so a wider mode is never out of sight. Overrides are kept by
+    conversation id, so a resumed conversation keeps its mode.
+
+    - **Ask** is the rule so far (#3): low risk runs, medium asks once per conversation, high every time.
+    - **Auto review**: a request Ask would show a sheet for is first checked by a model
+      (`core/caps/AutoReview`): the person's requests in this conversation and the action, both
+      fenced as data with the fence tags stripped from them, and "ALLOW: reason" or "DENY: reason"
+      back. Only a clear ALLOW runs it (logged "auto review allowed", with the reason); DENY, an
+      unclear answer, a timeout or no model all show the person the sheet with the reviewer's
+      reason. So a weak reviewer only asks more. It uses the main model (Tidy's endpoint), or the
+      on-phone model without one.
+    - **Full access**: everything the agent asks for runs, logged "full access" in Activity and
+      shown as live chips as before. It includes texts, calls and calls Origami holds (#93): the
+      person chose it.
+    - Plugins are never affected: they get only what was approved at install, and HIGH still asks.
+
+    Checked on the Yoga Tab with kiln-gemma4-26b as the reviewer: in Auto review, "what's on my
+    calendar for the next two days" read the calendar with no sheet ("directly fulfills the
+    request"); a texts read sent into the same conversation was refused ("unrelated to the request
+    about the calendar") and came to the sheet with that reason; in Full access the same read ran
+    without one.

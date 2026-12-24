@@ -311,6 +311,8 @@ private fun ActivityRow(item: ActivityItem.Line, names: Map<String, com.hejitech
         "denied" -> K.bad to "denied"
         "asked-denied" -> K.bad to "you said no"
         "asked-allowed" -> K.ok to "you allowed"
+        "auto-allowed" -> K.ok to "auto review allowed"
+        "full-access" -> K.warn to "full access"
         "failed" -> K.warn to "failed"
         else -> K.ok to null
     }

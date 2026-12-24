@@ -3,6 +3,7 @@ package com.hejitech.kiln.broker
 import com.hejitech.kiln.core.caps.Caller
 import com.hejitech.kiln.core.caps.Capabilities
 import com.hejitech.kiln.core.caps.Decision
+import com.hejitech.kiln.core.caps.PermissionMode
 import com.hejitech.kiln.core.caps.Policy
 import com.hejitech.kiln.core.caps.Risk
 import kotlinx.serialization.json.JsonElement
@@ -35,6 +36,9 @@ class Broker(
     private val actions: Map<String, Action>,
     private val approvals: Approvals,
     private val audit: Audit,
+    /** The agent's permission mode per conversation (decision #94); null: always Ask. */
+    private val modes: PermissionModes? = null,
+    private val reviewer: AutoReviewer? = null,
 ) {
     /** Per agent session: medium-risk grants the person allowed for the whole conversation. */
     private val sessionAllowed = ConcurrentHashMap<String, MutableSet<String>>()
@@ -51,7 +55,17 @@ class Broker(
         val allowedHere = (caller as? Caller.Agent)?.let { sessionAllowed[it.sessionId] }.orEmpty()
 
         var outcome = "allowed"
-        when (Policy.decide(caller, grant, allowedHere)) {
+        val mode = (caller as? Caller.Agent)?.let { modes?.forSession(it.sessionId) } ?: PermissionMode.ASK
+        var decision = Policy.decide(caller, grant, allowedHere, mode)
+        var review: String? = null
+        if (decision == Decision.ALLOW && mode == PermissionMode.FULL && cap.risk != Risk.LOW &&
+            Policy.decide(caller, grant, allowedHere) != Decision.ALLOW) outcome = "full-access"
+        if (decision == Decision.REVIEW) {
+            val v = reviewer?.review((caller as Caller.Agent).sessionId, cap.risk, grant, summary)
+            if (v?.allow == true) { decision = Decision.ALLOW; outcome = "auto-allowed"; review = v.reason }
+            else { decision = Decision.ASK; review = v?.reason ?: "no reviewer" }
+        }
+        when (decision) {
             Decision.DENY -> {
                 record(callerTag, name, grant, "denied", summary)
                 throw BrokerException(
@@ -65,7 +79,8 @@ class Broker(
                     if (caller is Caller.Agent && Policy.rememberable(grant)) add(Choice("session", "Allow for this conversation"))
                     add(Choice("deny", "Don't allow", destructive = true))
                 }
-                val answer = approvals.ask(who, summary, listOf(Capabilities.describe(grant)), choices)
+                val details = listOf(Capabilities.describe(grant)) + listOfNotNull(review?.let { "Auto review didn't allow it: $it" })
+                val answer = approvals.ask(who, summary, details, choices)
                 when (answer) {
                     "once" -> outcome = "asked-allowed"
                     "session" -> {
@@ -78,10 +93,11 @@ class Broker(
                     }
                 }
             }
-            Decision.ALLOW -> {}
+            Decision.ALLOW, Decision.REVIEW -> {}
         }
+        val logged = if (outcome == "auto-allowed" && review != null) "$summary (auto review: $review)" else summary
         return try {
-            action.run(args).also { record(callerTag, name, grant, outcome, summary) }
+            action.run(args).also { record(callerTag, name, grant, outcome, logged) }
         } catch (e: Exception) {
             record(callerTag, name, grant, "failed", "$summary — ${e.message}")
             throw if (e is BrokerException) e else BrokerException(e.message ?: e.toString())

@@ -513,6 +513,7 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
             Row(verticalAlignment = Alignment.CenterVertically) {
                 VoiceButton(Icons.Outlined.Mic, "Keep talking", K.panel2, K.dim, onClick = voice::start)
                 Spacer(Modifier.weight(1f))
+                PermissionButton(kiln, enabled = true, onSettings = onSettings)
                 ModelButton(kiln, enabled = status != RuntimeStatus.Working, onSettings = onSettings, modifier = Modifier.padding(end = 6.dp))
                 VoiceButton(Icons.Outlined.ArrowUpward, "Send", K.ember, K.onEmber) {
                     val text = voice.value.text.trim()
@@ -536,6 +537,7 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
                 when (status) { RuntimeStatus.Working -> "  Working…"; RuntimeStatus.NeedsModel -> "  Set up a model to start"; else -> "  Ask or build anything" },
                 color = K.dim, fontSize = 16.sp, modifier = Modifier.weight(1f),
             )
+            PermissionButton(kiln, enabled = true, onSettings = onSettings)
             ModelButton(kiln, enabled = status != RuntimeStatus.Working, onSettings = onSettings, modifier = Modifier.padding(end = 6.dp))
             VoiceButton(Icons.Outlined.Mic, "Speak", K.ember, Color.White, size = 42, onClick = voice::start)
         }

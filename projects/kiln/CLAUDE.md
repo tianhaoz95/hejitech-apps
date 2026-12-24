@@ -136,8 +136,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   the phone tools (same handlers, so same broker and approvals) and a `hand_off` tool; building
   and everything it hands off goes to dsh. dsh's own prompt is far too long for the phone's CPU
   (~90 tokens/s), hence the separate lane.
-- **Policy** (`core/caps/Policy.kt`): agent → LOW runs, MEDIUM asks once per conversation, HIGH asks
-  every time; plugin → only the capabilities the person approved at install, HIGH still asks every
+- **Policy** (`core/caps/Policy.kt`): agent in Ask mode → LOW runs, MEDIUM asks once per conversation, HIGH asks
+  every time (Auto review and Full access: decision #94, `broker/Permissions.kt`); plugin → only the capabilities the person approved at install, HIGH still asks every
   time. The approval sheet is drawn by Kiln above all surfaces; every call lands in the audit log
   (Activity), and medium/high use shows live as chips on Home, the conversation and every screen.
 - **Home** (`ui/HomeScreen.kt`): the first screen. The phone's own widgets (`home/PhoneFacts`, read

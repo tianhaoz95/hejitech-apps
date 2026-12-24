@@ -133,6 +133,13 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
     val agent: @Composable () -> Unit = {
         SectionLabel("Agent")
         Glass {
+            val permDefault by kiln.permissionModes.default.collectAsState()
+            ListRow(permDefault.icon(), "Permissions", { sheet = "permissions" }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(permDefault.label, color = if (permDefault == com.hejitech.kiln.core.caps.PermissionMode.FULL) K.warn else K.dim, fontSize = 13.sp); Chevron()
+                }
+            }
+            Divider()
             SubagentsRow(s) { apply(s.copy(subagents = !s.subagents)) }
             Divider()
             TerminalRow(s, kiln.terminal.installed) { apply(s.copy(terminal = !s.terminal)) }
@@ -275,6 +282,11 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
             "model" -> GlassSheet(onClose = { sheet = null }) { ModelSheet(s) { n -> apply(n); sheet = null } }
             "connectors" -> GlassSheet(onClose = { sheet = null }) { ConnectorsSheet(kiln, onClose = { sheet = null }) { kiln.runtime.restart(); sheet = null } }
             "about" -> GlassSheet(onClose = { sheet = null }) { AboutYouSheet(kiln) { sheet = null } }
+            "permissions" -> GlassSheet(onClose = { sheet = null }) {
+                Text("Permissions", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("The default for new conversations. Change one conversation's from the input panel.", color = K.dim, fontSize = 13.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+                PermissionChoices(kiln.permissionModes.default.value, null) { kiln.permissionModes.setDefault(it); sheet = null }
+            }
             "calls" -> GlassSheet(onClose = { sheet = null }) { CallsSheet(kiln.calls.account.value) { kiln.calls.save(it); sheet = null } }
             "skills" -> GlassSheet(onClose = { sheet = null }) { SkillsSheet(kiln) { sheet = null } }
             "log" -> GlassSheet(onClose = { sheet = null }) {

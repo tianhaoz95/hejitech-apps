@@ -42,7 +42,13 @@ class Kiln(val app: Context) {
     private val callAudio = com.hejitech.kiln.broker.CallAudio(app, permissions) { dictation.hear(it) }
     /** Calls Origami holds itself, over the person's internet calling account (decision #93). */
     val calls = com.hejitech.kiln.broker.SipPhone(app, settings, callAudio)
-    val broker = Broker(PhoneActions(app, permissions, data, mediaDir).all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()), approvals, audit)
+    /** Ask, Auto review or Full access: the default and each conversation's own (decision #94). */
+    val permissionModes = com.hejitech.kiln.broker.PermissionModes(app)
+    private val reviewer = com.hejitech.kiln.broker.AutoReviewer({ settings.load() }, { phoneModel.baseUrl }) { sid ->
+        if (sid == runtime.currentSessionId()) runtime.timeline.value.items.filterIsInstance<com.hejitech.kiln.core.timeline.Item.User>().map { it.text } else emptyList()
+    }
+    val broker = Broker(PhoneActions(app, permissions, data, mediaDir).all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()),
+        approvals, audit, permissionModes, reviewer)
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)
     val readAloud = com.hejitech.kiln.voice.ReadAloud(app)

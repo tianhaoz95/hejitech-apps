@@ -594,6 +594,7 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Add, "Attach", tint = if (enabled && !busy) K.text else K.faint, modifier = Modifier.size(20.dp)) }
         Spacer(Modifier.weight(1f))
+        PermissionButton(kiln, enabled = enabled, onSettings = onSettings)
         ModelButton(kiln, enabled = enabled && !busy, onSettings = onSettings, modifier = Modifier.padding(end = 2.dp))
         if (!busy && enabled) {
             Box(
