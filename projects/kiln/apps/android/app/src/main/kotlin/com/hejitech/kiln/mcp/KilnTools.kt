@@ -158,6 +158,13 @@ class KilnTools(
                 "Press keypad keys on the call (phone menus, extensions), then hear what they say next.",
                 Schema.obj(listOf("keys"), mapOf("keys" to Schema.str("Keys to press: 0-9, * and #"), listen)),
             ) { a -> logged("call.keys", "Pressed ${a.text("keys")} on the call", p.keys(a.text("keys"), a.int("listen", 10).coerceIn(0, 60))) },
+            McpTool(
+                "call_continue",
+                "Answer the call worker's question (phone_call_dial returned status needs_you) and let it carry on with the " +
+                    "call; returns like phone_call_dial: done with the outcome, or needs_you again. Answer from what the " +
+                    "person decided or told you; ask them when you don't know.",
+                Schema.obj(listOf("answer"), mapOf("answer" to Schema.str("The person's decision or the detail it asked for, e.g. 'Take Tuesday at 2:30'"))),
+            ) { a -> logged("call.continue", "Told the call worker: ${a.text("answer").take(120)}", p.carryOn(a.text("answer"))) },
             McpTool("call_hang_up", "End the call phone_call_dial placed (say goodbye with call_say first).", Schema.obj(props = emptyMap())) { _ ->
                 logged("call.hangup", "Hung up the call", p.hangUp())
             },

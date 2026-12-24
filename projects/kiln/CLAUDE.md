@@ -42,7 +42,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   core/…/data           DataStore: the person's collections, shared by plugins with grants
   core/…/skills         Skills: the SKILL.md folders dsh loads, as Settings → Skills lists them (#51)
   core/…/route          Router: quick lane (on-phone model) or main model (dsh)
-  core/…/sip            SipCall: Origami's own phone line (SIP over UDP, RTP, G.711, keypad tones; #93)
+  core/…/sip            SipCall: Origami's own phone line (SIP over UDP, RTP, G.711, keypad tones; #93);
+                        CallWorker: the call worker's prompt, streamed reply reader, end-of-turn rule (#95)
   core/…/term           FileBundle: how files move between Origami and the terminal (a pipe)
   app/…/runtime         AgentRuntime (installs runtime.zip, spawns node+dsh, ACP session), Settings,
                         PhoneModel (llama.cpp server on the bundled model), QuickLane
@@ -107,6 +108,7 @@ Debug builds: `files/wake/model.onnx` replaces the "hey Ori" classifier and `fil
 once as the listener's microphone (both via `run-as … cp`).
 Debug builds: `files/debug-call.wav` (same format) plays as the call for `phone_call_audio` (a device with
 no phone line); copy it in with `run-as … cp`, then `restorecon` it, or the listener can't open it.
+Debug extra `permissionDefault` (ask|auto|full, #94) sets the default permission mode (full: unattended test calls).
 Debug extra `sip` (`server|user|password|caller name`, quote it for adb's shell) sets a test calling account; the
 test PBX: `scripts/sip-test-pbx/run.sh <ssh-host>`, `SIP_TEST_SERVER=<ip> ./gradlew :core:test --tests '*SipLiveTest'`.
 Debug builds: `files/debug-voice.wav` (16 kHz mono float, `say -o x.wav --data-format=LEF32@16000 "…"`,
@@ -121,7 +123,7 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   dsh/lib/bin.js --profile kiln` (cwd = `files/workspace`, `DSH_HOME=files/dsh-home`) and speaks
   ACP. `session/new` passes Kiln's MCP server as an HTTP server named `kiln` with the bearer token.
 - Tools: `phone_*` (one per broker action), `call_transcript`/`call_stop` (the call `phone_call_audio`
-  started listening to, agent-only, decision #91), `call_say`/`call_keys`/`call_hang_up` (a call Origami holds over SIP, `phone_call_dial`, #93), `plugin_install/open/list/rollback/remove`, `present`,
+  started listening to, agent-only, decision #91), `call_say`/`call_keys`/`call_hang_up`/`call_continue` (a call Origami holds over SIP, `phone_call_dial`, #93; with a `goal` its fast call worker holds the conversation, #95), `plugin_install/open/list/rollback/remove`, `present`,
   and `terminal_run/copy_in/copy_out/reset` when Origami Terminal is installed and Settings →
   Terminal is on (decision #30). Commands run as the terminal app's own Linux user (no permissions
   but INTERNET, no access to Origami's files); every call is in the audit log.

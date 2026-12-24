@@ -41,7 +41,11 @@ class Kiln(val app: Context) {
     // lambda only reaches it when the action runs.
     private val callAudio = com.hejitech.kiln.broker.CallAudio(app, permissions) { dictation.hear(it) }
     /** Calls Origami holds itself, over the person's internet calling account (decision #93). */
-    val calls = com.hejitech.kiln.broker.SipPhone(app, settings, callAudio)
+    val calls = com.hejitech.kiln.broker.SipPhone(app, settings, callAudio) { phoneModel.baseUrl }.also { c ->
+        c.onSaid = { text ->
+            audit.record(com.hejitech.kiln.broker.AuditEntry(System.currentTimeMillis(), "agent", "call.say", "call.talk", "allowed", "Said on the call: ${text.take(120)}"))
+        }
+    }
     /** Ask, Auto review or Full access: the default and each conversation's own (decision #94). */
     val permissionModes = com.hejitech.kiln.broker.PermissionModes(app)
     private val reviewer = com.hejitech.kiln.broker.AutoReviewer({ settings.load() }, { phoneModel.baseUrl }) { sid ->

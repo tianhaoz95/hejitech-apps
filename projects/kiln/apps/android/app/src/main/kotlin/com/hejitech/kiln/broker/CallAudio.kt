@@ -18,6 +18,7 @@ import com.hejitech.kiln.voice.Dictation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,8 +63,12 @@ class CallAudio(
         val changed = MutableStateFlow(0)
         @Volatile var ended: String? = null
         @Volatile var heardSec = 0.0
+        /** When their side last made a sound (a call Origami holds; nanoTime), for turn timing. */
+        @Volatile var lastVoiceNs = 0L
         /** The last piece has been written down too (after [ended]). */
         @Volatile var done = false
+        /** Pieces cut but not yet written down. */
+        val pending = java.util.concurrent.atomic.AtomicInteger()
         var job: Job? = null
     }
 
@@ -172,8 +177,11 @@ class CallAudio(
         val pieces = Channel<CallChunks.Piece>(Channel.UNLIMITED)
         scope.launch {
             for (p in pieces) {
+                val t0 = System.nanoTime()
                 val words = runCatching { hear(p.audio).trim() }.getOrElse { Log.w(TAG, "speech model", it); "" }
+                Log.i(TIME, "transcribed %.1f s in %d ms: %s".format(p.audio.size / Dictation.RATE.toFloat(), (System.nanoTime() - t0) / 1_000_000, words.take(60)))
                 if (words.isNotEmpty()) synchronized(s) { s.lines.add(Line(CallChunks.stamp(p.startSec), words)) }
+                s.pending.decrementAndGet()
                 s.changed.value++
             }
             s.done = true
@@ -188,25 +196,73 @@ class CallAudio(
      * is needed. The agent reads it with the same `call_transcript`.
      */
     inner class Feed internal constructor(private val s: Session) {
-        private val chunks = chunker()
+        // Small pieces cut at short pauses (decision #95), so little is left to write down when their turn ends.
+        private val chunks = CallChunks(Dictation.RATE, minSec = 0.3, maxSec = 4.0, pauseSec = 0.4)
         private val pieces = transcribe(s)
         private var samples = 0L
+        @Volatile private var lastFrameNs = System.nanoTime()
 
-        fun push(frame: FloatArray) {
+        init {
+            // Some lines send no audio at all while they're quiet, so a pause can't be heard in the
+            // frames: cut what's buffered once nothing has arrived for a moment.
+            scope.launch {
+                while (s.ended == null) {
+                    delay(100)
+                    if (System.nanoTime() - lastFrameNs > 350_000_000L) synchronized(this@Feed) {
+                        if (s.ended == null) chunks.flush()?.let { s.pending.incrementAndGet(); pieces.trySend(it) }
+                    }
+                }
+            }
+        }
+
+        @Synchronized fun push(frame: FloatArray) {
+            lastFrameNs = System.nanoTime()
             if (s.ended != null) return
-            chunks.add(frame).forEach { pieces.trySend(it) }
+            var sum = 0f; for (v in frame) sum += v * v
+            if (frame.isNotEmpty() && kotlin.math.sqrt(sum / frame.size) >= 0.01f) s.lastVoiceNs = System.nanoTime()
+            chunks.add(frame).forEach { s.pending.incrementAndGet(); pieces.trySend(it) }
             samples += frame.size
             s.heardSec = samples.toDouble() / Dictation.RATE
         }
 
-        fun end(why: String) {
+        @Synchronized fun end(why: String) {
             if (s.ended != null) return
-            chunks.flush()?.let { pieces.trySend(it) }
+            chunks.flush()?.let { s.pending.incrementAndGet(); pieces.trySend(it) }
             pieces.close()
             s.ended = why
             Log.i(TAG, "call ended ($why) after ${"%.1f".format(s.heardSec)} s, ${s.lines.size} lines")
         }
     }
+
+    /**
+     * Their next turn on a call Origami holds (decision #95), as text, or null when they said nothing
+     * within [waitSec] or the call ended first. The turn ends once they have been quiet for
+     * [quietMs] and every piece is written down; [longQuietMs] when the words so far sound
+     * unfinished ("my date of birth is").
+     */
+    suspend fun awaitTurn(waitSec: Int, quietMs: Long = 600, longQuietMs: Long = 1500): String? {
+        val s = session ?: return null
+        val start = System.nanoTime()
+        val deadline = start + waitSec * 1_000_000_000L
+        fun unread() = synchronized(s) { s.lines.subList(s.read, s.lines.size).joinToString(" ") { it.text } }
+        while (true) {
+            val now = System.nanoTime()
+            val spoke = s.lastVoiceNs > start || unread().isNotEmpty()
+            if (s.done) break
+            if (!spoke) { if (now > deadline) return null; delay(40); continue }
+            val quiet = (now - s.lastVoiceNs) / 1_000_000
+            val text = unread()
+            val need = if (com.hejitech.kiln.core.sip.CallWorker.soundsUnfinished(text)) longQuietMs else quietMs
+            if (s.pending.get() == 0 && ((text.isNotEmpty() && quiet >= need) || quiet >= 4000)) break
+            if (now - start > 60_000_000_000L) break
+            delay(25)
+        }
+        val text = synchronized(s) { s.lines.subList(s.read, s.lines.size).joinToString(" ") { it.text }.also { s.read = s.lines.size } }
+        return text.ifBlank { null }
+    }
+
+    /** Milliseconds since their side last made a sound, or -1. */
+    fun sinceVoiceMs(): Long = session?.lastVoiceNs?.takeIf { it > 0 }?.let { (System.nanoTime() - it) / 1_000_000 } ?: -1
 
     /** Starts writing down a call Origami holds itself; replaces whatever was being listened to. */
     fun feed(side: String = "them"): Feed {
@@ -277,8 +333,9 @@ class CallAudio(
         )
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "KilnCallAudio"
+        const val TIME = "KilnCallTime"
         const val NOTICE = 4711
     }
 }

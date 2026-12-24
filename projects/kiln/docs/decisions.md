@@ -961,3 +961,51 @@ phone) and phase 2 (an AOSP build) autonomously.*
     request"); a texts read sent into the same conversation was refused ("unrelated to the request
     about the calendar") and came to the sheet with that reason; in Full access the same read ran
     without one.
+
+95. **Calls Origami holds: a fast call worker.** On #93's first clinic call each turn was a full
+    agent step: 34 s from the clinic's greeting to Origami's first line, and the stand-in clinic
+    (like a real receptionist) hung up. Now `phone_call_dial` takes a brief (`goal`, `facts`,
+    `mayAgree`) and Origami's call worker (`core/sip/CallWorker`, `broker/SipPhone.hold`) holds
+    the conversation: a short prompt on the main model's endpoint with thinking off, streamed
+    (`broker/CallModel`). Each reply is a few tagged lines: SAY (spoken), KEYS (phone menus), ASK
+    (a decision for the person: the call says "let me check, one moment", then "thanks for waiting"
+    every 14 s, and the agent answers with `call_continue`), DONE (the outcome, after a goodbye).
+    The agent gets `status` done / needs_you / ended with the transcript; an `ended` call carries a
+    note that nothing was confirmed. Without a `goal` the agent still carries the call with
+    `call_say` (slow; kept for cases the worker can't handle).
+
+    What a turn waits on, and what changed:
+    - **Hearing the end of their turn**: speech is cut at 0.4 s pauses into pieces of at most 4 s and
+      written down as it comes; their turn ends 0.6 s after their last sound once every piece is
+      written down (1.5 s when the words so far sound unfinished: "my date of birth is"). Some
+      lines send no audio at all while the other side is quiet, so a timer also cuts the piece once
+      nothing has arrived for 350 ms (without it, words slid into the next turn).
+    - **The reply**: streamed, and each sentence is spoken as soon as its full stop arrives (not "2.30"
+      or "Dr."), the next made while the first plays. A filler ("Okay, one moment") plays if no
+      sentence is out after 1.8 s.
+    - **The voice**: Kokoro (#59) makes speech at about real time on the Yoga Tab's CPU and can't
+      stream, so a long first sentence held the first audio back 2–4 s. The worker opens with a short
+      "Okay," / "Thank you." when it fits, and those openers are made ahead (with the disclosure and
+      the fillers, from the moment a call is asked for, while the person reads the sheet); the
+      cached opener plays at once while the rest is made. A first clause is also made on its own.
+    - Calls that name a job ("call the clinic and move my appointment") go to the main agent, not the
+      quick lane's plain dialer (Router).
+
+    Measured on the Yoga Tab, stand-in clinic on line 700, kiln-gemma4-26b on the Spark, from the
+    end of their turn (log tag KilnCallTime):
+
+    | | Before (agent per turn) | Worker | + openers made ahead |
+    |---|---|---|---|
+    | End of their turn noticed | 3.7 s after their last sound | 0.6 s | 0.6 s |
+    | First sentence written | 34 s | 0.6–1.1 s | 0.6–1.1 s |
+    | First audio on the line | (they hung up first) | 1.6–4.3 s | 0.6–1.8 s (0.6 s when the reply opens with a ready-made word) |
+
+    The first reply after the disclosure is still slower (about 5 s on the test line, which answers
+    at once, while the voice is still being made): the disclosure itself plays as soon as their
+    greeting ends, so they hear Origami at once. Set phrases are made one at a time, disclosure
+    first (`phrase()`), so the rest never holds it up.
+
+    The full call (greeting, disclosure, name and date of birth, the offered slots, Tuesday at 2:30,
+    goodbye) now takes about 20 s of call time and ended with DONE. Gaps: no barge-in (if they talk
+    over Origami it doesn't stop); the stand-in clinic is a recording that moves on at any sound,
+    so it tests timing, not understanding; the calendar isn't written.

@@ -20,6 +20,12 @@ class RouterTest {
         }
     }
 
+    @Test fun callsWithAJobGoToTheMainModel() {
+        for (t in listOf("Call the clinic, the number is 700, and move my appointment to next week", "Call my dentist to reschedule Friday", "phone the pizza place and order a large margherita"))
+            assertEquals(t, Lane.Main, lane(t))
+        for (t in listOf("Call mom", "Call 555 0100")) assertEquals(t, Lane.Phone, lane(t))
+    }
+
     @Test fun withOneModelEverythingGoesThere() {
         assertEquals(Lane.Phone, Router.lane("Build me a tea timer", phoneModel = true, mainModel = false))
         assertEquals(Lane.Main, Router.lane("Turn on the flashlight", phoneModel = false, mainModel = true))

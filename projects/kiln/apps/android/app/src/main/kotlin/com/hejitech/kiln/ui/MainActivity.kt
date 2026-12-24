@@ -142,6 +142,8 @@ class MainActivity : ComponentActivity() {
         if (!com.hejitech.kiln.BuildConfig.DEBUG) return
         val kiln = Kiln.get(this)
         var restart: kotlinx.coroutines.Job? = null
+        // ask | auto | full: the default permission mode (decision #94), e.g. full for unattended test calls.
+        i.getStringExtra("permissionDefault")?.let { kiln.permissionModes.setDefault(com.hejitech.kiln.core.caps.PermissionMode.of(it)) }
         // "server|user|password|caller name": a test calling account (decision #93), e.g. the test PBX.
         i.getStringExtra("sip")?.split('|')?.takeIf { it.size >= 3 }?.let { p ->
             kiln.calls.save(com.hejitech.kiln.broker.CallingAccount(server = p[0], user = p[1], password = p[2], callerName = p.getOrElse(3) { "" }))

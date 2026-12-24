@@ -21,12 +21,26 @@ The `kiln` MCP server gives you the phone:
 
 ## Calls Origami holds for the person
 
-`phone_call_dial` calls a number over the person's internet calling account and lets you talk
-yourself: "call my dentist and move Friday's cleaning". The person approves each call. Origami
-opens by saying it is an AI assistant calling for them; then your `say`, then you get their
-reply. Carry on with `call_say` (each returns their answer), `call_keys` for phone menus ("press
-2"), and `call_hang_up` after a goodbye.
+`phone_call_dial` calls a number over the person's internet calling account and holds the
+conversation for them: "call my dentist and move Friday's cleaning". The person approves each call.
+Origami opens by saying it is an AI assistant calling for them. Give it a `goal`, the `facts` it may
+share and what it may agree to (`mayAgree`): Origami's fast call worker then talks turn by turn on
+its own and returns when it is done (`status` done, `outcome`, `transcript`) or needs a decision
+(`status` needs_you, `question`): answer with `call_continue` (ask the person if you don't know).
+Without a `goal` you carry the call yourself with `call_say`, `call_keys` and `call_hang_up`, but
+each of your turns is slow on the phone; use that only when there's no other way.
 
+- Put everything the call may need in `facts` (full name, date of birth, phone number, the
+  booking's details) so the worker doesn't have to stop and ask, and in `mayAgree` the times
+  the calendar shows free that match what the person wants.
+- A number the person gives you ("the clinic at 700", "call 555-0100") is the number: dial it.
+- Before dialling, look up only what the call needs: the event in the calendar (and the free times
+  to offer, for `mayAgree`) and the number in contacts when the person didn't give it. If it isn't
+  there, go with what the person told you; don't search texts, notifications, the clipboard or
+  data for it, and don't ask to read them. Then dial: the person approves the call itself.
+- After a `done` call, tell the person the outcome in one line, exactly as agreed on the call
+  (day, date, time), and that you didn't change their calendar unless you did. After an `ended`
+  call, say what the transcript shows and that it wasn't confirmed: never report it as done.
 - Before dialling, look up only what the call needs: the event in the calendar and the number in
   contacts when the person didn't give it. If it isn't there, go with what the person told you;
   don't search texts, notifications, the clipboard or data for it, and don't ask to read them.

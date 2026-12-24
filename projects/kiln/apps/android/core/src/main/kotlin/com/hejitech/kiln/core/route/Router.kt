@@ -19,6 +19,15 @@ object Router {
     /** The web is the main agent's (the phone's model only guesses URLs). */
     private val WEB = Regex("""\b(online|web|internet|search|google|look\s+(it\s+)?up|news|weather|website|url|https?://)""", RegexOption.IGNORE_CASE)
 
+    /**
+     * "Call the clinic and move my appointment": a call with a job to do is a conversation Origami
+     * holds (decision #95), the main agent's. "Call mom" stays a quick dial.
+     */
+    private val CALL_TASK = Regex(
+        """\b(call|phone|ring|dial)\b.{0,80}?\b(and|to|so)\b.{0,40}?\b(move|book|reschedule|cancel|ask|schedule|confirm|change|order|make|check|find|tell|arrange|set up|get)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** Connectors (the person's MCP servers) are only the main agent's; naming one, or them, goes there. */
     private val CONNECTOR = Regex("""\b(connectors?|mcp)\b""", RegexOption.IGNORE_CASE)
 
@@ -51,6 +60,7 @@ object Router {
         return when {
             t.startsWith("[") -> Lane.Main            // kiln.agent(...) from a plugin: "[Tea Timer] …"
             t.length > 280 -> Lane.Main
+            CALL_TASK.containsMatchIn(t) -> Lane.Main
             BUILD.containsMatchIn(t) -> Lane.Main
             afterBuild && FOLLOW_UP.containsMatchIn(t) -> Lane.Main
             WEB.containsMatchIn(t) -> Lane.Main
