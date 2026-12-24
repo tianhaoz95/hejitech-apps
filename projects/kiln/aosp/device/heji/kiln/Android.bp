@@ -15,6 +15,7 @@ android_app_import {
         "default-permissions-com.hejitech.kiln.xml",
         "KilnSettingsOverlay",
         "KilnLauncherOverlay",
+        "OrigamiTerminal",
     ],
     // No apps: these stop being installed when Kiln is. Kept on purpose: SystemUI, Settings,
     // PermissionController, the Dialer (emergency calls never depend on a generated plugin),
@@ -98,4 +99,16 @@ runtime_resource_overlay {
     product_specific: true,
     manifest: "overlay/launcher/AndroidManifest.xml",
     resource_dirs: ["overlay/launcher/res"],
+}
+
+// Origami Terminal (decision #30): Alpine in proot, as its own app with only INTERNET. Presigned
+// with Origami's key (Origami uses the signature permission it defines); its libraries are copied
+// next to it in kiln.mk, as a system app's aren't extracted.
+android_app_import {
+    name: "OrigamiTerminal",
+    apk: "prebuilt/terminal/OrigamiTerminal.apk",
+    presigned: true,
+    dex_preopt: {
+        enabled: false,
+    },
 }

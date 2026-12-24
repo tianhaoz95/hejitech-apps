@@ -48,7 +48,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/surface         Surfaces: WebViews for plugins/presented UI, kiln.js bridge, CSP, origins
   app/…/runtime         also Attachments (the composer's "+": photos, files into workspace/attachments, links; ui/AttachSheet, #48)
   app/…/voice           Dictation (mic → Moonshine v2 streaming small, bundled), SpeechModel, Tidy
-                        (the main model's pass over what was heard, decision #40)
+                        (the main model's pass over what was heard, decision #40), ReadAloud (#52;
+                        core/…/voice/Spoken: a reply as it should sound)
   app/…/wake            "Hey Ori": Wake (settings, the hand-off), WakeService (the listener), WakeModel
                         (ONNX Runtime); core/…/wake: WakeStream, WakeGate, WakePhrase (decision #44)
   app/…/lock            Lock (sources, the on-phone composer, triggers) and LockActivity (decision #38)
@@ -208,6 +209,9 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - Navigation (decision #42): never remove Launcher3QuickStep from an image. It draws the taskbar
   (a large screen's only nav buttons) and handles gesture navigation's swipe up; SystemUI binds it
   only as a system app. Origami's HOME filter priority keeps Origami the Home app.
+- Google's GSI ships no text-to-speech engine: read aloud (#52) and the agent's `speak` action have
+  nothing to talk to on the image. The image carries Origami Terminal (#53) from `prebuilt/terminal/`:
+  rebuild the prebuilt after `build_terminal.sh`, or it's left out.
 - Google's GSI ships the emulator's setup app (`com.android.sdksetup`), which turned the lock screen
   off; it is removed (`overrides`) and Origami marks the device set up instead (decision #43).
   An unprovisioned device keeps tasks out of recents.

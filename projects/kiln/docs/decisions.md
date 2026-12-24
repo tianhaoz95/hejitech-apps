@@ -440,3 +440,20 @@ phone) and phase 2 (an AOSP build) autonomously.*
     own, rewritten each start, at the start of a conversation) and **Skills** (Settings: lists and
     removes what dsh would load from its skill folders). Checked on the Yoga Tab: a saved
     conversation reopened from History, About you saved to `dsh-home/AGENTS.md`, Skills empty.
+
+52. **Read aloud, with the phone's own speech engine.** The last gap with desktop dsh that mattered
+    on a phone (`docs/dsh-gaps.md`). A speaker under every finished reply reads it with Android's
+    TextToSpeech; a second tap stops it. What is read is the reply as it sounds, not as it's
+    written (`core/…/voice/Spoken`: Markdown marks dropped, links by their words, code blocks named,
+    split at sentences under the engine's 4000-character limit). The button shows only where an
+    engine answers: Google's GSI ships none, so on the Origami image it stays hidden (as the agent's
+    `speak` action fails there) until the image carries an engine of its own. Checked on the
+    OnePlus with Google's engine: reads, shows "Reading…", stops on a second tap, resets at the end.
+
+53. **Origami Terminal is in the image.** Images up to 8 carried Origami but not Origami Terminal,
+    so Settings → Terminal was greyed out on the tablet. The terminal goes in as an ordinary system
+    app (`/system/app/OrigamiTerminal`, not privileged: it should have nothing but INTERNET), built
+    by `aosp_prebuilt.sh` with the same variant and key as Origami, since Origami uses the signature
+    permission it defines. A system app's native libraries aren't extracted, so its proot libraries
+    go next to the APK (gsi_overlay.sh, kiln.mk), as Origami's do. It still targets API 28, so it
+    runs as an untrusted app that may exec what it installs in its data folder.

@@ -1,5 +1,7 @@
 package com.hejitech.kiln.ui
 
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.horizontalScroll
@@ -67,6 +69,8 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
     val timeline by kiln.runtime.timeline.collectAsState()
     val status by kiln.runtime.status.collectAsState()
     val list = rememberLazyListState()
+    LaunchedEffect(Unit) { kiln.readAloud.prepare() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { kiln.readAloud.stop() } }
     LaunchedEffect(timeline.items.size, (timeline.items.lastOrNull() as? Item.Agent)?.text?.length) {
         if (timeline.items.isNotEmpty()) list.animateScrollToItem(timeline.items.lastIndex)
     }
@@ -82,7 +86,9 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(timeline.items, key = { it.key }) { item -> TimelineItem(kiln, item, onOpenPlugin) }
+                    val lastKey = timeline.items.lastOrNull()?.key
+                    val working = status == RuntimeStatus.Working
+                    items(timeline.items, key = { it.key }) { item -> TimelineItem(kiln, item, onOpenPlugin, done = !(working && item.key == lastKey)) }
                 }
             }
         }
@@ -104,7 +110,7 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
 }
 
 @Composable
-private fun TimelineItem(kiln: Kiln, item: Item, onOpenPlugin: (String) -> Unit) {
+private fun TimelineItem(kiln: Kiln, item: Item, onOpenPlugin: (String) -> Unit, done: Boolean = true) {
     when (item) {
         is Item.User -> Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Text("›", color = K.ember, fontFamily = K.mono, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -120,7 +126,10 @@ private fun TimelineItem(kiln: Kiln, item: Item, onOpenPlugin: (String) -> Unit)
                 }
             }
         }
-        is Item.Agent -> MarkdownText(item.text)
+        is Item.Agent -> Column {
+            MarkdownText(item.text)
+            if (done && item.text.isNotBlank()) ReadAloudButton(kiln, item.key, item.text)
+        }
         is Item.Thought -> Thought(item.text)
         is Item.Tool -> ToolRow(item)
         is Item.Surface -> SurfaceCard(kiln, item, onOpenPlugin)
@@ -432,5 +441,25 @@ private fun Failed(f: RuntimeStatus.Failed, onRestart: () -> Unit) {
             "Restart", color = K.onEmber, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(12.dp)).background(K.ember).clickable(onClick = onRestart).padding(horizontal = 18.dp, vertical = 12.dp),
         )
+    }
+}
+
+/** The speaker under a finished reply (decision #52); shown only where the phone has a speech engine. */
+@Composable
+private fun ReadAloudButton(kiln: Kiln, key: String, text: String) {
+    val available by kiln.readAloud.available.collectAsState()
+    val reading by kiln.readAloud.reading.collectAsState()
+    if (!available) return
+    val on = reading == key
+    Row(
+        Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp)).clickable { kiln.readAloud.toggle(key, text) }
+            .padding(horizontal = 4.dp, vertical = 4.dp).testTag("read-aloud"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (on) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp,
+            if (on) "Stop reading" else "Read aloud", tint = if (on) K.ember else K.faint, modifier = Modifier.size(17.dp),
+        )
+        if (on) Text("Reading…", color = K.ember, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp))
     }
 }

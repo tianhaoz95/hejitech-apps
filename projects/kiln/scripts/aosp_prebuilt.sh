@@ -11,7 +11,7 @@ OUT=aosp/device/heji/kiln/prebuilt
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
 [[ -f apps/android/app/src/main/assets/runtime.zip ]] || runtime/scripts/build_runtime.sh
 cap="$(tr '[:lower:]' '[:upper:]' <<<"${VARIANT:0:1}")${VARIANT:1}"
-(cd apps/android && ./gradlew ":app:assemble$cap" -PkilnSystem -q)
+(cd apps/android && ./gradlew ":app:assemble$cap" ":terminal:assemble$cap" -PkilnSystem -q)
 APK=$(ls apps/android/app/build/outputs/apk/"$VARIANT"/*.apk | head -1)
 rm -rf "$OUT/lib" "$OUT/Kiln.apk"
 mkdir -p "$OUT/lib/arm64"
@@ -21,6 +21,12 @@ MODEL=apps/android/app/src/main/jniLibs/arm64-v8a/libkilnmodel.so
 cp -c "$MODEL" "$OUT/lib/arm64/" 2>/dev/null || cp "$MODEL" "$OUT/lib/arm64/"
 # The speech model (libkilnstt-*.so, voice-model.lock) is left out of the system APK the same way.
 for f in apps/android/app/src/main/jniLibs/arm64-v8a/libkilnstt-*.so; do cp -c "$f" "$OUT/lib/arm64/" 2>/dev/null || cp "$f" "$OUT/lib/arm64/"; done
+# Origami Terminal (decision #30), same variant and key as Origami: Origami uses the signature
+# permission it defines. An ordinary system app; its proot libraries go next to the APK, like Kiln's.
+TAPK=$(ls apps/android/terminal/build/outputs/apk/"$VARIANT"/*.apk | head -1)
+rm -rf "$OUT/terminal"; mkdir -p "$OUT/terminal/lib/arm64"
+cp "$TAPK" "$OUT/terminal/OrigamiTerminal.apk"
+unzip -q -o -j "$TAPK" 'lib/arm64-v8a/*' -d "$OUT/terminal/lib/arm64"
 # Origami's Settings defaults (auto-rotate on, decision #37) as a static overlay APK for the prebuilt
 # route; a source build makes the same one from Android.bp (KilnSettingsOverlay).
 SDK=${ANDROID_HOME:-$HOME/Library/Android/sdk}

@@ -40,6 +40,7 @@ class Kiln(val app: Context) {
     val broker = Broker(PhoneActions(app, permissions, data, mediaDir).all(), approvals, audit)
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)
+    val readAloud = com.hejitech.kiln.voice.ReadAloud(app)
     val dictation = com.hejitech.kiln.voice.Dictation(app, permissions) { settings.load() }
     /** The person's own MCP servers, handed to dsh with Origami's (decision #31). */
     val connectors = com.hejitech.kiln.connectors.Connectors(app, settings)

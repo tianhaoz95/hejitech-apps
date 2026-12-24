@@ -47,6 +47,15 @@ install -m 644 "$KILN/permissions/privapp-permissions-com.hejitech.kiln.xml" "$S
 install -d -m 755 "$S/etc/default-permissions"
 install -m 644 "$KILN/permissions/default-permissions-com.hejitech.kiln.xml" "$S/etc/default-permissions/"
 
+# Origami Terminal (decision #30): /system/app, its libraries next to the APK (not extracted for a
+# system app). It targets API 28, so it still runs as an untrusted app that may exec from its data.
+T=$S/app/OrigamiTerminal
+if [[ -f $PRE/terminal/OrigamiTerminal.apk ]]; then
+  rm -rf "$T"; install -d -m 755 "$T/lib/arm64"
+  install -m 644 "$PRE/terminal/OrigamiTerminal.apk" "$T/OrigamiTerminal.apk"
+  install -m 644 "$PRE"/terminal/lib/arm64/*.so "$T/lib/arm64/"
+fi
+
 # What the Kiln module's `overrides` removes, wherever this image keeps it.
 removed=()
 for app in $(sed -n '/overrides: \[/,/\]/p' "$KILN/Android.bp" | grep -o '"[A-Za-z0-9]*"' | tr -d '"'); do
@@ -64,6 +73,7 @@ grep -q '^persist.sys.usb.config=' "$S/build.prop" || printf '\n# Origami test i
 chown -R 0:0 "$S/priv-app/Kiln" "$S/bin/kiln-node" "$S/bin/kiln-llama-server" "$S/etc/default-permissions" \
   "$S/etc/permissions/privapp-permissions-com.hejitech.kiln.xml" "$MNT/adb_keys" "$S/build.prop"
 for o in KilnSettingsOverlay KilnLauncherOverlay; do [[ -d $S/product/overlay/$o ]] && chown -R 0:0 "$S/product/overlay/$o"; done
+[[ -d $T ]] && chown -R 0:0 "$T"
 fusermount3 -u "$MNT"
 
 # SELinux labels for everything new (the image's file_contexts gives them system_file / rootfs).
@@ -83,6 +93,11 @@ printf '%s\0' "$LABEL" > "$MNT.lbl"; printf '%s\0' 'u:object_r:rootfs:s0' > "$MN
       for p in /system/product/overlay/$o /system/product/overlay/$o/$o.apk; do lbl "$p" "$MNT.lbl"; done
     fi
   done
+  if [[ -f $PRE/terminal/OrigamiTerminal.apk ]]; then
+    for p in /system/app/OrigamiTerminal /system/app/OrigamiTerminal/lib /system/app/OrigamiTerminal/lib/arm64 \
+             /system/app/OrigamiTerminal/OrigamiTerminal.apk; do lbl "$p" "$MNT.lbl"; done
+    for f in "$PRE"/terminal/lib/arm64/*.so; do lbl "/system/app/OrigamiTerminal/lib/arm64/$(basename "$f")" "$MNT.lbl"; done
+  fi
   [[ -f $PRE/Launcher3QuickStep.apk ]] && lbl /system/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk "$MNT.lbl"
   lbl /adb_keys "$MNT.root"
   printf 'ea_rm /system/build.prop system.posix_acl_access system.posix_acl_default\n'

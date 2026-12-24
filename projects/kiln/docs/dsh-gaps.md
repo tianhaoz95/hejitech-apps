@@ -44,7 +44,7 @@ meaning).
 | Slash commands in general, skills menu | **yes** | done in #36 | — | `runtime/patches/patch-acp-commands.mjs`; `/goal` stays off with the goal tool; skills appear once there are any |
 | Skills (`skill` tool) | partly | done in #51 | — | Settings → Skills lists and removes what dsh loads; the agent writes them; none ship |
 | User instructions (global AGENTS.md) | **yes** | done in #51 | — | Settings → About you writes `$DSH_HOME/AGENTS.md` |
-| Read aloud (TTS of replies) | partly | not wired | S | the agent can speak (the broker's `speak` action, Android TTS); no read-aloud button on replies |
+| Read aloud (TTS of replies) | **yes** | done in #52 | — | a speaker under each reply (the phone's speech engine); hidden on the GSI image, which has no engine |
 | Schedules, background jobs | no | deliberate | L | tool-jobs off: needs a foreground service and Android's alarm rules; plugins have alarms instead |
 | Goals, workflows, agent teams | no | deliberate | — | off to keep small and local models on task (profile) |
 | Plugin market / plugin manager (dsh plugins) | no | deliberate | — | Origami's plugins are its own (the agent writes them); dsh's are host extensions |
