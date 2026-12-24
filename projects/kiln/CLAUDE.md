@@ -50,6 +50,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/voice           Dictation (mic → Moonshine v2 streaming small, bundled), SpeechModel, Tidy
                         (the main model's pass over what was heard, decision #40), ReadAloud (#52;
                         core/…/voice/Spoken: a reply as it should sound)
+  app/…/keyboard        Origami Keyboard (#54): the input method (OrigamiKeyboard), its panel (KeyboardUi),
+                        KeyboardSetup (default on the image); core/…/keyboard: layouts and typing rules
   app/…/wake            "Hey Ori": Wake (settings, the hand-off), WakeService (the listener), WakeModel
                         (ONNX Runtime); core/…/wake: WakeStream, WakeGate, WakePhrase (decision #44)
   app/…/lock            Lock (sources, the on-phone composer, triggers) and LockActivity (decision #38)
@@ -209,6 +211,10 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - Navigation (decision #42): never remove Launcher3QuickStep from an image. It draws the taskbar
   (a large screen's only nav buttons) and handles gesture navigation's swipe up; SystemUI binds it
   only as a system app. Origami's HOME filter priority keeps Origami the Home app.
+- Origami Keyboard (#54): UI Automator can't see an input method's window; test it by tapping
+  positions from a screenshot. Its first-boot default is a device-protected flag (`keyboard`
+  prefs): clear Origami's data, or wipe, to see it again. `adb root` on the Yoga Tab makes files
+  you copy in (debug-voice.wav) root's: chown them to the app.
 - Google's GSI ships no text-to-speech engine: read aloud (#52) and the agent's `speak` action have
   nothing to talk to on the image. The image carries Origami Terminal (#53) from `prebuilt/terminal/`:
   rebuild the prebuilt after `build_terminal.sh`, or it's left out. Its libraries land 0644 on the

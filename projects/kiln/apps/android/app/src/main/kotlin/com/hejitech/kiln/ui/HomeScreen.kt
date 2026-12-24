@@ -467,6 +467,7 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
                 value = voice.value, onValueChange = { voice.value = it },
                 textStyle = androidx.compose.ui.text.TextStyle(color = K.text, fontSize = 17.sp, lineHeight = 23.sp),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(K.ember),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth().padding(end = 6.dp).heightIn(max = 160.dp),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {

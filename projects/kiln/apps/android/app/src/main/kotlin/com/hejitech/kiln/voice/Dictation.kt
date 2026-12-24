@@ -276,7 +276,7 @@ class Dictation(
     }
 
     private fun playDebug(s: Session, wav: File) {
-        val samples = readWavFloat(wav)
+        val samples = runCatching { readWavFloat(wav) }.getOrElse { return fail(s, "Can't read debug-voice.wav: ${it.message}") }
         feedPreroll(s)
         var at = 0
         while (s.running) {

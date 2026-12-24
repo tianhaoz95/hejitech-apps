@@ -124,6 +124,7 @@ class KilnApp : Application() {
     override fun onCreate() {
         super.onCreate()
         finishDeviceSetup()
+        com.hejitech.kiln.keyboard.KeyboardSetup.makeDefaultOnce(this)
         if (!com.hejitech.kiln.lock.DirectBoot.unlocked(this)) {
             // The person's storage is still closed: start for real once they unlock.
             registerReceiver(object : android.content.BroadcastReceiver() {

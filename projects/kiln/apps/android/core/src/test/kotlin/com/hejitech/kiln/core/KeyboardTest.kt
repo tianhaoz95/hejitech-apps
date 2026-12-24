@@ -1,0 +1,52 @@
+package com.hejitech.kiln.core
+
+import com.hejitech.kiln.core.keyboard.Key
+import com.hejitech.kiln.core.keyboard.Layer
+import com.hejitech.kiln.core.keyboard.Layouts
+import com.hejitech.kiln.core.keyboard.ShiftState
+import com.hejitech.kiln.core.keyboard.Typing
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KeyboardTest {
+    @Test fun layoutsAreWholeRows() {
+        for (layer in Layer.entries) {
+            val rows = Layouts.rows(layer)
+            assertEquals(4, rows.size)
+            assertTrue(rows.all { r -> r.sumOf { it.width.toDouble() } in 9.0..10.0 })
+            assertEquals(1, rows.flatten().count { it is Key.Space })
+            assertEquals(1, rows.flatten().count { it is Key.Enter })
+            assertEquals(1, rows.flatten().count { it is Key.Backspace })
+        }
+        val letters = Layouts.rows(Layer.Letters).flatten().filterIsInstance<Key.Char>().map { it.text }.filter { it.length == 1 && it[0].isLetter() }
+        assertEquals(26, letters.toSet().size)
+    }
+
+    @Test fun shift() {
+        var s = ShiftState.Off
+        s = Typing.tapShift(s, doubleTap = false); assertEquals(ShiftState.Once, s)
+        assertEquals("Q", Typing.output("q", s))
+        s = Typing.afterLetter(s); assertEquals(ShiftState.Off, s)
+        s = Typing.tapShift(Typing.tapShift(ShiftState.Off, false), doubleTap = true); assertEquals(ShiftState.Locked, s)
+        assertEquals(ShiftState.Locked, Typing.afterLetter(s))
+        assertEquals(ShiftState.Off, Typing.tapShift(s, false))
+        assertEquals(ShiftState.Off, Typing.tapShift(ShiftState.Once, false))
+    }
+
+    @Test fun doubleSpace() {
+        assertEquals(1 to ". ", Typing.doubleSpace("see you "))
+        assertEquals(1 to ". ", Typing.doubleSpace("at 5 "))
+        assertNull(Typing.doubleSpace("done. "))
+        assertNull(Typing.doubleSpace(" "))
+        assertNull(Typing.doubleSpace("word  "))
+        assertNull(Typing.doubleSpace("word"))
+    }
+
+    @Test fun accents() {
+        assertTrue("é" in Layouts.alternatives("e"))
+        assertTrue("É" in Layouts.alternatives("E"))
+        assertTrue(Layouts.alternatives("q").isEmpty())
+    }
+}

@@ -460,3 +460,21 @@ phone) and phase 2 (an AOSP build) autonomously.*
     cache and marks them executable when the installed ones aren't. It still targets API 28, so it
     runs as an untrusted app that may exec from its data. Checked on image 9: `terminal_run` gives
     Alpine 3.25.1 on aarch64 (packages untested: the wiped tablet had no Wi-Fi).
+
+54. **Origami Keyboard: our own, voice first, in the Origami app.** The owner found Android's
+    keyboard poor and wants an AI- and voice-first keyboard built into the OS. It is an input method
+    inside Origami's own APK, not a separate app, so it shares what makes Origami's voice good: the
+    on-device speech model, the two passes after ✓ (#40) and the main model's tidy, and Origami's
+    paper look and Light/Dark. The top strip is voice: **Speak** streams the words into the field as
+    composing text while you talk; ✓ replaces them with the finished words, ✕ drops them. Below
+    it: letters, numbers and more symbols, shift and caps lock (double tap), long-press accents,
+    double space for ". ", held delete that speeds up, capitals where the field asks for them
+    (Android's own caps mode), and Enter that does the field's action (Go, Search, Send, Next,
+    Done). On a tablet the keys keep a phone-like span (≤ 880 dp), centred. No voice in password
+    fields. It is direct-boot aware (it must type a password before the first unlock); voice waits
+    until Origami is running. On the image Origami turns it on and makes it the default once per
+    device (KeyboardSetup, WRITE_SECURE_SETTINGS); Android's keyboard stays installed as the
+    fallback, and switching back sticks. On a phone, Settings → Keyboard opens Android's keyboard
+    list. The AI half (rewrite, reply, ask Origami from any field) comes next, in the strip.
+    Checked on the Yoga Tab: typing with shift, ". " and delete, the numbers page, auto-capitals,
+    and dictation streaming into the conversation's box.

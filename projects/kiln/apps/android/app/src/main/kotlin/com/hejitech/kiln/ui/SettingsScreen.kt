@@ -1,5 +1,6 @@
 package com.hejitech.kiln.ui
 
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Person
 import android.app.role.RoleManager
@@ -189,6 +190,13 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                 if (lockOn) {
                     Divider()
                     ListRow(Icons.Outlined.Event, "Show event titles while locked", { kiln.lock.setEventTitles(!titles) }) { Switch(titles) }
+                }
+                Divider()
+                val kbOn = remember(resumes) { com.hejitech.kiln.keyboard.KeyboardSetup.isDefault(context) }
+                ListRow(Icons.Outlined.Keyboard, "Keyboard", { com.hejitech.kiln.keyboard.KeyboardSetup.open(context) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (kbOn) "Origami" else "Choose", color = K.dim, fontSize = 13.sp); Chevron()
+                    }
                 }
                 Divider()
                 ListRow(Icons.Outlined.Person, "About you", { sheet = "about" }) {

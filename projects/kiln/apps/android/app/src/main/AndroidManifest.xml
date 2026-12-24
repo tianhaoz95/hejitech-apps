@@ -114,6 +114,18 @@
         </service>
 
         <!-- "Hey Ori" (decision #44): the wake word listener, while Settings → Voice has it on. -->
+        <!-- Origami Keyboard (decision #54). Direct-boot aware: it types the password before the first unlock. -->
+        <service
+            android:name=".keyboard.OrigamiKeyboard"
+            android:label="Origami Keyboard"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/method" />
+        </service>
         <service
             android:name=".wake.WakeService"
             android:exported="false"

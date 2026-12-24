@@ -341,6 +341,7 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
         BasicTextField(
             value = voice.value, onValueChange = { voice.value = it }, enabled = enabled,
             textStyle = TextStyle(color = K.text, fontSize = 15.sp), cursorBrush = SolidColor(K.ember),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp),
         )
     }
