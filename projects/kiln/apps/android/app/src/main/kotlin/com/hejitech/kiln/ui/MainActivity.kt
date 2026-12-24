@@ -256,6 +256,7 @@ fun Shell(
         ConversationSheet(kiln, open = sheet, from = askBounds.takeIf { screen == Screen.Home }, onOpenPlugin = open, onSettings = { sheet = false; screen = Screen.Settings }, onClose = { sheet = false })
         pluginMenu?.let { id -> Box(Modifier.fillMaxSize().systemBarsPadding()) { PluginSheet(kiln, id, onOpen = open, onClose = { pluginMenu = null }) } }
         openPlugin?.let { id -> Box(Modifier.fillMaxSize().systemBarsPadding()) { PluginSurface(kiln, id, onClose = { openPlugin = null }) } }
+        SheetLayer.Host()
         // Drawn by Kiln above every surface: a plugin can't draw over or imitate it.
         pending.firstOrNull()?.let { Box(Modifier.fillMaxSize().systemBarsPadding()) { ApprovalSheet(it) { choice -> kiln.approvals.answer(it.id, choice) } } }
     }

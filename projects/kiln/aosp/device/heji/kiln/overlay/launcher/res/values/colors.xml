@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The taskbar draws no background of its own (Launcher3 res/color-v31/taskbar_background.xml):
+     the nav buttons sit over whatever is on screen, as on a phone, so Origami's own colours and its
+     sheets' shade reach the bottom edge (decision #57). Apps are still kept clear of it by the
+     navigation bar insets. -->
+<resources>
+    <color name="taskbar_background">#00000000</color>
+</resources>

@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -169,8 +172,9 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
 
             Glass(Modifier.padding(top = 14.dp)) {
                 Text("Look", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, top = 12.dp))
-                Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ThemeMode.entries.forEach { m -> ThemePreview(m, theme == m.name, Modifier.weight(1f)) { kiln.settings.setTheme(m.name) } }
+                // Each a small Home in proportion, at most 220 dp wide (a tablet's row would stretch them flat).
+                Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ThemeMode.entries.forEach { m -> ThemePreview(m, theme == m.name, Modifier.weight(1f, fill = false).widthIn(max = 220.dp)) { kiln.settings.setTheme(m.name) } }
                 }
             }
 
@@ -289,23 +293,43 @@ private fun ModelCard(
 private fun ThemePreview(m: ThemeMode, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val light = Color(0xFFEAF2FA) to Color.White
     val dark = Color(0xFF0F1A30) to Color(0xFF22324F)
-    val (bg, bar) = when (m) {
-        ThemeMode.Light -> SolidColor(light.first) to SolidColor(light.second)
-        ThemeMode.Dark -> SolidColor(dark.first) to SolidColor(dark.second)
-        ThemeMode.System -> Brush.horizontalGradient(0.5f to light.first, 0.5f to dark.first) to Brush.horizontalGradient(0.5f to light.second, 0.5f to dark.second)
-    }
-    Column(modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(
-            Modifier.fillMaxWidth().height(74.dp).clip(RoundedCornerShape(12.dp)).background(bg)
-                .border(2.dp, if (selected) K.ember else Color.Transparent, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1.5f)
+                .border(2.dp, if (selected) K.ember else K.line, RoundedCornerShape(14.dp))
+                .padding(4.dp).clip(RoundedCornerShape(10.dp)),
         ) {
-            Box(Modifier.fillMaxWidth(0.55f).height(13.dp).clip(RoundedCornerShape(4.dp)).background(bar))
-            Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(4.dp)).background(bar))
-            Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(4.dp)).background(bar))
+            when (m) {
+                ThemeMode.Light -> MiniHome(light)
+                ThemeMode.Dark -> MiniHome(dark)
+                // A light Home and a dark one, split on the diagonal.
+                ThemeMode.System -> { MiniHome(light); Box(Modifier.fillMaxSize().clip(DiagonalHalf)) { MiniHome(dark) } }
+            }
         }
-        Text(m.label, color = if (selected) K.text else K.dim, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(top = 6.dp))
+        Text(m.label, color = if (selected) K.text else K.dim, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
     }
+}
+
+/** Home in miniature: the clock, two cards, the ask bar with its mic. */
+@Composable
+private fun MiniHome(colors: Pair<Color, Color>) {
+    val (bg, bar) = colors
+    Column(Modifier.fillMaxSize().background(bg).padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth(0.38f).height(9.dp).clip(RoundedCornerShape(3.dp)).background(bar))
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(bar))
+            Box(Modifier.weight(1.4f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(bar))
+        }
+        Row(
+            Modifier.fillMaxWidth().height(15.dp).clip(RoundedCornerShape(8.dp)).background(bar).padding(end = 3.dp),
+            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
+        ) { Box(Modifier.size(10.dp).clip(CircleShape).background(K.ember)) }
+    }
+}
+
+/** The lower-right triangle, corner to corner. */
+private val DiagonalHalf = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
 }
 
 @Composable
@@ -422,12 +446,33 @@ private fun GlassField(label: String, value: String, secret: Boolean = false, pl
 /** A sheet over Settings in Home's sheet colors; drag the handle down, tap outside or Back to close. */
 @Composable
 internal fun GlassSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
+    // Drawn by SheetLayer.Host at the shell's root, not here: the screen that opens a sheet may be a
+    // centred column inside the system bars, and the shade has to cover the whole screen.
+    val entry = remember { SheetLayer.Entry() }
+    entry.body = { GlassSheetBody(onClose, content) }
+    androidx.compose.runtime.DisposableEffect(entry) {
+        SheetLayer.open.add(entry)
+        onDispose { SheetLayer.open.remove(entry) }
+    }
+}
+
+/** Where [GlassSheet]s are drawn: above the shell, under the approval sheet (MainActivity). */
+internal object SheetLayer {
+    class Entry { var body: @Composable () -> Unit by mutableStateOf({}) }
+    val open = androidx.compose.runtime.mutableStateListOf<Entry>()
+
+    @Composable
+    fun Host() = open.toList().forEach { e -> androidx.compose.runtime.key(e) { e.body() } }
+}
+
+@Composable
+private fun GlassSheetBody(onClose: () -> Unit, content: @Composable () -> Unit) {
     var drag by remember { mutableFloatStateOf(0f) }
     val closeAt = with(LocalDensity.current) { 120.dp.toPx() }
     androidx.activity.compose.BackHandler(onBack = onClose)
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 760.dp).fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(if (K.palette.dark) Color(0xFF18253F) else Color(0xFFF7FAFD))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 18.dp),

@@ -504,3 +504,20 @@ phone) and phase 2 (an AOSP build) autonomously.*
     is unchanged: the router still sends quick things to the on-phone model, and the sheet says so.
     Checked on the Yoga Tab (image 10) against the Mac's Ollama: five models listed, qwen3:14b →
     qwen3:4b from Home, shown in the conversation in both sizes, kept across a framework restart.
+
+57. **Settings sheets and the nav buttons cover the whole screen.** The owner pointed out that a
+    Settings sheet's shade covered only Settings' centred column, then (with a Compose `Dialog`)
+    left light bands at the top and bottom: Compose sizes a dialog's window inside the system bars,
+    whatever its flags. Settings sheets (`GlassSheet`) now register with `SheetLayer`, drawn by
+    `MainActivity` at the shell's root above every screen, so the shade fills the edge-to-edge
+    window and the panel is centred, at most 760 dp wide. The last band was the taskbar: on a large
+    screen Launcher3's taskbar (#42) is a window of its own with an opaque background. Origami's
+    launcher overlay sets `taskbar_background` clear, and `launcher3-taskbar-clear.patch` skips
+    drawing the background when it is clear (TaskbarDragLayer sets the paint's alpha itself, so a
+    clear colour alone drew black). The buttons sit over the screen as on a phone; apps are still
+    kept clear of them by the insets, and Android's own Settings shows its window colour there.
+    The transient taskbar (gesture navigation) is unchanged. Also: Settings → Look's System /
+    Light / Dark previews were 74 dp strips stretched across the row; each is now a small Home
+    (clock, two cards, the ask bar) at 3:2, at most 220 dp wide, System split on the diagonal.
+    Checked on the Yoga Tab (image 10, by remount pushes, which a reboot loses): the shade reaches
+    every edge, Home's colours run under the buttons, the previews are in proportion.

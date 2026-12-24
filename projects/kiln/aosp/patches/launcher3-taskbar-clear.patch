@@ -1,0 +1,19 @@
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt b/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
+index ca2d1f8..b75ea02 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
+@@ -124,8 +124,14 @@ class TaskbarBackgroundRenderer(context: TaskbarActivityContext) {
+         invertedRightCornerPath.op(square, circle, Path.Op.DIFFERENCE)
+     }
+ 
++    // Origami (decision #57): a clear taskbar_background means no background on the pinned taskbar:
++    // the buttons float over the app, which draws under them (TaskbarDragLayer sets the paint's
++    // alpha itself, so a clear colour alone would draw black). Gesture navigation's pill is kept.
++    private val clear = Color.alpha(context.getColor(R.color.taskbar_background)) == 0
++
+     /** Draws the background with the given paint and height, on the provided canvas. */
+     fun draw(canvas: Canvas) {
++        if (clear && !isTransientTaskbar) return
+         canvas.save()
+         if (!isTransientTaskbar || transientBackgroundBounds.isEmpty) {
+             canvas.translate(0f, canvas.height - backgroundHeight - bottomMargin)

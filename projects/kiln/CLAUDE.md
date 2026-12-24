@@ -246,6 +246,9 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   jniLib (build_wake_model.sh) must be Microsoft's full build of the same version. A hands-free
   request read state at first composition once and was dropped: read `enabled` through
   `rememberUpdatedState`. openWakeWord's pretrained models are CC BY-NC-SA: test only, never ship.
+- Sheets (decision #57): a Compose `Dialog` window is sized inside the system bars whatever its
+  flags; Settings' sheets draw at the shell's root through `SheetLayer` (`GlassSheet`). The taskbar
+  is clear by the launcher overlay plus `launcher3-taskbar-clear.patch`; a clear colour alone draws black.
 - Gradle's incremental packager can leave a removed 1 GB model's space inside the APK: after
   switching to `-PkilnSystem`, delete `app/build/intermediates/apk/debug` before building.
 
