@@ -171,6 +171,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - A bundled system app's native libraries are not extracted by the package manager: phase 2
   installs them next to the APK (`kiln.mk` PRODUCT_COPY_FILES), and node as the executable
   `/system/bin/kiln-node` (copied files are 0644: exec fails with EACCES). The runtime prefers it.
+- dsh's grep/glob need ripgrep (decision #63): Termux's rg is `librg.so` (APK) or `/system/bin/kiln-rg`
+  (image), passed as `KILN_RG`. A remount push of the APK alone doesn't put kiln-rg in /system/bin.
 - Phase 2: llama.cpp's server is the binary module `/system/bin/kiln-llama-server`, and the model
   sits next to the APK, not in it: the system APK is built with `-PkilnSystem` (a presigned APK
   can't be stripped later), so the image carries the 1.1 GB model once.
@@ -191,6 +193,7 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   model (`KILN_LOCAL=kiln-qwen3-14b`) to keep it.
 - The quick lane's 2B model will claim it used a tool it doesn't have (it "used" DeepWiki). The
   router sends anything naming a connector, "connector" or "MCP" to the main agent.
+  It also sends anything naming an installed plugin (name or id), except opening it (decision #62).
 
 - Real devices (GSI): the Android version must still support the vendor's level and kernel
   (`kernel/configs/<release>/r` for an Android 11 vendor): the Yoga Tab 13's 4.19 kernel needs

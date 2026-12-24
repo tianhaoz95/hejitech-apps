@@ -585,3 +585,27 @@ phone) and phase 2 (an AOSP build) autonomously.*
     The test page is headless with mocked capabilities, so the taps change nothing real. The
     agent's guide says so and asks for defaults. Checked on the Yoga Tab: re-installing that
     habit tracker now fails with the message above.
+
+62. **Small models' edits land, and edits reach the agent that can make them.** Two things broke
+    "fix my habit tracker" and "rename a habit" with qwen3-14b:
+    - *apply_patch refused the patch.* The model wrote a hunk's last context line, `</html>`,
+      without its leading space; dsh-fs-patch rejects the whole patch for that ("Expected a
+      context (' ') … line"), and the model sent the same patch three times before giving up and
+      rewriting the file. Kiln's patch (`patch-fs-patch-context.mjs`) reads a hunk line with no
+      prefix as context, whole. Context still has to match the file, so a wrong guess fails at
+      matching as before.
+    - *The quick lane took a plugin edit.* "In my habit tracker, rename the habit Hydration to
+      Drink water" had no build verb the router knew, so the 2B phone model got it, made four
+      wrong `phone_data` calls and an approval nobody was there to answer, and gave up after 10
+      minutes. The router now knows more verbs (rename, remove, move, replace, restyle, translate…)
+      and the installed plugins' names and ids: a request naming one goes to the main agent
+      unless it only opens or shows it ("open my habit tracker" stays on the phone).
+
+63. **dsh's grep and glob work on the phone.** They run ripgrep from `@vscode/ripgrep`, whose
+    npm install has no Android binary, so every search the agent tried failed ("grep could not
+    start its search command (ripgrep launch failed)") and it fell back to reading files whole.
+    Origami ships Termux's Android build of ripgrep 16 and its pcre2 (`node.lock`, SHA-256, like
+    node): `librg.so` in the APK, and `/system/bin/kiln-rg` on the image (a `cc_prebuilt_binary`,
+    since libraries next to a system APK are 0644 and can't be run). AgentRuntime passes the path
+    as `KILN_RG`; `patch-ripgrep-path.mjs` makes `@vscode/ripgrep` use it. Checked on the Yoga Tab:
+    "use grep to find which files in my plugins folder mention streak" lists both files with lines.

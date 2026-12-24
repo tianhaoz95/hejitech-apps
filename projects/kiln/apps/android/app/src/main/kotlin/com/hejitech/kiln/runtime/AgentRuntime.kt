@@ -240,7 +240,7 @@ class AgentRuntime(
         _status.value = RuntimeStatus.Working
         val phoneUp = phone.status.value.let { it == PhoneModelStatus.Ready || it == PhoneModelStatus.Warming }
         val lane = if (photos.isNotEmpty() || docs.isNotEmpty() || isCommand(text)) Lane.Main
-            else Router.lane(text, phoneModel = phoneUp, mainModel = acp != null, connectors = connectorNames())
+            else Router.lane(text, phoneModel = phoneUp, mainModel = acp != null, connectors = connectorNames(), plugins = pluginNames())
         promptJob = scope.launch {
             try {
                 if (lane == Lane.Phone) {
@@ -476,6 +476,11 @@ class AgentRuntime(
         PluginTestResult(report.errors.toList(), report.actions.toList(), report.logs.toList())
     }
 
+    /** Every installed plugin's name and id, for the router (decision #62). */
+    private fun pluginNames(): List<String> = runCatching {
+        com.hejitech.kiln.Kiln.get(context).store.list().flatMap { listOfNotNull(it.id, it.currentVersion?.manifest?.name) }
+    }.getOrDefault(emptyList())
+
     // --- persistence ---
 
     private fun save() {
@@ -551,6 +556,8 @@ class AgentRuntime(
         val pb = ProcessBuilder(cmd).directory(workspace)
         val env = pb.environment()
         env["LD_LIBRARY_PATH"] = libDir
+        // dsh's grep and glob run ripgrep (decision #63): /system/bin/kiln-rg on the image, else the APK's.
+        (File(SYSTEM_RG).takeIf { it.canExecute() } ?: File(libDir, "librg.so").takeIf { it.exists() })?.let { env["KILN_RG"] = it.absolutePath }
         env["HOME"] = File(files, "home").apply { mkdirs() }.absolutePath
         env["DSH_HOME"] = dshHome.absolutePath
         env["TMPDIR"] = context.cacheDir.absolutePath
@@ -578,6 +585,7 @@ class AgentRuntime(
 }
 
 private const val SYSTEM_NODE = "/system/bin/kiln-node"
+private const val SYSTEM_RG = "/system/bin/kiln-rg"
 /** Conversations held only by Kiln (no dsh session): the phone's model alone. */
 private const val PHONE_SESSION = "phone-"
 

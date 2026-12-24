@@ -26,6 +26,16 @@ class RouterTest {
     }
 
     @Test
+    fun aRequestNamingAnInstalledPluginGoesToTheMainModel() {
+        val plugins = listOf("Habit Tracker", "habit-tracker", "Tea Timer", "tea-timer")
+        assertEquals(Lane.Main, Router.lane("In my habit tracker, rename the habit Hydration to Drink water.", true, true, plugins = plugins))
+        assertEquals(Lane.Main, Router.lane("tick morning exercise in the habit tracker", true, true, plugins = plugins))
+        assertEquals(Lane.Phone, Router.lane("open my habit tracker", true, true, plugins = plugins))
+        assertEquals(Lane.Phone, Router.lane("Please show the tea timer", true, true, plugins = plugins))
+        assertEquals(Lane.Phone, Router.lane("turn on the torch", true, true, plugins = plugins))
+    }
+
+    @Test
     fun connectorsGoToTheMainModel() {
         val names = listOf("DeepWiki", "deepwiki")
         assertEquals(Lane.Main, Router.lane("Use the DeepWiki tool to tell me what facebook/react is", true, true, names))

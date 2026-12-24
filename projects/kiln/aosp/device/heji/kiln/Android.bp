@@ -11,6 +11,7 @@ android_app_import {
     required: [
         "kiln-node",
         "kiln-llama-server",
+        "kiln-rg",
         "privapp-permissions-com.hejitech.kiln.xml",
         "default-permissions-com.hejitech.kiln.xml",
         "KilnSettingsOverlay",
@@ -79,6 +80,19 @@ cc_prebuilt_binary {
     name: "kiln-llama-server",
     srcs: ["prebuilt/lib/arm64/libllama-server.so"],
     stem: "kiln-llama-server",
+    compile_multilib: "64",
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+}
+
+// ripgrep for dsh's grep and glob tools (decision #63), executable for the same reason as kiln-node;
+// its pcre2 library goes next to the APK.
+cc_prebuilt_binary {
+    name: "kiln-rg",
+    srcs: ["prebuilt/lib/arm64/librg.so"],
+    stem: "kiln-rg",
     compile_multilib: "64",
     check_elf_files: false,
     strip: {

@@ -45,6 +45,8 @@ U=$X/data/data/com.termux/files/usr
 LIBS=$APP/jniLibs/arm64-v8a
 rm -f "$LIBS"/*.so
 cp "$U/bin/node" "$LIBS/libnode.so"
+cp "$U/bin/rg" "$LIBS/librg.so"      # dsh's grep/glob (#63); @vscode/ripgrep has no Android binary
+cp -L "$U/lib/libpcre2-8.so" "$LIBS/libpcre2-8.so"
 for f in libz.so.1 libcares.so libsqlite3.so libcrypto.so.4 libssl.so.4 libicui18n.so.79 libicuuc.so.79 libicudata.so.79 libc++_shared.so; do
   cp -L "$U/lib/$f" "$LIBS/$f"
 done
@@ -106,6 +108,10 @@ node patches/patch-acp-commands.mjs "$NM/@deepseek-ai/dsh-acp/lib/index.js"
 node patches/patch-acp-mcp-timeout.mjs "$NM/@deepseek-ai/dsh-acp/lib/index.js"
 # 7. dsh-acp sends only committed messages: forward the live stream as `_kiln/stream` (#60).
 node patches/patch-acp-stream.mjs "$NM/@deepseek-ai/dsh-acp/lib/index.js"
+# 8. apply_patch refuses a context line without its leading space, which small models drop (#62).
+node patches/patch-fs-patch-context.mjs "$NM/@deepseek-ai/dsh-fs-patch/lib/index.js"
+# 9. @vscode/ripgrep ships no Android binary: take Termux's rg from KILN_RG (#63).
+node patches/patch-ripgrep-path.mjs "$NM/@vscode/ripgrep/lib/index.js"
 
 echo "== Prune what the phone never loads"
 find "$NM" \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name 'README*' -o -name 'CHANGELOG*' -o -name '*.i18n.yaml' \) -type f -delete

@@ -11,7 +11,7 @@ enum class Lane { Phone, Main }
  */
 object Router {
     private val BUILD = Regex(
-        """\b(build|create|make|write|design|code|develop|generate|fix|change|update|edit|improve|redesign|add)\b""" +
+        """\b(build|create|make|write|design|code|develop|generate|fix|change|update|edit|improve|redesign|add|rename|remove|move|rearrange|replace|restyle|recolou?r|resize|tweak|adjust|rewrite|translate|debug)\b""" +
             """.{0,60}?\b(plugins?|apps?|timer|tracker|list|widget|page|game|calculator|dashboard|counter|screen|view|tool|ui|it|that|this)\b""",
         RegexOption.IGNORE_CASE,
     )
@@ -22,8 +22,18 @@ object Router {
     /** Connectors (the person's MCP servers) are only the main agent's; naming one, or them, goes there. */
     private val CONNECTOR = Regex("""\b(connectors?|mcp)\b""", RegexOption.IGNORE_CASE)
 
-    /** [connectors]: the names of the person's enabled connectors (decision #31). */
-    fun lane(text: String, phoneModel: Boolean, mainModel: Boolean, connectors: Collection<String> = emptyList()): Lane {
+    /** "open my tea timer", "show the habit tracker": the phone's model opens a plugin by itself. */
+    private val OPEN = Regex("""^\s*(please\s+)?(open|show|launch|start)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * [connectors]: the names of the person's enabled connectors (decision #31). [plugins]: the
+     * installed plugins' names and ids. A request naming one, other than opening it, goes to the
+     * main agent: it can change the plugin and read its data (decision #62).
+     */
+    fun lane(
+        text: String, phoneModel: Boolean, mainModel: Boolean,
+        connectors: Collection<String> = emptyList(), plugins: Collection<String> = emptyList(),
+    ): Lane {
         if (!phoneModel) return Lane.Main
         if (!mainModel) return Lane.Phone
         val t = text.trim()
@@ -34,8 +44,12 @@ object Router {
             WEB.containsMatchIn(t) -> Lane.Main
             CONNECTOR.containsMatchIn(t) -> Lane.Main
             connectors.any { n -> n.isNotBlank() && Regex("""\b${Regex.escape(n)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(t) } -> Lane.Main
-            MENTIONS_PLUGIN.containsMatchIn(t) && !t.startsWith("open", ignoreCase = true) -> Lane.Main
+            MENTIONS_PLUGIN.containsMatchIn(t) && !OPEN.containsMatchIn(t) -> Lane.Main
+            !OPEN.containsMatchIn(t) && plugins.any { names(it).any { n -> Regex("""\b${Regex.escape(n)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(t) } } -> Lane.Main
             else -> Lane.Phone
         }
     }
+
+    /** "habit-tracker" → "habit-tracker", "habit tracker"; names under 4 letters are ignored. */
+    private fun names(n: String): List<String> = listOf(n.trim(), n.trim().replace(Regex("[-_]+"), " ")).distinct().filter { it.length >= 4 }
 }
