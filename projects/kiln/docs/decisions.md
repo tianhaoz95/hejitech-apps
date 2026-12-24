@@ -787,3 +787,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
     the answer: the time without an ISO string, battery, volume (not vibrate), brightness, Wi-Fi
     status without a sheet, a timer, the calendar, arithmetic, stray words asking back, and opening
     a plugin. On the Yoga Tab: 10 passed (volume and brightness restored after).
+
+85. **A plugin's header names its access as the approval sheet does.** It showed the grant ids
+    ("v1 · data:shopping-list vibrate"); `Capabilities.label` gives the catalog's names: "v1 · Your
+    data (shopping-list) · Vibrate", "v5 · Vibrate · Notifications · Alarms and reminders · Your data
+    (tea-timer)" on the Yoga Tab.

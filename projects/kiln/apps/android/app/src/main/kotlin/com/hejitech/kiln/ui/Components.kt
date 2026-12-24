@@ -213,7 +213,7 @@ fun PluginSurface(kiln: Kiln, id: String, onClose: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(v?.manifest?.name ?: id, color = K.text, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "v${v?.version ?: "-"} · " + (v?.approved?.joinToString(" ").takeUnless { it.isNullOrBlank() } ?: "no access"),
+                    "v${v?.version ?: "-"} · " + (v?.approved?.joinToString(" · ") { com.hejitech.kiln.core.caps.Capabilities.label(it) }.takeUnless { it.isNullOrBlank() } ?: "no access"),
                     style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

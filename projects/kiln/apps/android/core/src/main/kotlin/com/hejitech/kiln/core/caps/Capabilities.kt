@@ -66,6 +66,13 @@ object Capabilities {
         return if (cap.scoped) "${cap.grantText} $scope" else cap.grantText
     }
 
+    /** A grant's short name for a plugin's header (#85): "Vibrate", "Your data (groceries)", "Internet (api.example.com)". */
+    fun label(grant: String): String {
+        val cap = of(grant) ?: return grant
+        val scope = grant.substringAfter(':', "")
+        return if (cap.scoped) "${cap.title} ($scope)" else cap.title
+    }
+
     val DATA_SCOPE = Regex("^[a-z][a-z0-9-]{0,39}$")
     val HOST = Regex("^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")
 }

@@ -27,3 +27,11 @@ class RouterOpensTest {
         assertNull(Router.opens("open timer", mapOf("tea-timer" to "Timer", "egg-timer" to "Timer")))
     }
 }
+
+class CapabilityLabelTest {
+    @Test fun labels() {
+        assertEquals("Vibrate", com.hejitech.kiln.core.caps.Capabilities.label("vibrate"))
+        assertEquals("Your data (shopping-list)", com.hejitech.kiln.core.caps.Capabilities.label("data:shopping-list"))
+        assertEquals("unknown:x", com.hejitech.kiln.core.caps.Capabilities.label("unknown:x"))
+    }
+}
