@@ -102,7 +102,10 @@ body {
 
 /* ---- Lists (like Settings): rows on one card, hairlines between ---- */
 .o-list { background: var(--o-paper); border-radius: var(--o-radius); box-shadow: var(--o-shadow); padding: 0 var(--o-pad); }
-.o-list > .o-item { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; }
+.o-item { display: flex; align-items: center; gap: 12px; }
+.o-list > .o-item { min-height: 56px; padding: 10px 0; }
+/* A row inside a row (a <label class="o-item"> in a <div class="o-item">): it fills it, no padding of its own. */
+.o-item > .o-item { flex: 1; min-width: 0; }
 .o-list > .o-item + .o-item { border-top: 1px solid var(--o-line); }
 .o-item .o-grow > :first-child { font-weight: 500; }
 .o-item.done .o-grow > :first-child { color: var(--o-faint); text-decoration: line-through; }

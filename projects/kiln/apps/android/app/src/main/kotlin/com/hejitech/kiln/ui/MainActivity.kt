@@ -262,7 +262,9 @@ fun Shell(
         ConversationSheet(kiln, open = sheet, from = askBounds.takeIf { screen == Screen.Home }, onOpenPlugin = open, onSettings = { sheet = false; screen = Screen.Settings }, onClose = { sheet = false })
         // Both sheets shade the whole edge-to-edge window and keep their panels out of the bars themselves (#57).
         pluginMenu?.let { id -> PluginSheet(kiln, id, onOpen = open, onClose = { pluginMenu = null }) }
-        openPlugin?.let { id -> Box(Modifier.fillMaxSize().systemBarsPadding()) { PluginSurface(kiln, id, onClose = { openPlugin = null }) } }
+        // The page owns the whole screen: its own colour under the system bars (Home and the sheet
+        // showed through), and it ends above the keyboard (#76).
+        openPlugin?.let { id -> Box(Modifier.fillMaxSize().background(K.bg).systemBarsPadding().imePadding()) { PluginSurface(kiln, id, onClose = { openPlugin = null }) } }
         SheetLayer.Host()
         // Drawn by Kiln above every surface: a plugin can't draw over or imitate it.
         pending.firstOrNull()?.let { ApprovalSheet(it) { choice -> kiln.approvals.answer(it.id, choice) } }

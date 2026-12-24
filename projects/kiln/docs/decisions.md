@@ -713,3 +713,14 @@ phone) and phase 2 (an AOSP build) autonomously.*
     Tab, a "hey Ori, set a timer…" clip played as the listener's microphone scored 0.96 and Moonshine
     confirmed it. Next: real recordings in `ml/wake/real`, and more accents among the synthetic voices.
     `oww.py` now saves the model with its weights inside (torch's export writes them next to it).
+
+76. **A plugin owns the whole screen, keyboard included.** An open plugin was padded inside the
+    system bars but painted nothing there, so Home and the conversation sheet showed through under
+    the taskbar and status bar; and nothing moved it for the keyboard, which covered a bottom input
+    (gemma4's shopping list: "Add item…" hid under Origami Keyboard). The plugin's box now has the
+    shell's colour under the bars and ends above the keyboard (`imePadding`). Checked on the Yoga
+    Tab: the field rises above the keyboard, "milk" typed and added, the bars painted.
+
+77. **Every `.o-item` is a row.** The kit made only `.o-list > .o-item` a flex row; gemma4 put a
+    `label.o-item` (tick + name) inside a `div.o-item` (that + delete), and the tick sat above the
+    name. `.o-item` is now a row wherever it is, and one inside another fills it.
