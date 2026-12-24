@@ -45,6 +45,7 @@ class Approvals {
             withTimeoutOrNull(10 * 60 * 1000L) { a.deferred.await() }
         } finally {
             _pending.update { list -> list.filterNot { it.id == a.id } }
+            onSettled?.invoke(_pending.value)
         }
     }
 
@@ -54,4 +55,7 @@ class Approvals {
 
     /** Lets the app raise a notification when a question arrives while the screen is off. */
     var onAsk: ((Approval) -> Unit)? = null
+
+    /** After a question is answered, withdrawn or times out, with the ones still waiting. */
+    var onSettled: ((List<Approval>) -> Unit)? = null
 }

@@ -631,3 +631,18 @@ phone) and phase 2 (an AOSP build) autonomously.*
     and `edit` after a failed test; the inline form stays for a plugin of a few short files.
     Checked on the Yoga Tab with gemma4:26b: a tea timer written file by file, one `edit` fixing
     its own bug, at the install sheet after 248 s; installed and opened.
+
+67. **The guide says a plugin's page runs only while it is on screen.** gemma4's tea timer counted
+    down with `setInterval` and called `vibrate`/`notify` at zero; leaving Home for Settings
+    rebuilt the page (a new WebView process), so the countdown was lost and the tea was never
+    announced. The guide now says pages stop off screen, that anything due later is a `kiln.alarm`,
+    and that a page saves what it needs (a timer's end time, its alarm's id) with `kiln.data` and
+    resumes from it. Checked on the Yoga Tab: told "my tea timer stops when I leave Home", gemma4:26b
+    rewrote it with `kiln.data` and `kiln.alarm` (and asked for the `alarm` capability); started,
+    then left for Settings, the alarm rang on time ("Tea Timer · Origami alarm").
+
+68. **An answered question's notification goes away.** Each approval also posts "Origami agent needs
+    you" (for when Origami isn't on screen), and nothing withdrew it when the person answered in
+    Origami: tonight's "Update Tea Timer to version 3?" stayed after the update was approved.
+    `Approvals.onSettled` now cancels it when no question is left, or shows the next one. Checked on
+    the Yoga Tab: a location request's notification is gone once "Don't allow" is tapped.

@@ -83,8 +83,18 @@ class Kiln(val app: Context) {
             if (app.checkSelfPermission("android.permission.START_ACTIVITIES_FROM_BACKGROUND") == PackageManager.PERMISSION_GRANTED) {
                 runCatching { app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
-            app.getSystemService(NotificationManager::class.java).notify(
-                20_000,
+            askNotification(a)
+        }
+        // Answered in Origami (or withdrawn): the notification goes too, or shows the next question.
+        approvals.onSettled = { left ->
+            if (left.isEmpty()) app.getSystemService(NotificationManager::class.java).cancel(ASK_NOTIFICATION)
+            else askNotification(left.first())
+        }
+    }
+
+    private fun askNotification(a: com.hejitech.kiln.broker.Approval) {
+        app.getSystemService(NotificationManager::class.java).notify(
+                ASK_NOTIFICATION,
                 NotificationCompat.Builder(app, PhoneActions.CHANNEL_ASK)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle("${a.who} needs you")
@@ -94,10 +104,11 @@ class Kiln(val app: Context) {
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .build(),
             )
-        }
     }
 
     companion object {
+        private const val ASK_NOTIFICATION = 20_000
+
         fun get(context: Context): Kiln = (context.applicationContext as KilnApp).kiln
     }
 }

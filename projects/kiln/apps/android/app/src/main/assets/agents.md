@@ -100,6 +100,14 @@ sensors · `clipboard.write` · `clipboard.read` · `notify` · `alarm.set|list|
 `sms.read` · `phone.call` · `data.get|list|put|delete` data:<collection> · `net.fetch`
 net:<host>.
 
+**A page runs only while it is on screen.** Origami stops a plugin's page when the person leaves
+Home, opens another screen or the screen goes off, and starts it fresh next time; timers
+(`setTimeout`, `setInterval`) and anything in memory are gone. So anything that must happen later
+(a timer running out, a reminder) is a `kiln.alarm` (it rings and notifies even with the phone
+asleep), not a timer that calls `vibrate` or `notify`. Save what the page needs to pick up again
+(a running timer's end time and its alarm's id) with `kiln.data`, and on load read it and carry on:
+show the time left from the saved end time; cancel the alarm (`alarm.cancel`) if the person stops early.
+
 **Data belongs to the person, not the plugin.** Store records in named collections
 (`data:<collection>`), not in localStorage, so other plugins and you can use them too: a recipe
 plugin and a grocery plugin can share `groceries`. Pick plain collection names and reuse existing
