@@ -15,6 +15,9 @@ hero:
       text: Download on the App Store
       link: https://apps.apple.com/app/headway-heads-up-transit/id6827422048
     - theme: alt
+      text: Get it on Google Play
+      link: https://play.google.com/store/apps/details?id=com.hejitech.headway
+    - theme: alt
       text: Decisions
       link: /decisions
     - theme: alt
@@ -33,8 +36,22 @@ features:
 ## Get Headway
 
 - **iPhone + Apple Watch:** [Headway: Heads-Up Transit on the App Store](https://apps.apple.com/app/headway-heads-up-transit/id6827422048) (free, with Headway Pro inside).
-- **Even G2 glasses:** the Headway plugin in the Even Hub, in the Even app; pair it with a code from the iPhone app (Settings › Even G2 Glasses).
+- **Android + Wear OS:** [Headway: Caltrain Alerts on Google Play](https://play.google.com/store/apps/details?id=com.hejitech.headway) (free, with Headway Pro inside).
+- **Even G2 glasses:** the Headway plugin in the Even Hub, in the Even app; pair it with a code from the phone app (Settings › Even G2 Glasses).
 - **Web:** [headway.hejitech.workers.dev](https://headway.hejitech.workers.dev) for the live board and your commute settings.
+
+Scan with your phone's camera:
+
+<div class="store-qr">
+  <a href="https://apps.apple.com/app/headway-heads-up-transit/id6827422048"><img src="/headway/qr-app-store.svg" width="160" height="160" alt="QR code for Headway on the App Store" /><span>App Store · iPhone + Apple Watch</span></a>
+  <a href="https://play.google.com/store/apps/details?id=com.hejitech.headway"><img src="/headway/qr-google-play.svg" width="160" height="160" alt="QR code for Headway on Google Play" /><span>Google Play · Android + Wear OS</span></a>
+</div>
+
+<style>
+.store-qr { display: flex; flex-wrap: wrap; gap: 24px; margin: 16px 0 8px; }
+.store-qr a { display: flex; flex-direction: column; align-items: center; gap: 8px; text-decoration: none; font-size: 14px; }
+.store-qr img { background: #fff; padding: 8px; border-radius: 8px; border: 1px solid var(--vp-c-divider); }
+</style>
 
 ## See it in 30 seconds
 

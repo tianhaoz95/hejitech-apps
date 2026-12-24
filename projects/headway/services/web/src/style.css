@@ -1057,3 +1057,20 @@ table.gesture-table td:first-child { width: 130px; white-space: nowrap; padding-
 .planner-dur-fill { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
 .planner-dur-fill.EXP { background: var(--bad); }
 .planner-dur-fill.LTD { background: var(--warn); }
+
+/* Get the apps: store links with QR codes (QR codes only where scanning makes sense: not on phones) */
+.get-apps { margin-top: 16px; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: center; }
+.get-apps .now-available { width: 100%; height: auto; aspect-ratio: 9 / 16; border-radius: var(--radius-sm); background: #000; display: block; }
+.get-apps h2 { margin-top: 0; }
+.get-apps .stores { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; }
+.get-apps .store { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px; min-width: 190px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: inherit; text-decoration: none; text-align: center; }
+.get-apps .store:hover { border-color: var(--accent); }
+.get-apps .qr { width: 150px; height: 150px; background: #fff; padding: 8px; border-radius: 8px; box-sizing: content-box; margin-bottom: 8px; }
+.get-apps .store-name { font-weight: 700; color: var(--accent); }
+@media (max-width: 700px) {
+  .get-apps { grid-template-columns: minmax(0, 1fr); text-align: center; }
+  .get-apps .now-available { max-width: 180px; margin: 0 auto; }
+  .get-apps .stores { justify-content: center; }
+  .get-apps .store { flex: 1 1 140px; min-width: 0; }
+  .get-apps .qr { display: none; }
+}

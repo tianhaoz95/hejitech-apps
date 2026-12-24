@@ -15,9 +15,10 @@ Field rules and the portal's quirks: `.claude/skills/heji-even-hub-submit/SKILL.
   > the menu (track the train you're on, pick any two stations, alerts) and double-tap to exit.
   > Tracking a train shows the next stop and the minutes to yours.
   >
-  > With a free Headway account (sign in with Google or Apple in the Headway iPhone app, free on
-  > the App Store as "Headway: Heads-Up Transit", or at headway.hejitech.workers.dev), pair the glasses with a code to see your morning and evening
-  > commute automatically and get iPhone alerts for delays, cancellations, when to leave and before
+  > With a free Headway account (sign in with Google or Apple in the Headway phone app, free on
+  > the App Store as "Headway: Heads-Up Transit" and on Google Play as "Headway: Caltrain Alerts",
+  > or at headway.hejitech.workers.dev), pair the glasses with a code to see your morning and evening
+  > commute automatically and get phone alerts for delays, cancellations, when to leave and before
   > your stop. Without pairing it shows any two stations you pick. Not affiliated with Caltrain.
 
 - **Category:** Travel (navigation and transit).
@@ -34,7 +35,7 @@ Field rules and the portal's quirks: `.claude/skills/heji-even-hub-submit/SKILL.
   `Cloudflare (API): cloudflare.com/privacypolicy`, `Google Sign-In: policies.google.com/privacy`,
   `Sign in with Apple: apple.com/legal/privacy`, `511.org (transit data): 511.org/about/privacy`.
 - **Release notes (next version):**
-  - The phone page says where to get the Headway iPhone app: free on the App Store as "Headway: Heads-Up Transit".
+  - The phone page says where to get the Headway phone app: free on the App Store (iPhone) and on Google Play (Android).
 - **Release notes (first version):**
   - Live Caltrain board with delays and alerts; opens on San Francisco to San Jose until you pick.
   - Hold the ring for the menu: track your train, pick stations, alerts. Double-tap exits.
@@ -43,6 +44,7 @@ Field rules and the portal's quirks: `.claude/skills/heji-even-hub-submit/SKILL.
 - **Terms:** <https://headway.hejitech.workers.dev/terms/>
 - **Support:** <https://headway.hejitech.workers.dev/support/> · info@hejitech.com
 - **Companion iPhone app:** <https://apps.apple.com/app/headway-heads-up-transit/id6827422048> (on the App Store since 2026-12-20; name it in the About text, as the portal has no link field for it)
+- **Companion Android app:** <https://play.google.com/store/apps/details?id=com.hejitech.headway> ("Headway: Caltrain Alerts", on Google Play since 2026-12-15, with its Wear OS app; also named in the About text)
 - **Developer:** HEJI TECHNOLOGY LLC · info@hejitech.com (phone and address: business ones or blank)
 
 ## Images
@@ -76,7 +78,7 @@ Field rules and the portal's quirks: `.claude/skills/heji-even-hub-submit/SKILL.
 > opens the menu (track the selected train, pick any two stations, alerts, refresh, Exit Headway),
 > and double-tap on the board opens the system exit dialog. On the menu, the station picker and a
 > tracked train, double-tap goes back to the board. A personal commute and alerts need a Headway
-> account and pairing (a 6-digit code from the Headway iPhone app, typed on the plugin's phone
+> account and pairing (a 6-digit code from the Headway iPhone or Android app, typed on the plugin's phone
 > page). The app only talks to headway.hejitech.workers.dev, our server on Cloudflare, operated by
 > HEJI TECHNOLOGY LLC.
 
