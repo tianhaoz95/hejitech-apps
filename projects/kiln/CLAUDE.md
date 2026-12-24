@@ -7,10 +7,11 @@ The shell is an agent console (conversation, tool calls, approvals), not a brows
 only presents what the agent made. Decisions and why: `docs/decisions.md`.
 
 - **Phase 1** (`apps/android`): Kiln is a launcher app (default HOME) on a stock Android phone.
-- **Phase 2** (`aosp/`): Kiln as the system: an AOSP product (Cuttlefish arm64) where it's a
-  persistent privileged system app with pre-granted permissions, and the launcher and stock apps
-  are gone. Checked on the AOSP emulator image (`scripts/aosp_emulator.sh`); a full AOSP build
-  needs a Linux host (see `aosp/README.md`).
+- **Phase 2** (`aosp/`): Kiln as the system: an AOSP product (Cuttlefish arm64, and a GSI for real
+  Treble devices) where it's a persistent privileged system app with pre-granted permissions, and
+  the launcher and stock apps are gone. Checked on the AOSP emulator image
+  (`scripts/aosp_emulator.sh`) and running on a Lenovo Yoga Tab 13 as a GSI over its vendor
+  (decision #32, `aosp/README.md` "Real devices"); a full AOSP build needs a Linux host.
 
 No backend (`BACKEND=none`). Version: `package.json` (the app's versionName reads it).
 
@@ -26,6 +27,8 @@ runtime/                 dsh for android-arm64, packaged into the app
                              build_voice_model.sh) → jniLibs/libkilnstt-*.so (all git-ignored output)
   profile/                   the "kiln" dsh profile: ACP app, persona, providers, disabled tools
   shims/ patches/ kiln-preload.mjs   what makes dsh run on Android (see Pitfalls)
+runtime/wake-model.lock + scripts/build_wake_model.sh   the wake word's models → assets/wake/, and
+                             Microsoft's libonnxruntime.so → jniLibs; runtime/wake/hey_ori.onnx (ml/wake)
 runtime/terminal.lock + scripts/build_terminal.sh   Origami Terminal's Linux: Termux's proot (+ libtalloc,
                              libandroid-shmem) as lib*.so, Alpine's aarch64 minirootfs as an asset
 apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Compose) and :terminal
@@ -42,18 +45,27 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/broker          Broker (policy → approval sheet → action → audit), PhoneActions, Approvals
   app/…/mcp             McpHttpServer (127.0.0.1, random port, bearer token), KilnTools
   app/…/surface         Surfaces: WebViews for plugins/presented UI, kiln.js bridge, CSP, origins
-  app/…/voice           Dictation (mic → Moonshine v2 streaming small, bundled) and SpeechModel
+  app/…/runtime         also Attachments (the composer's "+": photos, files into workspace/attachments, links; ui/AttachSheet, #48)
+  app/…/voice           Dictation (mic → Moonshine v2 streaming small, bundled), SpeechModel, Tidy
+                        (the main model's pass over what was heard, decision #40)
+  app/…/wake            "Hey Ori": Wake (settings, the hand-off), WakeService (the listener), WakeModel
+                        (ONNX Runtime); core/…/wake: WakeStream, WakeGate, WakePhrase (decision #44)
+  app/…/lock            Lock (sources, the on-phone composer, triggers) and LockActivity (decision #38)
+  core/…/lock           LockLayouts: the ranked stack's grammar, validation, fallback
   app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
   app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet, Edit Home,
                         SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
                         ask bar and the conversation's text box)
   app/…/term            Terminal: Origami's client for Origami Terminal (binder, copy in/out)
   app/…/connectors      Connectors: the person's MCP servers (encrypted list, check, OAuth sign-in)
-  app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md)
+  app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md),
+                        kit/origami.css (the plugin kit, served at kit.kiln.local, decision #45)
   terminal/             Origami Terminal (com.hejitech.kiln.terminal): a second app, targetSdk 28,
                         only INTERNET; TerminalService runs commands in Alpine under proot
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
-scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulator.sh, grow_super.py
+aosp/patches/            Origami's changes to AOSP (series: project, pinned commit, patch, module)
+scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_patch.sh, aosp_emulator.sh, grow_super.py,
+                         gsi_debug.sh, gsi_overlay.sh, flash_gsi.sh (Origami as a GSI on a real device)
 ```
 
 ## Commands
@@ -62,6 +74,8 @@ scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_emulato
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 runtime/scripts/build_runtime.sh                 # once, and after node.lock / dsh / profile changes (~4 min)
 runtime/scripts/build_terminal.sh                # once, and after terminal.lock changes
+runtime/scripts/build_wake_model.sh              # once, and after wake-model.lock or a new hey_ori.onnx
+ml/wake/train.sh --mac                           # train "hey Ori" on this Mac (or without --mac: the Spark)
 cd apps/android && ./gradlew :core:test :app:assembleDebug :terminal:assembleDebug
 adb install -r terminal/build/outputs/apk/debug/terminal-debug.apk   # first: it defines the permission
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -70,11 +84,18 @@ node scripts/test-device.mjs                     # 22 checks on the attached pho
 KILN_LOCAL=qwen3:14b scripts/ask.sh --new "Build me a tea timer"   # drive the agent (Ollama on this Mac)
 scripts/aosp_prebuilt.sh [debug]                 # fill aosp/…/prebuilt from a build
 scripts/aosp_emulator.sh                         # phase 2 layout on the AOSP emulator + checks
+scripts/aosp_patch.sh /mnt/dev/aosp14                   # Linux: aosp/patches → patched APKs in prebuilt/ (e.g. Quickstep)
+scripts/gsi_debug.sh system.img d.img && scripts/gsi_overlay.sh d.img aosp/device/heji/kiln o.img \
+  && scripts/flash_gsi.sh o.img vbmeta.img <serial>   # Linux: Origami onto a real device (wipes it)
 ```
 
 Debug builds only: launch extras `provider`, `localModel`, `localUrl`, `model`, `newConversation`,
 `prompt64` (base64; `am start` splits plain strings), and `files/debug-mcp.json` (MCP port + token).
-Debug extras also take `phoneModel` (bool), `theme` (System|Light|Dark) and `connector` (`name|url`, adds one).
+Debug extras also take `phoneModel` (bool), `theme` (System|Light|Dark) and `connector` (`name|url`, adds one),
+`wake` (bool: the "hey Ori" listener on/off), `wakeName` (a stand-in model's phrase, e.g. `jarvis`; `-` for Ori),
+`lockPreview` (bool: the lock screen without a keyguard) and `lockCompose` (bool: order it now; log tag KilnLock).
+Debug builds: `files/wake/model.onnx` replaces the "hey Ori" classifier and `files/debug-wake.wav` plays
+once as the listener's microphone (both via `run-as … cp`).
 Debug builds: `files/debug-voice.wav` (16 kHz mono float, `say -o x.wav --data-format=LEF32@16000 "…"`,
 pushed with `run-as … cp`) stands in for the microphone, played in real time; delete it to use the mic.
 The main model is set in Settings: a DeepSeek API key (the person adds it; never type keys for them)
@@ -118,7 +139,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - **Voice** (`voice/Dictation.kt`, `ui/VoiceInput.kt`): the mic in Home's ask bar and in the
   conversation's text box turns that panel into the recorder (✕ · wave · timer · ✓); the words type
   themselves in as they're spoken. ✓ leaves them in the field to fix or send, ✕ drops what was just
-  said. Kiln's own AudioRecord loop feeds Moonshine v2 streaming small (English, MIT) through
+  said. After ✓, two passes (Settings → Voice, decision #40): the whole recording again, then the
+  main model's tidy. Kiln's own AudioRecord loop feeds Moonshine v2 streaming small (English, MIT) through
   Moonshine's Android library (`ai.moonshine:moonshine-voice`, only its Transcriber); nothing is
   stored or sent. No Google speech service, so it works on the phase 2 image too.
 
@@ -162,6 +184,58 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   model (`KILN_LOCAL=kiln-qwen3-14b`) to keep it.
 - The quick lane's 2B model will claim it used a tool it doesn't have (it "used" DeepWiki). The
   router sends anything naming a connector, "connector" or "MCP" to the main agent.
+
+- Real devices (GSI): the Android version must still support the vendor's level and kernel
+  (`kernel/configs/<release>/r` for an Android 11 vendor): the Yoga Tab 13's 4.19 kernel needs
+  Android ≤ 15. fuse2fs turns modes into POSIX ACLs that lock out "other" (Android then can't read
+  the APK): the GSI scripts strip them. Google GSIs share blocks; unsharing needs ~30% more room.
+- Photos (decision #33): the phone's dsh has no real sharp. `runtime/shims/sharp.cjs` only reads
+  PNG/JPEG headers, so an image dsh would have to re-encode (EXIF, ICC profile, too big, WebP)
+  fails with "could not be converted". Origami strips those itself (`core/…/media/Jpeg.kt`);
+  Android's encoder always writes an ICC profile. The photo button shows only when dsh reports
+  `promptCapabilities.image` (a local model: Ollama says "vision", e.g. `lfm3-omni`), then follows
+  the model chosen on the status line (decision #35).
+- Slash commands (decision #36) need Kiln's dsh-acp patch (`patch-acp-commands.mjs`): stock dsh-acp
+  neither lists nor runs commands, and without it dsh's user questions (ask_user_question, the
+  plan review) have no answerer and small models retry them for ever.
+- Image defaults (decision #37) come from the Settings-provider overlay; they apply when settings
+  are first created, so only after a wipe (every GSI flash wipes).
+- Model chip (decision #35): dsh lists only the models its providers name, so the local provider
+  gets every model the server has through `KILN_LOCAL_MODELS` (read at runtime start: a model
+  pulled later shows after a restart). DeepSeek lists nothing without a key. Reasoning effort
+  shows only for models whose catalog has efforts.
+- Navigation (decision #42): never remove Launcher3QuickStep from an image. It draws the taskbar
+  (a large screen's only nav buttons) and handles gesture navigation's swipe up; SystemUI binds it
+  only as a system app. Origami's HOME filter priority keeps Origami the Home app.
+- Google's GSI ships the emulator's setup app (`com.android.sdksetup`), which turned the lock screen
+  off; it is removed (`overrides`) and Origami marks the device set up instead (decision #43).
+  An unprovisioned device keeps tasks out of recents.
+- Lock screen (decision #38): a phone whose screen lock is "None" has no keyguard, so LockActivity
+  closes at once (use the `lockPreview` extra). Composing it on the on-phone model evicts the quick
+  lane's cached prompt (one slot); the lane is re-warmed after each compose.
+- Animated sheets (decision #39): springs overshoot; clamp anything that can't go negative (corners,
+  padding) or the launcher crashes, and Android then asks which Home app to use.
+- Voice tidy (decision #40): fence the transcript as data and turn thinking off, or a local model
+  answers the request instead of correcting it. Check with `files/debug-voice.wav` and log tag
+  KilnDictation; delete the file afterwards or the mic stays replaced.
+- Before the first unlock (decision #46) `KilnApp.kiln` must not be touched: only `LockActivity`
+  (direct-boot aware, `DirectBoot`) and `LockedBootReceiver` run then; check `KilnApp.ready`. On the
+  Yoga Tab, `adb remount` pushes are lost at every reboot (the overlay doesn't persist on the GSI):
+  test anything that needs a reboot on an emulator or a new image.
+- System colours (decision #49): SystemUI re-makes its palette overlay when the seed setting changes,
+  so Origami re-registers `origami_palette` after it (SystemLook). The public `FabricatedOverlay`
+  constructor leaves the owner blank and system_server refuses it: use the hidden Builder. On the
+  Yoga Tab a framework restart after a push can take ~3 min before `sys.boot_completed`.
+- Plugin kit (decision #45): plugin colours are `var(--o-…)` only; `PluginStyle` fails an install
+  that hard-codes one. The theme reaches live pages through `window.__kilnTheme` (Surfaces keeps
+  the open WebViews); `prefers-color-scheme` in a WebView is fixed at creation, so don't rely on it.
+- Wake word (decision #44): two ONNX Runtimes. Moonshine's `libonnxruntime.so` lacks the NNAPI
+  symbols Microsoft's Java binding links (UnsatisfiedLinkError at OrtEnvironment): the app's own
+  jniLib (build_wake_model.sh) must be Microsoft's full build of the same version. A hands-free
+  request read state at first composition once and was dropped: read `enabled` through
+  `rememberUpdatedState`. openWakeWord's pretrained models are CC BY-NC-SA: test only, never ship.
+- Gradle's incremental packager can leave a removed 1 GB model's space inside the APK: after
+  switching to `-PkilnSystem`, delete `app/build/intermediates/apk/debug` before building.
 
 ## Releasing
 

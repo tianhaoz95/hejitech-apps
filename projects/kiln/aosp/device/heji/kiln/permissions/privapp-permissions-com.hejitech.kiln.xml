@@ -5,5 +5,15 @@
     <privapp-permissions package="com.hejitech.kiln">
         <!-- Kiln's approval sheet comes up over whatever is on screen, not as a notification. -->
         <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+        <!-- Origami's colours and Light/Dark on the whole OS (decision #49). -->
+        <permission name="android.permission.MODIFY_DAY_NIGHT_MODE" />
+        <permission name="android.permission.CHANGE_OVERLAY_PACKAGES" />
+        <!-- Origami is the setup: it marks the device set up on first boot (decision #43). -->
+        <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+        <!-- "Hey Ori" listens on Android's hotword source: no mic indicator, yields to others (#44). -->
+        <permission name="android.permission.CAPTURE_AUDIO_HOTWORD" />
     </privapp-permissions>
+    <!-- Origami's palette on the whole OS (decision #49) uses the overlay manager's hidden
+         transaction builder: a system app needs this to call it. -->
+    <hidden-api-whitelisted-app package="com.hejitech.kiln" />
 </permissions>

@@ -44,6 +44,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            pickFirsts += "**/libonnxruntime.so"
             keepDebugSymbols += "**/libkilnmodel.so"
             // The speech model's files (libkilnstt-*.so, ONNX Runtime models, not ELF) likewise.
             keepDebugSymbols += "**/libkilnstt-*.so"
@@ -101,6 +102,7 @@ dependencies {
     implementation(libs.camera.core)
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
     // On-phone speech to text (Moonshine v2 streaming, MIT): only its Transcriber, fed by Kiln's own
     // microphone loop with the bundled model (voice-model.lock); its downloader and UI aren't used.
     implementation(libs.moonshine.voice) {
@@ -108,5 +110,8 @@ dependencies {
         exclude(group = "androidx.work")
         exclude(group = "com.google.android.material")
     }
+    // "Hey Ori" (decision #44): the wake word's three small ONNX models. Same version as the ONNX
+    // Runtime inside Moonshine's library, so the two share one libonnxruntime.so (pickFirsts).
+    implementation(libs.onnxruntime.android)
     testImplementation(libs.junit)
 }

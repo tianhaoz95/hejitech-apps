@@ -1,5 +1,7 @@
 package com.hejitech.kiln.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import android.webkit.WebView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -9,6 +11,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,10 +60,11 @@ import kotlinx.coroutines.delay
 
 /** The bar over Plugins, Activity and Settings: back to Home, where you are, the agent's state, live use. */
 @Composable
-fun SystemStrip(kiln: Kiln, title: String, onBack: () -> Unit) {
+fun SystemStrip(kiln: Kiln, title: String, onBack: () -> Unit, width: androidx.compose.ui.unit.Dp = 760.dp) {
     val status by kiln.runtime.status.collectAsState()
     val model by kiln.runtime.model.collectAsState()
-    Column(Modifier.fillMaxWidth().background(K.bg)) {
+    // Lined up with the screen's content, which wide screens centre (readable()).
+    Column(Modifier.fillMaxWidth().background(K.bg)) { Column(Modifier.readable(width)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = K.text, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onBack).padding(horizontal = 12.dp, vertical = 2.dp))
             Text(title, color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
@@ -69,6 +74,7 @@ fun SystemStrip(kiln: Kiln, title: String, onBack: () -> Unit) {
             Text(model ?: statusText(status), style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
         LiveUse(kiln, Modifier.padding(start = 14.dp, bottom = 6.dp))
+        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(K.line))
     }
 }
@@ -128,15 +134,18 @@ fun StatusDot(s: RuntimeStatus) {
 fun ApprovalSheet(a: Approval, onAnswer: (String?) -> Unit) {
     Box(Modifier.fillMaxSize().background(K.scrim).clickable(enabled = false) {}, contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel)
+            Modifier.readable(600.dp).padding(10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel)
                 .border(1.dp, K.ember.copy(alpha = 0.6f), RoundedCornerShape(18.dp)).padding(18.dp),
         ) {
             Text("KILN · ${a.who.uppercase()}", color = K.ember, fontFamily = K.mono, fontSize = 11.sp, letterSpacing = 1.sp)
             Spacer(Modifier.height(8.dp))
             Text(a.title, color = K.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            a.details.forEach { d ->
-                Spacer(Modifier.height(6.dp))
-                Row { Text("·  ", color = K.dim); Text(d, color = K.dim, fontSize = 14.sp) }
+            // Details can be long (a plan to approve): they scroll, the choices stay in reach.
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                a.details.forEach { d ->
+                    Spacer(Modifier.height(6.dp))
+                    Row { Text("·  ", color = K.dim); Text(d, color = K.dim, fontSize = 14.sp) }
+                }
             }
             a.toggle?.let { t ->
                 var on by remember(a.id) { mutableStateOf(t.value) }
@@ -256,3 +265,10 @@ private fun inline(s: String): AnnotatedString = buildAnnotatedString {
         if (li < lines.lastIndex) append('\n')
     }
 }
+
+/**
+ * Wide screens (the tablet): content held to a readable width and centred, instead of lines and
+ * switches stretched across the whole screen. On a phone it changes nothing.
+ */
+fun Modifier.readable(max: androidx.compose.ui.unit.Dp = 760.dp): Modifier =
+    this.fillMaxWidth().wrapContentWidth(androidx.compose.ui.Alignment.CenterHorizontally).widthIn(max = max).fillMaxWidth()

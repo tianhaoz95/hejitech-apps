@@ -1,10 +1,16 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.hejitech.kiln.ui
 
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
@@ -47,6 +54,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
@@ -124,6 +133,10 @@ fun HomeScreen(
     onActivity: () -> Unit,
     onSettings: () -> Unit,
     onEdit: () -> Unit,
+    /** Where the ask bar is (root coordinates): the conversation sheet grows out of it. */
+    onAskBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    /** Long press on a plugin: its sheet (open, versions, remove). */
+    onPluginMenu: (String) -> Unit = {},
 ) {
     val facts by kiln.facts.facts.collectAsState()
     val choices by kiln.home.choices.collectAsState()
@@ -135,8 +148,58 @@ fun HomeScreen(
     val plugins = remember(changes, choices) { homePlugins(kiln, choices.opened) }
     val shown = plugins.filter { it.id !in choices.hidden }
 
-    Column(Modifier.fillMaxSize().background(homeBrush)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(homeBrush)) {
+    // Tablets and unfolded phones: one row of widgets, a grid of plugins instead of the carousel,
+    // and everything held to a readable width.
+    val wide = maxWidth >= 600.dp
+    // A tablet in landscape: two panes, the phone's own things on the left and what Origami made
+    // on the right, filling the screen's width instead of one tall column with nothing below it.
+    val twoPane = maxWidth >= 900.dp && maxWidth > maxHeight * 1.25f
+    if (twoPane) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.weight(1f).widthIn(max = 1400.dp).fillMaxWidth().padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Column(Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Row(Modifier.fillMaxWidth().padding(top = 18.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 72.sp, fontWeight = FontWeight.Light, letterSpacing = (-2.5).sp, lineHeight = 74.sp)
+                            Text(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), color = K.dim, fontSize = 16.sp)
+                            facts.alarm?.let {
+                                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Outlined.Alarm, null, tint = K.dim, modifier = Modifier.size(14.dp)); Text(" $it", color = K.dim, fontSize = 14.sp)
+                                }
+                            }
+                        }
+                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            StatusDot(status)
+                            RoundIcon(Icons.Outlined.ShowChart, "Activity", onActivity)
+                            RoundIcon(Icons.Outlined.Settings, "Settings", onSettings)
+                        }
+                    }
+                    LiveUse(kiln, Modifier.padding(start = 4.dp, top = 6.dp))
+                    Spacer(Modifier.height(18.dp))
+                    FixedWidgets(kiln, facts, choices.fixed, stacked = true)
+                    Spacer(Modifier.height(16.dp))
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.AutoAwesome, null, tint = K.ember, modifier = Modifier.size(14.dp))
+                        Text(" Made by Origami", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text("Edit", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onEdit).padding(6.dp))
+                    }
+                    if (shown.isEmpty()) NothingMade(status, onAsk)
+                    else PluginBoard(kiln, shown, now.longValue, (this@BoxWithConstraints.maxHeight - 190.dp).coerceIn(260.dp, 520.dp), onOpenPlugin, onPluginMenu)
+                    if (plugins.isNotEmpty()) Dock(plugins.take(8), onOpenPlugin, onAll, onPluginMenu, packed = true)
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+            Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = 12.dp)) {
+                AskBar(kiln, status, onAsk, onSend, onAskBounds)
+            }
+        }
+        return@BoxWithConstraints
+    }
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f).widthIn(max = 1040.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 28.dp else 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 60.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp, lineHeight = 62.sp)
@@ -156,7 +219,7 @@ fun HomeScreen(
             }
             LiveUse(kiln, Modifier.padding(start = 4.dp, top = 6.dp))
             Spacer(Modifier.height(14.dp))
-            FixedWidgets(kiln, facts, choices.fixed)
+            FixedWidgets(kiln, facts, choices.fixed, wide)
 
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AutoAwesome, null, tint = K.ember, modifier = Modifier.size(14.dp))
@@ -164,11 +227,15 @@ fun HomeScreen(
                 Text("Edit", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onEdit).padding(6.dp))
             }
             if (shown.isEmpty()) NothingMade(status, onAsk)
-            else Carousel(kiln, shown, now.longValue, onOpenPlugin)
-            if (plugins.isNotEmpty()) Dock(plugins.take(4), onOpenPlugin, onAll)
+            else if (wide) PluginGrid(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
+            else Carousel(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
+            if (plugins.isNotEmpty()) Dock(plugins.take(if (wide) 8 else 4), onOpenPlugin, onAll, onPluginMenu)
             Spacer(Modifier.height(16.dp))
         }
-        AskBar(kiln, status, onAsk, onSend)
+        Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = if (wide) 12.dp else 0.dp)) {
+            AskBar(kiln, status, onAsk, onSend, onAskBounds)
+        }
+    }
     }
 }
 
@@ -180,7 +247,7 @@ private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Set<Fixed>) {
+private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Set<Fixed>, wide: Boolean = false, stacked: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tap: (Fact) -> Unit = { f ->
@@ -190,13 +257,30 @@ private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Se
             else -> {}
         }
     }
+    val event = facts.event?.takeIf { Fixed.Event in on }
+    val small = listOfNotNull(
+        facts.weather?.takeIf { Fixed.Weather in on }?.let { it to Icons.Outlined.WbCloudy },
+        facts.messages?.takeIf { Fixed.Messages in on }?.let { it to Icons.Outlined.ChatBubbleOutline },
+        facts.battery?.takeIf { Fixed.Battery in on }?.let { it to Icons.Outlined.BatteryStd },
+    )
+    // The landscape tablet's left pane: one under another, each the pane's width, so nothing is cut.
+    if (stacked) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            event?.let { WidgetCard(it, Icons.Outlined.Event, wide = true, modifier = Modifier.fillMaxWidth()) { tap(it) } }
+            small.forEach { (f, icon) -> WidgetCard(f, icon, wide = true, modifier = Modifier.fillMaxWidth()) { tap(f) } }
+        }
+        return
+    }
+    // Wide: the calendar and the small widgets share one row, all the same height.
+    if (wide) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            event?.let { WidgetCard(it, Icons.Outlined.Event, wide = true, modifier = Modifier.weight(2f).fillMaxHeight()) { tap(it) } }
+            small.forEach { (f, icon) -> WidgetCard(f, icon, wide = false, modifier = Modifier.weight(1f).fillMaxHeight()) { tap(f) } }
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (Fixed.Event in on) facts.event?.let { WidgetCard(it, Icons.Outlined.Event, wide = true, modifier = Modifier.fillMaxWidth()) { tap(it) } }
-        val small = listOfNotNull(
-            facts.weather?.takeIf { Fixed.Weather in on }?.let { it to Icons.Outlined.WbCloudy },
-            facts.messages?.takeIf { Fixed.Messages in on }?.let { it to Icons.Outlined.ChatBubbleOutline },
-            facts.battery?.takeIf { Fixed.Battery in on }?.let { it to Icons.Outlined.BatteryStd },
-        )
+        event?.let { WidgetCard(it, Icons.Outlined.Event, wide = true, modifier = Modifier.fillMaxWidth()) { tap(it) } }
         if (small.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             small.forEach { (f, icon) -> WidgetCard(f, icon, wide = false, modifier = Modifier.weight(1f)) { tap(f) } }
         }
@@ -231,7 +315,7 @@ private fun WidgetCard(f: Fact, icon: ImageVector, wide: Boolean, modifier: Modi
 
 /** The plugin used last runs live; the rest are glance cards. Swipe sideways. */
 @Composable
-private fun Carousel(kiln: Kiln, shown: List<HomePlugin>, now: Long, onOpenPlugin: (String) -> Unit) {
+private fun Carousel(kiln: Kiln, shown: List<HomePlugin>, now: Long, onOpenPlugin: (String) -> Unit, onMenu: (String) -> Unit) {
     val pager = rememberPagerState { shown.size }
     LaunchedEffect(shown.first().id) { pager.scrollToPage(0) }
     HorizontalPager(
@@ -243,7 +327,7 @@ private fun Carousel(kiln: Kiln, shown: List<HomePlugin>, now: Long, onOpenPlugi
         modifier = Modifier.fillMaxWidth().height(250.dp),
     ) { i ->
         val p = shown[i]
-        if (i == 0) LiveCard(kiln, p, onOpenPlugin) else GlanceCard(p, now, Modifier.fillMaxSize()) { onOpenPlugin(p.id) }
+        if (i == 0) LiveCard(kiln, p, onOpenPlugin, onMenu) else GlanceCard(p, now, Modifier.fillMaxSize(), onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }
     }
     if (shown.size > 1) Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
         repeat(shown.size) { i ->
@@ -253,12 +337,48 @@ private fun Carousel(kiln: Kiln, shown: List<HomePlugin>, now: Long, onOpenPlugi
     } else Spacer(Modifier.height(12.dp))
 }
 
+/** Wide screens: the plugin used last runs live and large, the others' glances three to a row. */
 @Composable
-private fun LiveCard(kiln: Kiln, p: HomePlugin, onOpenPlugin: (String) -> Unit) {
+private fun PluginGrid(kiln: Kiln, shown: List<HomePlugin>, now: Long, onOpenPlugin: (String) -> Unit, onMenu: (String) -> Unit) {
+    Box(Modifier.fillMaxWidth().height(400.dp)) { LiveCard(kiln, shown.first(), onOpenPlugin, onMenu) }
+    shown.drop(1).chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            row.forEach { p -> GlanceCard(p, now, Modifier.weight(1f).fillMaxHeight().heightIn(min = 150.dp), onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) } }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+/**
+ * Landscape tablet: the plugin used last runs live beside a column of the next two glances, sized
+ * to the screen's height ([height]), and the rest three to a row below.
+ */
+@Composable
+private fun PluginBoard(kiln: Kiln, shown: List<HomePlugin>, now: Long, height: androidx.compose.ui.unit.Dp, onOpenPlugin: (String) -> Unit, onMenu: (String) -> Unit) {
+    val side = shown.drop(1).take(2)
+    Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.weight(if (side.isEmpty()) 1f else 1.7f).fillMaxHeight()) { LiveCard(kiln, shown.first(), onOpenPlugin, onMenu) }
+        if (side.isNotEmpty()) Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            side.forEach { p -> GlanceCard(p, now, Modifier.weight(1f).fillMaxWidth(), onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) } }
+            if (side.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    shown.drop(3).chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            row.forEach { p -> GlanceCard(p, now, Modifier.weight(1f).fillMaxHeight().heightIn(min = 140.dp), onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) } }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+@Composable
+private fun LiveCard(kiln: Kiln, p: HomePlugin, onOpenPlugin: (String) -> Unit, onMenu: (String) -> Unit) {
     val v = p.state.currentVersion!!
     Column(Modifier.fillMaxSize().paper(16.dp, K.panel)) {
-        SurfaceView(kiln, "https://${p.id}.p.kiln.local/v${v.version}/${v.manifest.entry}", Modifier.fillMaxWidth().weight(1f))
-        Row(Modifier.fillMaxWidth().clickable { onOpenPlugin(p.id) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        SurfaceView(kiln, "https://${p.id}.p.kiln.local/v${v.version}/${v.manifest.entry}?surface=card", Modifier.fillMaxWidth().weight(1f))
+        Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${p.manifest.icon} ${p.manifest.name}", color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("live · open ↗", color = K.dim, fontSize = 12.sp)
         }
@@ -267,10 +387,10 @@ private fun LiveCard(kiln: Kiln, p: HomePlugin, onOpenPlugin: (String) -> Unit) 
 
 /** A plugin's glance, drawn by Kiln: plain text under the plugin's own icon and name. */
 @Composable
-fun GlanceCard(p: HomePlugin, now: Long, modifier: Modifier, onClick: () -> Unit) {
+fun GlanceCard(p: HomePlugin, now: Long, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val tint = pluginTint(p.id)
     val g = p.glance
-    Column(modifier.paper(16.dp).clickable(onClick = onClick).padding(16.dp)) {
+    Column(modifier.paper(16.dp).combinedClickable(onLongClick = onLongClick, onClick = onClick).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(p.manifest.icon, fontSize = 18.sp)
             Text("  ${p.manifest.name}", color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -307,10 +427,11 @@ private fun NothingMade(status: RuntimeStatus, onAsk: () -> Unit) {
 }
 
 @Composable
-private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAll: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAll: () -> Unit, onMenu: (String) -> Unit, packed: Boolean = false) {
+    // [packed]: side by side from the left (a wide pane), not spread across it.
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = if (packed) Arrangement.spacedBy(12.dp) else Arrangement.SpaceEvenly) {
         plugins.forEach { p ->
-            Box(Modifier.size(56.dp).paper(14.dp).clickable { onOpenPlugin(p.id) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).paper(14.dp).combinedClickable(onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }, contentAlignment = Alignment.Center) {
                 Text(p.manifest.icon, fontSize = 26.sp)
             }
         }
@@ -321,12 +442,13 @@ private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAl
 }
 
 @Composable
-private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend: (String) -> Unit) {
+private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend: (String) -> Unit, onBounds: (androidx.compose.ui.geometry.Rect) -> Unit) {
     val voice = rememberVoiceDraft(kiln, "home")
     val rec = voice.recording
     val drafting = voice.value.text.isNotEmpty()
     androidx.activity.compose.BackHandler(enabled = rec != null || drafting) { if (rec != null) voice.cancel() else voice.clear() }
-    val bar = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).paper(18.dp)
+    val bar = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+        .onGloballyPositioned { onBounds(it.boundsInRoot()) }.paper(18.dp)
     when {
         // Listening: the bar is the recorder, the words typing themselves in above the wave.
         rec != null || voice.finishing -> Column(
@@ -334,7 +456,7 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LiveText(if (voice.finishing || rec == null) voice.value.text else joinDraft(voice.value.text, rec.text), "Listening…", 17.sp, Modifier.padding(end = 6.dp))
-            RecordingRow(rec, voice.finishing, onCancel = voice::cancel, onDone = voice::done)
+            RecordingRow(rec, voice.finishing, onCancel = voice::cancel, onDone = voice::done, stage = voice.stage)
         }
         // Heard: the words stay in the bar, editable, until they're sent.
         drafting -> Column(
@@ -358,10 +480,16 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
             }
         }
         else -> Row(
-            bar.clickable(onClick = onAsk).padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
+            bar.clickable(onClick = onAsk).padding(start = 8.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.AutoAwesome, null, tint = K.dim, modifier = Modifier.size(18.dp))
+            // The same "+" as the conversation's composer (decision #48): it opens the conversation with
+            // the attach sheet up, since what's attached goes with a message there.
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).border(1.dp, K.line, CircleShape)
+                    .clickable { AttachRequest.open.value = true; onAsk() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Add, "Attach", tint = K.text, modifier = Modifier.size(20.dp)) }
             Text(
                 when (status) { RuntimeStatus.Working -> "  Working…"; RuntimeStatus.NeedsModel -> "  Set up a model to start"; else -> "  Ask or build anything" },
                 color = K.dim, fontSize = 16.sp, modifier = Modifier.weight(1f),

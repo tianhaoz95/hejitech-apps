@@ -5,7 +5,10 @@ import android.util.Log
 import com.hejitech.kiln.broker.Approvals
 import com.hejitech.kiln.broker.Choice
 import com.hejitech.kiln.core.acp.AcpClient
+import com.hejitech.kiln.core.acp.AcpCommand
+import com.hejitech.kiln.core.acp.AcpImage
 import com.hejitech.kiln.core.acp.AcpUpdate
+import com.hejitech.kiln.core.acp.ConfigOption
 import com.hejitech.kiln.core.acp.HttpMcpServer
 import com.hejitech.kiln.core.acp.KilnJson
 import com.hejitech.kiln.core.acp.PermissionRequest
@@ -35,6 +38,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.zip.ZipInputStream
 
@@ -77,6 +84,9 @@ class AgentRuntime(
     private val connectorNames: () -> Collection<String> = { emptyList() },
 ) : AgentHost {
     private val quick = QuickLane(phone, quickTools)
+
+    /** Reads the quick lane's prompt back into the on-phone model's cache (the lock screen's composer evicts it). */
+    suspend fun warmQuickLane() = quick.warm()
     /** What the quick lane did since the main agent's last turn; told to it on that turn. */
     private val quickNotes = mutableListOf<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -93,10 +103,22 @@ class AgentRuntime(
     val timeline: StateFlow<Timeline> = _timeline.asStateFlow()
     private val _model = MutableStateFlow<String?>(null)
     val model: StateFlow<String?> = _model.asStateFlow()
+    private val _options = MutableStateFlow<List<ConfigOption>>(emptyList())
+    /** The conversation's model and reasoning effort, as dsh offers them (decision #35); empty without dsh. */
+    val options: StateFlow<List<ConfigOption>> = _options.asStateFlow()
+    private val _commands = MutableStateFlow<List<AcpCommand>>(emptyList())
+    /** The slash commands this conversation runs (dsh's, through Kiln's dsh-acp patch, decision #36). */
+    val commands: StateFlow<List<AcpCommand>> = _commands.asStateFlow()
+    private val _seesImages = MutableStateFlow(false)
+    /** The main model takes photos (dsh said so in `initialize`): the conversation offers to attach them. */
+    val seesImages: StateFlow<Boolean> = _seesImages.asStateFlow()
     private val _openPlugin = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val openPluginRequests: SharedFlow<String> = _openPlugin.asSharedFlow()
 
     private var process: Process? = null
+    /** The local server's models and whether each sees images (photo button follows the chosen one). */
+    @Volatile private var localModels: Map<String, Boolean> = emptyMap()
+    @Volatile private var initialSeesImages = false
     private var acp: AcpClient? = null
     @Volatile private var sessionId: String? = null
     private val lifecycle = Mutex()
@@ -129,6 +151,7 @@ class AgentRuntime(
             val sid = settings.lastSessionId?.takeIf { it.startsWith(PHONE_SESSION) } ?: newPhoneSession()
             sessionId = sid
             _model.value = "${PhoneModel.LABEL} · on this phone"
+            _options.value = emptyList()
             _timeline.value = loadConversation(sid) ?: Timeline()
             _status.value = RuntimeStatus.Ready
             return
@@ -137,7 +160,11 @@ class AgentRuntime(
             install()
             _status.value = RuntimeStatus.Starting
             prepareWorkspace()
-            val p = spawn(model)
+            val vision = model.provider == "kiln-local" && withContext(Dispatchers.IO) { Vision.local(model.localUrl, model.localModel) }
+            // Every local model, so the conversation can switch between them without a restart.
+            localModels = if (model.provider == "kiln-local" || model.localUrl.isNotBlank())
+                withContext(Dispatchers.IO) { Vision.localModels(model.localUrl) }.toMap() else emptyMap()
+            val p = spawn(model, vision, localModels)
             process = p
             val client = AcpClient(
                 p.inputStream, p.outputStream, scope,
@@ -148,6 +175,8 @@ class AgentRuntime(
             acp = client
             client.start()
             client.initialize()
+            initialSeesImages = client.imagePrompts
+            _seesImages.value = client.imagePrompts
             openSession(client, resume = settings.lastSessionId)
             _status.value = RuntimeStatus.Ready
         } catch (t: Throwable) {
@@ -164,13 +193,17 @@ class AgentRuntime(
             ?: client.newSession(workspace.absolutePath, servers)
         sessionId = s.sessionId
         settings.lastSessionId = s.sessionId
-        _model.value = s.modelLabel
+        setOptions(s.options)
+        _commands.value = client.commands[s.sessionId].orEmpty()
         _timeline.value = loadConversation(s.sessionId) ?: Timeline()
     }
 
     private fun newPhoneSession() = "$PHONE_SESSION${System.currentTimeMillis()}".also { settings.lastSessionId = it }
 
     private fun stopLocked() {
+        _seesImages.value = false
+        _options.value = emptyList()
+        _commands.value = emptyList()
         acp?.close(); acp = null
         process?.destroy(); process = null
         if (_status.value !is RuntimeStatus.Failed && _status.value !is RuntimeStatus.NeedsModel) _status.value = RuntimeStatus.Stopped
@@ -185,13 +218,19 @@ class AgentRuntime(
 
     // --- conversation ---
 
-    fun prompt(text: String) {
+    /** A line in the conversation from Origami itself (not the agent). */
+    fun notice(text: String, error: Boolean = false) { _timeline.update { it.withNotice(text, error = error) } }
+
+    /** Sends [text] and any [photos] (JPEGs from [Photos.prepare]); photos always go to the main model. */
+    fun prompt(text: String, photos: List<File> = emptyList(), attached: List<Attachment> = emptyList()) {
         val sid = sessionId ?: return
-        _timeline.update { it.withUser(text) }
+        val docs = attached.filter { it !is Attachment.Photo }
+        _timeline.update { it.withUser(text, photos.map { it.absolutePath }, docs.map { it.label }) }
         save()
         _status.value = RuntimeStatus.Working
         val phoneUp = phone.status.value.let { it == PhoneModelStatus.Ready || it == PhoneModelStatus.Warming }
-        val lane = Router.lane(text, phoneModel = phoneUp, mainModel = acp != null, connectors = connectorNames())
+        val lane = if (photos.isNotEmpty() || docs.isNotEmpty() || isCommand(text)) Lane.Main
+            else Router.lane(text, phoneModel = phoneUp, mainModel = acp != null, connectors = connectorNames())
         promptJob = scope.launch {
             try {
                 if (lane == Lane.Phone) {
@@ -211,10 +250,14 @@ class AgentRuntime(
                     _timeline.update { it.withNotice("That needs the main model, which can build plugins: add a DeepSeek API key or a local endpoint in Settings.") }
                     return@launch
                 }
-                val notes = quickNotes.toList().also { quickNotes.clear() }
-                val sent = if (notes.isEmpty()) text else
-                    "(Since your last turn, Origami's on-phone model handled: ${notes.joinToString("; ")})\n\n$text"
-                val stop = client.prompt(sid, sent)
+                // A command must stay the first thing in the prompt: the quick lane's notes wait for the next turn.
+                val command = isCommand(text)
+                val notes = if (command) emptyList() else quickNotes.toList().also { quickNotes.clear() }
+                val withFiles = listOf(text, Attachments.note(docs)).filter { it.isNotBlank() }.joinToString("\n\n")
+                val sent = if (notes.isEmpty()) withFiles else
+                    "(Since your last turn, Origami's on-phone model handled: ${notes.joinToString("; ")})\n\n$withFiles"
+                val images = withContext(Dispatchers.IO) { photos.map { AcpImage("image/jpeg", Photos.base64(it)) } }
+                val stop = client.prompt(sid, sent, images)
                 if (stop == "max_tokens") _timeline.update { it.withNotice("Stopped: the reply hit the model's length limit.") }
                 if (stop == "refusal") _timeline.update { it.withNotice("The model declined to answer.") }
             } catch (t: Throwable) {
@@ -224,6 +267,12 @@ class AgentRuntime(
                 save()
             }
         }
+    }
+
+    /** `/name …` where dsh runs `name`: always the main agent (the quick lane knows no commands). */
+    private fun isCommand(text: String): Boolean {
+        val name = Regex("^/([a-z][a-z0-9_-]*)(?=\\s|$)").find(text)?.groupValues?.get(1) ?: return false
+        return _commands.value.any { it.name == name }
     }
 
     fun cancel() {
@@ -248,6 +297,39 @@ class AgentRuntime(
         }
     }
 
+    /**
+     * Changes this conversation's model or reasoning effort ([configId] `model` | `reasoning_effort`)
+     * through dsh: it applies from the next model step, is kept with the session, and needs no restart.
+     */
+    fun setOption(configId: String, value: String) {
+        val sid = sessionId ?: return
+        val client = acp ?: return
+        scope.launch {
+            try {
+                val before = _options.value.firstOrNull { it.id == configId }
+                setOptions(client.setConfigOption(sid, configId, value))
+                val after = _options.value.firstOrNull { it.id == configId }
+                if (after != null && after.current != before?.current) {
+                    _timeline.update { it.withNotice("${after.name.lowercase()} → ${after.currentName ?: after.current}") }
+                    save()
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "set $configId", t)
+                _timeline.update { it.withNotice("Couldn't change the ${configId.replace('_', ' ')}: ${t.message}", error = true) }
+            }
+        }
+    }
+
+    private fun setOptions(options: List<ConfigOption>) {
+        _options.value = options
+        _model.value = com.hejitech.kiln.core.acp.AcpClient.modelLabel(options)
+        // The photo button follows the chosen model: dsh's `promptCapabilities.image` is only read
+        // once, at initialize, for the model the runtime started with.
+        val current = options.firstOrNull { it.id == "model" }?.current ?: return
+        val route = runCatching { KilnJson.parseToJsonElement(current).jsonArray.map { it.jsonPrimitive.content } }.getOrNull() ?: return
+        _seesImages.value = if (route.firstOrNull() == "kiln-local") localModels[route.last()] ?: initialSeesImages else false
+    }
+
     /** Runs [block] once the runtime is ready (used by debug launch extras). */
     fun whenReady(after: Job? = null, block: () -> Unit) {
         scope.launch {
@@ -263,6 +345,8 @@ class AgentRuntime(
     fun requestFromPlugin(pluginName: String, text: String) = prompt("[$pluginName] $text")
 
     private fun onUpdate(u: AcpUpdate) {
+        if (u is AcpUpdate.ConfigOptions) { setOptions(u.options); return }
+        if (u is AcpUpdate.Commands) { _commands.value = u.commands; return }
         _timeline.update { it.apply(u) }
         if (u is AcpUpdate.ToolCallUpdate && u.status == "completed") save()
     }
@@ -271,7 +355,9 @@ class AgentRuntime(
         val choices = req.options.map { o ->
             Choice(o.id, o.name.ifBlank { o.kind.replace('_', ' ') }, primary = o.kind == "allow_once", destructive = o.kind.startsWith("reject"))
         }
-        val details = listOfNotNull(req.input?.toString()?.take(400))
+        // A question's detail (the plan /plan asks to approve, decision #36) is shown as text, at length.
+        val detail = ((req.input as? JsonObject)?.get("detail") as? JsonPrimitive)?.content
+        val details = listOfNotNull(detail?.take(4000) ?: req.input?.toString()?.take(400))
         return approvals.ask("Origami agent", req.title, details, choices)
     }
 
@@ -362,7 +448,7 @@ class AgentRuntime(
         if (logFile.length() > 2_000_000) logFile.renameTo(File(logFile.parentFile, "runtime.log.1"))
     }
 
-    private fun spawn(model: ModelSettings): Process {
+    private fun spawn(model: ModelSettings, vision: Boolean, locals: Map<String, Boolean>): Process {
         val libDir = context.applicationInfo.nativeLibraryDir
         // As the system (phase 2, aosp/) node is an executable system binary; as an app it ships
         // in the APK's native libraries. Either way its libraries are in libDir.
@@ -385,6 +471,13 @@ class AgentRuntime(
         env["TMPDIR"] = context.cacheDir.absolutePath
         env["NODE_ENV"] = "production"
         env.putAll(model.env())
+        env["KILN_LOCAL_VISION"] = if (vision) "1" else "0"
+        env["KILN_LOCAL_MODELS"] = KilnJson.encodeToString(
+            kotlinx.serialization.json.JsonArray.serializer(),
+            kotlinx.serialization.json.JsonArray(locals.map { (id, sees) ->
+                JsonObject(mapOf("id" to JsonPrimitive(id), "vision" to JsonPrimitive(sees)))
+            }),
+        )
         pb.redirectError(ProcessBuilder.Redirect.appendTo(logFile))
         return pb.start()
     }

@@ -22,6 +22,14 @@ The `kiln` MCP server gives you the phone:
 Keep answers short: this is a phone. Use the tools instead of telling the person how to do
 something themselves; there is nowhere else for them to go.
 
+## The lock screen
+
+The lock screen is a ranked stack: the first thing is drawn big, the next two as cards, the rest
+as rows. The phone orders it by itself as things change. `lock_sources` shows what it can show
+(locked-safe text only) and the current order; `lock_compose` sets the order, and can pin
+something on top until a time (at most 48 hours), e.g. "keep my flight on the lock screen until I
+land". A plugin reaches the lock screen through its glance (`kiln.glance`), as `glance:<id>`.
+
 ## The terminal (when `terminal_*` tools are listed)
 
 You have a Linux terminal: Alpine Linux in Origami Terminal, a separate sandboxed app. Use it for
@@ -113,13 +121,54 @@ No capability needed. Publish one on first load too, so the card isn't empty.
 Optionally define `window.kilnSelfTest = async () => { … }`: Origami runs it during the install test
 (with mocked capabilities); throw to fail the install.
 
-### Design
+### Design: plugins are part of Origami
 
-Phone-first: full-height layout, 16px+ text, large touch targets, system fonts. Origami has a light
-and a dark theme and the surface's `prefers-color-scheme` follows it: support both with CSS
-variables and `@media (prefers-color-scheme: light)`. The look is folded paper: flat
-white (light) or navy (dark) cards on a sky ground, no gradients or glow, a crisp 3px darker "fold" shadow under
-cards, corners 14px. Dark: background `#0F1A30`, cards `#1B2A47`, text `#EAF0F7`, accent coral `#F2735A`. Light:
-background `#EAF2FA`, cards `#FFFFFF`, text `#1B2638`, accent coral `#D9543E`. The surface fills the screen below Origami's
-system strip; include your own back/close control that calls `kiln.close()`. Make it work offline
-(no network unless it's the point).
+A plugin is not an app with its own brand: it is a piece of the OS and must look like Origami's own
+screens. Origami links its kit, `https://kit.kiln.local/origami.css`, into every page before your
+styles, and sets the theme on `<html data-theme="light|dark">`. When the person switches Light/Dark,
+the page changes in place (no reload).
+
+Rules:
+- **Use the kit's classes and variables; never hard-code a colour, font or shadow.** Colours are
+  `var(--o-bg)` `--o-paper` (cards) `--o-paper-2` `--o-line` `--o-text` `--o-dim` `--o-faint`
+  `--o-accent` (coral: actions) `--o-on-accent` `--o-tint` (this plugin's own colour, the one Home
+  draws its glance in: big numbers, progress) `--o-ok` `--o-bad` `--o-warn`. Don't write
+  `@media (prefers-color-scheme)`, and don't load your own fonts.
+- **No title bar and no close button.** Origami draws the plugin's name, icon and ✕ above it.
+  Start with the content. Lead with what matters right now, often one `o-big` number.
+- **It runs in three sizes:** full screen (phone, or a tablet up to 1100px wide), the conversation
+  (about 300px tall), and Home's live card (as small as 250px tall: the kit shrinks `o-big`,
+  `o-ring` and padding there and hides `.o-hide-small`). Put everything in `<main class="o-page">`.
+- Text 16px+, touch targets 48px+ (the kit's controls already are), one `primary` button per screen,
+  sentence case, no emoji in buttons, no gradients, glow or custom shadows. Cards are paper:
+  `o-card` (with its fold shadow) on the `--o-bg` ground.
+- Drawing on a `<canvas>` or in SVG: read colours with `kiln.color('tint')`, `kiln.color('text')`, …
+  and redraw in `kiln.onTheme(t => …)`.
+
+The kit:
+
+```html
+<main class="o-page">
+  <div class="o-label">Steeping</div>                       <!-- section name, coral -->
+  <div class="o-card o-center">
+    <div class="o-ring" style="--value:.6"><span class="o-big">2:24</span></div>
+    <div class="o-sub">Green tea · 4 min</div>
+  </div>
+  <div class="o-seg"><button aria-pressed="true">Green</button><button>Black</button><button>Herbal</button></div>
+  <div class="o-list">
+    <label class="o-item"><input type="checkbox" class="o-check"><div class="o-grow"><div>Oat milk</div><div class="o-faint">2 cartons</div></div></label>
+    <div class="o-item"><div class="o-grow">Sound</div><input type="checkbox" class="o-switch" checked></div>
+  </div>
+  <div class="o-row wrap"><button class="o-chip" aria-pressed="true">Today</button><button class="o-chip">Week</button></div>
+  <div class="o-progress"><span style="--value:62%"></span></div>
+  <input placeholder="Add an item">
+  <button class="o-btn primary big block o-bottom">Start</button>
+</main>
+```
+
+Also: `o-title` `o-sub` `o-dim` `o-faint` `o-value` (a smaller tinted number) `o-mono` · `o-btn`
+(+ `primary` `quiet` `danger` `block` `big` `small` `round`) · `o-card` (+ `flat` `tap`) · `o-grid`
+(cards that fill a tablet) `o-stack` `o-row` `o-grow` `o-center` `o-bottom` · `o-badge` ·
+`o-empty` (first child: an emoji, then a line of text) · `o-ok` `o-bad` `o-warn` (text colours).
+Bare `button`, `input`, `select` and `textarea` are already styled. Keep your own CSS to layout.
+Make it work offline (no network unless it's the point).

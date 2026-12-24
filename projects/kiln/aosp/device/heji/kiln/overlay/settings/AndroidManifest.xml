@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami's defaults for the system Settings provider (decision #37): read once, when a device's
+     settings are first created (every flash wipes, so every Origami image starts with them). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hejitech.kiln.overlay.settings">
+    <application android:hasCode="false" />
+    <overlay android:targetPackage="com.android.providers.settings" android:isStatic="true" android:priority="1" />
+</manifest>

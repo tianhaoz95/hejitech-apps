@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.hejitech.kiln.ui
 
 import androidx.compose.foundation.background
@@ -34,6 +36,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -57,10 +65,9 @@ import java.util.Date
 
 /** The plugins the agent built: Kiln's answer to an app drawer. */
 @Composable
-fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit) {
-    var refresh by remember { mutableIntStateOf(0) }
-    val plugins = remember(refresh) { kiln.store.list().filter { it.currentVersion != null } }
-    var details by remember { mutableStateOf<PluginState?>(null) }
+fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit, onMenu: (String) -> Unit) {
+    val changes by kiln.store.changes.collectAsState()
+    val plugins = remember(changes) { kiln.store.list().filter { it.currentVersion != null } }
     if (plugins.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
             Text("Nothing built yet", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
@@ -69,54 +76,88 @@ fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit) {
         return
     }
     Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(minSize = 104.dp), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(plugins, key = { it.id }) { p ->
                 val m = p.currentVersion!!.manifest
                 Column(
-                    Modifier.clip(RoundedCornerShape(14.dp)).clickable { onOpen(p.id) }.padding(4.dp),
+                    Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onLongClick = { onMenu(p.id) }) { onOpen(p.id) }.padding(4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).background(K.panel).border(1.dp, K.line, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
                         Text(m.icon, fontSize = 34.sp)
                     }
                     Text(m.name, color = K.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-                    Text("details", style = K.monoSmall.copy(fontSize = 10.sp), modifier = Modifier.clickable { details = p }.padding(2.dp))
+                    Text("details", style = K.monoSmall.copy(fontSize = 10.sp), modifier = Modifier.clickable { onMenu(p.id) }.padding(2.dp))
                 }
             }
         }
-        details?.let { p ->
-            PluginDetails(p, onClose = { details = null }, onRollback = { v -> kiln.store.rollback(p.id, v); details = null; refresh++ },
-                onRemove = { kiln.store.remove(p.id); kiln.home.forget(p.id); details = null; refresh++ })
+    }
+}
+
+/**
+ * A plugin's sheet, from a long press anywhere it shows (Home's cards and dock, All plugins): what
+ * it can do, its versions, open, and remove. Remove asks once more; data collections stay.
+ */
+@Composable
+fun PluginSheet(kiln: Kiln, id: String, onOpen: (String) -> Unit, onClose: () -> Unit) {
+    val changes by kiln.store.changes.collectAsState()
+    val p = remember(changes, id) { kiln.store.state(id) }
+    val cur = p?.currentVersion ?: run { LaunchedEffect(Unit) { onClose() }; return }
+    var confirm by remember(id) { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxSize().background(K.scrim.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().navigationBarsPadding().padding(10.dp).paper(22.dp)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}.padding(18.dp).testTag("plugin-sheet"),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(cur.manifest.icon, fontSize = 30.sp)
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text(cur.manifest.name, color = K.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    if (cur.manifest.description.isNotBlank()) Text(cur.manifest.description, color = K.dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text("Can", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 2.dp))
+            if (cur.approved.isEmpty()) Text("Nothing: no access to your phone or data", color = K.text, fontSize = 14.sp)
+            cur.approved.forEach { Text("· " + Capabilities.describe(it), color = K.text, fontSize = 14.sp) }
+            Text("Versions", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+            p.versions.sortedByDescending { it.version }.take(5).forEach { v ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "v${v.version}  " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(v.createdAt)),
+                        color = if (v.version == p.current) K.text else K.dim, fontFamily = K.mono, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                    )
+                    when {
+                        v.version == p.current -> Text("running", color = K.dim, fontSize = 12.sp)
+                        v.approved.isNotEmpty() || v.manifest.capabilities.isEmpty() -> Text("run this", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { kiln.store.rollback(id, v.version) })
+                        else -> Text("not approved", color = K.faint, fontSize = 12.sp)
+                    }
+                }
+            }
+            if (!confirm) Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetButton("Remove", K.bad.copy(alpha = 0.12f), K.bad, Modifier.weight(1f).testTag("plugin-remove")) { confirm = true }
+                SheetButton("Open", K.ember, K.onEmber, Modifier.weight(1f)) { onClose(); onOpen(id) }
+            } else Column(Modifier.padding(top = 18.dp)) {
+                Text("Remove ${cur.manifest.name} and all its versions? What it saved in your data collections stays.", color = K.text, fontSize = 14.sp)
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SheetButton("Keep", K.panel2, K.text, Modifier.weight(1f)) { confirm = false }
+                    SheetButton("Remove", K.bad, Color.White, Modifier.weight(1f).testTag("plugin-remove-confirm")) {
+                        kiln.store.remove(id); kiln.home.forget(id)
+                        kiln.audit.record(com.hejitech.kiln.broker.AuditEntry(System.currentTimeMillis(), "you", "plugin.remove", cur.manifest.name, "allowed", id))
+                        onClose()
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PluginDetails(p: PluginState, onClose: () -> Unit, onRollback: (Int) -> Unit, onRemove: () -> Unit) {
-    val cur = p.currentVersion!!
-    Box(Modifier.fillMaxSize().background(K.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
-        Column(Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel).clickable(enabled = false) {}.padding(18.dp)) {
-            Text("${cur.manifest.icon}  ${cur.manifest.name}", color = K.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            if (cur.manifest.description.isNotBlank()) Text(cur.manifest.description, color = K.dim, modifier = Modifier.padding(top = 4.dp))
-            Text("CAN", style = K.monoSmall, modifier = Modifier.padding(top = 14.dp))
-            if (cur.approved.isEmpty()) Text("Nothing: no access to your phone or data", color = K.text, fontSize = 14.sp)
-            cur.approved.forEach { Text("· " + Capabilities.describe(it), color = K.text, fontSize = 14.sp) }
-            Text("VERSIONS", style = K.monoSmall, modifier = Modifier.padding(top = 14.dp))
-            p.versions.sortedByDescending { it.version }.forEach { v ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "v${v.version}  " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(v.createdAt)),
-                        color = if (v.version == p.current) K.ember else K.text, fontFamily = K.mono, fontSize = 13.sp, modifier = Modifier.weight(1f),
-                    )
-                    when {
-                        v.version == p.current -> Text("running", style = K.monoSmall)
-                        v.approved.isNotEmpty() || v.manifest.capabilities.isEmpty() -> Text("run this", color = K.ember, fontFamily = K.mono, fontSize = 12.sp, modifier = Modifier.clickable { onRollback(v.version) })
-                        else -> Text("not approved", style = K.monoSmall)
-                    }
-                }
-            }
-            Text("Remove", color = K.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp).clickable(onClick = onRemove))
-        }
+private fun SheetButton(label: String, bg: Color, fg: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(46.dp).clip(RoundedCornerShape(14.dp)).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

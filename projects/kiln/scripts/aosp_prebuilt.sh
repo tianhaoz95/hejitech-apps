@@ -21,5 +21,21 @@ MODEL=apps/android/app/src/main/jniLibs/arm64-v8a/libkilnmodel.so
 cp -c "$MODEL" "$OUT/lib/arm64/" 2>/dev/null || cp "$MODEL" "$OUT/lib/arm64/"
 # The speech model (libkilnstt-*.so, voice-model.lock) is left out of the system APK the same way.
 for f in apps/android/app/src/main/jniLibs/arm64-v8a/libkilnstt-*.so; do cp -c "$f" "$OUT/lib/arm64/" 2>/dev/null || cp "$f" "$OUT/lib/arm64/"; done
+# Origami's Settings defaults (auto-rotate on, decision #37) as a static overlay APK for the prebuilt
+# route; a source build makes the same one from Android.bp (KilnSettingsOverlay).
+SDK=${ANDROID_HOME:-$HOME/Library/Android/sdk}
+BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+PLATFORM=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)
+# Also the launcher overlay: the taskbar without Android's "All apps" button (decision #47).
+mkdir -p "$OUT/overlay"
+for OVN in settings:KilnSettingsOverlay launcher:KilnLauncherOverlay; do
+  OV=aosp/device/heji/kiln/overlay/${OVN%%:*}
+  TMPO=$(mktemp -d)
+  "$BT/aapt2" compile --dir "$OV/res" -o "$TMPO/res.zip"
+  "$BT/aapt2" link -I "$PLATFORM/android.jar" --manifest "$OV/AndroidManifest.xml" -o "$TMPO/unsigned.apk" "$TMPO/res.zip"
+  "$BT/zipalign" -f 4 "$TMPO/unsigned.apk" "$TMPO/aligned.apk"
+  "$BT/apksigner" sign --v4-signing-enabled false --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out "$OUT/overlay/${OVN##*:}.apk" "$TMPO/aligned.apk"
+  rm -rf "$TMPO"
+done
 node -p 'require("./package.json").version' > "$OUT/VERSION"
 echo "prebuilt: $(du -sh "$OUT" | cut -f1) ($VARIANT, $(cat "$OUT/VERSION"), $(ls "$OUT/lib/arm64" | wc -l | tr -d ' ') libraries)"

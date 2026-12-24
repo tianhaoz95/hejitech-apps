@@ -92,6 +92,15 @@ SYS=$NM/@deepseek-ai/node-addon-system
 mkdir -p "$SYS/android"
 "$CC" --target=aarch64-linux-android26 -O2 -shared -fPIC -I"$U/include/node" "$SYS/src/flock.c" -o "$SYS/android/system.node"
 node patches/patch-flock.mjs "$SYS/lib/flock.js"
+# 3. sharp (libvips) has no Android binary; dsh reads image headers through it. A header-only
+#    stand-in lets plain JPEG/PNG photos through (what Origami sends); anything needing a decode fails.
+[[ -f "$NM/sharp/dist/index.cjs" ]] || { echo "!! sharp layout changed; update shims/sharp.cjs" >&2; exit 1; }
+cp shims/sharp.cjs "$NM/sharp/dist/index.cjs"
+printf 'export { default } from "./index.cjs";\n' > "$NM/sharp/dist/index.mjs"
+# 4. The attachment store fsyncs every directory up to `/`; an app may not open those above its data.
+node patches/patch-sync-directory.mjs "$NM/@deepseek-ai/dsh-attachment-local/lib/index.js"
+# 5. dsh-acp neither lists nor runs dsh's slash commands: advertise them and route /name prompts (#36).
+node patches/patch-acp-commands.mjs "$NM/@deepseek-ai/dsh-acp/lib/index.js"
 
 echo "== Prune what the phone never loads"
 find "$NM" \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name 'README*' -o -name 'CHANGELOG*' -o -name '*.i18n.yaml' \) -type f -delete

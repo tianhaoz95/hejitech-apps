@@ -38,6 +38,8 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -141,6 +143,27 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                 }
             }
 
+            // Voice (decision #40): what happens after ✓, each a trade of time for better words.
+            Glass(Modifier.padding(top = 14.dp)) {
+                val passes by kiln.dictation.passes.collectAsState()
+                Text("Voice", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, top = 12.dp))
+                VoiceRow(
+                    "Listen again when you stop",
+                    "Reads the whole recording once more on the phone. Better words; about a second more for every 10 seconds you spoke.",
+                    true, passes.fullPass,
+                ) { kiln.dictation.setPasses(passes.copy(fullPass = !passes.fullPass)) }
+                Divider()
+                val canTidy = s.mainReady
+                VoiceRow(
+                    "Tidy with ${if (canTidy) s.label else "the main model"}",
+                    if (canTidy) "Your main model fixes misheard names and words before you send. Sends the words to it (${if (s.cloud) "in the cloud" else "on your computer"}); adds a round trip."
+                    else "Set up a main model to fix misheard names and words.",
+                    canTidy, passes.tidy,
+                ) { kiln.dictation.setPasses(passes.copy(tidy = !passes.tidy)) }
+                Divider()
+                WakeRows(kiln)
+            }
+
             Glass(Modifier.padding(top = 14.dp)) {
                 Text("Look", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, top = 12.dp))
                 Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -156,6 +179,15 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                 }
                 Divider()
                 ListRow(Icons.Outlined.GridView, "Edit Home", onEditHome) { Chevron() }
+                Divider()
+                // The lock screen (decision #38): the ranked stack over Android's own lock.
+                val lockOn by kiln.lock.enabled.collectAsState()
+                val titles by kiln.lock.eventTitles.collectAsState()
+                ListRow(Icons.Outlined.Lock, "Lock screen", { kiln.lock.setEnabled(!lockOn) }) { Switch(lockOn) }
+                if (lockOn) {
+                    Divider()
+                    ListRow(Icons.Outlined.Event, "Show event titles while locked", { kiln.lock.setEventTitles(!titles) }) { Switch(titles) }
+                }
                 Divider()
                 ListRow(Icons.Outlined.ChatBubbleOutline, "New conversation", { kiln.runtime.newConversation(); restarted = true }) {
                     if (restarted) Text("Started", color = K.dim, fontSize = 13.sp)
@@ -308,6 +340,20 @@ private fun TerminalRow(s: ModelSettings, installed: Boolean, onToggle: () -> Un
             )
         }
         Box(Modifier.alpha(if (installed) 1f else 0.4f)) { Switch(installed && s.terminal) }
+    }
+}
+
+@Composable
+private fun VoiceRow(title: String, note: String, available: Boolean, on: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().then(if (available) Modifier.clickable(onClick = onToggle) else Modifier).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = if (available) K.text else K.dim, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+            Text(note, color = K.dim, fontSize = 12.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Box(Modifier.alpha(if (available) 1f else 0.4f)) { Switch(available && on) }
     }
 }
 
@@ -470,4 +516,52 @@ private fun ConnectorsSheet(kiln: Kiln, onClose: () -> Unit, onRestart: () -> Un
             .clickable { if (changed) onRestart() else onClose() }.padding(vertical = 13.dp),
     )
     Text("Tokens stay on this phone, encrypted. The agent sees each tool as mcp__<connector>__<tool>.", color = K.faint, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+}
+
+/** "Hey Ori" (decision #44): the switch, what the listener is doing, and its knobs once it's on. */
+@Composable
+private fun WakeRows(kiln: Kiln) {
+    val w by kiln.wake.settings.collectAsState()
+    val status by kiln.wake.status.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val available = kiln.wake.available
+    fun set(n: com.hejitech.kiln.wake.WakeSettings) { scope.launch { kiln.wake.set(n) } }
+    val state = when (val st = status) {
+        com.hejitech.kiln.wake.WakeStatus.Listening -> "Listening now."
+        is com.hejitech.kiln.wake.WakeStatus.Paused -> "Paused: ${st.why}."
+        is com.hejitech.kiln.wake.WakeStatus.Unavailable -> st.why + "."
+        com.hejitech.kiln.wake.WakeStatus.Off -> null
+    }
+    VoiceRow(
+        "Listen for \"hey Ori\"",
+        if (!available) "This build doesn't have the \"hey Ori\" model yet."
+        else listOfNotNull(
+            "Say \"hey Ori\" and what you need; it sends when you stop. Heard only on this device, at some cost in battery.",
+            if (w.enabled) state else null,
+        ).joinToString(" "),
+        available, w.enabled,
+    ) { set(w.copy(enabled = !w.enabled)) }
+    if (!w.enabled || !available) return
+    Divider()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text("Sensitivity", color = K.text, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+            Text("Higher hears you from further away, and wakes by mistake more often.", color = K.dim, fontSize = 12.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, K.line, RoundedCornerShape(12.dp))) {
+            com.hejitech.kiln.core.wake.WakeSensitivity.entries.forEach { e ->
+                val on = w.sensitivity == e
+                Text(
+                    e.label, color = if (on) K.onEmber else K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.background(if (on) K.ember else Color.Transparent).clickable { set(w.copy(sensitivity = e)) }.padding(horizontal = 11.dp, vertical = 7.dp),
+                )
+            }
+        }
+    }
+    Divider()
+    VoiceRow("While locked", "Also listen on the lock screen. The answer shows once you unlock.", true, w.whileLocked) { set(w.copy(whileLocked = !w.whileLocked)) }
+    Divider()
+    VoiceRow("Only while charging", "Saves battery: listens only when plugged in, like a tablet on its stand.", true, w.onlyCharging) { set(w.copy(onlyCharging = !w.onlyCharging)) }
+    Divider()
+    VoiceRow("Double-check the words", "The speech model confirms it heard \"hey Ori\" before waking. Fewer mistakes, a moment slower.", true, w.doubleCheck) { set(w.copy(doubleCheck = !w.doubleCheck)) }
 }

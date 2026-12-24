@@ -1,0 +1,17 @@
+# Inside nvcr.io/nvidia/pytorch (torch, torchaudio, numpy, scipy come with it).
+openwakeword==0.6.0
+onnxruntime
+onnx
+soundfile
+pyyaml
+tqdm
+mutagen
+acoustics
+pronouncing
+audiomentations
+torch-audiomentations
+torchinfo
+torchmetrics
+speechbrain
+piper-phonemize
+webrtcvad

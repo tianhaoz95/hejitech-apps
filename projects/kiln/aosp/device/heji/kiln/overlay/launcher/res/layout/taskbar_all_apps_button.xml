@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replaces the taskbar's "All apps" button (Launcher3 quickstep/res/layout/taskbar_all_apps_button.xml,
+     Android 14): the same class, so TaskbarView still finds it, but gone and sized to nothing.
+     Launcher3 only ever fades it, never makes it visible (decision #47). -->
+<com.android.launcher3.views.IconButtonView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="0dp"
+    android:visibility="gone"
+    android:clickable="false"
+    android:importantForAccessibility="no" />

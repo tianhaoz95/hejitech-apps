@@ -69,6 +69,43 @@ What that does **not** cover: the `m` build itself (Soong parsing `Android.bp`, 
 `PRODUCT_COPY_FILES` wildcard, the `overrides` list against the packages that AOSP release
 actually ships), SELinux in an enforcing user build, and Cuttlefish's own boot.
 
+## Real devices: Origami as a GSI (2026-12-23)
+
+A device with Treble (Android 9+) can run a generic system image (GSI) over its own vendor and
+kernel, so Origami needs no device tree. Checked on a Lenovo Yoga Tab 13 (YT-K606F: Snapdragon
+870, Android 11 vendor, kernel 4.19, virtual A/B), unlocked, attached to framework-linux.
+
+**Which Android.** The vendor's level and kernel decide it: `kernel/configs/<release>/r/` in AOSP
+lists the kernels a release accepts for a level-R (Android 11) vendor. android16-release lists only
+5.4, so Android 16 hangs on this tablet before USB comes up; android14/15 still list 4.19. Use
+Google's **Android 14 userdebug GSI** (ci.android.com, branch `aosp-android14-gsi`, target
+`aosp_arm64-userdebug`) or build `kiln_gsi_arm64` from `android14-gsi`.
+
+**Prebuilt route** (Linux, needs e2fsprogs and fuse2fs; wipes the device):
+
+```sh
+scripts/aosp_prebuilt.sh debug                          # aosp/device/heji/kiln/prebuilt from a build
+scripts/gsi_debug.sh system.img debug.img               # adb without the prompt + a boot watchdog
+scripts/gsi_overlay.sh debug.img aosp/device/heji/kiln origami.img   # Origami as the system
+scripts/flash_gsi.sh origami.img vbmeta.img <serial>    # fastbootd: system, vbmeta (verity off), -w
+```
+
+`flash_gsi.sh` watches the boot for 15 minutes: adb up (it stops the watchdog and saves getprop,
+dmesg and logcat) exits 0; back in fastboot exits 2. The watchdog (`gsi_debug.sh`) saves logs to
+`/metadata/origami` and reboots to the bootloader if the boot hasn't completed 7 minutes after
+`post-fs`, so a bad image never needs someone at the device.
+
+**Source route:** `lunch kiln_gsi_arm64-userdebug` (`kiln_gsi_arm64.mk`: aosp_arm64 + gsi_release
++ kiln.mk) in an `android14-gsi` checkout with `device/heji` copied in (a symlink isn't followed),
+`m`, then the same `gsi_debug.sh`/`flash_gsi.sh` on `out/target/product/generic_arm64/system.img`.
+On Android 16 the lunch name needs the release: `kiln_gsi_arm64-bp2a-userdebug`.
+
+**Pitfalls.** fuse2fs turns file modes into POSIX ACLs that lock out "other", and Android then can't
+read the APK (FallbackHome, "Failed to parse /system/priv-app/Kiln"): the scripts strip them with
+debugfs. Google GSIs share blocks; unsharing needs ~30% more room than the image. The tablet's
+fastbootd has no `fetch`, its kernel no pstore and no ncm/rndis gadget, so an early hang leaves no
+log: that's what the watchdog is for. A hang before `post-fs` still needs Power + Volume Down.
+
 ## Next steps
 
 - Broker as a real system service: move the capability broker out of the app process into a
@@ -76,7 +113,8 @@ actually ships), SELinux in an enforcing user build, and Cuttlefish's own boot.
   by Kiln's process.
 - A `kiln` SELinux domain instead of `priv_app`, allowing exec of node from the APK's lib
   directory only.
-- Physical device: an unlockable phone with AOSP support (Pixel), same product on its board config.
+- More devices: any unlocked Treble device whose vendor level the release still supports (see Real
+  devices); a Pixel for a full device build with the broker as a system service.
 
 ## Other targets
 

@@ -18,9 +18,24 @@
     KilnNative.call(id, String(action), JSON.stringify(args || {}));
   });
   const info = JSON.parse(KilnNative.info());
+  // Origami's theme: <html data-theme="light|dark">, set before the page draws and changed in place
+  // when the person switches (no reload). Listen with kiln.onTheme(fn) for canvas or chart colours.
+  const themed = new Set();
+  window.__kilnTheme = (t) => {
+    document.documentElement.dataset.theme = t;
+    themed.forEach((fn) => { try { fn(t); } catch (e) { console.error(e); } });
+    window.dispatchEvent(new CustomEvent('kiln:theme', { detail: t }));
+  };
+  const color = (name) => getComputedStyle(document.documentElement).getPropertyValue('--o-' + name).trim();
   window.kiln = Object.freeze({
     info,
     call,
+    /** 'light' or 'dark', Origami's theme now. */
+    get theme() { return document.documentElement.dataset.theme || 'light'; },
+    /** Called with 'light' or 'dark' whenever Origami's theme changes. */
+    onTheme: (fn) => { themed.add(fn); return () => themed.delete(fn); },
+    /** A kit colour by name, e.g. kiln.color('accent'), for canvas drawing (CSS: var(--o-accent)). */
+    color,
     /** Ask the agent to do something; the request appears in the person's conversation. */
     agent: (text) => KilnNative.agent(String(text)),
     close: () => KilnNative.close(),

@@ -13,13 +13,20 @@ android_app_import {
         "kiln-llama-server",
         "privapp-permissions-com.hejitech.kiln.xml",
         "default-permissions-com.hejitech.kiln.xml",
+        "KilnSettingsOverlay",
+        "KilnLauncherOverlay",
     ],
     // No apps: these stop being installed when Kiln is. Kept on purpose: SystemUI, Settings,
     // PermissionController, the Dialer (emergency calls never depend on a generated plugin),
     // WebView (plugins render in it), and every provider (contacts, telephony, media).
+    // Launcher3QuickStep stays (decision #42): it is Android's recents provider, and it draws the
+    // taskbar (the nav buttons on large screens) and handles gesture navigation's swipe up. Origami
+    // stays Home through its HOME filter's priority; Quickstep runs in its fallback mode for a
+    // third-party Home.
     overrides: [
         "Launcher3",
-        "Launcher3QuickStep",
+        // The emulator's setup app in Google's GSI: Origami marks the device set up itself (#43).
+        "SdkSetup",
         "Calendar",
         "Camera2",
         "Contacts",
@@ -74,4 +81,21 @@ cc_prebuilt_binary {
     strip: {
         none: true,
     },
+}
+
+// Origami's defaults for the Settings provider (auto-rotate on, decision #37). The prebuilt route
+// (scripts/gsi_overlay.sh) installs the same overlay built by scripts/aosp_prebuilt.sh.
+runtime_resource_overlay {
+    name: "KilnSettingsOverlay",
+    product_specific: true,
+    manifest: "overlay/settings/AndroidManifest.xml",
+    resource_dirs: ["overlay/settings/res"],
+}
+
+// Hides the taskbar's "All apps" button (Launcher3QuickStep stays for navigation, decision #47).
+runtime_resource_overlay {
+    name: "KilnLauncherOverlay",
+    product_specific: true,
+    manifest: "overlay/launcher/AndroidManifest.xml",
+    resource_dirs: ["overlay/launcher/res"],
 }

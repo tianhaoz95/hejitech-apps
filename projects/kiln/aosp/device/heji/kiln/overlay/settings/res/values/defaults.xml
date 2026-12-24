@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Auto-rotate on: a tablet is held both ways, and Origami's Home has a wide layout (#34). -->
+    <bool name="def_accelerometer_rotation">true</bool>
+    <!-- The system lock screen on (swipe to unlock; a PIN or pattern is set in Settings → Security).
+         The GSI starts with it off ("None"), so the tablet woke straight into Origami. -->
+    <bool name="def_lockscreen_disabled">false</bool>
+</resources>

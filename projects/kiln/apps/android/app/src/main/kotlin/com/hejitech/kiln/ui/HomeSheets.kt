@@ -1,6 +1,25 @@
 package com.hejitech.kiln.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material.icons.outlined.CloseFullscreen
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,41 +68,116 @@ import com.hejitech.kiln.Kiln
 import com.hejitech.kiln.home.Fixed
 import kotlin.math.roundToInt
 
-/** The conversation, pulled up over Home from the ask bar. Drag the handle down (or Back) to close. */
+/**
+ * The conversation, grown out of the ask bar over Home (decision #39). It opens as a sheet below
+ * the status line; drag the handle up for full screen, down to go back to the sheet or close.
+ * Kept composed while it animates closed, back into the bar it came from.
+ */
 @Composable
-fun ConversationSheet(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
-    var drag by remember { mutableFloatStateOf(0f) }
-    val closeAt = with(LocalDensity.current) { 140.dp.toPx() }
-    Box(Modifier.fillMaxSize().background(K.scrim.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).offset { IntOffset(0, drag.roundToInt()) }
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(K.bg)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .navigationBarsPadding().imePadding(),
-        ) {
-            Column(
-                Modifier.fillMaxWidth().pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onDragEnd = { if (drag > closeAt) onClose(); drag = 0f },
-                        onDragCancel = { drag = 0f },
-                    ) { _, dy -> drag = (drag + dy).coerceAtLeast(0f) }
-                },
-            ) {
-                Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(K.dim.copy(alpha = 0.4f)))
-                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Conversation", color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { kiln.runtime.newConversation() }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Add, null, tint = K.ember, modifier = Modifier.size(16.dp))
-                        Text("New", color = K.ember, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Icon(Icons.Outlined.KeyboardArrowDown, "Close", tint = K.dim, modifier = Modifier.clip(CircleShape).clickable(onClick = onClose).padding(8.dp).size(22.dp))
+fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (String) -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
+    // The spring overshoots a little past 1: positions may, corners and colours may not.
+    val p by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 360f), label = "sheet")
+    val pc = p.coerceIn(0f, 1f)
+    var full by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(open) { if (open) full = false }
+    val fullness by animateFloatAsState(if (full) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 420f), label = "full")
+    if (!open && p == 0f) return
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val drag = remember { Animatable(0f) }
+    val statusTop = WindowInsets.statusBars.getTop(density).toFloat()
+    val gap = with(density) { 64.dp.toPx() }
+    val closeAt = with(density) { 140.dp.toPx() }
+    val fullAt = with(density) { 72.dp.toPx() }
+    // Where the ask bar's own corners are, and the sheet's.
+    val barCorner = with(density) { 18.dp.toPx() }
+    val sheetCorner = with(density) { 28.dp.toPx() }
+
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(K.scrim.copy(alpha = 0.35f * pc))
+            .then(if (open) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose) else Modifier),
+    ) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val rest = (statusTop + gap) * (1f - fullness)
+        val top = (rest + drag.value).coerceAtLeast(0f)
+        val start = from ?: Rect(0f, h, w, h + h * 0.4f)
+        // Wide screens: a centred sheet, at most 1000 dp, that widens to the screen when full.
+        val maxSheet = with(density) { 1000.dp.toPx() }
+        val sw = if (w > maxSheet * 1.15f) lerp(maxSheet, w, fullness.coerceIn(0f, 1f)) else w
+        val sl = (w - sw) / 2f
+        val l = lerp(start.left, sl, p); val t = lerp(start.top, top, p)
+        val r = lerp(start.right, sl + sw, p); val b = lerp(start.bottom, h, p)
+        val corner = lerp(barCorner, sheetCorner * (1f - fullness.coerceIn(0f, 1f)), pc).coerceAtLeast(0f)
+        val shape = RoundedCornerShape(with(density) { corner.toDp() }, with(density) { corner.toDp() },
+            with(density) { (barCorner * (1f - pc)).toDp() }, with(density) { (barCorner * (1f - pc)).toDp() })
+        // The bar's paper turns into the conversation's page as it grows.
+        val color = androidx.compose.ui.graphics.lerp(glass, K.bg, (pc * 1.4f).coerceAtMost(1f))
+        Box(
+            Modifier
+                .layout { m, _ ->
+                    val cw = (r - l).roundToInt().coerceAtLeast(1); val ch = (b - t).roundToInt().coerceAtLeast(1)
+                    val pl = m.measure(Constraints.fixed(cw, ch))
+                    layout(constraints.maxWidth, constraints.maxHeight) { pl.place(l.roundToInt(), t.roundToInt()) }
                 }
-                LiveUse(kiln, Modifier.padding(start = 18.dp, bottom = 4.dp))
+                .testTag("conversation-sheet")
+                .clip(shape).background(color)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        ) {
+            // Laid out at its final size and revealed, not squashed, while the sheet grows.
+            Column(
+                Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
+                    .layout { m, _ ->
+                        val pl = m.measure(Constraints.fixed(sw.roundToInt(), (h - top).roundToInt().coerceAtLeast(1)))
+                        layout(pl.width, pl.height) { pl.place(0, 0) }
+                    }
+                    .graphicsLayer { alpha = ((pc - 0.35f) / 0.65f).coerceIn(0f, 1f) }
+                    .padding(top = with(density) { (statusTop * fullness.coerceIn(0f, 1f)).toDp() })
+                    .navigationBarsPadding().imePadding(),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().testTag("sheet-handle").pointerInput(full) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                val d = drag.value
+                                when {
+                                    !full && d < -fullAt -> full = true
+                                    full && d > fullAt -> full = false
+                                    !full && d > closeAt -> onClose()
+                                }
+                                scope.launch { drag.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 420f)) }
+                            },
+                            onDragCancel = { scope.launch { drag.animateTo(0f) } },
+                        ) { _, dy ->
+                            val min = -rest
+                            scope.launch { drag.snapTo((drag.value + dy).coerceAtLeast(min)) }
+                        }
+                    },
+                ) {
+                    Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(K.dim.copy(alpha = 0.4f)))
+                    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Conversation", color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { kiln.runtime.newConversation() }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Add, null, tint = K.ember, modifier = Modifier.size(16.dp))
+                            Text("New", color = K.ember, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Icon(
+                            if (full) Icons.Outlined.CloseFullscreen else Icons.Outlined.OpenInFull, if (full) "Exit full screen" else "Full screen", tint = K.dim,
+                            modifier = Modifier.clip(CircleShape).clickable { full = !full }.padding(10.dp).size(18.dp),
+                        )
+                        Icon(Icons.Outlined.KeyboardArrowDown, "Close", tint = K.dim, modifier = Modifier.clip(CircleShape).clickable(onClick = onClose).padding(8.dp).size(22.dp))
+                    }
+                    LiveUse(kiln, Modifier.padding(start = 18.dp, bottom = 4.dp))
+                }
+                Box(Modifier.readable(880.dp).weight(1f)) {
+                    AgentScreen(kiln, onOpenPlugin = onOpenPlugin, onSettings = onSettings)
+                }
             }
-            AgentScreen(kiln, onOpenPlugin = onOpenPlugin, onSettings = onSettings)
         }
     }
 }
+
+private fun lerp(a: Float, b: Float, f: Float) = a + (b - a) * f
 
 /** Which phone widgets Home shows, and which plugins. */
 @Composable

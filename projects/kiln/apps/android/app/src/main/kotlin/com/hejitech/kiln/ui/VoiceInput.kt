@@ -34,6 +34,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -66,6 +68,7 @@ class VoiceDraft(
     private val scope: CoroutineScope,
     private val input: MutableState<TextFieldValue>,
     private val dictation: State<DictationState>,
+    private val stageState: State<String?>,
 ) {
     var value: TextFieldValue
         get() = input.value
@@ -74,6 +77,9 @@ class VoiceDraft(
     /** True while the words just heard are being flushed after ✓. */
     var finishing by mutableStateOf(false)
         private set
+
+    /** What the passes after ✓ are doing ("Listening again…", "Tidying…"), while [finishing]. */
+    val stage: String? get() = stageState.value
 
     /** This panel's live recording, if it is the one listening. */
     val recording: DictationState.Recording? get() = (dictation.value as? DictationState.Recording)?.takeIf { it.owner == owner }
@@ -84,8 +90,11 @@ class VoiceDraft(
 
     fun cancel() = kiln.dictation.cancel()
 
-    /** ✓: shows what was heard at once, then the final words once the last of the audio is read. */
-    fun done() {
+    /**
+     * ✓: shows what was heard at once, then the final words once the last of the audio is read;
+     * [then] gets them (a hands-free request sends itself).
+     */
+    fun done(then: ((String) -> Unit)? = null) {
         val before = value.text
         val live = recording?.text.orEmpty()
         put(join(before, live))
@@ -94,6 +103,7 @@ class VoiceDraft(
             val heard = kiln.dictation.finish()
             put(join(before, heard.ifBlank { live }))
             finishing = false
+            then?.invoke(value.text)
         }
     }
 
@@ -109,7 +119,8 @@ fun rememberVoiceDraft(kiln: Kiln, owner: String): VoiceDraft {
     val scope = rememberCoroutineScope()
     val field = rememberSaveable(owner, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     val state = kiln.dictation.state.collectAsState()
-    val draft = remember(owner) { VoiceDraft(kiln, owner, scope, field, state) }
+    val stage = kiln.dictation.stage.collectAsState()
+    val draft = remember(owner) { VoiceDraft(kiln, owner, scope, field, state, stage) }
     val context = LocalContext.current
     val failed = state.value as? DictationState.Failed
     LaunchedEffect(failed) {
@@ -142,12 +153,17 @@ fun LiveText(text: String, placeholder: String, fontSize: TextUnit, modifier: Mo
 
 /** ✕ · the wave · m:ss · ✓, the bottom row of a panel that is listening. */
 @Composable
-fun RecordingRow(rec: DictationState.Recording?, finishing: Boolean, onCancel: () -> Unit, onDone: () -> Unit) {
+fun RecordingRow(rec: DictationState.Recording?, finishing: Boolean, onCancel: () -> Unit, onDone: () -> Unit, stage: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         VoiceButton(Icons.Outlined.Close, "Stop listening and discard", K.panel2, K.dim, onClick = onCancel)
-        Wave(rec?.levels.orEmpty(), Modifier.weight(1f).height(30.dp))
-        val s = (rec?.elapsedMs ?: 0) / 1000
-        Text("%d:%02d".format(s / 60, s % 60), color = K.dim, fontFamily = K.mono, fontSize = 12.5.sp)
+        if (finishing && stage != null) {
+            // After ✓: the passes that make the words better (decision #40).
+            Text(stage, color = K.ember, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 4.dp).testTag("voice-stage"))
+        } else {
+            Wave(rec?.levels.orEmpty(), Modifier.weight(1f).height(30.dp))
+            val s = (rec?.elapsedMs ?: 0) / 1000
+            Text("%d:%02d".format(s / 60, s % 60), color = K.dim, fontFamily = K.mono, fontSize = 12.5.sp)
+        }
         VoiceButton(Icons.Outlined.Check, "Done", K.ember, K.onEmber, enabled = !finishing, onClick = onDone)
     }
 }

@@ -1,5 +1,7 @@
 package com.hejitech.kiln.ui
 
+import kotlinx.coroutines.launch
+
 import android.app.role.RoleManager
 import android.content.Intent
 import android.os.Bundle
@@ -27,6 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hejitech.kiln.Kiln
 
 /** Where the shell is. Home is the start; the conversation is a sheet over it, not a screen. */
@@ -51,17 +58,21 @@ class MainActivity : ComponentActivity() {
         val kiln = Kiln.get(this)
         kiln.permissions.launcher = { perms, done -> pendingPermission = done; permissionLauncher.launch(perms) }
         if (savedInstanceState == null) handleDebugExtras(intent)
+        if (savedInstanceState == null) handleVoice(intent)
         val screen = intent.getStringExtra("screen")
         setContent {
             val mode by kiln.settings.theme.collectAsState()
             KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System, onPalette = ::applyPalette) {
-                Shell(
-                    kiln,
-                    initial = Screen.entries.firstOrNull { it.name.equals(screen, true) } ?: Screen.Home,
-                    initialSheet = screen.equals("agent", true),
-                    requestHomeRole = ::requestHomeRole,
-                    navigate = navRequests,
-                )
+                Box(Modifier.fillMaxSize()) {
+                    Shell(
+                        kiln,
+                        initial = Screen.entries.firstOrNull { it.name.equals(screen, true) } ?: Screen.Home,
+                        initialSheet = screen.equals("agent", true) || intent.action == Intent.ACTION_ASSIST,
+                        requestHomeRole = ::requestHomeRole,
+                        navigate = navRequests,
+                    )
+                    if (covered.value) LockedListening(kiln)
+                }
             }
         }
     }
@@ -76,9 +87,41 @@ class MainActivity : ComponentActivity() {
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(p.bg.toArgb()))
     }
 
+    override fun onResume() {
+        super.onResume()
+        // A listener Android wouldn't start from the background starts now Origami is in front.
+        Kiln.get(this).wake.let { if (it.status.value is com.hejitech.kiln.wake.WakeStatus.Paused || it.status.value == com.hejitech.kiln.wake.WakeStatus.Off) it.sync() }
+    }
+
+    /**
+     * "Hey Ori" opened Origami (decision #44), or the assist gesture did (Origami as the assistant).
+     * Over a locked screen the conversation shows only once unlocked: Origami asks for the unlock at
+     * once and keeps listening meanwhile.
+     */
+    private fun handleVoice(i: Intent) {
+        val kiln = Kiln.get(this)
+        val assist = i.action == Intent.ACTION_ASSIST || i.action == Intent.ACTION_VOICE_COMMAND
+        if (assist) { kiln.wake.assist(); navRequests.tryEmit("agent") }
+        if (!assist && !i.getBooleanExtra(com.hejitech.kiln.wake.Wake.EXTRA_WAKE, false)) return
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        if (km.isKeyguardLocked) {
+            setShowWhenLocked(true); setTurnScreenOn(true)
+            covered.value = true
+            km.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() { covered.value = false; setShowWhenLocked(false) }
+                override fun onDismissCancelled() { covered.value = false; setShowWhenLocked(false); kiln.dictation.cancel(); moveTaskToBack(true) }
+                override fun onDismissError() { covered.value = false; setShowWhenLocked(false) }
+            })
+        }
+    }
+
+    /** True while a wake shows Origami over the lock screen, before the unlock: the conversation stays hidden. */
+    private val covered = androidx.compose.runtime.mutableStateOf(false)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleDebugExtras(intent)
+        handleVoice(intent)
         // A launcher goes back to Home when Home is pressed while it's in front; `screen` picks another.
         val target = intent.getStringExtra("screen") ?: if (intent.hasCategory(Intent.CATEGORY_HOME)) "home" else null
         target?.let { navRequests.tryEmit(it) }
@@ -112,6 +155,15 @@ class MainActivity : ComponentActivity() {
             restart = kiln.runtime.restart(fresh = i.getBooleanExtra("newConversation", false))
         }
         i.getStringExtra("theme")?.let { kiln.settings.setTheme(it) }
+        // "Hey Ori" (decision #44): `wakeName` tests a stand-in model's phrase ("jarvis", "-" for Ori);
+        // `wake` turns the listener on or off.
+        i.getStringExtra("wakeName")?.let { kiln.wake.setDebugName(it.takeIf { n -> n != "-" }) }
+        if (i.hasExtra("wake")) i.getBooleanExtra("wake", false).let { on ->
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch { kiln.wake.set(kiln.wake.settings.value.copy(enabled = on)) }
+        }
+        // Shows the lock screen without a keyguard (phones whose screen lock is "None").
+        if (i.getBooleanExtra("lockPreview", false)) startActivity(Intent(this, com.hejitech.kiln.lock.LockActivity::class.java).putExtra("preview", true))
+        if (i.getBooleanExtra("lockCompose", false)) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { kiln.lock.compose("debug") }
         i.getStringExtra("prompt64")?.let { b64 ->
             val p = String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT))
             kiln.runtime.whenReady(after = restart) { kiln.runtime.prompt(p) }
@@ -139,6 +191,8 @@ fun Shell(
     var screen by rememberSaveable { mutableStateOf(initial) }
     var sheet by rememberSaveable { mutableStateOf(initialSheet) }
     var openPlugin by rememberSaveable { mutableStateOf<String?>(null) }
+    var pluginMenu by rememberSaveable { mutableStateOf<String?>(null) }
+    var askBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val pending by kiln.approvals.pending.collectAsState()
     val open: (String) -> Unit = { kiln.home.opened(it); openPlugin = it }
 
@@ -152,8 +206,9 @@ fun Shell(
     }
     // The agent opened a plugin (plugin_open): show it over whatever is on screen.
     LaunchedEffect(Unit) { kiln.runtime.openPluginRequests.collect { kiln.home.opened(it); openPlugin = it } }
-    BackHandler(enabled = openPlugin != null || sheet || screen != Screen.Home) {
+    BackHandler(enabled = pluginMenu != null || openPlugin != null || sheet || screen != Screen.Home) {
         when {
+            pluginMenu != null -> pluginMenu = null
             openPlugin != null -> openPlugin = null
             sheet -> sheet = false
             screen == Screen.EditHome -> screen = Screen.Home
@@ -164,7 +219,9 @@ fun Shell(
     Box(Modifier.fillMaxSize().background(K.bg)) {
         if (screen == Screen.Settings) {
             Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding()) {
-                SettingsScreen(kiln, onBack = { screen = Screen.Home }, onEditHome = { screen = Screen.EditHome }, requestHomeRole = requestHomeRole)
+                Box(Modifier.readable(820.dp).fillMaxHeight()) {
+                    SettingsScreen(kiln, onBack = { screen = Screen.Home }, onEditHome = { screen = Screen.EditHome }, requestHomeRole = requestHomeRole)
+                }
             }
         } else if (screen == Screen.Home) {
             Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding().imePadding()) {
@@ -177,22 +234,48 @@ fun Shell(
                     onActivity = { screen = Screen.Activity },
                     onSettings = { screen = Screen.Settings },
                     onEdit = { screen = Screen.EditHome },
+                    onAskBounds = { askBounds = it },
+                    onPluginMenu = { pluginMenu = it },
                 )
             }
         } else {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-                SystemStrip(kiln, screen.title, onBack = { screen = Screen.Home })
-                when (screen) {
-                    Screen.Plugins -> PluginsScreen(kiln, onOpen = open)
-                    Screen.Activity -> ActivityScreen(kiln)
-                    Screen.EditHome -> EditHomeScreen(kiln)
-                    Screen.Home, Screen.Settings -> {}
+                val width = if (screen == Screen.Plugins) 1040.dp else 760.dp
+                SystemStrip(kiln, screen.title, onBack = { screen = Screen.Home }, width = width)
+                Box(Modifier.readable(width).weight(1f)) {
+                    when (screen) {
+                        Screen.Plugins -> PluginsScreen(kiln, onOpen = open, onMenu = { pluginMenu = it })
+                        Screen.Activity -> ActivityScreen(kiln)
+                        Screen.EditHome -> EditHomeScreen(kiln)
+                        Screen.Home, Screen.Settings -> {}
+                    }
                 }
             }
         }
-        if (sheet) ConversationSheet(kiln, onOpenPlugin = open, onSettings = { sheet = false; screen = Screen.Settings }, onClose = { sheet = false })
+        // Kept composed while it animates closed, back into the ask bar (only from Home).
+        ConversationSheet(kiln, open = sheet, from = askBounds.takeIf { screen == Screen.Home }, onOpenPlugin = open, onSettings = { sheet = false; screen = Screen.Settings }, onClose = { sheet = false })
+        pluginMenu?.let { id -> Box(Modifier.fillMaxSize().systemBarsPadding()) { PluginSheet(kiln, id, onOpen = open, onClose = { pluginMenu = null }) } }
         openPlugin?.let { id -> Box(Modifier.fillMaxSize().systemBarsPadding()) { PluginSurface(kiln, id, onClose = { openPlugin = null }) } }
         // Drawn by Kiln above every surface: a plugin can't draw over or imitate it.
         pending.firstOrNull()?.let { Box(Modifier.fillMaxSize().systemBarsPadding()) { ApprovalSheet(it) { choice -> kiln.approvals.answer(it.id, choice) } } }
+    }
+}
+
+/** Over the lock screen after "hey Ori": what is heard, nothing private, until the unlock. */
+@Composable
+private fun LockedListening(kiln: Kiln) {
+    val st by kiln.dictation.state.collectAsState()
+    val rec = st as? com.hejitech.kiln.voice.DictationState.Recording
+    Box(
+        Modifier.fillMaxSize().background(K.bg).systemBarsPadding().padding(28.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            androidx.compose.material3.Text("Listening", color = K.ember, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            androidx.compose.foundation.layout.Spacer(Modifier.height(14.dp))
+            LiveText(rec?.text.orEmpty(), "Say what you need…", 24.sp)
+            androidx.compose.foundation.layout.Spacer(Modifier.height(22.dp))
+            androidx.compose.material3.Text("Unlock to see the answer", color = K.dim, fontSize = 13.sp)
+        }
     }
 }

@@ -1,9 +1,14 @@
 package com.hejitech.kiln.ui
 
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
@@ -25,6 +30,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,12 +88,16 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
         }
         val phone by kiln.phoneModel.status.collectAsState()
         val model by kiln.runtime.model.collectAsState()
-        StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model))
+        StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model)) {
+            OptionChips(kiln, enabled = status == RuntimeStatus.Ready || status == RuntimeStatus.Working)
+        }
         Composer(
             kiln,
             busy = status == RuntimeStatus.Working,
             enabled = status == RuntimeStatus.Ready || status == RuntimeStatus.Working,
-            onSend = { kiln.runtime.prompt(it) },
+            onSend = { text, attached ->
+                kiln.runtime.prompt(text, attached.filterIsInstance<com.hejitech.kiln.runtime.Attachment.Photo>().map { it.file }, attached)
+            },
             onStop = { kiln.runtime.cancel() },
         )
     }
@@ -96,7 +109,16 @@ private fun TimelineItem(kiln: Kiln, item: Item, onOpenPlugin: (String) -> Unit)
         is Item.User -> Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Text("›", color = K.ember, fontFamily = K.mono, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Spacer(Modifier.width(8.dp))
-            Text(item.text, color = K.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (item.images.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item.images.forEach { PhotoThumb(java.io.File(it), 96.dp) }
+                }
+                if (item.text.isNotEmpty()) Text(item.text, color = K.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                item.attachments.forEach {
+                    Text(it, color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(K.panel2).padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+            }
         }
         is Item.Agent -> MarkdownText(item.text)
         is Item.Thought -> Thought(item.text)
@@ -176,7 +198,7 @@ private fun SurfaceCard(kiln: Kiln, s: Item.Surface, onOpenPlugin: (String) -> U
             Text(s.title, color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
             if (s.pluginId != null) Text("open ↗", color = K.ember, fontFamily = K.mono, fontSize = 12.sp, modifier = Modifier.clickable { s.pluginId?.let(onOpenPlugin) })
         }
-        SurfaceView(kiln, s.url, Modifier.fillMaxWidth().height(if (s.pluginId != null) 300.dp else 380.dp))
+        SurfaceView(kiln, s.url + (if ('?' in s.url) "&" else "?") + "surface=inline", Modifier.fillMaxWidth().height(if (s.pluginId != null) 300.dp else 380.dp))
     }
 }
 
@@ -188,60 +210,172 @@ private fun phoneLabel(p: PhoneModelStatus, model: String?) = when (p) {
 }
 
 @Composable
-private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: String) {
+private fun StatusLine(status: RuntimeStatus, used: Int, size: Int, phone: String, chips: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusDot(status)
         Spacer(Modifier.width(6.dp))
         Text(
             statusText(status) + (if (size > 0) " · ${"%.1f".format(used / 1000f)}k/${size / 1000}k" else "") + phone,
-            style = K.monoSmall, modifier = Modifier.weight(1f),
+            style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
+        chips()
     }
 }
 
 @Composable
-private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (String) -> Unit, onStop: () -> Unit) {
+private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (String, List<com.hejitech.kiln.runtime.Attachment>) -> Unit, onStop: () -> Unit) {
     // The text box doubles as the recorder (decision #27): the mic turns it into ✕ · wave · ✓ with
     // the words typing themselves in; ✓ leaves them here to fix or send.
     val voice = rememberVoiceDraft(kiln, "conversation")
     val rec = voice.recording
+    // "Hey Ori" and the assist gesture (decision #44): a pause ends the request and it sends itself.
+    val canSend by androidx.compose.runtime.rememberUpdatedState(enabled)
+    val send by androidx.compose.runtime.rememberUpdatedState(onSend)
+    LaunchedEffect(voice) {
+        kiln.dictation.ended.collect { owner ->
+            if (owner == voice.owner && voice.listening) voice.done { text ->
+                // The agent may still be starting (a wake right after Origami starts): it goes once it's up.
+                if (text.isBlank()) return@done
+                if (canSend) send(text, emptyList()) else kiln.runtime.whenReady { kiln.runtime.prompt(text) }
+                voice.clear()
+            }
+        }
+    }
     val box = Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(16.dp)).background(K.panel)
+    // What goes with the next message (decision #48): photos (as images when the main model sees
+    // them, else as files), files copied into the workspace, links.
+    val seesImages by kiln.runtime.seesImages.collectAsState()
+    val attached = remember { androidx.compose.runtime.mutableStateListOf<com.hejitech.kiln.runtime.Attachment>() }
+    val photoCount = attached.count { it is com.hejitech.kiln.runtime.Attachment.Photo }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var sheet by remember { mutableStateOf(false) }
+    var camera by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf(false) }
+    val workspace = kiln.runtime.workspace
+    /** A photo the person picked or took: an image for a model that sees, a file for one that doesn't. */
+    fun addPhotos(uris: List<android.net.Uri>, delete: java.io.File? = null) = scope.launch {
+        val ready = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            uris.mapNotNull { com.hejitech.kiln.runtime.Photos.prepare(context, it) }.map { f ->
+                if (seesImages) com.hejitech.kiln.runtime.Attachment.Photo(f) else com.hejitech.kiln.runtime.Attachments.fromPhoto(f, workspace)
+            }.also { delete?.delete() }
+        }
+        val room = if (seesImages) 4 - photoCount else 10
+        attached.addAll(ready.take(room.coerceAtLeast(0)))
+    }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(4),
+    ) { uris -> addPhotos(uris) }
+    val files = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        scope.launch {
+            val docs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { uris.take(10).mapNotNull { com.hejitech.kiln.runtime.Attachments.import(context, it, workspace) } }
+            attached.addAll(docs)
+            if (docs.size < uris.size.coerceAtMost(10)) kiln.runtime.notice("Some files couldn't be attached (at most ${com.hejitech.kiln.runtime.Attachments.MAX_BYTES / 1048576} MB each).")
+        }
+    }
+    val asked by AttachRequest.open.collectAsState()
+    LaunchedEffect(asked, enabled) { if (asked && enabled) { AttachRequest.open.value = false; sheet = true } }
+    if (sheet) AttachSheet(
+        kiln, onDismiss = { sheet = false },
+        onCamera = { sheet = false; scope.launch { if (kiln.permissions.ensure(android.Manifest.permission.CAMERA)) camera = true } },
+        onPhotos = { sheet = false; pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onFiles = { sheet = false; files.launch(arrayOf("*/*")) },
+        onLink = { sheet = false; link = true },
+        onRecent = { uri -> sheet = false; addPhotos(listOf(uri)) },
+    )
+    if (camera) CameraCapture(java.io.File(context.cacheDir, "camera"), onShot = { f -> camera = false; addPhotos(listOf(android.net.Uri.fromFile(f)), delete = f) }, onClose = { camera = false })
+    if (link) LinkDialog(onDismiss = { link = false }, onAdd = { url -> link = false; attached.add(com.hejitech.kiln.runtime.Attachment.Link(url)) })
     if (rec != null || voice.finishing) {
         Column(
             box.border(1.dp, K.ember.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LiveText(if (voice.finishing || rec == null) voice.value.text else joinDraft(voice.value.text, rec.text), "Listening…", 15.sp)
-            RecordingRow(rec, voice.finishing, onCancel = voice::cancel, onDone = voice::done)
+            RecordingRow(rec, voice.finishing, onCancel = voice::cancel, onDone = voice::done, stage = voice.stage)
         }
         return
     }
-    Row(
-        box.border(1.dp, K.line, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(box.border(1.dp, K.line, RoundedCornerShape(16.dp))) {
+    if (attached.isNotEmpty()) Row(
+        Modifier.padding(start = 12.dp, top = 10.dp, end = 12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            if (voice.value.text.isEmpty()) Text(if (enabled) "Ask, or describe something to build…" else "The agent isn't running", color = K.faint, fontSize = 15.sp)
-            BasicTextField(
-                value = voice.value, onValueChange = { voice.value = it }, enabled = enabled,
-                textStyle = TextStyle(color = K.text, fontSize = 15.sp), cursorBrush = SolidColor(K.ember),
-                modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp),
-            )
+        attached.toList().forEach { a -> AttachmentChip(a, onRemove = { attached.remove(a) }) { PhotoThumb(it, 64.dp) } }
+    }
+    // Slash commands (decision #36): typing "/" lists the conversation's commands; a tap fills one in.
+    val commands by kiln.runtime.commands.collectAsState()
+    val typed = voice.value.text
+    if (enabled && typed.startsWith("/") && !typed.contains(' ') && !typed.contains('\n')) {
+        val matches = commands.filter { it.name.startsWith(typed.drop(1)) }
+        if (matches.isNotEmpty()) Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).heightIn(max = 220.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            matches.forEach { c ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                        val line = "/${c.name} "
+                        voice.value = androidx.compose.ui.text.input.TextFieldValue(line, androidx.compose.ui.text.TextRange(line.length))
+                    }.padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("/${c.name}", color = K.ember, fontFamily = K.mono, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    c.hint?.let { Text(" $it", style = K.monoSmall, maxLines = 1) }
+                    Spacer(Modifier.width(10.dp))
+                    Text(c.description, color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+            }
         }
+    }
+    // Like the Claude app: the words on top, then "+" on the left and the mic and send on the right.
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
+        if (voice.value.text.isEmpty()) Text(if (enabled) "Ask, or describe something to build…" else "The agent isn't running", color = K.faint, fontSize = 15.sp)
+        BasicTextField(
+            value = voice.value, onValueChange = { voice.value = it }, enabled = enabled,
+            textStyle = TextStyle(color = K.text, fontSize = 15.sp), cursorBrush = SolidColor(K.ember),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp),
+        )
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).border(1.dp, K.line, androidx.compose.foundation.shape.CircleShape)
+                .clickable(enabled = enabled && !busy) { sheet = true }.testTag("attach"),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Add, "Attach", tint = if (enabled && !busy) K.text else K.faint, modifier = Modifier.size(20.dp)) }
+        Spacer(Modifier.weight(1f))
         if (!busy && enabled) {
             Box(
                 Modifier.padding(end = 6.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = voice::start),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.Mic, "Speak", tint = K.dim, modifier = Modifier.size(20.dp)) }
         }
-        val canSend = enabled && !busy && voice.value.text.isNotBlank()
+        val canSend = enabled && !busy && (voice.value.text.isNotBlank() || attached.isNotEmpty())
         Text(
             if (busy) "■" else "↑",
             color = if (busy || canSend) K.onEmber else K.faint, fontWeight = FontWeight.Bold, fontSize = 16.sp,
             modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (busy || canSend) K.ember else K.panel2)
-                .clickable(enabled = busy || canSend) { if (busy) onStop() else { onSend(voice.value.text.trim()); voice.clear() } }
+                .clickable(enabled = busy || canSend) { if (busy) onStop() else { onSend(voice.value.text.trim(), attached.toList()); voice.clear(); attached.clear() } }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         )
+    }
+    }
+}
+
+/** A photo from Kiln's storage, decoded small and cropped square. */
+@Composable
+private fun PhotoThumb(file: java.io.File, size: androidx.compose.ui.unit.Dp) {
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
+    val bmp by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file, px) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(file.path, o)
+                var s = 1; while (minOf(o.outWidth, o.outHeight) / (s * 2) >= px) s *= 2
+                android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = s })?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    Box(Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(K.panel2)) {
+        bmp?.let { androidx.compose.foundation.Image(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize()) }
     }
 }
 

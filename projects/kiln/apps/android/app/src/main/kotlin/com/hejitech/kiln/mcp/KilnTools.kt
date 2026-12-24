@@ -13,6 +13,7 @@ import com.hejitech.kiln.core.mcp.McpTool
 import com.hejitech.kiln.core.mcp.Schema
 import com.hejitech.kiln.core.mcp.ToolResult
 import com.hejitech.kiln.core.mcp.str
+import com.hejitech.kiln.lock.LockText
 import com.hejitech.kiln.core.plugins.PluginException
 import com.hejitech.kiln.core.plugins.PluginStore
 import kotlinx.serialization.json.JsonObject
@@ -56,8 +57,53 @@ class KilnTools(
     /** Settings → Terminal is on and Origami Terminal is installed. */
     private val terminalOn: () -> Boolean = { false },
     private val audit: com.hejitech.kiln.broker.Audit? = null,
+    private val lock: com.hejitech.kiln.lock.Lock? = null,
 ) {
-    fun all(): List<McpTool> = phoneTools() + pluginTools() + present() + (if (terminalOn()) terminalTools() else emptyList())
+    fun all(): List<McpTool> = phoneTools() + pluginTools() + present() + lockTools() + (if (terminalOn()) terminalTools() else emptyList())
+
+    /**
+     * The lock screen (decision #38): a ranked stack. The on-phone model orders it by itself when
+     * things change; these let the main agent see it and set the order, or pin something on top
+     * until a time ("keep my flight on the lock screen until I land").
+     */
+    private fun lockTools(): List<McpTool> {
+        val l = lock ?: return emptyList()
+        val refs = kotlinx.serialization.json.buildJsonObject {
+            put("type", JsonPrimitive("array"))
+            put("items", kotlinx.serialization.json.buildJsonObject { put("type", JsonPrimitive("string")) })
+        }
+        return listOf(
+            McpTool(
+                "lock_sources",
+                "What the lock screen can show right now (locked-safe: no message senders or private details), one ref per line, " +
+                    "and the current order. Refs: fact:event, fact:weather, fact:messages, fact:battery, fact:alarm, glance:<plugin id> " +
+                    "(a plugin's glance, set with kiln.glance).",
+                Schema.obj(props = emptyMap()),
+            ) { _ ->
+                val src = l.sources()
+                val cur = l.layout.value
+                ToolResult.ok(LockText.status(src, cur))
+            },
+            McpTool(
+                "lock_compose",
+                "Set the order of the lock screen, most important first: the first is drawn big, the next two as cards, the rest as rows. " +
+                    "Only refs from lock_sources. Optionally pin refs on top until a time (at most 48 hours). The on-phone model reorders " +
+                    "by itself when things change, except while a pin is in force.",
+                Schema.obj(listOf("order"), mapOf(
+                    "order" to refs,
+                    "pin" to refs,
+                    "pin_until" to Schema.int("When the pin ends, epoch milliseconds"),
+                )),
+            ) { a ->
+                val now = System.currentTimeMillis()
+                val layout = runCatching { com.hejitech.kiln.core.lock.LockLayouts.parse(a, l.sources(now).map { it.ref }.toSet(), now, "agent") }
+                    .getOrElse { return@McpTool ToolResult.error(it.message ?: "invalid layout") }
+                l.set(layout)
+                audit?.record(com.hejitech.kiln.broker.AuditEntry(now, "agent", "lock.compose", "lock screen", "allowed", layout.order.joinToString().take(160)))
+                ToolResult.ok("the lock screen now shows: ${layout.order.joinToString()}" + (layout.pinUntil?.let { " (${layout.pinned.joinToString()} pinned on top until ${java.util.Date(it)})" } ?: ""))
+            },
+        )
+    }
 
     private fun pathsSchema(desc: String) = kotlinx.serialization.json.buildJsonObject {
         put("type", JsonPrimitive("array"))
@@ -175,7 +221,13 @@ class KilnTools(
                 try { writeSource(id, files) } catch (e: PluginException) { return@McpTool ToolResult.error(e.message ?: "invalid files") }
             }
             val v = try { store.snapshot(pluginSource(id)) } catch (e: PluginException) { return@McpTool ToolResult.error(e.message ?: "invalid plugin") }
-            val test = host.testPlugin(id, v.version)
+            val tested = host.testPlugin(id, v.version)
+            // Plugins are part of the OS: their colours must follow its theme (decision #45).
+            val style = com.hejitech.kiln.core.plugins.PluginStyle.check(
+                store.versionDir(id, v.version).walkTopDown().filter { it.isFile && it.extension.lowercase() in setOf("html", "htm", "css") }
+                    .associate { it.relativeTo(store.versionDir(id, v.version)).path to it.readText() },
+            )
+            val test = tested.copy(errors = tested.errors + style)
             store.recordTest(id, v.version, test.summary())
             if (test.errors.isNotEmpty()) {
                 store.prune(id)

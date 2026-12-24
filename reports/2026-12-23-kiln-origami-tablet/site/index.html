@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Origami on a real device, and three dsh gaps closed</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23C8603A'/%3E%3Crect x='9' y='9' width='14' height='2.5' rx='1.2' fill='%23fff'/%3E%3Crect x='9' y='15' width='14' height='2.5' rx='1.2' fill='%23fff'/%3E%3Crect x='9' y='21' width='9' height='2.5' rx='1.2' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/design.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#top">
+      <span class="logo"></span>
+      <span><b>Origami on a real device, and three dsh gaps closed</b><small>Kiln's autonomous block, 2026-12-23: what was built, what's verified, what's yours</small></span>
+    </a>
+    <div class="seg" role="group" aria-label="Appearance">
+      <button data-mode="light">Light</button>
+      <button data-mode="dark">Dark</button>
+    </div>
+  </header>
+
+  <div class="layout" id="top">
+    <!-- Filled from the sections' <h2>s by report.js; data-toc="Short label" on a section overrides. -->
+    <nav class="toc" aria-label="Sections"></nav>
+
+    <main>
+      <section id="summary" data-toc="Summary">
+        <p class="kicker">Status report · 2026-12-23 · projects/kiln</p>
+        <h1>Origami on a real device, and three dsh gaps closed</h1>
+        <p class="lede"><b>Origami now boots as the operating system of a real device</b>: the Lenovo Yoga Tab 13 runs Android 14 with Origami as its only home, and its on-device model answers. Home got a <b>wide layout</b> for tablets and the unfolded Open, the conversation takes <b>photos</b>, each conversation can <b>switch model and reasoning effort</b> from its status line, and <b>slash commands</b> work, with plan mode reviewed on Origami's approval sheet: three dsh gaps closed. The tablet runs today's build on the Mac's model, with <b>auto-rotate and a lock screen</b> as defaults for the next image. Nothing is committed: the project drive dropped off the Mac mid-way, so the work is in a clone on the internal disk.</p>
+
+        <div class="status">
+          <div><b>Origami on the tablet</b><span class="ok">Boots in 31 s, Origami is home</span></div>
+          <div><b>Wide Home</b><span class="ok">On the tablet and the OnePlus</span></div>
+          <div><b>Photos in the conversation</b><span class="ok">Answered on the OnePlus</span></div>
+          <div><b>Model + effort per conversation</b><span class="ok">Switched on the OnePlus</span></div>
+          <div><b>Slash commands + plan review</b><span class="ok">On the OnePlus</span></div>
+          <div><b>Tablet: today's build, Mac's model</b><span class="ok">Flashed, kiln-qwen3-14b answers</span></div>
+          <div><b>Auto-rotate + lock screen default</b><span class="todo">Image built, flash is your call</span></div>
+          <div><b>dsh gap map</b><span class="ok">docs/dsh-gaps.md</span></div>
+          <div><b>Origami built from AOSP source</b><span class="todo">Building on framework-linux</span></div>
+          <div><b>Commit</b><span class="todo">Your call (§9)</span></div>
+          <div><b>Project drive</b><span class="bad">Gone from the Mac</span></div>
+        </div>
+
+        <div class="cards">
+          <div class="card good">
+            <h3>Verified</h3>
+            <ul>
+              <li><b>Tablet boot</b>: flashed with <code>scripts/flash_gsi.sh</code>, <code>boot_completed=1</code> after 31 s, Origami's activity in focus; screenshots in §1.</li>
+              <li><b>On-device answer on the tablet</b>: the quick lane (LFM3 Omni 2B on the tablet's CPU) read the battery through the broker in 3.6 s.</li>
+              <li><b>Wide Home</b>: tablet portrait and landscape; the plugin grid on the OnePlus at a tablet-sized density.</li>
+              <li><b>Model chip</b>: on the OnePlus, lfm3-omni → qwen3:14b from the status line; the next turn ran on qwen3:14b (Ollama loaded it), no restart; the choice survived a reinstall. <code>ConfigOptionsTest</code> (3); <code>test-device.mjs</code> 22/22.</li>
+              <li><b>Slash commands</b>: the menu lists dsh's commands; <code>/plan</code> on and off, <code>/compact</code>, and <code>/plan &lt;task&gt;</code> through the review sheet (Approve) to the first build step; stop cancels a command's turn. <code>CommandsTest</code> (3).</li>
+              <li><b>Tablet</b>: flashed with today's build (boot 25 s after reboot), talking to kiln-qwen3-14b over the tunnel; auto-rotate and the lock screen switched on live.</li>
+              <li><b>Photos</b>: picked, sent and described correctly by lfm3-omni (running on the Mac, through <code>adb reverse</code>). Unit tests: <code>ImagePromptTest</code> (4), <code>JpegTest</code> (2); all 27 core tests pass.</li>
+            </ul>
+          </div>
+          <div class="card warn">
+            <h3>Not verified</h3>
+            <ul>
+              <li><b>The main agent on the tablet</b>: it has no network and no DeepSeek key, so plugin builds weren't tried there.</li>
+              <li><b>Photos with DeepSeek's cloud models</b>: dsh only accepts images when the model's catalog entry says it sees; not checked.</li>
+              <li><b>The reasoning-effort chip</b>: it only appears for models with efforts (DeepSeek's), and the phone has no DeepSeek key; the parsing is unit-tested against dsh's own option shape.</li>
+              <li><b>The image defaults</b> (auto-rotate, lock screen): the overlay is built and checked, but only a wipe applies it, and the tablet hasn't been flashed with it.</li>
+              <li><b>The source-built image</b> (<code>kiln_gsi_arm64</code>): the build is still running.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="callout"><b>Recommendation:</b> reattach the project drive, then let me move the clone's work onto it and commit it as one change ("Origami on a real device; photos"). Next gap: the conversation list (reopen past conversations). Decide on the tablet's navigation (§6).</div>
+      </section>
+
+      <section id="tablet">
+        <h2>Origami as the system on the Yoga Tab 13</h2>
+        <p>The tablet has no maintained device tree or kernel source, so Origami goes in as a <b>generic system image</b> (GSI) over Lenovo's own vendor and kernel, the Treble route. The Android version is set by the vendor: its Android 11 vendor and 4.19 kernel are supported up to Android 15, and Android 16 hung before USB came up. Google's Android 14 GSI booted, and with Origami laid on it boots straight into Origami (decision #32).</p>
+        <div class="shots">
+          <figure><img src="media/tablet-home-landscape.jpg" alt="Yoga Tab 13 in landscape running Origami as its home: clock, a single row of four widgets, the ask bar centred at the bottom"><figcaption>Home in landscape: widgets in one row, the ask bar held to a readable width.</figcaption></figure>
+          <figure><img src="media/tablet-home-portrait.jpg" alt="Yoga Tab 13 in portrait running Origami's Home"><figcaption>Portrait.</figcaption></figure>
+          <figure><img src="media/tablet-quick-lane.jpg" alt="Origami's conversation on the tablet: asked for the battery level, the phone device status tool ran and the on-device LFM3 Omni 2B answered in 3.6 seconds"><figcaption>The on-device model answers through the broker.</figcaption></figure>
+        </div>
+        <table class="kv">
+          <tr><th>Image</th><td>Google CI <code>aosp-android14-gsi</code>, <code>aosp_arm64-userdebug</code> (UP1A.231105.001) + Origami</td></tr>
+          <tr><th>Tools</th><td><code>scripts/gsi_debug.sh</code> (adb without the prompt, a boot watchdog), <code>scripts/gsi_overlay.sh</code> (Origami as the system), <code>scripts/flash_gsi.sh</code> (flash and watch the boot)</td></tr>
+          <tr><th>Watchdog</th><td>A boot that hasn't finished 7 min after <code>post-fs</code> saves its logs and goes back to fastboot, so a bad image needs nobody at the device.</td></tr>
+          <tr><th>Pitfalls found</th><td>fuse2fs writes POSIX ACLs that stop Android reading the APK (the scripts strip them); Google GSIs share blocks and need ~30% room to unshare.</td></tr>
+          <tr><th>Source build</th><td><code>android14-gsi</code> synced (132 GB); <code>kiln_gsi_arm64-userdebug</code> building on framework-linux (tmux <code>build14</code>, log <code>build.log</code>). Its first run stopped on a shell-option bug in the build script, fixed and restarted.</td></tr>
+        </table>
+        <p>How-to: <code>projects/kiln/aosp/README.md</code> → "Real devices".</p>
+      </section>
+
+      <section id="wide">
+        <h2>Home on wide screens</h2>
+        <p>On the tablet, Home was a phone column stretched to 1350 px. From 600 dp wide it now uses the space (decision #34, <code>ui/HomeScreen.kt</code>): the widgets share one row, the plugin used last runs live and large, the others' glance cards sit three to a row instead of the carousel, the dock shows eight, and the page is held to 1040 dp. Phones are unchanged.</p>
+        <div class="shots">
+          <figure><img src="media/oneplus-wide-home.jpg" alt="Origami Home in the wide layout on the OnePlus: one row of widgets, the Kiln check plugin running live in a large card, Glance check and Tea Timer cards below, a dock of four"><figcaption>The OnePlus with a tablet-sized density: the live plugin card and the glance grid.</figcaption></figure>
+        </div>
+      </section>
+
+      <section id="photos">
+        <h2>Photos in the conversation</h2>
+        <p>A phone is where the pictures are: a receipt, a label, a whiteboard. The conversation's box has a photo button (the system picker, no permission), up to four per message, shown in the timeline. It shows only when dsh says the model sees images; for a local model Origami asks Ollama whether it has "vision", because an image sent to a text-only model fails the whole turn (decision #33).</p>
+        <div class="shots">
+          <figure><img src="media/oneplus-photo.jpg" alt="Origami's conversation on the OnePlus: a test image of a yellow oval on blue sent with the question what colours are in this photo, and the answer naming a blue background and a yellow oval"><figcaption>lfm3-omni describes the test photo.</figcaption></figure>
+        </div>
+        <div data-block="photo"></div>
+        <p>Three things stood in the way on Android, each found on the phone with the app's own node:</p>
+        <table class="grid">
+          <tr><th>Problem</th><th>Fix</th></tr>
+          <tr><td>dsh reads every image with sharp (libvips), which has no Android build</td><td>A header-only stand-in, <code>runtime/shims/sharp.cjs</code>: plain JPEG and PNG pass, anything needing a re-encode fails clearly</td></tr>
+          <tr><td>Android's JPEG encoder always embeds a colour profile, which makes dsh re-encode</td><td>Origami strips EXIF and the profile itself (<code>core/media/Jpeg.kt</code>)</td></tr>
+          <tr><td>dsh's attachment store syncs every folder up to <code>/</code>; an app may not open those above its own</td><td><code>runtime/patches/patch-sync-directory.mjs</code> skips folders it may not open</td></tr>
+        </table>
+      </section>
+
+      <section id="model">
+        <h2>Model and reasoning effort per conversation</h2>
+        <p>Changing the model used to mean Settings and a runtime restart, though dsh's ACP agent already offers both as session options. The conversation's status line now has a <b>model chip</b>, and a <b>reasoning-effort chip</b> when the chosen model has efforts (DeepSeek's). The menus are dsh's own <code>configOptions</code>; a pick goes through <code>session/set_config_option</code> and applies from the next step, and dsh keeps it with the session, so a resumed conversation keeps its model (decision #35).</p>
+        <div class="shots">
+          <figure><img src="media/oneplus-model-chip.jpg" alt="Origami's conversation on the OnePlus with the model menu open above the status line chip, listing kiln-qwen3-14b, qwen3:14b, qwen3:4b, nemotron-3.5-bolt and lfm3-omni, the current one marked"><figcaption>The model menu on the OnePlus: every model on the Mac's Ollama.</figcaption></figure>
+        </div>
+        <table class="kv">
+          <tr><th>Local models</th><td>dsh lists only the models its providers name, so Origami asks the server (<code>/v1/models</code>, Ollama's <code>:latest</code> folded in, <code>/api/show</code> for "vision") and hands the list to the profile as <code>KILN_LOCAL_MODELS</code>. A model pulled later shows after a restart.</td></tr>
+          <tr><th>Photos</th><td>The photo button follows the chosen model: it hides when you switch to one that can't see.</td></tr>
+          <tr><th>Settings</th><td>Still sets the model a new conversation starts with.</td></tr>
+          <tr><th>Files</th><td><code>core/acp/Acp.kt</code> (options, <code>setConfigOption</code>, <code>config_option_update</code>), <code>runtime/AgentRuntime.kt</code>, <code>runtime/Photos.kt</code> (<code>Vision.localModels</code>), <code>ui/OptionChips.kt</code>, <code>runtime/profile/cordis.patch.yml</code></td></tr>
+        </table>
+      </section>
+
+      <section id="commands">
+        <h2>Slash commands, and plan mode reviewed on the sheet</h2>
+        <p>The phone's dsh already had its commands; dsh's ACP agent just didn't list or run them. One Kiln patch (<code>runtime/patches/patch-acp-commands.mjs</code>, decision #36) sends the list as ACP's <code>available_commands_update</code> and runs a <code>/name</code> prompt through dsh's command runtime. Typing <code>/</code> in the box opens the menu; results show as notices. <code>/goal</code> is off, like the goal tool.</p>
+        <p>Testing <code>/plan</code> found a bigger bug: dsh's questions to the person (the <code>ask_user_question</code> tool, and the plan review when leaving plan mode) had no answerer over ACP, so the model retried for ever and asked for notifications instead. The patch now asks them through ACP's own permission request, which Origami shows as its approval sheet.</p>
+        <div class="shots">
+          <figure><img src="media/oneplus-commands.jpg" alt="Origami's conversation box with a slash typed: a menu lists /compact, /feedback, /goal, /permission and /plan with their hints and descriptions"><figcaption>Typing <code>/</code>: dsh's commands (this run predates turning <code>/goal</code> off).</figcaption></figure>
+          <figure><img src="media/oneplus-plan-review.jpg" alt="Origami's approval sheet: Plan review, approve this plan and leave plan mode, the tea timer plan scrolling above Approve and Keep planning buttons"><figcaption><code>/plan</code>: the plan reviewed on Origami's sheet.</figcaption></figure>
+        </div>
+      </section>
+
+      <section id="tablet-now">
+        <h2>The tablet now</h2>
+        <table class="kv">
+          <tr><th>Build</th><td>Today's (model chip; before slash commands), flashed as <code>/mnt/dev/gsi14/origami14-tablet-2.img</code>; boot 25 s after reboot</td></tr>
+          <tr><th>Model</th><td><code>kiln-qwen3-14b</code> on the Mac: the Mac's tunnel (<code>ssh -R 11435:localhost:11434 framework-linux</code>, running) plus <code>adb reverse tcp:11434 tcp:11435</code> on framework-linux, lost when the tablet reboots or USB reconnects</td></tr>
+          <tr><th>Room left</th><td>The image is 5.38 GB of the 5.66 GB the tablet's <code>system_b</code> can take: about 280 MB</td></tr>
+          <tr><th>Auto-rotate, lock screen</th><td>On now (set live). For new images: <code>KilnSettingsOverlay</code> (decision #37); <code>origami14-tablet-3.img</code> has it plus slash commands, not flashed</td></tr>
+          <tr><th>Swipe up to Home</th><td>Doesn't work: the gesture is implemented by the stock launcher (Launcher3 Quickstep), which the image removes. Three-button navigation would work at once; keeping Quickstep only for gestures is the other route.</td></tr>
+          <tr><th>Clock</th><td>The tablet's date is wrong (December 9); it has no network to set it.</td></tr>
+        </table>
+      </section>
+
+      <section id="gaps">
+        <h2>What desktop dsh has that the phone doesn't</h2>
+        <p>The phone's dsh already loads most of what the desktop does (plan mode, slash commands, skills, compaction, session titles). The gap is <b>reach</b>: Origami talks to dsh over ACP, and dsh's ACP agent exposes only part of it. Slash commands and plan mode aren't reachable at all; model and reasoning effort are, and Origami now uses them (§4, §5). The full table is <code>projects/kiln/docs/dsh-gaps.md</code>.</p>
+        <div data-block="gaps"></div>
+      </section>
+
+      <section id="where">
+        <h2>Where the work is</h2>
+        <p>The external project drive dropped off the Mac during the block and doesn't show on USB any more. As you said, I cloned the repo to the internal disk and carried on there.</p>
+        <table class="kv">
+          <tr><th>The work</th><td><code>~/dev/hejitech-apps</code>, branch <code>claude/kiln-tablet-home</code> (from main at 220edd0), uncommitted; a sparse clone with only <code>projects/kiln</code>, <code>.github</code> and the report skills</td></tr>
+          <tr><th>Recreated in the clone</th><td>The GSI scripts, <code>kiln_gsi_arm64.mk</code>, the README section and decision #32 had been written on the drive; copies came back from framework-linux and the text was rewritten.</td></tr>
+          <tr><th>Left on the drive</th><td>A half-made worktree <code>.claude/worktrees/kiln-tablet-home</code> and its branch, and the uncommitted copies of the files above. Delete them once the clone's work is moved over.</td></tr>
+          <tr><th>dsh-gap session</th><td>It lived on the drive and couldn't be reached, so I did its work here, as you asked.</td></tr>
+        </table>
+      </section>
+
+      <section id="todo">
+        <h2>What's left for you</h2>
+        <p class="progress" id="progress"></p>
+        <ul class="checks">
+          <li><input type="checkbox" id="c-drive"><span><b>Reattach the project drive</b><small>Then tell me to move the clone's changes onto it (or to commit from the clone).</small></span></li>
+          <li><input type="checkbox" id="c-commit"><span><b>Say whether to commit and push</b><small>One commit: GSI tools and docs, wide Home, photos, the dsh gap map, this report.</small></span></li>
+          <li><input type="checkbox" id="c-wifi"><span><b>Tablet: join Wi-Fi and add the DeepSeek key</b><small>To try the main agent and plugin builds on the tablet; both are yours to enter.</small></span></li>
+          <li><input type="checkbox" id="c-nav"><span><b>Tablet navigation</b><small>Three-button navigation by default, or keep Launcher3 Quickstep only for gestures (§6).</small></span></li>
+          <li><input type="checkbox" id="c-flash3"><span><b>Flash origami14-tablet-3.img when you're done with the tablet</b><small>It wipes the tablet; it adds slash commands and the auto-rotate/lock screen defaults.</small></span></li>
+          <li><input type="checkbox" id="c-model"><span><b>Try the model chip with your DeepSeek key</b><small>The effort chip only shows for DeepSeek's models, which the test phone couldn't reach.</small></span></li>
+          <li><input type="checkbox" id="c-photo"><span><b>Try a photo yourself</b><small>Needs a model that sees: the Mac's <code>lfm3-omni</code>, or a DeepSeek model whose catalog says it takes images.</small></span></li>
+          <li><input type="checkbox" id="c-next"><span><b>Pick the next gap</b><small>Model + effort and slash commands are done; next is the conversation list (M).</small></span></li>
+        </ul>
+        <div class="unknown"><b>Not known yet:</b> whether the source-built image boots like Google's; the build was still running when this was written.</div>
+      </section>
+
+      <section id="handoff" data-toc="Notes &amp; hand-off" data-skip>
+        <div class="handoff">
+          <h2>Your notes</h2>
+          <p>Questions, corrections, decisions. Saved in this browser. <b>Copy summary</b> puts the whole report, your ticks and these notes on the clipboard for any agent, in this session or a new one.</p>
+          <textarea id="notes" placeholder="What should happen next?"></textarea>
+          <button class="btn pri" id="copy">Copy summary</button>
+        </div>
+      </section>
+
+      <p class="foot" data-skip>Report: <code>reports/2026-12-23-kiln-origami-tablet</code> · serve with <code>script/serve.sh</code></p>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <!-- Order: design blocks → this report's config → the engine. -->
+  <script src="js/design.js"></script>
+  <script src="js/content.js"></script>
+  <script src="js/report.js"></script>
+</body>
+</html>

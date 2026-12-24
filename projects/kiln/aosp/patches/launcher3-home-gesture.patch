@@ -1,0 +1,18 @@
+diff --git a/quickstep/src/com/android/quickstep/TouchInteractionService.java b/quickstep/src/com/android/quickstep/TouchInteractionService.java
+index d6a468d..84c4408 100644
+--- a/quickstep/src/com/android/quickstep/TouchInteractionService.java
++++ b/quickstep/src/com/android/quickstep/TouchInteractionService.java
+@@ -1083,6 +1083,13 @@ public class TouchInteractionService extends Service
+                                             ? "launcher resumed through a shell transition"
+                                             : "forceOverviewInputConsumer == true"))
+                             .append(", trying to use overview input consumer"));
++        } else if (!mOverviewComponentObserver.isHomeAndOverviewSame()
++                && gestureState.getRunningTask().isHomeTask()) {
++            // Origami (decision #50): the Home app isn't Launcher3, so a swipe up over Home would play
++            // the recents animation on Home and then start Home again. On Home it does nothing, as on
++            // Launcher3's own Home; recents is still a swipe from any app.
++            return getDefaultInputConsumer(reasonString.append(SUBSTRING_PREFIX)
++                    .append("running task is another Home app, no gesture"));
+         } else if (mDeviceState.isGestureBlockedTask(gestureState.getRunningTask())) {
+             return getDefaultInputConsumer(reasonString.append(SUBSTRING_PREFIX)
+                     .append("is gesture-blocked task, trying to use default input consumer"));

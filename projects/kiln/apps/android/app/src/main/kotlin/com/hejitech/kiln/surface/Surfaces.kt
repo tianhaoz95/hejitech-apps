@@ -78,6 +78,20 @@ class Surfaces(
     private val lastGlance = HashMap<String, Long>()
     private val bridgeJs by lazy { context.assets.open("kiln.js").readBytes().decodeToString() }
 
+    /** Every surface on screen, so a theme switch reaches them in place (decision #45). */
+    private val live = java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>())
+
+    init {
+        // The person switched Light/Dark (or the system did): every plugin follows at once, without
+        // a reload, so a running timer or a half-typed list survives.
+        scope.launch {
+            androidx.compose.runtime.snapshotFlow { com.hejitech.kiln.ui.K.palette.dark }.collect { dark ->
+                val t = if (dark) "dark" else "light"
+                live.toList().forEach { it.evaluateJavascript("window.__kilnTheme && window.__kilnTheme('$t')", null) }
+            }
+        }
+    }
+
     /** For tests: what a surface reported (console errors, actions it used, denials). */
     class Report {
         val errors = mutableListOf<String>()
@@ -126,6 +140,7 @@ class Surfaces(
             }
         }
         web.loadUrl(target.url)
+        live.add(web)
         return web
     }
 
@@ -134,6 +149,8 @@ class Surfaces(
         val path = url.path.orEmpty().trimStart('/')
         if (path.contains("..")) return deny()
         if (path.startsWith("media/")) return file(File(mediaDir, path.removePrefix("media/")), url)
+        // The plugin kit: Origami's own stylesheet, the same for every plugin (decision #45).
+        if (host == "kit.kiln.local") return kit(path)
         return when {
             target is SurfaceTarget.Presented && host == "present.kiln.local" -> file(File(presentDir, path), url)
             target is SurfaceTarget.Plugin && host == "${target.id}.p.kiln.local" -> {
@@ -157,10 +174,41 @@ class Surfaces(
     private fun inject(html: String, url: Uri): String {
         val origin = "https://${url.host}"
         val csp = "default-src $origin https://*.kiln.local 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src $origin; form-action 'none'"
-        val head = "<meta http-equiv=\"Content-Security-Policy\" content=\"$csp\"><script>$bridgeJs</script>"
+        val dark = com.hejitech.kiln.ui.K.palette.dark
+        val pluginId = url.host.orEmpty().removeSuffix(".p.kiln.local").takeIf { url.host.orEmpty().endsWith(".p.kiln.local") }
+        // Where it's drawn: "card" on Home (small, on paper), else a full page or the conversation.
+        val surface = url.getQueryParameter("surface")?.takeIf { it in setOf("card", "page", "inline") } ?: "page"
+        val theme = "<script>document.documentElement.dataset.theme='${if (dark) "dark" else "light"}';document.documentElement.dataset.surface='$surface'</script>" +
+            "<style>${themeCss(pluginId)}</style><link rel=\"stylesheet\" href=\"https://kit.kiln.local/origami.css\">"
+        val head = "<meta http-equiv=\"Content-Security-Policy\" content=\"$csp\">$theme<script>$bridgeJs</script>"
         val i = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(html)
         return if (i != null) html.substring(0, i.range.last + 1) + head + html.substring(i.range.last + 1)
         else "<!doctype html><head>$head</head>$html"
+    }
+
+    private fun kit(path: String): WebResourceResponse {
+        if (!Regex("[a-z0-9-]+\\.(css|js|svg)").matches(path)) return deny()
+        val bytes = runCatching { context.assets.open("kit/$path").readBytes() }.getOrNull()
+            ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        return WebResourceResponse(MIME[path.substringAfterLast('.')], "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(bytes))
+    }
+
+    /** The kit's colours, from the palettes the app itself draws with: one source for both. */
+    private fun themeCss(pluginId: String?): String {
+        fun hex(c: androidx.compose.ui.graphics.Color): String {
+            val a = c.toArgb(); val rgb = String.format(Locale.ROOT, "%06x", a and 0xFFFFFF); val alpha = (a ushr 24) and 0xFF
+            return if (alpha == 0xFF) "#$rgb" else "#$rgb" + String.format(Locale.ROOT, "%02x", alpha)
+        }
+        val tint = hex(pluginId?.let { com.hejitech.kiln.ui.pluginTint(it) } ?: com.hejitech.kiln.ui.Palette.Dark.ember)
+        fun vars(p: com.hejitech.kiln.ui.Palette, fold: String) =
+            "--o-bg:${hex(p.bg)};--o-paper:${hex(p.panel)};--o-paper-2:${hex(p.panel2)};--o-line:${hex(p.line)};" +
+                "--o-text:${hex(p.text)};--o-dim:${hex(p.dim)};--o-faint:${hex(p.faint)};" +
+                "--o-accent:${hex(p.ember)};--o-brand:${hex(p.ember)};--o-accent-soft:${hex(p.emberDim)};--o-on-accent:${hex(p.onEmber)};" +
+                "--o-ok:${hex(p.ok)};--o-bad:${hex(p.bad)};--o-warn:${hex(p.warn)};--o-fold:$fold;--o-tint:$tint;"
+        val light = vars(com.hejitech.kiln.ui.Palette.Light, "#bcd1e6")
+        val dark = vars(com.hejitech.kiln.ui.Palette.Dark, "#08101f")
+        return ":root,:root[data-theme=light]{$light}:root[data-theme=dark]{$dark}" +
+            ":root[data-surface=card]{--o-bg:var(--o-paper);--o-paper:var(--o-paper-2)}"
     }
 
     private fun deny() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))

@@ -1,0 +1,32 @@
+# openWakeWord training config for "hey Ori" (decision #44). Paths are inside the container
+# (train.sh mounts the bulk data at /data and this folder at /work).
+model_name: hey_ori
+target_phrase: ["hey ori", "hey, ori", "hey orrie"]
+# Near misses spoken by the same voices: trained as negatives so they don't wake Origami.
+custom_negative_phrases: ["hey siri", "hey rory", "hey laurie", "hey cory", "hey tori", "hey dory",
+  "hey sorry", "hey story", "hey jory", "hey glory", "hey orion", "hey oreo", "hey ollie",
+  "hey or he", "hey are we", "hey honey", "okay google", "hey google", "origami", "oh really",
+  "hey, all right", "hey mary", "hey kori", "hey nori", "say sorry", "hey worry"]
+n_samples: 60000
+n_samples_val: 4000
+tts_batch_size: 50
+augmentation_batch_size: 16
+augmentation_rounds: 2
+piper_sample_generator_path: /data/piper-sample-generator
+output_dir: /data/out
+rir_paths: [/data/rir]
+background_paths: [/data/background/noise, /data/background/music, /data/background/speech]
+background_paths_duplication_rate: [1, 1, 1]
+# ~1.9 s clips: room for the phrase and some context.
+total_length: 32000
+# Negatives: windows of speech, noise and music from permissively licensed sets (prepare.py).
+feature_data_files:
+  speech: /data/features/negative_speech.npy
+  noise: /data/features/negative_noise.npy
+false_positive_validation_data_path: /data/features/validation_speech.npy
+batch_n_per_class: {speech: 1024, noise: 256, adversarial_negative: 64, positive: 64}
+model_type: dnn
+layer_size: 32
+steps: 50000
+max_negative_weight: 1500
+target_false_positives_per_hour: 0.2

@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- The agent runtime talks to the model provider; plugins fetch only through the broker. -->
+    <!-- Phase 2 only (privileged, allowlisted): marks the device set up on first boot (decision #43). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Only granted when Kiln is the system (phase 2: /system/priv-app, see aosp/). -->
@@ -10,12 +12,25 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- "Hey Ori" (decision #44): the listener is a foreground service of type microphone. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Phase 2 only (privileged, allowlisted): Android's hotword source, which lights no mic
+         indicator and gives way when another app records (decision #44). -->
+    <uses-permission android:name="android.permission.CAPTURE_AUDIO_HOTWORD" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Our image (privileged): Origami's Light/Dark is the whole OS's (decision #49). -->
+    <uses-permission android:name="android.permission.MODIFY_DAY_NIGHT_MODE" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" tools:ignore="ProtectedPermissions" />
+    <!-- Our image (privileged): the lock screen opens before the first unlock, when Origami isn't
+         Home yet (decision #46). A phone (phase 1) doesn't grant it. -->
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" tools:ignore="ProtectedPermissions" />
     <!-- Capabilities the broker can hand out (each one also asked for at first use on a stock phone). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The attach sheet's recent photos (decision #48); the picker itself needs no permission. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -62,12 +77,31 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter>
+            <!-- The priority only counts for a system app (phase 2): it makes Origami the Home app on
+                 first boot although Quickstep, kept for navigation, is a Home app too (decision #42). -->
+            <intent-filter android:priority="10">
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- The assist gesture (Origami as the digital assistant): listen hands-free (decision #44). -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
+
+        <!-- Origami's lock screen (decision #38): drawn over Android's keyguard, which keeps the PIN. -->
+        <activity
+            android:name=".lock.LockActivity"
+            android:exported="false"
+            android:directBootAware="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.hejitech.kiln.lock"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:showWhenLocked="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density" />
 
         <!-- Keeps the agent runtime (the node process running dsh) alive while the screen is off. -->
         <service
@@ -79,7 +113,19 @@
                 android:value="The phone's agent runtime: it runs the person's requests and plugins while the screen is off." />
         </service>
 
+        <!-- "Hey Ori" (decision #44): the wake word listener, while Settings → Voice has it on. -->
+        <service
+            android:name=".wake.WakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <receiver android:name=".broker.AlarmReceiver" android:exported="false" />
+        <!-- Decision #46: the lock screen before the first unlock after a restart. -->
+        <receiver android:name=".lock.LockedBootReceiver" android:exported="false" android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".broker.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

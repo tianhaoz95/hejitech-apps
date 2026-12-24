@@ -1,0 +1,12 @@
+# "Hey Ori" (decision #44): the wake word detector's models, bundled as app assets (assets/wake/).
+# The two shared feature models are openWakeWord's ONNX exports (code Apache-2.0): a mel
+# spectrogram (plain signal processing) and Google's speech_embedding (TFHub, Apache-2.0),
+# re-implemented by openWakeWord. The classifier is Origami's own, trained by ml/wake on
+# synthetic speech and permissively licensed data, and kept in the repo (runtime/wake/).
+# Everything downloaded is checked by SHA-256.
+# kind  name  source  sha256  size
+file melspectrogram.onnx https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f 1087958
+file embedding_model.onnx https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx 70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f 1326578
+local hey_ori.onnx runtime/wake/hey_ori.onnx - -
+# ONNX Runtime for Android (MIT), the app's own libonnxruntime.so: see build_wake_model.sh
+ort 82048d1f462218adae4ba76477089ab0ba76093d84f733540066db1a8ba6b827

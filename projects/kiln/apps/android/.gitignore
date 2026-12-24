@@ -13,3 +13,4 @@ app/src/main/assets/voice-model/
 terminal/src/main/jniLibs/
 terminal/src/main/assets/alpine.tar.gz
 terminal/src/main/assets/alpine.version
+app/src/main/assets/wake/

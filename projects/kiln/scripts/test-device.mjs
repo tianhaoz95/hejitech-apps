@@ -141,7 +141,7 @@ await sleep(1500)
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 await sleep(2000)
 const onHome = () => spawnSync('python3', [TAP, '--list'], { encoding: 'utf8' }).stdout
-check(/7 to go/.test(onHome()) && /Made by Kiln/.test(onHome()), 'Home shows the plugin\'s glance under "Made by Kiln"')
+check(/7 to go/.test(onHome()) && /Made by Origami/.test(onHome()), 'Home shows the plugin\'s glance under "Made by Origami"')
 
 adb('forward', '--remove', `tcp:${local}`)
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed')

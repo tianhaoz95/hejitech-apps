@@ -14,6 +14,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -22,6 +23,9 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /** An MCP server the agent should mount for a session (ACP `McpServer`, the HTTP variant). */
+/** An image sent with a prompt: canonical base64 of PNG, JPEG, WebP or GIF bytes. */
+data class AcpImage(val mimeType: String, val base64: String)
+
 data class HttpMcpServer(val name: String, val url: String, val headers: Map<String, String> = emptyMap())
 
 /** A `session/update` from the agent, reduced to what the agent shell draws. */
@@ -36,6 +40,12 @@ sealed interface AcpUpdate {
     ) : AcpUpdate
     data class Plan(val entries: List<PlanEntry>) : AcpUpdate
     data class Usage(val used: Int, val size: Int) : AcpUpdate
+    /** A slash command's result (Kiln's dsh-acp patch, decision #36): shown as a notice, not as the agent's words. */
+    data class CommandResult(val command: String, val text: String, val error: Boolean) : AcpUpdate
+    /** `available_commands_update`: the slash commands this session runs (dsh's `/compact`, `/plan`, skills…). */
+    data class Commands(val commands: List<AcpCommand>) : AcpUpdate
+    /** `config_option_update`: the session's model/reasoning options changed (all of them, current values). */
+    data class ConfigOptions(val options: List<ConfigOption>) : AcpUpdate
     data class Other(val kind: String, val raw: JsonObject) : AcpUpdate
 }
 
@@ -52,7 +62,20 @@ data class PermissionRequest(
     val options: List<PermissionOption>,
 )
 
-data class NewSession(val sessionId: String, val modelLabel: String?)
+/** A slash command the agent runs: `/name` + an optional input [hint] (ACP `AvailableCommand`). */
+data class AcpCommand(val name: String, val description: String, val hint: String? = null)
+
+/** One choice of a session config option; [group] is the provider for model choices. */
+data class ConfigChoice(val value: String, val name: String, val group: String? = null)
+
+/** A session config option dsh offers over ACP (`model`, `reasoning_effort`), with its current value. */
+data class ConfigOption(val id: String, val name: String, val current: String, val choices: List<ConfigChoice>) {
+    val currentName: String? get() = choices.firstOrNull { it.value == current }?.name
+}
+
+data class NewSession(val sessionId: String, val options: List<ConfigOption>) {
+    val modelLabel: String? get() = AcpClient.modelLabel(options)
+}
 
 /**
  * Client side of the Agent Client Protocol (https://agentclientprotocol.com) as dsh's `acp`
@@ -78,6 +101,13 @@ class AcpClient(
     fun start() = rpc.start()
     fun close() = rpc.close()
 
+    /** The last `available_commands_update` per session; it can arrive before the session id is known. */
+    val commands = java.util.concurrent.ConcurrentHashMap<String, List<AcpCommand>>()
+
+    /** The agent takes images in prompts (its model sees them): `promptCapabilities.image`. */
+    @Volatile var imagePrompts: Boolean = false
+        private set
+
     suspend fun initialize(): JsonObject = rpc.request(
         "initialize",
         buildJsonObject {
@@ -88,28 +118,30 @@ class AcpClient(
             }
             putJsonObject("clientInfo") { put("name", "kiln"); put("version", "0.1.0") }
         },
-    ).jsonObject
+    ).jsonObject.also { imagePrompts = promptTakesImages(it) }
 
     suspend fun newSession(cwd: String, mcp: List<HttpMcpServer>): NewSession {
         val r = rpc.request("session/new", sessionParams(cwd, mcp)).jsonObject
-        return NewSession(r["sessionId"]!!.jsonPrimitive.content, modelLabel(r))
+        return NewSession(r["sessionId"]!!.jsonPrimitive.content, parseConfigOptions(r["configOptions"]))
     }
 
     suspend fun resumeSession(sessionId: String, cwd: String, mcp: List<HttpMcpServer>): NewSession {
         val params = JsonObject(sessionParams(cwd, mcp) + ("sessionId" to JsonPrimitive(sessionId)))
         val r = rpc.request("session/resume", params).jsonObject
-        return NewSession(sessionId, modelLabel(r))
+        return NewSession(sessionId, parseConfigOptions(r["configOptions"]))
+    }
+
+    /** Sets one config option (applies from the agent's next model step); returns every option's new state. */
+    suspend fun setConfigOption(sessionId: String, configId: String, value: String): List<ConfigOption> {
+        val r = rpc.request("session/set_config_option", buildJsonObject {
+            put("sessionId", sessionId); put("configId", configId); put("value", value)
+        }).jsonObject
+        return parseConfigOptions(r["configOptions"])
     }
 
     /** Sends one prompt; returns the stop reason once the turn (and everything it started) is done. */
-    suspend fun prompt(sessionId: String, text: String): String {
-        val r = rpc.request(
-            "session/prompt",
-            buildJsonObject {
-                put("sessionId", sessionId)
-                putJsonArray("prompt") { addJsonObject { put("type", "text"); put("text", text) } }
-            },
-        ).jsonObject
+    suspend fun prompt(sessionId: String, text: String, images: List<AcpImage> = emptyList()): String {
+        val r = rpc.request("session/prompt", promptParams(sessionId, text, images)).jsonObject
         return r["stopReason"]?.jsonPrimitive?.contentOrNull ?: "end_turn"
     }
 
@@ -135,20 +167,13 @@ class AcpClient(
         })
     }
 
-    private fun modelLabel(r: JsonObject): String? {
-        val opt = (r["configOptions"] as? JsonArray)?.firstOrNull {
-            (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull == "model"
-        }?.jsonObject ?: return null
-        val current = opt["currentValue"]?.jsonPrimitive?.contentOrNull ?: return null
-        // Values are JSON arrays like ["provider","model"]; show the model.
-        return runCatching { KilnJson.parseToJsonElement(current).jsonArray.last().jsonPrimitive.content }.getOrDefault(current)
-    }
-
     private suspend fun handleNotification(method: String, params: JsonObject) {
         if (method != "session/update") return
         val sessionId = params["sessionId"]?.jsonPrimitive?.contentOrNull ?: return
         val update = params["update"] as? JsonObject ?: return
-        onUpdate(sessionId, parseUpdate(update))
+        val parsed = parseUpdate(update)
+        if (parsed is AcpUpdate.Commands) commands[sessionId] = parsed.commands
+        onUpdate(sessionId, parsed)
     }
 
     private suspend fun handleRequest(method: String, params: JsonObject): JsonElement = when (method) {
@@ -166,12 +191,72 @@ class AcpClient(
     }
 
     companion object {
+        /** The model's own id for the status line: values are JSON arrays like ["provider","model"]. */
+        fun modelLabel(options: List<ConfigOption>): String? {
+            val current = options.firstOrNull { it.id == "model" }?.current ?: return null
+            return runCatching { KilnJson.parseToJsonElement(current).jsonArray.last().jsonPrimitive.content }.getOrDefault(current)
+        }
+
+        /** ACP `configOptions` of type select; choices may be flat or grouped (`{group, name, options}`). */
+        fun parseConfigOptions(e: JsonElement?): List<ConfigOption> = (e as? JsonArray).orEmpty().mapNotNull { item ->
+            val o = item as? JsonObject ?: return@mapNotNull null
+            if (o["type"]?.jsonPrimitive?.contentOrNull.let { it != null && it != "select" }) return@mapNotNull null
+            val id = o["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val choices = (o["options"] as? JsonArray).orEmpty().flatMap { c ->
+                val co = c as? JsonObject ?: return@flatMap emptyList()
+                val nested = co["options"] as? JsonArray
+                if (nested != null) {
+                    val group = co["name"]?.jsonPrimitive?.contentOrNull ?: co["group"]?.jsonPrimitive?.contentOrNull
+                    nested.mapNotNull { (it as? JsonObject)?.let { n -> choice(n, group) } }
+                } else listOfNotNull(choice(co, null))
+            }
+            ConfigOption(
+                id = id,
+                name = o["name"]?.jsonPrimitive?.contentOrNull ?: id,
+                current = o["currentValue"]?.jsonPrimitive?.contentOrNull ?: "",
+                choices = choices,
+            )
+        }
+
+        private fun choice(o: JsonObject, group: String?): ConfigChoice? {
+            val value = o["value"]?.jsonPrimitive?.contentOrNull ?: return null
+            return ConfigChoice(value, o["name"]?.jsonPrimitive?.contentOrNull ?: value, group)
+        }
+
+        /** `session/prompt` params: the text, then each image as an ACP image block (base64). */
+        fun promptParams(sessionId: String, text: String, images: List<AcpImage>) = buildJsonObject {
+            put("sessionId", sessionId)
+            putJsonArray("prompt") {
+                if (text.isNotEmpty() || images.isEmpty()) addJsonObject { put("type", "text"); put("text", text) }
+                images.forEach { i -> addJsonObject { put("type", "image"); put("mimeType", i.mimeType); put("data", i.base64) } }
+            }
+        }
+
+        fun promptTakesImages(init: JsonObject): Boolean =
+            ((init["agentCapabilities"] as? JsonObject)?.get("promptCapabilities") as? JsonObject)
+                ?.get("image")?.jsonPrimitive?.booleanOrNull == true
+
         fun parseUpdate(u: JsonObject): AcpUpdate {
             val kind = u["sessionUpdate"]?.jsonPrimitive?.contentOrNull ?: "unknown"
             fun text(): String = (u["content"] as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull ?: ""
             val messageId = u["messageId"]?.jsonPrimitive?.contentOrNull
             return when (kind) {
-                "agent_message_chunk" -> AcpUpdate.MessageChunk(messageId, text())
+                "agent_message_chunk" -> {
+                    val cmd = ((u["_meta"] as? JsonObject)?.get("kiln") as? JsonObject)
+                    val name = cmd?.get("command")?.jsonPrimitive?.contentOrNull
+                    if (name != null) AcpUpdate.CommandResult(name, text(), cmd["kind"]?.jsonPrimitive?.contentOrNull == "error")
+                    else AcpUpdate.MessageChunk(messageId, text())
+                }
+                "available_commands_update" -> AcpUpdate.Commands(
+                    (u["availableCommands"] as? JsonArray).orEmpty().mapNotNull { e ->
+                        val o = e as? JsonObject ?: return@mapNotNull null
+                        AcpCommand(
+                            o["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null,
+                            o["description"]?.jsonPrimitive?.contentOrNull ?: "",
+                            ((o["input"] as? JsonObject)?.get("hint"))?.jsonPrimitive?.contentOrNull,
+                        )
+                    },
+                )
                 "agent_thought_chunk" -> AcpUpdate.ThoughtChunk(messageId, text())
                 "tool_call" -> AcpUpdate.ToolCall(
                     id = u["toolCallId"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -199,6 +284,7 @@ class AcpClient(
                     u["used"]?.jsonPrimitive?.intOrNull ?: 0,
                     u["size"]?.jsonPrimitive?.intOrNull ?: 0,
                 )
+                "config_option_update" -> AcpUpdate.ConfigOptions(parseConfigOptions(u["configOptions"]))
                 else -> AcpUpdate.Other(kind, u)
             }
         }

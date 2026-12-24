@@ -190,3 +190,240 @@ phone) and phase 2 (an AOSP build) autonomously.*
     phone. Remote servers only (Streamable HTTP); local stdio servers would need the terminal and
     are left for later. Checked on the OnePlus: DeepWiki (no sign-in) answered the main agent's
     tool call; Folio's sign-in got as far as its sign-in page (the sign-in itself is the owner's).
+32. **Phase 2 on a real device: Origami as a GSI on the Yoga Tab 13.** The owner connected a
+    Lenovo Yoga Tab 13 to framework-linux and asked for the image to run there; the tablet is only
+    the test device, the goal is AOSP with Origami as the system. No maintained device tree or
+    kernel source exists for it, so instead of a device build Origami goes in as a generic system
+    image over Lenovo's vendor and kernel (Treble). The Android version is set by the vendor: an
+    Android 11 vendor with kernel 4.19 is supported up to Android 15, and Android 16 requires 5.4
+    for it (it hung before USB came up). Google's Android 14 GSI booted at once, and with Origami
+    laid on (`scripts/gsi_overlay.sh`) the tablet boots into Origami as the only HOME. Debug images
+    carry adb without the prompt and a watchdog that returns a failed boot to fastboot, so the
+    device can be worked on without anyone pressing buttons (`scripts/gsi_debug.sh`,
+    `scripts/flash_gsi.sh`). The source build is `kiln_gsi_arm64` from `android14-gsi`. See
+    `aosp/README.md` "Real devices".
+33. **Photos in the conversation.** The first gap closed from `docs/dsh-gaps.md`: dsh takes images
+    in ACP prompts when the model can see them, and a phone is where the pictures are (a receipt,
+    a whiteboard, a label). The conversation's box gets a photo button (the system photo picker,
+    no permission), up to four per message, shown in the timeline. It appears only when dsh's
+    `initialize` says `promptCapabilities.image`, because an image sent to a text-only model fails
+    the whole turn: for a local model Origami asks Ollama's `/api/show` whether it has "vision" and
+    tells the profile (`KILN_LOCAL_VISION`); DeepSeek's catalog says it for its own models. Photos
+    skip the phone's quick lane and go to the main model. Each is re-encoded by Origami as a plain
+    JPEG (long side ≤ 1568 px, no EXIF or ICC profile), which matters on Android: dsh reads and
+    normalizes images with sharp (libvips), which has no Android build, so the runtime carries a
+    header-only stand-in (`runtime/shims/sharp.cjs`) that lets exactly those plain images through,
+    and a patch so dsh's attachment store stops trying to sync directories above the app's own
+    (`runtime/patches/patch-sync-directory.mjs`). Checked on the OnePlus with lfm3-omni on the Mac.
+34. **Home on wide screens.** On the tablet Home was a phone column stretched to 1350 px with most
+    of the screen empty. From 600 dp wide (tablets, an unfolded OnePlus Open) the widgets share one
+    row, the plugin used last runs live and large, the others' glances sit three to a row instead
+    of the carousel, the dock shows eight, and the page and ask bar are held to a readable width.
+    Phones are unchanged.
+35. **Model and reasoning effort per conversation.** The second gap closed from `docs/dsh-gaps.md`.
+    Switching models meant Settings and a runtime restart, though dsh's ACP agent already offers
+    both as session config options. The conversation's status line now carries a chip for the
+    model and, when the chosen model has them (DeepSeek's), one for reasoning effort; the menus are
+    dsh's own `configOptions`, a pick goes through `session/set_config_option` and applies from the
+    next model step, and `config_option_update` keeps the chips current. dsh keeps the choice with
+    the session, so a resumed conversation keeps its model; Settings still sets what a new one
+    starts with. For the choice to mean anything with a local server, Origami lists every model the
+    server has (`/v1/models`, Ollama's `:latest` folded in, `/api/show` for "vision") and hands them
+    to the profile (`KILN_LOCAL_MODELS`); the photo button follows the chosen model. Checked on the
+    OnePlus with the Mac's Ollama: lfm3-omni → qwen3:14b, the next turn ran on qwen3:14b, and the
+    choice survived a restart.
+36. **Slash commands over ACP.** The third gap from `docs/dsh-gaps.md`. The phone's dsh already
+    loads its command runtime (`/compact`, `/plan`, `/feedback`, `/permission`, skills), but dsh's
+    ACP agent neither lists nor runs it, and its user questions had no answerer at all: the
+    `ask_user_question` tool and plan mode's reviewed exit failed with "no user-questions answerer",
+    and a small model then retried for ever. One Kiln patch to dsh-acp
+    (`runtime/patches/patch-acp-commands.mjs`, applied by `build_runtime.sh`) sends the session's
+    commands as ACP's standard `available_commands_update`, runs a prompt that starts with a
+    registered `/name` through dsh's own `commands.execute` (its result comes back as a message
+    marked `_meta.kiln.command`, which Origami shows as a notice; a command that starts a turn,
+    like `/plan <task>`, keeps the prompt open until the turn ends, and stop cancels both), and
+    answers dsh's questions with ACP's `session/request_permission`, which Origami already shows as
+    its approval sheet (the plan to review scrolls above Approve / Keep planning). Commands skip the
+    quick lane. `/goal` is turned off with the goal tool (decision on small models). Checked on the
+    OnePlus with kiln-qwen3-14b: the menu, `/plan` on/off, `/compact`, and `/plan <task>` through
+    the review sheet to the first build step.
+37. **The image's defaults: auto-rotate and the lock screen on.** On the Yoga Tab the owner found
+    the screen didn't rotate and there was no lock screen: Google's GSI starts with rotation locked
+    and the lock screen set to "None". A static resource overlay on the Settings provider
+    (`overlay/settings`, `KilnSettingsOverlay`: `def_accelerometer_rotation` true,
+    `def_lockscreen_disabled` false) gives every Origami image both from first boot; the source
+    build makes it from `Android.bp`, the prebuilt route installs the APK `aosp_prebuilt.sh` builds
+    into `/system/product/overlay`. The lock screen is the system's (swipe; a PIN in Settings), not
+    an Origami one. Gesture navigation also didn't go Home on the image, because the stock
+    launcher that implements it (Launcher3 Quickstep) was removed: fixed in #42.
+38. **Origami's lock screen is a ranked stack the agent orders.** From the lock-screen review
+    (`reports/2026-12-23-kiln-lock-screen`, framework 08): the owner wanted it in the app's style,
+    showing the most important glanceable thing, and agent-driven inside a loose framework that
+    keeps it legible. Android's keyguard stays (it owns the PIN, notifications and emergency
+    calls); `lock/LockActivity` is drawn over it (`showWhenLocked`) on SCREEN_OFF and SCREEN_ON.
+    The framework (`core/…/lock/LockLayout.kt`) takes an order of refs, `fact:event|weather|
+    messages|battery|alarm` and `glance:<plugin id>`, and draws the first big, the next two as
+    cards and the rest as rows (5 on a phone, 6 wide), with Home's clock, the ask bar and "swipe up
+    to unlock". What it may show while locked is fixed by Origami, not the model: the event's time
+    but not its title (a Settings switch), "N new" texts without senders, plugins' own glances.
+    The on-phone model orders it when things change (debounced, at most every 10 minutes unless
+    the screen just went off; a sloppy ref like `glance:tea: Tea timer` is read as `glance:tea`),
+    falling back to urgency then a fixed order; the main agent can see and set it with
+    `lock_sources` / `lock_compose`, including a pin on top for up to 48 hours, which the on-phone
+    model then leaves alone. Composing evicts the quick lane's cached prompt from the model's one
+    slot, so the lane re-warms after. Checked on the OnePlus (it has no keyguard, so through the
+    debug `lockPreview` extra; the activity did start from the background), and on the Yoga Tab
+    image over a real keyguard (`isKeyguardShowing=true`, LockActivity on top; swipe up unlocks).
+    There the lock screen was off again after the flash despite #37: Google's GSI ships the
+    emulator's setup app (`com.android.sdksetup`), which disables it on first boot.
+39. **The conversation grows out of the ask bar and goes full screen.** Tapping the ask bar now
+    morphs it (its rectangle, corners and paper colour, with a spring) into the conversation
+    sheet; the conversation is laid out at its final size and revealed, not squashed, and closing
+    shrinks it back into the bar. Dragging the handle up makes it full screen (status line only
+    above it), down goes back to the sheet, and down again closes it; the header has a full-screen
+    button too. A spring overshoots past 1: corners, colours and padding use the value clamped
+    (a negative corner crashed the launcher, which made Android ask for a Home app again).
+40. **Two voice passes after ✓, each a switch.** The live words come from Moonshine's streaming
+    pass and are sometimes wrong. After ✓ (Settings → Voice): "Listen again when you stop" runs
+    the same model over the whole recording at once (`transcribeWithoutStreaming`, on the phone,
+    about 1.6 s for 12 s of speech; up to 10 minutes are kept in memory, nothing is stored), then
+    "Tidy with <main model>" sends the words to the main model (OpenAI-compatible chat, not
+    through dsh) to fix misheard words, punctuation and capitals (`voice/Tidy.kt`). The transcript
+    is fenced as data in `<transcript>` tags, because without that qwen3 answered the request
+    (Python code for a tea timer); thinking is turned off for local models; an answer much
+    shorter or longer than what was heard is refused. The bar says "Listening again…" /
+    "Tidying…" meanwhile; a pass that fails leaves the words before it. Both default on.
+41. **Long-press a plugin for its sheet.** Removing a plugin was only possible by asking the
+    agent or through a small "details" label in All plugins, and that one removed with no
+    confirmation. A long press on any plugin (Home's live card, glance cards, the dock, All
+    plugins) opens one sheet in Home's paper style: what it can do, its versions (run an older
+    approved one), Open, and Remove, which asks once more; it goes in Activity. Data collections
+    stay, as with the agent's `plugin_remove`.
+42. **Both navigation modes: Quickstep stays as the recents provider.** On the Yoga Tab neither mode
+    worked: three-button navigation showed no buttons, and in gesture navigation back worked but
+    swiping up didn't go Home. Both come from the stock launcher, which the image removed
+    (`Launcher3QuickStep` in `overrides`). On a large screen SystemUI never draws its own nav bar;
+    it hands navigation to the taskbar (`NavigationBarController.initializeTaskbarIfNecessary`),
+    which Quickstep draws, buttons included. And the swipe up is Quickstep's
+    `TouchInteractionService`, which SystemUI only binds in a *system* app (`MATCH_SYSTEM_ONLY`,
+    so a test install as an app doesn't count). Quickstep is therefore kept in every Origami image
+    and runs in its fallback mode for a third-party Home (its own RecentsActivity, swipe up goes to
+    Origami). Origami stays Home because the Home role's first holder is the system Home activity
+    with the highest intent-filter priority: Origami's HOME filter has `android:priority="10"`
+    (ignored for a phase 1 install). The cost: Quickstep is a second Home app in Settings, 28 MB.
+43. **Origami is the device's setup.** Google's GSI ships the emulator's setup app
+    (`com.android.sdksetup`), a Home activity at priority 3 that marks the device set up, and also
+    turns the lock screen off and adb on. With #42's priority Origami won first boot, the setup app
+    never ran, and the device stayed unprovisioned: Android then keeps every task started before
+    setup out of recents ("No recent items"), and the taskbar stays in its setup layout. Origami now
+    finishes setup itself: on start, as a system app holding `WRITE_SECURE_SETTINGS` (privileged,
+    allowlisted), it sets `DEVICE_PROVISIONED` and `USER_SETUP_COMPLETE` if they're 0, and
+    `SdkSetup` is in `overrides`. That also keeps #37's lock screen on, which the setup app had
+    turned off. Checked on the Yoga Tab: 3-button navigation (buttons in the taskbar, Home, Back,
+    Recents with the apps), gesture navigation (swipe up goes to Origami, the edge swipe goes back),
+    the lock screen over the keyguard.
+44. **"Hey Ori": an always-on wake word, on the phone.** Settings → Voice → Listen for "hey Ori"
+    (off by default). `WakeService`, a foreground service of type microphone, streams 80 ms steps
+    through openWakeWord's layout (`core/wake/WakeStream`): a mel spectrogram and Google's speech
+    embedding, shared and downloaded (`runtime/wake-model.lock`), then Origami's own small "hey Ori"
+    classifier (`ml/wake`, trained on synthetic voices and CC BY data; openWakeWord's pretrained
+    models are non-commercial and aren't used). A score past the sensitivity (0.7/0.5/0.3) is a
+    candidate; Moonshine then reads the last 3 s and must find the phrase (`WakePhrase`: "hey
+    Ori/Orie/Ory…", not "hey Siri/Rory/Lori"), which removes most false wakes for ~0.3 s.
+    A wake hands the microphone to Dictation hands-free: the 3 s before (so "hey Ori, set a timer"
+    in one breath is heard), the phrase left out, and an end after a 1.3 s pause, then the
+    conversation opens and sends it (waiting for the agent if it is still starting). Over a locked
+    screen Origami asks for the unlock at once and shows only what it heard until then.
+    On our image Origami holds `CAPTURE_AUDIO_HOTWORD` and records from Android's hotword source:
+    with `ro.hotword.detection_service_required` unset (it is, on the GSI) that is
+    `OP_RECORD_AUDIO_HOTWORD`, which lights no mic indicator and gives way when another app records.
+    Android's sandboxed HotwordDetectionService would be stricter; it can come later. On a phone
+    (phase 1) it is the voice recognition source, with the indicator on. No DSP: the OnePlus's and
+    the Yoga Tab's only take their makers' models. Origami also answers the assist gesture
+    (`ACTION_ASSIST`) the same way, if chosen as the digital assistant. ONNX Runtime: Moonshine
+    bundles a 1.23.2 without the NNAPI symbols Microsoft's Java binding needs; the app ships
+    Microsoft's full 1.23.2 as its own jniLib, which serves both. Checked on the OnePlus with
+    openWakeWord's "hey Jarvis" as a stand-in (debug only, never shipped): score 1.00, confirmed,
+    woke, ended by itself, sent. Battery cost and real-voice recall: still to be measured.
+
+45. **Plugins look like Origami: one kit, the OS's theme, checked at install.** A plugin is a piece
+    of the OS, not an app with its own brand, so it can't pick its own look. Origami serves its kit
+    at `https://kit.kiln.local/origami.css` (`assets/kit/`) and links it into every plugin and
+    presented page before the plugin's own styles. Its colours are CSS variables written from the
+    same `Palette` the app draws with (`--o-bg`, `--o-paper`, `--o-text`, `--o-accent` coral for
+    actions, `--o-tint`: the plugin's own colour from Home's fixed set, the one its glance is drawn in),
+    and the theme is `<html data-theme>`: when the person switches Light/Dark, every live page
+    changes in place, without a reload (a running timer survives), and `kiln.onTheme` tells a
+    canvas to redraw. `prefers-color-scheme` can't do that: a WebView fixes it when it's created.
+    The kit has paper cards with the fold shadow, buttons, lists, check/switch, a segmented choice,
+    chips, progress, a ring, an empty state, a readable page width for tablets and a compact mode
+    for Home's live card (`data-surface="card|page|inline"`); bare buttons and inputs are already
+    styled. AGENTS.md says to use it, with no title bar or close (Origami draws them). Small models
+    skip guidelines, so `plugin_install` fails a version whose CSS hard-codes a colour or uses
+    `prefers-color-scheme` (`core/…/plugins/PluginStyle`, CSS only: SVG fills and scripts are free),
+    before the person is asked: the fix is mechanical, so the agent can always make it.
+
+46. **The lock screen from the first moment, also before the first unlock.** Origami showed its lock
+    screen only when the screen turned off or on, so after a boot the stock keyguard stayed until the
+    first time-out; `Lock.start()` now takes over at once if the device starts locked. Before the
+    first unlock after a restart (a PIN set) Android keeps the person's storage closed and starts no
+    app that isn't direct-boot aware, so the stock keyguard was all there was. Now the lock screen and
+    a `LOCKED_BOOT_COMPLETED` receiver are direct-boot aware: `KilnApp` sees the user still locked,
+    starts nothing else (no settings, runtime, plugins), opens the lock screen and starts Origami on
+    the first access after the unlock (Android can open Home before `USER_UNLOCKED` arrives).
+    Before the unlock the screen shows only what needs no personal storage: the clock, the next alarm,
+    the battery, and "Unlock once to start Origami". Two switches (theme, lock screen on/off) are
+    mirrored to device-protected storage; nothing personal (events, texts, glances) is copied there,
+    so a stolen phone after a restart shows nothing of the person's. Opening an activity from a boot
+    receiver is a background start, which Android blocks for a non-Home app (Origami becomes Home
+    only after the unlock): our image grants the privileged `START_ACTIVITIES_FROM_BACKGROUND`; a
+    phone (phase 1) keeps the stock keyguard until the first unlock. Checked on the Medium Phone
+    emulator with a PIN: before-unlock screen drawn (opened via adb, debug builds export it), PIN,
+    Home, no crash.
+
+47. **No "All apps" button.** Launcher3QuickStep stays for navigation (#42), and with it came its
+    taskbar's "All apps" button, which floats up for a moment after every unlock (the transient
+    taskbar showing, then stashing) and opens Android's app drawer: not part of Origami, which has
+    no apps. A static resource overlay on `com.android.launcher3` (`overlay/launcher`,
+    `KilnLauncherOverlay`) replaces its layout (`taskbar_all_apps_button`, Android 14) with the same
+    view class, gone and sized to nothing; Launcher3 only ever fades it, so it never comes back.
+    Launcher3's code is untouched; the nav buttons and gestures stay. Android accepts overlays on
+    Launcher3 only when they're preinstalled (an `adb install`ed one is refused), so it needs an
+    image: the source build (Android.bp) or `aosp_prebuilt.sh` + `gsi_overlay.sh` (product/overlay).
+
+48. **Attach anything, from a "+" like the Claude app's.** The conversation's input is laid out like
+    the Claude mobile app: the words on top, then "+" on the left and the mic and send on the right;
+    what's attached waits above the words as thumbnails and chips. "+" opens a sheet: recent photos in
+    a row with the camera first (recent photos need `READ_MEDIA_IMAGES`, asked for only when the
+    person taps "Show recent"), then Camera, Photos, Files and Link. Camera is Origami's own
+    viewfinder (CameraX): our image has no camera app to hand off to. Photos go to the model as
+    images when it sees images; otherwise they go as files instead of the button disappearing.
+    Files (any type, up to 25 MB each, 10 at a time) are copied into the workspace's `attachments/`
+    and the message tells the agent their paths, which its file tools read; links go as links (a URL
+    on the clipboard is filled in). The timeline shows them as chips under the person's words.
+    Anything attached sends to the main model (the quick lane has no file tools).
+
+49. **The notification shade and Settings in Origami's colours.** Android 14 colours SystemUI and
+    Settings from one palette that SystemUI generates from a single seed (normally the wallpaper's).
+    Origami has two colours (blue paper, coral), which one seed can't give. So Origami sets the seed
+    to its blue (`theme_customization_overlay_packages`), then registers its own fabricated overlay on
+    `android`, `com.hejitech.kiln:origami_palette`. That overlay holds the five tonal ramps and
+    Android 14's light/dark tokens from `core/look/SystemPalette` (CIELAB tones; coral for accent1/2,
+    blue for accent3 and the neutrals). It is registered after SystemUI's, and again whenever the
+    seed setting changes, so it stays on top. Origami's Light/Dark also sets the system's night mode
+    (`MODIFY_DAY_NIGHT_MODE`). The overlay needs `CHANGE_OVERLAY_PACKAGES` and the hidden
+    `FabricatedOverlay.Builder` / `OverlayManagerTransaction.Builder`: the image's privapp file grants
+    the permission and lists Origami as `hidden-api-whitelisted-app`. On a stock phone none of this
+    applies and the system keeps its own look.
+
+50. **On Home, Home does nothing.** Pressing Home (the key, or the taskbar's button) while Origami's
+    Home is showing just reaches it as `onNewIntent`. A swipe up with gesture navigation went through
+    Quickstep's fallback path, though: Origami isn't Launcher3, so Quickstep played the recents
+    animation on Home's task and then started Home again. Origami keeps Quickstep for navigation (#42),
+    so the fix is a three-line Launcher3 patch (`aosp/patches/launcher3-home-gesture.patch`, against
+    `android14-gsi`): over another Home app's task the swipe-up gesture does nothing, as on Launcher3's
+    own Home; recents is still a swipe from any app. Launcher3QuickStep is built from the patched source
+    (`scripts/aosp_patch.sh <tree>`, which applies `aosp/patches/series` at its pinned commits), and `gsi_overlay.sh` puts it in the image when
+    `prebuilt/Launcher3QuickStep.apk` exists. It is signed with the same test platform key as Google's
+    GSI. Home's ask bar also got the conversation's "+" (#48), which opens the conversation with the
+    attach sheet up.

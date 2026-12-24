@@ -8,6 +8,8 @@
 #   KILN_LOCAL_URL   an OpenAI-compatible endpoint for kiln-local (default http://127.0.0.1:11434/v1,
 #                    Ollama on a computer reached over `adb reverse tcp:11434 tcp:11434`)
 #   KILN_LOCAL_KEY   its key, if it needs one
+#   KILN_LOCAL_VISION "1" when the local model sees images (the app asks Ollama's /api/show)
+#   KILN_LOCAL_MODELS JSON [{id, vision}]: every model the local server lists, for the model chip
 #   KILN_SUBAGENTS   "1" turns on the subagent tools: the app sets it when Settings → Subagents is on
 #                    and the main model is a cloud model (ModelSettings.subagentsOn)
 
@@ -28,9 +30,18 @@
         api: openai-completions
         apiKeyEnv: KILN_LOCAL_KEY
         baseURL: !!js "process.env.KILN_LOCAL_URL || 'http://127.0.0.1:11434/v1'"
-        models:
-          - id: !!js "process.env.KILN_PROVIDER === 'kiln-local' && process.env.KILN_MODEL || 'qwen3:4b'"
-            contextWindow: 32768
+        # Every model the local server has (KILN_LOCAL_MODELS, JSON [{id, vision}] that Origami reads
+        # from the server), so the conversation's model chip can switch between them (decision #35);
+        # the chosen one (KILN_MODEL) is always listed. Photos in the conversation: a model with
+        # "vision" takes images (an image sent to a text-only model fails the turn).
+        models: !!js >-
+          (() => {
+            const chosen = process.env.KILN_PROVIDER === 'kiln-local' && process.env.KILN_MODEL || 'qwen3:4b';
+            let list = [];
+            try { list = JSON.parse(process.env.KILN_LOCAL_MODELS || '[]'); } catch (_) {}
+            if (!list.some((m) => m.id === chosen)) list.unshift({ id: chosen, vision: process.env.KILN_LOCAL_VISION === '1' });
+            return list.map((m) => ({ id: m.id, contextWindow: 32768, input: m.vision ? ['text', 'image'] : ['text'] }));
+          })()
 
 - id: acp
   config:
@@ -59,4 +70,7 @@
 - id: tool-workflow
   disabled: true
 - id: tool-goal
+  disabled: true
+# /goal sets the same kind of long-running goal: off with the tool (slash commands, decision #36).
+- id: command-goal
   disabled: true

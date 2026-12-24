@@ -1,5 +1,6 @@
 package com.hejitech.kiln
 
+import kotlinx.coroutines.launch
 import android.app.Application
 import android.app.NotificationManager
 import com.hejitech.kiln.ui.MainActivity
@@ -39,7 +40,7 @@ class Kiln(val app: Context) {
     val broker = Broker(PhoneActions(app, permissions, data, mediaDir).all(), approvals, audit)
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)
-    val dictation = com.hejitech.kiln.voice.Dictation(app, permissions)
+    val dictation = com.hejitech.kiln.voice.Dictation(app, permissions) { settings.load() }
     /** The person's own MCP servers, handed to dsh with Origami's (decision #31). */
     val connectors = com.hejitech.kiln.connectors.Connectors(app, settings)
     val runtime: AgentRuntime = AgentRuntime(app, settings, approvals, { mcpHttp }, { surfaces }, phoneModel, { tools.all() }, { connectors.forSession() },
@@ -50,8 +51,13 @@ class Kiln(val app: Context) {
     /** Origami Terminal, the agent's Linux (another app, its own Linux user; decision #30). */
     val terminal = com.hejitech.kiln.term.Terminal(app)
 
+    /** Origami's lock screen: the ranked stack the agent orders (decision #38). */
+    /** "Hey Ori" (decision #44): off until the person turns it on in Settings → Voice. */
+    val wake = com.hejitech.kiln.wake.Wake(app, dictation, permissions)
+    val lock = com.hejitech.kiln.lock.Lock(app, facts, store, phoneModel, { runtime.warmQuickLane() }, files)
+
     private val tools = KilnTools(broker, store, approvals, runtime.workspace, presentDir, runtime,
-        terminal, { settings.load().terminal && terminal.installed }, audit)
+        terminal, { settings.load().terminal && terminal.installed }, audit, lock)
 
     val mcpHttp: McpHttpServer = McpHttpServer(
         McpServer(
@@ -68,6 +74,8 @@ class Kiln(val app: Context) {
 
     init {
         PhoneActions.ensureChannels(app)
+        lock.start()
+        wake.sync()
         // A question for the person while Kiln isn't on screen. As the system (phase 2) Kiln brings
         // its sheet up over whatever is showing; as an app it can only post a notification.
         approvals.onAsk = { a ->
@@ -94,13 +102,81 @@ class Kiln(val app: Context) {
 }
 
 class KilnApp : Application() {
-    lateinit var kiln: Kiln
-        private set
+    private lateinit var started: Kiln
+
+    /**
+     * Origami. Right after the first unlock Android may open Home before USER_UNLOCKED reaches
+     * us, so the first one to ask starts it, once the person's storage is open.
+     */
+    val kiln: Kiln
+        get() {
+            if (!ready) {
+                check(com.hejitech.kiln.lock.DirectBoot.unlocked(this)) { "Origami can't start before the first unlock" }
+                start()
+            }
+            return started
+        }
+
+    /** False before the first unlock after a restart: only the lock screen runs (decision #46). */
+    val ready: Boolean get() = ::started.isInitialized
 
     override fun onCreate() {
         super.onCreate()
-        kiln = Kiln(this)
+        finishDeviceSetup()
+        if (!com.hejitech.kiln.lock.DirectBoot.unlocked(this)) {
+            // The person's storage is still closed: start for real once they unlock.
+            registerReceiver(object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, i: Intent) {
+                    unregisterReceiver(this)
+                    if (!ready) start()
+                }
+            }, android.content.IntentFilter(Intent.ACTION_USER_UNLOCKED))
+            if (com.hejitech.kiln.lock.DirectBoot.lockEnabled(this)) {
+                runCatching {
+                    startActivity(Intent(this, com.hejitech.kiln.lock.LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+                }
+            }
+            return
+        }
+        start()
+    }
+
+    private fun start() {
+        if (ready) return
+        started = Kiln(this)
+        val kiln = started
         runCatching { startForegroundService(Intent(this, AgentService::class.java)) }
         kiln.runtime.start()
+        // What the lock screen needs before the next first unlock, kept where it can be read then.
+        // The shade and Settings in Origami's colours, and its Light/Dark for the whole OS (#49).
+        com.hejitech.kiln.home.SystemLook.applyPalette(this)
+        kotlinx.coroutines.MainScope().launch {
+            kiln.settings.theme.collect {
+                com.hejitech.kiln.lock.DirectBoot.mirror(this@KilnApp, theme = it)
+                com.hejitech.kiln.home.SystemLook.applyMode(this@KilnApp, it)
+            }
+        }
+        com.hejitech.kiln.lock.DirectBoot.mirror(this, lock = kiln.lock.enabled.value)
     }
+}
+
+/**
+ * Phase 2: Origami is the device's setup (decision #43). The images carry no setup wizard (Google's
+ * GSI ships the emulator's, which also turned the lock screen off), so on first boot Origami marks
+ * the device provisioned and the user's setup complete. Until then Android keeps tasks out of
+ * recents and the taskbar stays in its setup state. Needs WRITE_SECURE_SETTINGS, which only the
+ * system image grants; on a phone (phase 1) it does nothing.
+ */
+private fun android.content.Context.finishDeviceSetup() {
+    if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0) return
+    if (checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+    runCatching {
+        val r = contentResolver
+        if (android.provider.Settings.Global.getInt(r, android.provider.Settings.Global.DEVICE_PROVISIONED, 0) != 1) {
+            android.provider.Settings.Global.putInt(r, android.provider.Settings.Global.DEVICE_PROVISIONED, 1)
+        }
+        if (android.provider.Settings.Secure.getInt(r, "user_setup_complete", 0) != 1) {
+            android.provider.Settings.Secure.putInt(r, "user_setup_complete", 1)
+        }
+    }.onFailure { android.util.Log.w("Kiln", "couldn't finish device setup", it) }
 }

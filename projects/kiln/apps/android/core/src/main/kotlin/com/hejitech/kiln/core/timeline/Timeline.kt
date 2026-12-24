@@ -9,8 +9,13 @@ import kotlinx.serialization.Serializable
 sealed interface Item {
     val key: String
 
+    /** What the person said; [images] are the photos sent with it (files in Kiln's storage). */
     @Serializable
-    data class User(override val key: String, val text: String) : Item
+    data class User(
+        override val key: String, val text: String, val images: List<String> = emptyList(),
+        /** Files and links sent with it, as shown: "📄 report.pdf", "🔗 example.com/page". */
+        val attachments: List<String> = emptyList(),
+    ) : Item
 
     @Serializable
     data class Agent(override val key: String, val text: String) : Item
@@ -51,7 +56,8 @@ data class Timeline(
 ) {
     private fun nextKey(prefix: String) = "$prefix-${seq + 1}"
 
-    fun withUser(text: String): Timeline = copy(items = items + Item.User(nextKey("u"), text), seq = seq + 1)
+    fun withUser(text: String, images: List<String> = emptyList(), attachments: List<String> = emptyList()): Timeline =
+        copy(items = items + Item.User(nextKey("u"), text, images, attachments), seq = seq + 1)
 
     fun withNotice(text: String, error: Boolean = false): Timeline =
         copy(items = items + Item.Notice(nextKey("n"), text, error), seq = seq + 1)
@@ -90,7 +96,8 @@ data class Timeline(
             else copy(items = items + Item.Plan(nextKey("p"), entries), seq = seq + 1)
         }
         is AcpUpdate.Usage -> copy(usedTokens = update.used, contextSize = update.size)
-        is AcpUpdate.Other -> this
+        is AcpUpdate.CommandResult -> withNotice("/${update.command} · ${update.text}", error = update.error)
+        is AcpUpdate.Commands, is AcpUpdate.ConfigOptions, is AcpUpdate.Other -> this
     }
 
     private fun appendText(messageId: String?, text: String, thought: Boolean): Timeline {
