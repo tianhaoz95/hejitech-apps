@@ -44,6 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -312,3 +314,24 @@ internal fun usesLine(labels: List<String>): String {
         else -> "Uses " + uses.joinToString(" · ") + ", can edit " + edits.joinToString(", ")
     }
 }
+
+/**
+ * Fades what's drawn out at its edges instead of cutting it (#135): fully gone [under] from the
+ * bottom (behind a floating bar) and fading over [fade] above that; and over [top] at the top.
+ */
+internal fun Modifier.fadeBottom(under: androidx.compose.ui.unit.Dp = 0.dp, fade: androidx.compose.ui.unit.Dp, top: androidx.compose.ui.unit.Dp = 0.dp) =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val h = size.height
+            if (h <= 0f) return@drawWithContent
+            val t = (top.toPx() / h).coerceIn(0f, 0.4f)
+            val end = ((h - under.toPx()) / h).coerceIn(t + 0.02f, 1f)
+            val start = ((h - under.toPx() - fade.toPx()) / h).coerceIn(t + 0.01f, end - 0.005f)
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to (if (t > 0f) Color.Transparent else Color.Black), t to Color.Black, start to Color.Black, end to Color.Transparent, 1f to Color.Transparent,
+                ),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+            )
+        }

@@ -1521,4 +1521,5 @@ phone) and phase 2 (an AOSP build) autonomously.*
     ask bar. On a phone the bar now floats over Home's foot and the content scrolls under it,
     fading out over the 56 dp above the bar (a `DstIn` gradient mask, `fadeBottom`), with room at
     the end to scroll everything clear of it. On a tablet both panes stop above the bar (the left
-    pane's dock would sit under it) and fade out over their last 40 dp instead of being cut.
+    pane's dock would sit under it) and fade out over their last 40 dp instead of being cut. The
+    conversation's messages fade the same way above its status line, and at the top once scrolled.

@@ -257,24 +257,6 @@ fun HomeScreen(
 }
 
 /**
- * Fades what's drawn out toward the bottom: fully gone [under] from the bottom (behind the ask bar)
- * and fading over the [fade] above that, so scrolling content dissolves into Home's ground (#135).
- */
-private fun Modifier.fadeBottom(under: androidx.compose.ui.unit.Dp = 0.dp, fade: androidx.compose.ui.unit.Dp) =
-    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val h = size.height
-            if (h <= 0f) return@drawWithContent
-            val end = ((h - under.toPx()) / h).coerceIn(0.01f, 1f)
-            val start = ((h - under.toPx() - fade.toPx()) / h).coerceIn(0f, end - 0.005f)
-            drawRect(
-                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, start to Color.Black, end to Color.Transparent, 1f to Color.Transparent),
-                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-            )
-        }
-
-/**
  * The phone's Home scrolled past its clock and widgets: a small clock and the widgets as mini chips,
  * stuck to the top. Its ground is Home's own sky and fades out at the foot, so cards scrolling under
  * it dissolve instead of meeting a hard edge. A tap goes back to the top.

@@ -98,8 +98,9 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
                 status is RuntimeStatus.Failed -> Failed(status as RuntimeStatus.Failed) { kiln.runtime.restart() }
                 timeline.items.isEmpty() -> Welcome(status) { kiln.runtime.prompt(it) }
                 else -> LazyColumn(
-                    state = list, modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Pad, end = Pad, top = 8.dp, bottom = 14.dp),
+                    // Soft edges rather than cut lines (#135): the bottom always, the top once scrolled.
+                    state = list, modifier = Modifier.fillMaxSize().fadeBottom(fade = 24.dp, top = if (list.canScrollBackward) 18.dp else 0.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Pad, end = Pad, top = 8.dp, bottom = 26.dp),
                 ) {
                     val lastKey = timeline.items.lastOrNull()?.key
                     val working = status == RuntimeStatus.Working
