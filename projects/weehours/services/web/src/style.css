@@ -224,9 +224,13 @@ iframe.promo { cursor: auto; }
 .seg[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
 
 /* tab bar */
-.tabbar { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; gap: 4px; padding: 6px; border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: saturate(1.6) blur(18px); -webkit-backdrop-filter: saturate(1.6) blur(18px);
-  border: 1px solid var(--sep); box-shadow: 0 10px 30px rgb(29 26 46 / .14); }
+/* Centred without a transform (iOS Safari draws a transformed, blurred bar's shadow unevenly); the shadow and
+   hairline edge take the theme's own tones so the bar floats on the page instead of sitting in a grey halo. */
+.tabbar { position: fixed; z-index: 30; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; gap: 4px; padding: 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: saturate(1.6) blur(18px); -webkit-backdrop-filter: saturate(1.6) blur(18px);
+  border: 0; box-shadow: var(--bar-shadow); }
+:root { --bar-shadow: 0 0 0 .5px rgb(90 60 30 / .12), 0 2px 6px rgb(90 60 30 / .06), 0 10px 28px rgb(90 60 30 / .10); }
+@media (prefers-color-scheme: dark) { :root { --bar-shadow: 0 0 0 .5px rgb(255 255 255 / .10), 0 2px 6px rgb(0 0 0 / .25), 0 12px 32px rgb(0 0 0 / .45); } }
 .tabbar button { display: grid; justify-items: center; gap: 2px; min-width: 92px; padding: 7px 14px 6px; border: 0; border-radius: 999px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .tabbar button .ic { width: 24px; height: 24px; }
 .tabbar button[aria-selected="true"] { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--accent); }
@@ -342,6 +346,8 @@ button.tile-hit:active { transform: scale(.97); }
 details.child:has(+ .gsplit) { border-bottom: 0; padding-bottom: 0; }
 .gsplit { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--sep); }
 .gcard .list .item { border-color: var(--sep); }
+.list .item > span:first-child { white-space: nowrap; }
+.list .item > .muted { min-width: 0; overflow-wrap: anywhere; text-align: right; }
 .gcard a.item { color: var(--fg); text-decoration: none; }
 .chev-r { transform: rotate(-90deg); color: var(--muted); width: 18px; height: 18px; }
 .prorow { display: flex; align-items: center; gap: 10px; font-size: 17px; }
