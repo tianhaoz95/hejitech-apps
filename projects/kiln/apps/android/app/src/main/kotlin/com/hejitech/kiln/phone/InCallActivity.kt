@@ -67,7 +67,7 @@ class InCallActivity : ComponentActivity() {
         val kiln = Kiln.get(this)
         setContent {
             val mode by kiln.settings.theme.collectAsState()
-            KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System) { CallScreen { finish() } }
+            KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System) { com.hejitech.kiln.ui.ClearSystemBars(this@InCallActivity); CallScreen { finish() } }
         }
     }
 

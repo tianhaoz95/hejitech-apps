@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Image
@@ -92,6 +93,7 @@ class MessagesActivity : ComponentActivity() {
         setContent {
             val mode by kiln.settings.theme.collectAsState()
             KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System) {
+                com.hejitech.kiln.ui.ClearSystemBars(this@MessagesActivity)
                 Box(Modifier.fillMaxSize().background(K.bg).safeDrawingPadding().imePadding()) {
                     val a = address.value
                     if (a == null) Threads(allowed.value, isDefault = Sms.isDefault(this@MessagesActivity), onMakeDefault = {
@@ -152,7 +154,10 @@ private fun Threads(allowed: Boolean, isDefault: Boolean, onMakeDefault: () -> U
             items(threads, key = { it.id }) { t ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(t.address) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).clip(CircleShape).background(K.panel), contentAlignment = Alignment.Center) {
-                        Text(((t.name ?: t.address).firstOrNull { it.isLetterOrDigit() } ?: '#').uppercase(), color = K.ember, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        // A name's first letter; a bare number gets a person, not its first digit (#117).
+                        val letter = t.name?.firstOrNull { it.isLetter() }
+                        if (letter != null) Text(letter.uppercase(), color = K.ember, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Person, null, tint = K.ember, modifier = Modifier.size(22.dp))
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(t.name ?: t.address, color = K.text, fontSize = 16.sp, fontWeight = if (t.unread > 0) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

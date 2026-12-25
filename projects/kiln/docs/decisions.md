@@ -1396,3 +1396,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     assistant, Keyboard, and Origami's own calling account), "Home and lock screen" (Edit Home, the
     lock screen and its event titles), and About you and Skills open the Agent group, since they are
     what the agent knows and can do.
+
+117. **Origami's own screens: clear bars, a dial pad that says what it is.** Messages, the dial pad, the
+    call screen and the browser asked for edge-to-edge without styles, so Android's three-button bar
+    drew its white scrim under them; they now get Home's clear bars in the palette's ink
+    (`ClearSystemBars`), and the alarm's dark ringing screen clear dark ones. The dial pad was a
+    keypad under half a screen of nothing: it has a back arrow and "Phone" like the other screens,
+    and "Enter a number" until there is one. A conversation with a bare number had its first digit
+    as an avatar ("1", "5"); it gets a person.

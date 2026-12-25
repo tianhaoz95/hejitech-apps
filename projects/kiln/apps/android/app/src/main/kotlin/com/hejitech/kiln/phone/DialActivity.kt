@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -57,10 +60,19 @@ class DialActivity : ComponentActivity() {
         setContent {
             val mode by kiln.settings.theme.collectAsState()
             KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System) {
-                Column(Modifier.fillMaxSize().background(K.bg).safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                com.hejitech.kiln.ui.ClearSystemBars(this@DialActivity)
+                Column(Modifier.fillMaxSize().background(K.bg).safeDrawingPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Back and a title like Origami's other screens (#117).
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.offset(x = (-14).dp).size(44.dp).clip(CircleShape).clickable(onClickLabel = "Back") { finish() }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = K.text, modifier = Modifier.size(22.dp))
+                        }
+                        Text("Phone", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.offset(x = (-10).dp))
+                    }
                     Spacer(Modifier.weight(1f))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(number.value.ifEmpty { " " }, color = K.text, fontSize = 34.sp, fontWeight = FontWeight.Light)
+                        if (number.value.isEmpty()) Text("Enter a number", color = K.faint, fontSize = 22.sp, modifier = Modifier.padding(vertical = 8.dp))
+                        else Text(number.value, color = K.text, fontSize = 34.sp, fontWeight = FontWeight.Light)
                         if (number.value.isNotEmpty()) Box(Modifier.padding(start = 10.dp).size(40.dp).clip(CircleShape).clickable { number.value = number.value.dropLast(1) }, contentAlignment = Alignment.Center) {
                             Icon(Icons.AutoMirrored.Outlined.Backspace, "Delete", tint = K.dim)
                         }

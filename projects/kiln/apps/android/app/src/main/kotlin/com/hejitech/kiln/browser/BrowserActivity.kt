@@ -81,6 +81,7 @@ class BrowserActivity : ComponentActivity() {
         setContent {
             val mode by kiln.settings.theme.collectAsState()
             KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System) {
+                com.hejitech.kiln.ui.ClearSystemBars(this@BrowserActivity)
                 BrowserScreen(browser, onClose = { finish() })
             }
         }

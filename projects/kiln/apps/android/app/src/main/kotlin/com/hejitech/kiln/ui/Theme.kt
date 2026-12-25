@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -104,4 +105,18 @@ fun KilnTheme(mode: ThemeMode, onPalette: (Palette) -> Unit = {}, scaled: Boolea
     else androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * scale, base.fontScale),
     ) { MaterialTheme(colorScheme = scheme, content = content) }
+}
+
+/**
+ * Clear status and navigation bars in the palette's ink, as Home has them (#117): without it,
+ * Android's three-button bar draws its own white scrim under every other Origami screen.
+ */
+@Composable
+fun ClearSystemBars(activity: androidx.activity.ComponentActivity) {
+    val dark = K.palette.dark
+    androidx.compose.runtime.LaunchedEffect(dark) {
+        val clear = android.graphics.Color.TRANSPARENT
+        val style = if (dark) androidx.activity.SystemBarStyle.dark(clear) else androidx.activity.SystemBarStyle.light(clear, clear)
+        activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
 }
