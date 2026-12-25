@@ -48,13 +48,20 @@ struct WhatsNewView: View {
         ReleaseHistoryItem(
             version: "1.2.6",
             date: "December 2026",
-            tagline: "Reminders on the web",
+            tagline: "Reminders and today vs yesterday on the web",
             features: [
                 WhatsNewItem(
                     icon: "bell.badge",
                     tint: Theme.accent,
                     title: "Reminders in the web version",
                     description: "In the web version's Settings, turn on Show reminders here to get the same feed and diaper reminders as this app, plus a nudge when a feed, nap or timer runs long, while the website is open. Feed and diaper intervals can now be set there too, and they're shared with this app. On iPhone, add the website to your Home Screen first; reminders show while it's on screen.",
+                    kind: .feature
+                ),
+                WhatsNewItem(
+                    icon: "chart.bar.xaxis",
+                    tint: Theme.accent,
+                    title: "Today vs yesterday on the web",
+                    description: "The web version's Now screen shows today and yesterday as two 24-hour ribbons, with sleep, feeds and diapers so far compared with the same time yesterday, like this app's. Click a mark to open the entry.",
                     kind: .feature
                 ),
             ],

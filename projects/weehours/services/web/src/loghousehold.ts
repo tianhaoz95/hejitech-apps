@@ -4,6 +4,7 @@
 // settings object, save_babies / delete_baby for children, create_invite / join_household,
 // set_display_name.
 import { t, dur, getLang, setLang, LANGS } from "./logi18n.ts";
+import { rhythmOn, setRhythmOn } from "./logrhythm.ts";
 import { notificationsSupported, reminderSettings, remindersOn, setRemindersOn } from "./logreminders.ts";
 import { registry } from "@weehours/core";
 import { supabase } from "./supabase.ts";
@@ -331,6 +332,14 @@ function homeScreenCard() {
       t("Open this site on your phone and add it to the Home Screen: on iPhone, tap Share, then Add to Home Screen; on Android, open Chrome's menu, then Add to Home screen. It opens straight into the log, full screen, like an app.")));
 }
 
+/** Settings → Now: what this browser shows on Now (Settings → Timeline on the iPhone). */
+function nowCard() {
+  const rhythm = switchInput(rhythmOn());
+  rhythm.addEventListener("change", () => setRhythmOn(rhythm.checked));
+  return section(t("Now"), el("div", { class: "swlist" },
+    switchRow(rhythm, t("Today vs yesterday on Now"), { ic: "list", kind: "sleep", sub: t("Two 24-hour ribbons and how today compares so far. For this browser.") })));
+}
+
 /** Settings → Language: this browser's choice (the phones follow their own). */
 function languageCard(c: HouseholdCtx) {
   return section(t("Language"),
@@ -350,5 +359,5 @@ function accountCard(c: HouseholdCtx) {
 }
 
 export function householdView(c: HouseholdCtx): Node[] {
-  return [householdCard(c), childrenCard(c), youCard(c), languageCard(c), trackingCard(c), remindersCard(c), proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
+  return [householdCard(c), childrenCard(c), youCard(c), languageCard(c), nowCard(), trackingCard(c), remindersCard(c), proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
 }

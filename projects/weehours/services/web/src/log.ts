@@ -22,6 +22,7 @@ import { addPhotos, deleteFile, photoButton, signedUrls, thumbs } from "./logpho
 import { editSheet } from "./logedit.ts";
 import { householdView, setupView } from "./loghousehold.ts";
 import { checkReminders, planReminders } from "./logreminders.ts";
+import { delta, rhythm, rhythmOn, type Mark } from "./logrhythm.ts";
 
 const root = document.getElementById("app")!;
 /** On the landing page's address (index.html): without a session, show the landing page instead. */
@@ -556,6 +557,46 @@ function statStrip(st: Status, now: number, childId: string): Node {
 }
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
+/** "Today vs yesterday" (RhythmCompare.swift): the chosen child, or every born child for Everyone. Tap a mark to open its entry. */
+function rhythmCard(s: State, dAll: Derived): Node | null {
+  if (!rhythmOn()) return null;
+  const list = targets(s).filter((c) => !isExpected(c));
+  if (!list.length) return null;
+  const d = s.target === EVERYONE ? dAll : derive(s.events, list[0].id);
+  const now = Date.now();
+  const r = rhythm(d, now, (b) => bottleMl(s.h, kids(s).find((c) => c.id === b) ?? list[0]));
+  const byId = new Map(dAll.all.map((e) => [e.id, e]));
+  const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
+  const mark = (m: Mark) => {
+    const style = m.kind === "sleep" || m.kind === "cluster" ? `left: ${pct(m.from)}; width: max(3px, ${pct(m.to - m.from)})` : `left: ${pct(m.from)}`;
+    const e = m.event ? byId.get(m.event) : undefined;
+    if (!e) return el("span", { class: `rh-m ${m.kind}`, style });
+    const label = `${describe(e, s.units).title} · ${timeText(e.occurred_at)}`;
+    return el("button", { type: "button", class: `rh-m ${m.kind}`, style, title: label, "aria-label": label, onclick: () => entrySheet(s, dAll, e) });
+  };
+  const ribbon = (label: string, marks: Mark[], at: number) => el("div", { class: "rh-row" },
+    el("span", { class: "rh-l" }, label),
+    el("div", { class: "rh-bar" }, ...marks.map(mark), at > 0 && at < 1 ? el("span", { class: "rh-now", style: `left: ${pct(at)}` }) : null));
+  const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(locale(), { hour: "numeric" }).replace(/\s?([ap])\.?\s?m\.?/i, (_, x: string) => x.toLowerCase());
+  const same = (x: string) => (x === "same" ? t("same") : x);
+  const chip = (ic: string, kind: string, text: string, change: string | null) =>
+    el("span", { class: `rh-chip ${kind}` }, icon(ic), el("b", {}, text), change ? el("span", { class: "muted" }, same(change)) : null);
+  const { t: a, y: b } = r;
+  return el("section", { class: "rhythm", "aria-label": t("Today vs yesterday") },
+    el("div", { class: "rh-head" }, el("span", { class: "rh-title" }, t("Today vs yesterday")),
+      el("span", { class: "rh-legend" }, ...([["sleep", "Sleep"], ["feed", "Feed"], ["diaper", "Diaper"]] as const).map(([k, l]) => el("span", { class: k }, el("i", {}), t(l))))),
+    ribbon(t("Today"), r.today, r.now),
+    ribbon(t("Yest"), r.yesterday, r.cutoff),
+    el("div", { class: "rh-axis", "aria-hidden": "true" }, ...[0, 6, 12, 18, 0].map((h) => el("span", {}, hour(h)))),
+    el("div", { class: "rh-chips" },
+      chip("moon", "sleep", t("Sleep {d}", { d: dur(a.sleep) }), delta(a.sleep - b.sleep, (x) => dur(x), 60_000)),
+      chip("bottle", "feed", a.feeds === 1 ? t("1 feed") : t("{n} feeds", { n: a.feeds }), delta(a.feeds - b.feeds)),
+      a.ml || b.ml ? chip("drop", "feed", `${a.ml} ml`, delta(a.ml - b.ml, (x) => `${Math.round(x)} ml`)) : null,
+      chip("drop", "diaper", a.diapers === 1 ? t("1 diaper") : t("{n} diapers", { n: a.diapers }), delta(a.diapers - b.diapers)),
+      r.cluster ? chip("heart", "cluster", t("Cluster feeding {from}–{to}", { from: timeText(new Date(r.cluster[0]).toISOString()), to: timeText(new Date(r.cluster[1]).toISOString()) }), null) : null),
+    el("div", { class: "rh-foot muted" }, t("Compared with yesterday up to {time}", { time: timeText(new Date(now).toISOString()) })));
+}
+
 /** Entries waiting on something: a tilt-logged entry without its details, possible duplicates. */
 function reviewCards(s: State, d: Derived): Node[] {
   const needs = d.effective.filter((e) => d.status.get(e.id) === "active" && e.fields.needs_details === true);
@@ -593,7 +634,7 @@ function nowView(s: State, dAll: Derived): (Node | string)[] {
     }
   }
   const [main, ...rest] = groups;
-  return [statusCard(s, dAll), ...reviewCards(s, d), el("div", { class: "logbar" }, el("h2", {}, t("Log")), whenChip(s)), main ?? "",
+  return [statusCard(s, dAll), rhythmCard(s, dAll) ?? "", ...reviewCards(s, d), el("div", { class: "logbar" }, el("h2", {}, t("Log")), whenChip(s)), main ?? "",
     ...rest.map((g) => (g instanceof HTMLElement && g.classList.contains("tilegrid") ? (g.classList.add("compact"), g) : g))];
 }
 
@@ -805,6 +846,7 @@ setInterval(() => {
   for (const line of document.querySelectorAll<HTMLElement>(".status-line[data-child]")) {
     line.lastElementChild!.textContent = statusText(status(derive(s.events, line.dataset.child!)), Date.now());
   }
+  if (s.tab === "now") { const r = document.querySelector(".rhythm"); if (r) r.replaceWith(rhythmCard(s, derive(s.events)) ?? ""); }
   remind();
 }, 30_000);
 setInterval(() => void refresh(), 120_000);

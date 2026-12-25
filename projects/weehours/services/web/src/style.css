@@ -482,3 +482,33 @@ html:not(.app-mode) .app-shell { display: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .filebtn { position: relative; }
 .filebtn:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+
+/* Now → Today vs yesterday (RhythmCompare.swift): two 24-hour ribbons aligned by clock time */
+.rhythm { background: var(--status); border-radius: 22px; padding: 14px 16px 12px; margin-bottom: 12px; }
+.rh-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.rh-title { font-size: 15px; font-weight: 700; color: var(--muted); }
+.rh-legend { display: flex; gap: 10px; font-size: 12.5px; color: var(--muted); }
+.rh-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.rh-legend i { width: 7px; height: 7px; border-radius: 50%; background: var(--tc); }
+.rh-legend .sleep, .rh-chip.sleep, .rh-m.sleep { --tc: var(--sleep); }
+.rh-legend .feed, .rh-chip.feed, .rh-m.feed { --tc: var(--feed); }
+.rh-legend .diaper, .rh-chip.diaper, .rh-m.diaper { --tc: var(--diaper); }
+.rh-row { display: flex; align-items: center; gap: 10px; }
+.rh-row + .rh-row { margin-top: 6px; }
+.rh-l { flex: none; width: 46px; font-size: 13px; font-weight: 650; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rh-bar { position: relative; flex: 1; height: 30px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.rh-m { position: absolute; padding: 0; border: 0; background: var(--tc); cursor: pointer; }
+button.rh-m::after { content: ""; position: absolute; inset: -8px -5px; } /* a bigger target than the mark */
+.rh-m.sleep { top: 8px; height: 14px; border-radius: 4px; opacity: .85; }
+.rh-m.feed { top: 4px; width: 3px; height: 22px; border-radius: 2px; transform: translateX(-1.5px); }
+.rh-m.diaper { top: 18px; width: 7px; height: 7px; border-radius: 50%; transform: translateX(-3.5px); }
+.rh-m.cluster { top: 0; bottom: 0; height: auto; border-radius: 8px; background: rgb(255 59 48 / .18); cursor: default; }
+button.rh-m:hover, button.rh-m:focus-visible { filter: brightness(1.15); outline: 2px solid var(--tc); outline-offset: 1px; }
+.rh-now { position: absolute; top: -2px; bottom: -2px; width: 1.5px; margin-left: -.75px; background: color-mix(in srgb, var(--fg) 40%, transparent); pointer-events: none; }
+.rh-axis { display: flex; justify-content: space-between; margin: 6px 0 0 56px; font-size: 11px; color: var(--muted); opacity: .8; font-variant-numeric: tabular-nums; }
+.rh-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.rh-chip { --tc: var(--other); flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 999px; font-size: 14px; background: color-mix(in srgb, var(--fg) 6%, transparent); white-space: nowrap; }
+.rh-chip .ic { width: 15px; height: 15px; color: var(--tc); }
+.rh-chip b { font-weight: 650; }
+.rh-chip.cluster { --tc: #ff3b30; }
+.rh-foot { margin-top: 8px; font-size: 12px; }
