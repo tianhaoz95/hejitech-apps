@@ -1452,8 +1452,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
     tablet started lower than the left; "Look" now sits level with "Models". And Activity was
     flooded: 233 events in a day, nearly all the built-in plugins re-reading the calendar,
     reminders and alarms each time they refresh, interleaved so the adjacent-repeat merge never
-    caught them. Routine entries (allowed, low risk) are now one row per day with their count;
-    anything that asked or was refused keeps its own row in time.
+    caught them. Routine use (allowed without asking, not high risk: the built-in plugins' calendar,
+    alarm and reminder grants are medium) is now one row per day with its count; anything that
+    asked or was refused keeps its own row in time. The agent's and Origami's own entries are named
+    "Origami" rather than "agent" and "kiln".
 
 125. **Plugins' title lines up with its cards.** On a tablet the Plugins screen's back arrow and
     title sat at 1160 dp while its grid caps itself at 960 dp, so the title stood left of the

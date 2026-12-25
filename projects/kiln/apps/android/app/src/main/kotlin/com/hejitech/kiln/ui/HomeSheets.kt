@@ -230,7 +230,7 @@ fun EditHomeScreen(kiln: Kiln) {
                     }
                 }
                 Text(
-                    "A plugin's card shows what it publishes about itself (plain text, under its own name). Weather sends your rough location to open-meteo.com at most once an hour; it's in Activity as \"kiln\".",
+                    "A plugin's card shows what it publishes about itself (plain text, under its own name). Weather sends your rough location to open-meteo.com at most once an hour; it's in Activity under Origami.",
                     color = K.faint, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 40.dp),
                 )
             }

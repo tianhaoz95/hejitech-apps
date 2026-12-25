@@ -272,7 +272,7 @@ private fun activityItems(entries: List<AuditEntry>, now: Long): List<ActivityIt
     val out = ArrayList<ActivityItem>()
     entries.groupBy { dayKey(it.at) }.values.forEach { day ->
         val runs = ArrayList<ActivityRun>()
-        // Routine reads (allowed, low risk) are one row per day however they interleave (#124): the
+        // Routine use (allowed without asking: not high risk) is one row per day however it interleaves (#124): the
         // built-in plugins re-read the calendar, reminders and alarms each time they refresh, and
         // buried everything else. Anything that asked or was refused keeps its place in time.
         val routine = HashMap<List<String>, Int>()
@@ -286,7 +286,7 @@ private fun activityItems(entries: List<AuditEntry>, now: Long): List<ActivityIt
                     runs[runs.size - 1] = last.copy(count = last.count + 1, oldest = e.at)
                 else -> {
                     runs += ActivityRun(e, 1, e.at)
-                    if (e.outcome == "allowed" && com.hejitech.kiln.core.caps.Capabilities.of(e.grant)?.risk == com.hejitech.kiln.core.caps.Risk.LOW) routine[key] = runs.lastIndex
+                    if (e.outcome == "allowed" && com.hejitech.kiln.core.caps.Capabilities.of(e.grant)?.risk.let { it != null && it != com.hejitech.kiln.core.caps.Risk.HIGH }) routine[key] = runs.lastIndex
                 }
             }
         }
@@ -343,6 +343,8 @@ private fun ActivityRow(item: ActivityItem.Line, names: Map<String, com.hejitech
     val who = when {
         m != null -> m.name
         pluginId != null -> pluginId
+        e.caller == "agent" || e.caller == "kiln" -> "Origami" // the agent, and Origami itself (weather), as the product names them (#124)
+        e.caller == "you" -> "You"
         else -> e.caller
     }
     val r16 = 16.dp
