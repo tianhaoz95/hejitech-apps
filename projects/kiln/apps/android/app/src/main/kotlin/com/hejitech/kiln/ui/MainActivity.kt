@@ -230,6 +230,8 @@ fun Shell(
     val openCalendar: () -> Unit = { openBundled("calendar") }
     // Origami's own views that are plugins (#97, #99): `screen` names them too (notifications, Android's clock intents).
     LaunchedEffect(Unit) { initialView?.let { if (it in BUNDLED_VIEWS) openBundled(it) } }
+    // Calendar, Alarms and Reminders come installed and on Home (#109).
+    LaunchedEffect(Unit) { kiln.preinstallBundled(BUNDLED_VIEWS) }
 
     // The Home button (or a `screen` extra) while Kiln is in front.
     LaunchedEffect(Unit) {

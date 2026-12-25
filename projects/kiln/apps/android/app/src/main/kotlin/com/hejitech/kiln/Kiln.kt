@@ -114,6 +114,28 @@ class Kiln(val app: Context) {
         return tools.installPlugin(id, who = "Origami", showOnHome = false)
     }
 
+    /**
+     * Calendar, Alarms and Reminders come installed and on Home (decision #109): the first time
+     * Origami starts, each one not installed yet goes in without the approval sheet (they're
+     * Origami's own, reaching only Origami's own data). Once per plugin: one the person removes
+     * stays removed, and a plugin added to Origami later is installed at the next start.
+     */
+    suspend fun preinstallBundled(ids: List<String>) {
+        val prefs = app.getSharedPreferences("plugins", android.content.Context.MODE_PRIVATE)
+        val done = prefs.getStringSet("preinstalled", emptySet())!!.toMutableSet()
+        for (id in ids) {
+            if (id in done) continue
+            val ok = store.state(id)?.currentVersion != null || run {
+                val files = bundledFiles(id) ?: return@run false
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.putSource(id, files) }
+                val (ok, text) = tools.installPlugin(id, who = "Origami", showOnHome = true, preapproved = true)
+                if (!ok) android.util.Log.w("KilnPlugins", "preinstall $id: $text")
+                ok
+            }
+            if (ok) { done += id; prefs.edit().putStringSet("preinstalled", done.toSet()).apply() }
+        }
+    }
+
     private fun bundledFiles(id: String): Map<String, ByteArray>? {
         val names = runCatching { app.assets.list("bundled/$id") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
         return names.associateWith { n -> app.assets.open("bundled/$id/$n").use { it.readBytes() } }

@@ -90,7 +90,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/connectors      Connectors: the person's MCP servers (encrypted list, check, OAuth sign-in)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md),
                         kit/origami.css (the plugin kit, served at kit.kiln.local, decision #45),
-                        bundled/<id>/ (plugins that come with Origami: calendar, alarms, reminders; Kiln.ensureBundled, #97, #99)
+                        bundled/<id>/ (plugins that come with Origami: calendar, alarms, reminders; installed and on Home
+                        at first start, Kiln.preinstallBundled, #109)
   terminal/             Origami Terminal (com.hejitech.kiln.terminal): a second app, targetSdk 28,
                         only INTERNET; TerminalService runs commands in Alpine under proot
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)

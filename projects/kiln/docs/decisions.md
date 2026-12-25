@@ -1323,3 +1323,13 @@ phone) and phase 2 (an AOSP build) autonomously.*
     a hard edge. It is a fade, not a live blur: Compose can't blur what's behind a view without
     drawing the content twice, and the plugin cards are WebViews. A tap goes back to the top. Phone
     only: wide layouts keep the widgets in one short row.
+
+109. **Calendar, Alarms and Reminders come installed, on Home.** Installed the first time they were
+    opened (#97, #99), behind the approval sheet with "Show on Home" off, they were invisible on a
+    new phone: Reminders had no way in at all. Now the first start installs each one that isn't
+    there yet, without the sheet (they're Origami's own and reach only Origami's own data:
+    `calendar`, `alarm`, `reminders`), and puts it on Home. Once per plugin (`plugins` prefs,
+    `preinstalled`): one the person removes stays removed; one added to Origami later goes in at the
+    next start. Still the person's and the agent's to change, and `plugin_reset` (which does ask)
+    puts the original back. The Play edition still asks Android for calendar access the first time
+    the Calendar card reads it; the image pre-grants it.

@@ -258,7 +258,8 @@ class KilnTools(
      * kit check, then the person's approval of its capabilities. The agent's plugin_install and the
      * plugins that come with Origami (decision #96) both go through here. (ok, message).
      */
-    suspend fun installPlugin(id: String, who: String = "Origami agent", showOnHome: Boolean = true): Pair<Boolean, String> {
+    /** [preapproved]: Origami's own plugins at first start (decision #109), installed without the sheet. */
+    suspend fun installPlugin(id: String, who: String = "Origami agent", showOnHome: Boolean = true, preapproved: Boolean = false): Pair<Boolean, String> {
         val v = try { store.snapshot(pluginSource(id)) } catch (e: PluginException) { return false to (e.message ?: "invalid plugin") }
         val tested = host.testPlugin(id, v.version)
         // Plugins are part of the OS: their colours must follow its theme (decision #45).
@@ -278,7 +279,7 @@ class KilnTools(
         val details = if (m.capabilities.isEmpty()) listOf("Needs no access to your phone or data")
         else m.capabilities.map { (if (it in newGrants && old != null) "New: " else "") + Capabilities.describe(it) }
         val onHome = if (old == null) Toggle("Show on Home", showOnHome) else null
-        val answer = approvals.ask(
+        val answer = if (preapproved) "install" else approvals.ask(
             who = who,
             title = if (old == null) "Install ${m.icon} ${m.name}?" else "Update ${m.icon} ${m.name} to version ${v.version}?",
             details = listOfNotNull(m.description.takeIf { it.isNotBlank() }) + details,
