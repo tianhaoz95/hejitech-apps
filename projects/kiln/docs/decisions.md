@@ -1382,3 +1382,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
     as a whole when the column is narrow (one flow row, used by both layouts). Edit Home's section
     notes ("Most recently used first; the first one runs live") sat beside their titles and were cut
     off on a phone: they have their own line.
+
+115. **The tablet board runs its side plugins live.** In landscape the board puts the plugin used last
+    live beside a column of glances, each stretched to half the screen's height with one number at
+    its foot. When each side slot is at least 200 dp tall (two on a Yoga Tab 13), the side plugins
+    run live too, as their cards (#110): the next alarms with their switches, today's events. Smaller
+    slots (three, or a short window) keep the glances. Three WebViews on a tablet is cheap; a phone's
+    carousel still runs one.

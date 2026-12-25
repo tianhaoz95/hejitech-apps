@@ -448,7 +448,14 @@ private fun PluginBoard(kiln: Kiln, shown: List<HomePlugin>, now: Long, height: 
     Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.weight(if (side.isEmpty()) 1f else 1.7f).fillMaxHeight()) { LiveCard(kiln, shown.first(), onOpenPlugin, onMenu) }
         if (side.isNotEmpty()) Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            side.forEach { p -> GlanceCard(p, now, Modifier.weight(1f).fillMaxWidth(), onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) } }
+            // Room enough (#115): the side plugins run live too, so the board shows the next alarms
+            // and today's events, not a number at the foot of a tall empty card.
+            val slots = maxOf(side.size, 2)
+            val live = (height - 12.dp * (slots - 1)) / slots >= 200.dp
+            side.forEach { p ->
+                if (live) Box(Modifier.weight(1f).fillMaxWidth()) { LiveCard(kiln, p, onOpenPlugin, onMenu) }
+                else GlanceCard(p, now, Modifier.weight(1f).fillMaxWidth(), onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }
+            }
             if (side.size == 1) Spacer(Modifier.weight(1f))
         }
     }
