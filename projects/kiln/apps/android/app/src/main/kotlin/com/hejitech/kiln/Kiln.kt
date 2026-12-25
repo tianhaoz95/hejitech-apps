@@ -79,6 +79,9 @@ class Kiln(val app: Context) {
         { connectors.list.value.filter { it.enabled }.flatMap { listOf(it.name, it.id) } })
 
     val surfaces = Surfaces(app, store, broker, presentDir, mediaDir) { plugin, text -> runtime.requestFromPlugin(plugin, text) }
+    /** Where kiln.expand asked a plugin's full view to open (#110): read once by PluginSurface. */
+    val expandTo = java.util.concurrent.ConcurrentHashMap<String, String>()
+    init { surfaces.onExpand = { id, hash -> if (hash.isNotEmpty()) expandTo[id] = hash; runtime.openPlugin(id) } }
 
     /** Origami Terminal, the agent's Linux (another app, its own Linux user; decision #30). */
     val terminal = com.hejitech.kiln.term.Terminal(app)

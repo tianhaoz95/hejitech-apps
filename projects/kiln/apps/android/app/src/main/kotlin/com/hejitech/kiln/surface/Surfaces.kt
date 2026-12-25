@@ -38,8 +38,9 @@ import java.util.Locale
 sealed interface SurfaceTarget {
     val url: String
 
-    data class Plugin(val id: String, val version: Int, val entry: String, val testMode: Boolean = false) : SurfaceTarget {
-        override val url get() = "https://$id.p.kiln.local/v$version/$entry"
+    /** [suffix]: the query and #hash it was asked for ("?surface=card", "#new"), kept so the page sees them. */
+    data class Plugin(val id: String, val version: Int, val entry: String, val testMode: Boolean = false, val suffix: String = "") : SurfaceTarget {
+        override val url get() = "https://$id.p.kiln.local/v$version/$entry$suffix"
     }
 
     data class Presented(val file: String) : SurfaceTarget {
@@ -56,7 +57,9 @@ sealed interface SurfaceTarget {
                 host.endsWith(".p.kiln.local") -> {
                     val segs = u.pathSegments
                     val v = segs.firstOrNull()?.removePrefix("v")?.toIntOrNull() ?: return null
-                    Plugin(host.removeSuffix(".p.kiln.local"), v, segs.drop(1).joinToString("/"))
+                    // The query (surface=card|inline) and the #hash (kiln.expand) reach the page (#110).
+                    val suffix = (u.encodedQuery?.let { "?$it" } ?: "") + (u.encodedFragment?.let { "#$it" } ?: "")
+                    Plugin(host.removeSuffix(".p.kiln.local"), v, segs.drop(1).joinToString("/"), suffix = suffix)
                 }
                 else -> null
             }
@@ -75,11 +78,24 @@ class Surfaces(
     private val onAgentRequest: (pluginName: String, text: String) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** kiln.expand(hash) from a card or an inline view: open the plugin full screen at #hash. */
+    var onExpand: (id: String, hash: String) -> Unit = { _, _ -> }
     private val lastGlance = HashMap<String, Long>()
     private val bridgeJs by lazy { context.assets.open("kiln.js").readBytes().decodeToString() }
 
     /** Every surface on screen, so a theme switch reaches them in place (decision #45). */
     private val live = java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>())
+
+    /**
+     * A plugin's full view closed (#110): its card on Home and any inline copy were under it the
+     * whole time and never saw the page hide, so tell them it came back (visibilitychange), the
+     * event plugins already reload on.
+     */
+    fun refresh(id: String) {
+        val origin = "https://$id.p.kiln.local/"
+        live.toList().filter { it.url?.startsWith(origin) == true }
+            .forEach { it.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null) }
+    }
 
     init {
         // The person switched Light/Dark (or the system did): every plugin follows at once, without
@@ -124,7 +140,7 @@ class Surfaces(
             // Settings → Look → Size reaches plugin pages as their text size.
             textZoom = Math.round(com.hejitech.kiln.ui.UiScale.load(context) * 100)
         }
-        web.setBackgroundColor(com.hejitech.kiln.ui.K.bg.toArgb())
+        web.setBackgroundColor((if ("surface=card" in target.url) com.hejitech.kiln.ui.K.panel else com.hejitech.kiln.ui.K.bg).toArgb())
         web.addJavascriptInterface(Bridge(web, target, caller, onClose, report), "KilnNative")
         web.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
@@ -209,8 +225,12 @@ class Surfaces(
                 "--o-ok:${hex(p.ok)};--o-bad:${hex(p.bad)};--o-warn:${hex(p.warn)};--o-fold:$fold;--o-tint:$tint;"
         val light = vars(com.hejitech.kiln.ui.Palette.Light, "#bcd1e6")
         val dark = vars(com.hejitech.kiln.ui.Palette.Dark, "#08101f")
+        // Home's card is paper like the cards around it; what's on it sits on the page's ground (#110).
+        // Literal values: --o-bg:var(--o-paper) next to a new --o-paper resolved to the new one.
+        fun card(p: com.hejitech.kiln.ui.Palette) = "--o-bg:${hex(p.panel)};--o-paper:${hex(p.bg)};--o-paper-2:${hex(p.panel2)};"
         return ":root,:root[data-theme=light]{$light}:root[data-theme=dark]{$dark}" +
-            ":root[data-surface=card]{--o-bg:var(--o-paper);--o-paper:var(--o-paper-2)}"
+            ":root[data-surface=card],:root[data-surface=card][data-theme=light]{${card(com.hejitech.kiln.ui.Palette.Light)}}" +
+            ":root[data-surface=card][data-theme=dark]{${card(com.hejitech.kiln.ui.Palette.Dark)}}"
     }
 
     private fun deny() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -280,6 +300,14 @@ class Surfaces(
 
         @JavascriptInterface
         fun close() { scope.launch { onClose() } }
+
+        @JavascriptInterface
+        fun expand(hash: String) {
+            val t = target as? SurfaceTarget.Plugin ?: return
+            if (t.testMode) return
+            val h = hash.removePrefix("#").take(200).filter { it.isLetterOrDigit() || it in "-_=&." }
+            scope.launch { onExpand(t.id, h) }
+        }
 
         @JavascriptInterface
         fun log(level: String, message: String) {

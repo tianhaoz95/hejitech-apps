@@ -1333,3 +1333,18 @@ phone) and phase 2 (an AOSP build) autonomously.*
     next start. Still the person's and the agent's to change, and `plugin_reset` (which does ask)
     puts the original back. The Play edition still asks Android for calendar access the first time
     the Calendar card reads it; the image pre-grants it.
+
+110. **Plugin cards on Home are summaries; plain words for live use.** Home's live card asked for
+    `?surface=card`, but `SurfaceTarget` dropped the query, so every card ran as a full page: the
+    Alarms card was a big title, a line of help and a floating +. Now the query and `#hash` reach
+    the page, and the card's ground is paper like the glance cards around it (a card rule that
+    redefined `--o-paper` while reading it had made it the darker `--o-paper-2`). The built-in
+    plugins have real card layouts: Alarms the next two alarms and when the next one rings,
+    Reminders today's first three, Calendar today's first three events, each with a small "+ New"
+    in its header (clear of Home's ↗). A card has no sheets or floating buttons: `kiln.expand(hash)`
+    opens the plugin full screen at `#new` or at the row tapped (`#alarm-<id>`), and the card
+    reloads when that view closes, however it closes (a `visibilitychange`, which plugins already
+    reload on). The agent's guide says the same for plugins it writes. The live-use chip under
+    Home's clock said "alarm · alarms" in code type all day, because the Alarms card reads its own
+    alarms: it now says who and what in words ("Alarms · Alarm clocks") in a tinted pill, and
+    leaves out the built-in plugins reading Origami's own data, unless that use is high risk.

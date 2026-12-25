@@ -1,6 +1,7 @@
 // Origami's calendar view (decision #96): a plugin over the calendar Origami keeps in Android's
 // calendar store. The events live there, not here: other plugins, Home and the agent see the same.
 (() => {
+  const onCard = document.documentElement.dataset.surface === 'card';
   const $ = (id) => document.getElementById(id);
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -85,8 +86,15 @@
     const t = sameDay(selected, today) ? 'Today' : sameDay(selected, addDays(today, 1)) ? 'Tomorrow' : sameDay(selected, addDays(today, -1)) ? 'Yesterday' : DAYS[selected.getDay()];
     $('dayTitle').textContent = t;
     $('daySub').textContent = `${MONTHS[selected.getMonth()]} ${selected.getDate()}, ${selected.getFullYear()}`;
-    const list = on(selected);
-    if (!list.length) { $('events').replaceChildren(el('div', 'o-faint', 'Nothing planned. Tap + or ask Origami to add something.')); return; }
+    const all = on(selected);
+    // Home's card (#110): today's first three and "New event", which opens the full view.
+    const list = onCard ? all.slice(0, 3) : all;
+    if (onCard && !$('cardNew')) {
+      const add = el('button', 'o-btn small quiet new', '+ New'); add.id = 'cardNew';
+      add.onclick = () => kiln.expand('new');
+      document.querySelector('.day-head').append(add);
+    }
+    if (!list.length) { $('events').replaceChildren(el('div', 'o-faint', onCard ? 'Nothing planned today.' : 'Nothing planned. Tap + or ask Origami to add something.')); return; }
     $('events').replaceChildren(...list.map((x) => {
       const row = el('div', 'o-card tap ev');
       const time = el('div', 'time');
@@ -101,9 +109,9 @@
       if (x.ev.location) what.append(el('div', 'o-dim', x.ev.location));
       if (calendars.length > 1 && x.ev.calendar) what.append(el('div', 'o-faint', x.ev.calendar));
       row.append(time, bar, what);
-      row.onclick = () => openSheet(x);
+      row.onclick = () => (onCard ? kiln.expand('event-' + x.ev.id) : openSheet(x));
       return row;
-    }));
+    }), ...(onCard && all.length > 3 ? [el('div', 'o-faint more-n', `${all.length - 3} more`)] : []));
   }
 
   function renderCalendars() {
@@ -192,6 +200,14 @@
     try { await kiln.calendar.remove(editing.id); close(); load(); } catch (e) { $('fError').textContent = String(e.message || e); }
   };
   $('add').onclick = () => openSheet(null);
+  // Opened from Home's card: #new adds an event, #event-<id> opens that one.
+  function fromHash() {
+    const h = location.hash.slice(1);
+    if (!h || onCard) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (h === 'new') openSheet(null);
+    else if (h.startsWith('event-')) { const x = on(selected).find((y) => String(y.ev.id) === h.slice(6)); if (x) openSheet(x); }
+  }
   $('today').onclick = () => { const t = new Date(); selected = new Date(t.getFullYear(), t.getMonth(), t.getDate()); month = new Date(t.getFullYear(), t.getMonth(), 1); load(); };
   $('prev').onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); load(); };
   $('next').onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); load(); };
@@ -203,5 +219,5 @@
     await load();
     if (!$('grid').children.length) throw new Error('the month grid is empty');
   };
-  load();
+  load().then(fromHash);
 })();

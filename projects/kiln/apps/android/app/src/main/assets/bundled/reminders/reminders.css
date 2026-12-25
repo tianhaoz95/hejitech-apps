@@ -29,7 +29,14 @@
 .sheet .when label { display: flex; flex-direction: column; gap: 4px; }
 .sheet h2 { margin: 0; }
 /* A small card (Home): just the list, no add bar. */
+/* Home's card (#110): a summary; adding happens in the full view. */
+[data-surface=card] .quick, [data-surface=card] .head button:not(.new), [data-surface=card] .views, [data-surface=card] .clear { display: none !important; }
+[data-surface=card] #items:empty, [data-surface=card] #sub:empty { display: none; }
+[data-surface=card] .rem { padding-bottom: 0; }
+[data-surface=card] .head h1 { font-size: 20px; }
+.more-n { padding: 6px 2px 0; }
 @media (max-height: 420px) {
-  :root:not([data-surface=page]) .quick, :root:not([data-surface=page]) .head button, :root:not([data-surface=page]) .views { display: none; }
+  :root:not([data-surface=page]) .quick, :root:not([data-surface=page]) .head button:not(.new), :root:not([data-surface=page]) .views { display: none; }
   :root:not([data-surface=page]) .rem { padding-bottom: 0; }
 }
+[data-surface=card] .head { padding-right: 40px; }

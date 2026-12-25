@@ -224,6 +224,9 @@ fun Shell(
     var askBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val pending by kiln.approvals.pending.collectAsState()
     val open: (String) -> Unit = { kiln.home.opened(it); openPlugin = it }
+    // However a plugin's full view closes (✕, Back, Home), its card under it reloads (#110).
+    val lastOpen = remember { arrayOfNulls<String>(1) }
+    LaunchedEffect(openPlugin) { lastOpen[0]?.takeIf { it != openPlugin }?.let { kiln.surfaces.refresh(it) }; lastOpen[0] = openPlugin }
     // The calendar's view is a plugin that comes with Origami (decision #96): installed the first time.
     val shellScope = rememberCoroutineScope()
     val openBundled: (String) -> Unit = { id -> shellScope.launch { if (kiln.ensureBundled(id)) open(id) } }

@@ -1,6 +1,7 @@
 // Origami's reminders view (decision #99): a plugin over the reminders Origami keeps. The reminders
 // live in Origami, not here: the agent, notifications and any other view see the same ones.
 (() => {
+  const onCard = document.documentElement.dataset.surface === 'card';
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -56,13 +57,24 @@
       return b;
     }));
     const name = views.find((v) => v.id === view).name;
-    $('title').textContent = name;
+    $('title').textContent = onCard ? 'Reminders' : name;
     $('showDone').textContent = showDone ? 'Hide done' : 'Show done';
     const shown = items.filter((r) => inView(r, view) && (showDone || !r.done))
       .sort((a, b) => (a.done - b.done) || ((a.due || '~') < (b.due || '~') ? -1 : (a.due || '~') > (b.due || '~') ? 1 : 0) || (a.id - b.id));
     const late = shown.filter((r) => r.overdue).length;
     $('sub').textContent = view === 'today' ? (late ? `${late} overdue` : '') : '';
-    if (!shown.length) {
+    if (onCard) {
+      // Home's card (#110): today's first few, then "New reminder", which opens the full view.
+      const open = shown.filter((r) => !r.done);
+      const more = open.length > 3 ? [el('div', 'o-faint more-n', `${open.length - 3} more`)] : [];
+      $('items').replaceChildren(...open.slice(0, 3).map((r) => row(r, false)), ...more);
+      if (!open.length) $('sub').textContent = view === 'today' ? 'Nothing due today' : 'Nothing here';
+      if (!$('cardNew')) {
+        const add = el('button', 'o-btn small quiet new', '+ New'); add.id = 'cardNew';
+        add.onclick = () => kiln.expand('new');
+        document.querySelector('.head').append(add);
+      }
+    } else if (!shown.length) {
       $('items').replaceChildren(el('div', 'o-faint', view === 'today' ? 'Nothing due today. Add one below, or ask Origami.' : 'Nothing here.'));
     } else if (view === 'scheduled') {
       // Grouped by day.
@@ -114,7 +126,7 @@
     if (meta.children.length) what.append(meta);
     li.append(box, what);
     if (r.flagged) li.append(el('span', 'flag', '⚑'));
-    li.onclick = () => openSheet(r);
+    li.onclick = () => (onCard ? kiln.expand('reminder-' + r.id) : openSheet(r));
     return li;
   }
 
@@ -205,9 +217,18 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   setInterval(load, 60000);
 
+  // Opened from Home's card: #new adds one, #reminder-<id> opens that reminder.
+  async function fromHash() {
+    const h = location.hash.slice(1);
+    if (!h || onCard) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (h === 'new') openSheet(null);
+    else if (h.startsWith('reminder-')) { const r = items.find((x) => String(x.id) === h.slice(9)); if (r) openSheet(r); }
+  }
+
   window.kilnSelfTest = async () => {
     await load();
     if (!$('views').children.length) throw new Error('no views');
   };
-  load();
+  load().then(fromHash);
 })();

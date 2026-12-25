@@ -174,6 +174,7 @@ const r = await kiln.fetch('https://api.open-meteo.com/v1/forecast?latitude=52.5
 await kiln.call('sms.send', { to: '+15551234567', text: 'On my way' }); // "sms.send"; the person confirms
 kiln.agent('Add the missing items to my calendar');                  // hands a request to you
 kiln.close();                                                        // back to the conversation
+kiln.expand('new');                                                  // from Home's card: open full screen at #new
 ```
 
 `kiln.call(action, args)` reaches any action; the helpers are shortcuts. Actions and the
@@ -235,6 +236,11 @@ Rules:
 - **It runs in three sizes:** full screen (phone, or a tablet up to 1100px wide), the conversation
   (about 300px tall), and Home's live card (as small as 250px tall: the kit shrinks `o-big`,
   `o-ring` and padding there and hides `.o-hide-small`). Put everything in `<main class="o-page">`.
+  `<html data-surface="page|inline|card">` says which: style the card with `[data-surface=card]` rules
+  (not height media queries). A card is a summary: no floating buttons and no sheets in it. For an
+  action that needs room, a small button calls `kiln.expand('new')`: Origami opens the plugin full
+  screen at `#new`, and the page acts on `location.hash` when it loads. Home draws an open button in the card's
+  top-right corner: keep about 40px clear there.
 - Text 16px+, touch targets 48px+ (the kit's controls already are), one `primary` button per screen,
   sentence case, no emoji in buttons, no gradients, glow or custom shadows. Cards are paper:
   `o-card` (with its fold shadow) on the `--o-bg` ground.

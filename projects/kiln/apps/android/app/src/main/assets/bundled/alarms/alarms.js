@@ -6,6 +6,7 @@
   const DAYS = [['mon', 'M'], ['tue', 'T'], ['wed', 'W'], ['thu', 'T'], ['fri', 'F'], ['sat', 'S'], ['sun', 'S']];
   const twelve = () => { try { return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 !== false; } catch (e) { return true; } };
 
+  const onCard = document.documentElement.dataset.surface === 'card';
   let alarms = [];
   let editing = null;
   let days = new Set();
@@ -41,9 +42,18 @@
 
   function render() {
     const s = soonest();
-    $('next').textContent = s ? `Next: ${s.nextSpoken}, ${until(s.next)}` : (alarms.length ? 'All alarms are off' : '');
-    if (!alarms.length) { $('list').replaceChildren(el('div', 'o-faint', 'No alarms. Tap + or ask Origami, "wake me at 7 on weekdays".')); return; }
-    $('list').replaceChildren(...alarms.map((a) => {
+    $('next').textContent = s ? (onCard ? `Next ${until(s.next)}` + (alarms.length > 2 ? ` · ${alarms.length} alarms` : '') : `Next: ${s.nextSpoken}, ${until(s.next)}`) : (alarms.length ? 'All alarms are off' : '');
+    // Home's card (#110): the next few alarms and a small "New alarm" that opens the full view.
+    if (onCard && !$('cardNew')) {
+      const b = el('button', 'o-btn small quiet new', '+ New'); b.id = 'cardNew'; b.onclick = () => kiln.expand('new');
+      document.querySelector('.head').append(b);
+    }
+    if (!alarms.length) {
+      $('list').replaceChildren(el('div', 'o-faint', onCard ? 'No alarms yet.' : 'No alarms. Tap + or ask Origami, "wake me at 7 on weekdays".'));
+      return;
+    }
+    const shown = onCard ? [...alarms].sort((a, b) => (b.enabled - a.enabled) || ((a.next || '~') < (b.next || '~') ? -1 : 1)).slice(0, 2) : alarms;
+    $('list').replaceChildren(...shown.map((a) => {
       const card = el('div', 'o-card tap alarm' + (a.enabled ? '' : ' off'));
       const what = el('div', 'what o-grow');
       const [t, ap] = face(a.time);
@@ -57,7 +67,7 @@
         load();
       };
       card.append(what, sw);
-      card.onclick = () => openSheet(a);
+      card.onclick = () => (onCard ? kiln.expand('alarm-' + a.id) : openSheet(a));
       return card;
     }));
   }
@@ -119,9 +129,18 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   setInterval(load, 30000);
 
+  // Opened from Home's card: #new adds one, #alarm-<id> opens that alarm.
+  async function fromHash() {
+    const h = location.hash.slice(1);
+    if (!h || onCard) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (h === 'new') openSheet(null);
+    else if (h.startsWith('alarm-')) { await load(); const a = alarms.find((x) => String(x.id) === h.slice(6)); if (a) openSheet(a); }
+  }
+
   window.kilnSelfTest = async () => {
     await load();
     if (!$('list').children.length) throw new Error('the alarm list is empty');
   };
-  load();
+  load().then(fromHash);
 })();

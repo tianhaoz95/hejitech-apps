@@ -41,3 +41,14 @@
   :root:not([data-surface=page]) .add { display: none; }
   :root:not([data-surface=page]) .day-head { margin: 0 0 6px; }
 }
+
+/* Home's card (#110): today only, no month and no floating button. */
+[data-surface=card] .month, [data-surface=card] .add { display: none !important; }
+[data-surface=card] .day { padding-bottom: 0; min-height: 0; }
+[data-surface=card] .day-head h2 { font-size: 20px; margin: 0; }
+[data-surface=card] .o-stack { gap: 8px; }
+[data-surface=card] .day-head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
+[data-surface=card] .day-head .o-sub { grid-column: 1; grid-row: 2; }
+[data-surface=card] .day-head .new { grid-column: 2; grid-row: 1 / span 2; }
+.more-n { padding: 6px 2px 0; }
+[data-surface=card] .day-head { padding-right: 40px; }

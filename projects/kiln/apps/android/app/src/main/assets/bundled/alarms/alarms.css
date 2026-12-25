@@ -20,8 +20,15 @@
 .repeat-label { margin-bottom: 8px; }
 .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .days .o-chip { justify-content: center; padding: 0; min-height: 40px; }
-@media (max-height: 420px) {
-  :root:not([data-surface=page]) .add { display: none; }
-  :root:not([data-surface=page]) .alarms { padding-bottom: 0; }
-  :root:not([data-surface=page]) .alarm .t { font-size: 28px; }
-}
+/* Home's card and the conversation (#110): a summary, no floating button. */
+:root:not([data-surface=page]) .add { display: none; }
+:root:not([data-surface=page]) .alarms { padding-bottom: 0; }
+[data-surface=card] .head { margin-bottom: 10px; }
+[data-surface=card] .head h1 { font-size: 20px; }
+[data-surface=card] .o-stack { gap: 8px; }
+[data-surface=card] .alarm { padding: 6px 14px; }
+[data-surface=card] .alarm .t { font-size: 28px; }
+[data-surface=card] .head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
+[data-surface=card] .head .o-sub { grid-column: 1; grid-row: 2; }
+[data-surface=card] .head .new { grid-column: 2; grid-row: 1 / span 2; }
+[data-surface=card] .head { padding-right: 40px; }

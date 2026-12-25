@@ -91,17 +91,22 @@ fun LiveUse(kiln: Kiln, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { while (true) { delay(1000); now.longValue = System.currentTimeMillis() } }
     val live = audit.takeWhile { now.longValue - it.at < 20_000 }
         .filter { it.outcome.contains("allowed") && (Capabilities.of(it.grant)?.risk ?: Risk.LOW) != Risk.LOW }
-        .distinctBy { chip(it) }
+        // Origami's own plugins (Calendar, Alarms, Reminders, #109) read their own data all the time
+        // from Home's cards: only their high-risk use earns a chip.
+        .filterNot { pluginId(it) in BUNDLED_VIEWS && Capabilities.of(it.grant)?.risk != Risk.HIGH }
+        .distinctBy { chip(kiln, it) }
         .take(3)
     if (live.isEmpty()) return
     Row(modifier) {
         live.forEach { e ->
-            Text(
-                chip(e),
-                color = if (Capabilities.of(e.grant)?.risk == Risk.HIGH) K.bad else K.warn,
-                fontFamily = K.mono, fontSize = 11.sp,
-                modifier = Modifier.padding(end = 6.dp).border(1.dp, K.line, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+            val tint = if (Capabilities.of(e.grant)?.risk == Risk.HIGH) K.bad else K.warn
+            Row(
+                Modifier.padding(end = 6.dp).clip(CircleShape).background(tint.copy(alpha = 0.10f)).padding(start = 8.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+                Text("  " + chip(kiln, e), color = tint, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
+            }
         }
     }
 }
@@ -173,9 +178,13 @@ fun ApprovalSheet(a: Approval, onAnswer: (String?) -> Unit) {
     }
 }
 
-private fun chip(e: com.hejitech.kiln.broker.AuditEntry): String {
-    val who = when (e.caller) { "agent" -> "agent"; "kiln" -> "kiln"; else -> e.caller.removePrefix("plugin:").substringBefore('@') }
-    return "● ${e.grant.substringBefore(':')} · $who"
+private fun pluginId(e: com.hejitech.kiln.broker.AuditEntry): String? =
+    e.caller.takeIf { it.startsWith("plugin:") }?.removePrefix("plugin:")?.substringBefore('@')
+
+/** "Tea timer · Vibrate", "Origami · Location": who, then what, in words (not ids). */
+private fun chip(kiln: Kiln, e: com.hejitech.kiln.broker.AuditEntry): String {
+    val who = pluginId(e)?.let { id -> kiln.store.state(id)?.currentVersion?.manifest?.name ?: id } ?: "Origami"
+    return "$who · ${Capabilities.label(e.grant)}"
 }
 
 /** A plain on/off switch, drawn by Kiln (Material's needs a theme the shell doesn't use). */
@@ -220,7 +229,11 @@ fun PluginSurface(kiln: Kiln, id: String, onClose: () -> Unit) {
             Text("✕", color = K.dim, fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onClose).padding(8.dp))
         }
         if (v == null) Text("This plugin isn't installed.", color = K.dim, modifier = Modifier.padding(20.dp))
-        else SurfaceView(kiln, "https://$id.p.kiln.local/v${v.version}/${v.manifest.entry}", Modifier.fillMaxSize(), onClose)
+        else {
+            // kiln.expand("new") from the plugin's card opens it here at #new (#110).
+            val hash = remember(id) { kiln.expandTo.remove(id)?.let { "#$it" } ?: "" }
+            SurfaceView(kiln, "https://$id.p.kiln.local/v${v.version}/${v.manifest.entry}$hash", Modifier.fillMaxSize(), onClose)
+        }
     }
 }
 
