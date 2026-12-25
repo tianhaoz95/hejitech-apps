@@ -106,8 +106,8 @@ private fun CallScreen(onDone: () -> Unit) {
         Box(Modifier.size(96.dp).clip(CircleShape).background(K.panel), contentAlignment = Alignment.Center) {
             Text((name ?: number).take(1).uppercase().ifEmpty { "?" }, color = K.ember, fontSize = 40.sp, fontWeight = FontWeight.Light)
         }
-        Text(name ?: number.ifBlank { "Unknown caller" }, color = K.text, fontSize = 30.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(top = 18.dp))
-        if (name != null) Text(number, color = K.dim, fontSize = 15.sp)
+        Text(name ?: Sms.pretty(ctx, number).ifBlank { "Unknown caller" }, color = K.text, fontSize = 30.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(top = 18.dp))
+        if (name != null) Text(Sms.pretty(ctx, number), color = K.dim, fontSize = 15.sp)
         Text(status, color = K.dim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.weight(1f))
         if (call != null && state == Call.STATE_RINGING) {

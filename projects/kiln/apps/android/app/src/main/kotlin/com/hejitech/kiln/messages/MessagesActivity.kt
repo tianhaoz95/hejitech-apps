@@ -160,7 +160,7 @@ private fun Threads(allowed: Boolean, isDefault: Boolean, onMakeDefault: () -> U
                         else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Person, null, tint = K.ember, modifier = Modifier.size(22.dp))
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(t.name ?: t.address, color = K.text, fontSize = 16.sp, fontWeight = if (t.unread > 0) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(t.name ?: Sms.pretty(ctx, t.address), color = K.text, fontSize = 16.sp, fontWeight = if (t.unread > 0) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text((if (t.last.mine) "You: " else "") + t.last.preview(), color = if (t.unread > 0) K.text else K.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment = Alignment.End) {
@@ -194,7 +194,7 @@ private fun Conversation(address: String, draft: String, onDraft: (String) -> Un
         androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(5)) { attached.addAll(it.take(5 - attached.size)) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
-        Header(name ?: address, if (name != null) address else null, onBack)
+        Header(name ?: Sms.pretty(ctx, address), if (name != null) Sms.pretty(ctx, address) else null, onBack)
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(texts, key = { it.key }) { t ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (t.mine) Arrangement.End else Arrangement.Start) {

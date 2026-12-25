@@ -132,6 +132,21 @@ object Sms {
         )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull()
 
+    /**
+     * A number as people write it where they are ("(555) 123-4567", "+44 20 7946 0958"), for showing only:
+     * keep the raw one for sending and matching. Short codes and names (an alphanumeric sender) stay as they are.
+     */
+    fun pretty(context: Context, number: String): String {
+        if (number.isBlank() || number.any { it.isLetter() }) return number
+        val country = runCatching {
+            context.getSystemService(android.telephony.TelephonyManager::class.java)?.let { it.networkCountryIso.ifBlank { it.simCountryIso } }
+        }.getOrNull()?.ifBlank { null }?.uppercase() ?: java.util.Locale.getDefault().country.ifBlank { "US" }
+        return android.telephony.PhoneNumberUtils.formatNumber(number, country) ?: number
+    }
+
+    /** The contact's name, else the number written out. */
+    fun who(context: Context, number: String): String = name(context, number) ?: pretty(context, number)
+
     private const val TAG = "KilnSms"
     const val CHANNEL = "texts"
     const val EXTRA_ADDRESS = "address"
@@ -148,7 +163,7 @@ object Sms {
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         nm.notify(from.hashCode(), NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(name(context, from) ?: from)
+            .setContentTitle(who(context, from))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)

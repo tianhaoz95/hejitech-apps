@@ -1472,3 +1472,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     December 25. `PluginGlyph` draws any plugin icon; a calendar emoji (📅 📆 🗓️) becomes a small
     page with today's month and day, which turns over at midnight. Every place a plugin icon is
     drawn uses it (Home's dock and cards, Edit Home, Plugins, the plugin bar, Activity).
+
+128. **Numbers written the way people write them.** A text from a number with no contact showed as
+    "5551234" on Home, in Messages, its notification and the call screen. `Sms.pretty` formats a
+    number for the phone's country (Android's `PhoneNumberUtils`, by the network's country, then the
+    SIM's, then the locale), for showing only: sending and matching keep the raw number. Senders with
+    letters in them (a bank's short name) stay as they are. `Sms.who` is the contact's name, else that.

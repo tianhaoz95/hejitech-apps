@@ -131,13 +131,13 @@ class PhoneFacts(private val context: Context, private val settings: HomeSetting
     }
 
     private fun name(number: String): String {
-        if (number.isBlank() || !has(Manifest.permission.READ_CONTACTS)) return number
+        if (number.isBlank() || !has(Manifest.permission.READ_CONTACTS)) return com.hejitech.kiln.messages.Sms.pretty(context, number)
         val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
         return runCatching {
             context.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
             }
-        }.getOrNull()?.substringBefore(' ') ?: number
+        }.getOrNull()?.substringBefore(' ') ?: com.hejitech.kiln.messages.Sms.pretty(context, number)
     }
 
     private fun battery(): Fact {

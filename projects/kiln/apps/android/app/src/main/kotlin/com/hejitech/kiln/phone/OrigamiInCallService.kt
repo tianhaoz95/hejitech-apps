@@ -86,7 +86,7 @@ class OrigamiInCallService : InCallService() {
         if (c == null) { nm.cancel(NOTICE); return }
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Calls", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) })
         val number = PhoneCalls.number(c)
-        val who = Person.Builder().setName(Sms.name(this, number) ?: number.ifBlank { "Unknown caller" }).setImportant(true).build()
+        val who = Person.Builder().setName(if (number.isBlank()) "Unknown caller" else Sms.who(this, number)).setImportant(true).build()
         val screen = PendingIntent.getActivity(this, 0, InCallActivity.intent(this), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         fun act(what: String) = PendingIntent.getBroadcast(this, what.hashCode(), Intent(this, CallActionReceiver::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE)
         val style = if (PhoneCalls.state(c) == Call.STATE_RINGING) NotificationCompat.CallStyle.forIncomingCall(who, act(DECLINE), act(ANSWER))

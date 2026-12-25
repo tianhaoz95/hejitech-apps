@@ -107,7 +107,7 @@ object Mms {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         channel(context).notify(tx.hashCode(), NotificationCompat.Builder(context, Sms.CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Couldn't download a picture message" + (from?.let { " from ${Sms.name(context, it) ?: it}" } ?: ""))
+            .setContentTitle("Couldn't download a picture message" + (from?.let { " from ${Sms.who(context, it)}" } ?: ""))
             .setContentText("It needs mobile data. Tap to try again.")
             .setContentIntent(retry).setAutoCancel(true).build())
     }
