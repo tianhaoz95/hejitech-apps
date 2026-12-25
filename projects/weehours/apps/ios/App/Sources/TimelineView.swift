@@ -37,8 +37,8 @@ struct TimelineView: View {
     /// How much each day shows: a 24-hour grid, the usual cards, or every detail (pinch to change).
     @AppStorage("timelineDensity") private var density = TimelineDensity.cards
     @State private var hourCell: HourCell?
-    /// Rows in the Days view (Show more days adds two weeks).
-    @State private var daysShown = 14
+    /// Rows in the Days view: grows by three weeks as you scroll to the end.
+    @State private var daysShown = 21
     @State private var viewing: PhotoViewing?
     @State private var showingGallery = false
     /// The day on screen (search looks across every day instead).

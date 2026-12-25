@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.6"
+    static let currentVersion = "1.2.7"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.7",
+            date: "December 2026",
+            tagline: "Days that keep scrolling",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "calendar.day.timeline.left",
+                    tint: Theme.accent,
+                    title: "Days scrolls all the way back",
+                    description: "Timeline → Days keeps loading earlier days as you scroll, back to the day your baby was born, with the first of each month marked. No more Show more days.",
+                    kind: .improvement
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.6",
             date: "December 2026",

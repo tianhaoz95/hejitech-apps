@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Timeline → Days: one 24-hour row per day, newest at the top, aligned by clock time so the days
 /// line up (sleep as bars, feeds as ticks, diapers as dots, the household's night hours shaded, the
-/// same marks as Now's Today vs yesterday). Tap a mark to open its entry; Show more days goes further
-/// back. The web app's Timeline → Days and Android's are the same view.
+/// same marks as Now's Today vs yesterday). Tap a mark to open its entry; scrolling
+/// to the end loads earlier days, back to the birth date. The web app's Timeline → Days and Android's are the same view.
 struct DaysRhythmSection: View {
     let log: DerivedLog
     let child: UUID?
@@ -15,22 +15,39 @@ struct DaysRhythmSection: View {
     private let tick = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
     private var cal: Calendar { Calendar.current }
 
+    private func endText(shown: Int, today: Date) -> String {
+        let first = cal.date(byAdding: .day, value: -(shown - 1), to: today) ?? today
+        let births = household.babies.filter { child == nil || $0.id == child }.compactMap(\.birthDate)
+        if shown >= limit, let born = births.min() { return "Born \(born.formatted(date: .abbreviated, time: .omitted))" }
+        return shown >= limit ? "Since \(first.formatted(date: .abbreviated, time: .omitted))" : "Loading earlier days…"
+    }
+
+    /// How far back the rows go: the child's birth (the earliest among everyone shown), else a year.
+    private var limit: Int {
+        let births = household.babies.filter { child == nil || $0.id == child }.compactMap(\.birthDate)
+        guard let born = births.min() else { return 366 }
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: born), to: cal.startOfDay(for: now)).day ?? 0
+        return max(1, min(3 * 366, days + 1))
+    }
+
     var body: some View {
         let today = cal.startOfDay(for: now)
+        let shown = min(count, limit)
         Section {
-            ForEach(0..<count, id: \.self) { i in
+            ForEach(0..<shown, id: \.self) { i in
                 let day = cal.date(byAdding: .day, value: -i, to: today) ?? today
                 DayRibbonRow(day: day, now: now, isToday: i == 0, marks: DayMarks.marks(log: log, child: child, dayStart: day, now: now),
                              night: (household.nightStart, household.nightEnd)) { id in
                     if let e = log.all.first(where: { $0.id == id }) { onSelect(e) }
                 }
                 .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
+                // Infinite scroll: near the end, add three more weeks (up to the birth date).
+                .onAppear { if i >= shown - 5 && count < limit { count = min(limit, count + 21) } }
             }
-            if count < 120 {
-                Button("Show more days") { count = min(120, count + 14) }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-            }
+            Text(endText(shown: shown, today: today))
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
         } header: {
             HourAxis().padding(.horizontal, -8)
         }
@@ -108,7 +125,10 @@ private struct DayRibbonRow: View {
     var body: some View {
         HStack(spacing: 8) {
             VStack(spacing: 0) {
-                Text(day.formatted(.dateTime.weekday(.abbreviated))).font(.system(size: 10)).foregroundStyle(.secondary)
+                let firstOfMonth = Calendar.current.component(.day, from: day) == 1
+                Text(firstOfMonth ? day.formatted(.dateTime.month(.abbreviated)) : day.formatted(.dateTime.weekday(.abbreviated)))
+                    .font(.system(size: 10, weight: firstOfMonth ? .semibold : .regular))
+                    .foregroundStyle(firstOfMonth ? Theme.accent : .secondary)
                 Text(day.formatted(.dateTime.day())).font(.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(isToday ? Theme.accent : .primary)
             }

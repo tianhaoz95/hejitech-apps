@@ -756,7 +756,7 @@ const viewSwitch = (s: State) => el("div", { class: "segs tl-views", role: "grou
   ...([["list", "List"], ["days", "Days"]] as const).map(([v, lbl]) => el("button", {
     type: "button", class: "seg", "aria-pressed": String((s.tlView ?? "list") === v), onclick: async () => {
       s.tlView = v;
-      const need = (s.daysShown ?? 14) + 1;
+      const need = (s.daysShown ?? 21) + 1;
       if (v === "days" && need > s.loadedDays) {
         root.append(spinner());
         s.events = await fetchEvents(s.h.id, need);
@@ -770,62 +770,84 @@ const viewSwitch = (s: State) => el("div", { class: "segs tl-views", role: "grou
  * Timeline → Days: one 24-hour row per day, newest at the top, aligned by clock time so the days line
  * up (sleep bars, feed ticks, diaper dots, the household's night hours shaded). Click a mark to open it.
  */
-function daysView(s: State, dAll: Derived): (Node | string)[] {
+function daysView(s: State): (Node | string)[] {
   const child = primary(s);
-  const d = derive(s.events, child.id);
-  const count = s.daysShown ?? 14;
   const now = Date.now();
-  const rows = dayRows(d, now, count);
-  const byId = new Map(dAll.all.map((e) => [e.id, e]));
+  // Scroll back as far as the child's birth (a year when it isn't set), loading more as the end nears.
+  const born = child.birth_date ? new Date(`${child.birth_date}T00:00`).getTime() : NaN;
+  const limit = Math.max(1, Math.min(3 * 366, Number.isFinite(born) ? Math.floor((now - born) / DAY) + 1 : 366));
+  let count = Math.min(limit, s.daysShown ?? 21);
   const hs = s.h as unknown as { night_start?: number; night_end?: number };
   const ns = (hs.night_start ?? 21 * 60) / 1440, ne = (hs.night_end ?? 7 * 60) / 1440;
   const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
-  const night = ns > ne
+  const night = () => ns > ne
     ? [el("span", { class: "dv-night", style: `left: 0; width: ${pct(ne)}` }), el("span", { class: "dv-night", style: `left: ${pct(ns)}; right: 0` })]
     : [el("span", { class: "dv-night", style: `left: ${pct(ns)}; width: ${pct(ne - ns)}` })];
-  const mark = (m: Mark) => {
-    const style = m.kind === "sleep" ? `left: ${pct(m.from)}; width: max(3px, ${pct(m.to - m.from)})` : `left: ${pct(m.from)}`;
-    const e = m.event ? byId.get(m.event) : undefined;
-    if (!e) return el("span", { class: `rh-m ${m.kind}`, style });
-    const label = `${describe(e, s.units).title} · ${new Date(e.occurred_at).toLocaleString(locale(), { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
-    return el("button", { type: "button", class: `rh-m ${m.kind}`, style, title: label, "aria-label": label, onclick: () => entrySheet(s, dAll, e) });
-  };
   const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(locale(), { hour: "numeric" }).replace(/\s?([ap])\.?\s?m\.?/i, (_, x: string) => x.toLowerCase());
   const today = new Date(now).toDateString();
-  const first = new Date(rows.at(-1)!.day);
-  const loaded = now - s.loadedDays * DAY;
-  return [
-    viewSwitch(s),
-    el("div", { class: "dv" },
-      el("div", { class: "dv-head", "aria-hidden": "true" },
-        el("span", { class: "dv-month" }, new Date(now).toLocaleDateString(locale(), { month: "short", year: "numeric" })),
-        el("div", { class: "dv-hours" }, ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => el("span", { style: `left: ${pct(h / 24)}` }, hour(h))))),
-      ...rows.map((r) => {
-        const date = new Date(r.day);
-        const isToday = date.toDateString() === today;
-        return el("div", { class: `dv-row${isToday ? " today" : ""}` },
-          el("div", { class: "dv-date" }, el("small", {}, date.toLocaleDateString(locale(), { weekday: "short" })), el("b", {}, String(date.getDate()))),
-          el("div", { class: "dv-bar" }, ...night.map((n) => n.cloneNode()),
-            ...[3, 6, 9, 12, 15, 18, 21].map((h) => el("span", { class: `dv-grid${h % 6 ? "" : " major"}`, style: `left: ${pct(h / 24)}` })),
-            ...(r.day < loaded ? [] : r.marks.map(mark)),
-            isToday ? el("span", { class: "rh-now", style: `left: ${pct(Math.min(1, (now - r.day) / DAY))}` }) : null));
-      })),
-    el("div", { class: "dv-more" },
-      el("span", { class: "muted small" }, t("Since {date}", { date: first.toLocaleDateString(locale(), { month: "short", day: "numeric" }) })),
-      count < 90 ? btn(t("Show more days"), async () => {
-        s.daysShown = Math.min(90, count + 14);
-        if (s.daysShown + 1 > s.loadedDays) {
-          root.append(spinner());
-          s.events = await fetchEvents(s.h.id, s.daysShown + 1);
-          s.loadedDays = s.daysShown + 1;
-        }
-        draw();
-      }, "secondary small") : null),
-  ];
+  const rowsFor = (from: number, to: number) => {
+    const all = derive(s.events, child.id);
+    const byId = new Map(all.all.map((e) => [e.id, e]));
+    const loaded = now - s.loadedDays * DAY;
+    const mark = (m: Mark) => {
+      const style = m.kind === "sleep" ? `left: ${pct(m.from)}; width: max(3px, ${pct(m.to - m.from)})` : `left: ${pct(m.from)}`;
+      const e = m.event ? byId.get(m.event) : undefined;
+      if (!e) return el("span", { class: `rh-m ${m.kind}`, style });
+      const label = `${describe(e, s.units).title} · ${new Date(e.occurred_at).toLocaleString(locale(), { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
+      return el("button", { type: "button", class: `rh-m ${m.kind}`, style, title: label, "aria-label": label, onclick: () => entrySheet(s, derive(s.events), e) });
+    };
+    return dayRows(all, now, to).slice(from).map((r) => {
+      const date = new Date(r.day);
+      const isToday = date.toDateString() === today;
+      const first = date.getDate() === 1;
+      return el("div", { class: `dv-row${isToday ? " today" : ""}${first ? " first" : ""}` },
+        el("div", { class: "dv-date" },
+          el("small", {}, first ? date.toLocaleDateString(locale(), { month: "short" }) : date.toLocaleDateString(locale(), { weekday: "short" })),
+          el("b", {}, String(date.getDate()))),
+        el("div", { class: "dv-bar" }, ...night(),
+          ...[3, 6, 9, 12, 15, 18, 21].map((h) => el("span", { class: `dv-grid${h % 6 ? "" : " major"}`, style: `left: ${pct(h / 24)}` })),
+          ...(r.day < loaded ? [] : r.marks.map(mark)),
+          isToday ? el("span", { class: "rh-now", style: `left: ${pct(Math.min(1, (now - r.day) / DAY))}` }) : null));
+    });
+  };
+  const list = el("div", { class: "dv" },
+    el("div", { class: "dv-head", "aria-hidden": "true" },
+      el("span", { class: "dv-month" }, new Date(now).toLocaleDateString(locale(), { month: "short", year: "numeric" })),
+      el("div", { class: "dv-hours" }, ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => el("span", { style: `left: ${pct(h / 24)}` }, hour(h))))),
+    ...rowsFor(0, count));
+  const end = el("p", { class: "dv-end muted small" }, count >= limit ? endText() : t("Loading earlier days…"));
+  function endText() {
+    return Number.isFinite(born) && count >= limit
+      ? t("Born {date}", { date: new Date(born).toLocaleDateString(locale(), { month: "short", day: "numeric", year: "numeric" }) })
+      : t("Since {date}", { date: new Date(now - (count - 1) * DAY).toLocaleDateString(locale(), { month: "short", day: "numeric", year: "numeric" }) });
+  }
+  let busy = false;
+  const more = async () => {
+    if (busy || count >= limit || !end.isConnected) return;
+    busy = true;
+    const next = Math.min(limit, count + 21);
+    if (next + 1 > s.loadedDays) {
+      const want = Math.min(limit + 1, next + 30);
+      s.events = await fetchEvents(s.h.id, want);
+      s.loadedDays = want;
+    }
+    if (!end.isConnected) return;
+    list.append(...rowsFor(count, next));
+    count = s.daysShown = next;
+    end.textContent = count >= limit ? endText() : t("Loading earlier days…");
+    busy = false;
+    // Still on screen (a tall window): keep going.
+    if (count < limit && end.getBoundingClientRect().top < innerHeight + 800) void more();
+  };
+  new IntersectionObserver((entries, io) => {
+    if (!end.isConnected) return io.disconnect();
+    if (entries.some((e) => e.isIntersecting)) void more();
+  }, { rootMargin: "0px 0px 800px 0px" }).observe(end);
+  return [viewSwitch(s), list, end];
 }
 
 function timelineView(s: State, dAll: Derived): (Node | string)[] {
-  if (s.tlView === "days") return daysView(s, dAll);
+  if (s.tlView === "days") return daysView(s);
   const child = primary(s);
   const d = derive(s.events, child.id);
   const items = timeline(d, Date.now() - s.days * DAY);

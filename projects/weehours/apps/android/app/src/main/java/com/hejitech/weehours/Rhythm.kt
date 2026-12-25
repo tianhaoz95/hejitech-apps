@@ -60,6 +60,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /**
  * Day ribbons: the iPhone's RhythmCompare.swift and TimelineDays.swift, and the web's logrhythm.ts.
@@ -347,53 +348,73 @@ private fun HourLabels(start: Dp, hours: List<Int> = listOf(0, 6, 12, 18)) {
 
 /**
  * Timeline → Days: one 24-hour row per day, newest at the top, aligned by clock time so the days line
- * up, with the household's night hours shaded. Tap a mark to open its entry.
+ * up, with the household's night hours shaded. Tap a mark to open its entry. Each row is its own lazy
+ * item, so TimelineView loads earlier days as the list nears the end (back to the birth date).
  */
-@Composable
-fun DaysTimeline(log: DerivedLog, household: Household, now: Date, count: Int, onMore: (() -> Unit)?, onSelect: (LogEvent) -> Unit) {
-    val night = remember(household.nightStart, household.nightEnd) { nightBands(household) }
-    val byId = remember(log) { log.all.associateBy { it.id } }
-    val wk = SimpleDateFormat("EEE", Locale.getDefault())
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+object DaysTimeline {
+    /** How many days back the rows go: the child's birth, else a year (at most three). */
+    fun limit(birth: Date?, now: Date): Int {
+        birth ?: return 366
+        val days = ((DayRibbon.dayStart(now).time - DayRibbon.dayStart(birth).time) / 86_400_000.0).roundToLong().toInt()
+        return (days + 1).coerceIn(1, 3 * 366)
+    }
+
+    private val top = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+    private val bottom = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
+
+    @Composable
+    fun Header(now: Date) {
+        Column(Modifier.fillMaxWidth().clip(top).background(MaterialTheme.colorScheme.surface).padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(SimpleDateFormat("MMM", Locale.getDefault()).format(now), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
                 Box(Modifier.weight(1f)) { HourLabels(0.dp, listOf(0, 3, 6, 9, 12, 15, 18, 21)) }
             }
             HorizontalDivider(Modifier.padding(top = 4.dp))
-            for (i in 0 until count) {
-                val day = DayRibbon.dayStart(now, i)
-                val marks = DayRibbon.marks(log, day, now)
-                val isToday = i == 0
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.height(44.dp).semantics {
-                        contentDescription = "${SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(day)}: " +
-                            "${marks.count { it.kind == DayRibbon.Kind.FEED }} feeds, ${marks.count { it.kind == DayRibbon.Kind.DIAPER }} diapers, " +
-                            "${marks.count { it.kind == DayRibbon.Kind.SLEEP }} sleeps"
-                    },
-                ) {
-                    Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(wk.format(day), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${Calendar.getInstance().apply { time = day }.get(Calendar.DAY_OF_MONTH)}", fontWeight = FontWeight.SemiBold,
-                            color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                    }
-                    RibbonBar(
-                        marks, if (isToday) DayRibbon.frac(now, day) else null, 32.dp, night = night, grid = true,
-                        background = Color.Transparent,
-                        onSelect = { id -> byId[id]?.let(onSelect) },
+        }
+    }
+
+    @Composable
+    fun Day(log: DerivedLog, household: Household, now: Date, back: Int, onSelect: (LogEvent) -> Unit) {
+        val night = remember(household.nightStart, household.nightEnd) { nightBands(household) }
+        val day = remember(now.time / 60_000, back) { DayRibbon.dayStart(now, back) }
+        val marks = remember(log, day, now.time / 60_000) { DayRibbon.marks(log, day, now) }
+        val isToday = back == 0
+        val dom = Calendar.getInstance().apply { time = day }.get(Calendar.DAY_OF_MONTH)
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp)) {
+            if (dom == 1 && !isToday) HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.height(44.dp).semantics {
+                    contentDescription = "${SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(day)}: " +
+                        "${marks.count { it.kind == DayRibbon.Kind.FEED }} feeds, ${marks.count { it.kind == DayRibbon.Kind.DIAPER }} diapers, " +
+                        "${marks.count { it.kind == DayRibbon.Kind.SLEEP }} sleeps"
+                },
+            ) {
+                Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        SimpleDateFormat(if (dom == 1) "MMM" else "EEE", Locale.getDefault()).format(day), fontSize = 10.sp,
+                        fontWeight = if (dom == 1) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (dom == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text("$dom", fontWeight = FontWeight.SemiBold,
+                        color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
-                if (i < count - 1) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                val byId = remember(log) { log.all.associateBy { it.id } }
+                RibbonBar(
+                    marks, if (isToday) DayRibbon.frac(now, day) else null, 32.dp, night = night, grid = true,
+                    background = Color.Transparent,
+                    onSelect = { id -> byId[id]?.let(onSelect) },
+                )
             }
-            if (onMore != null) {
-                TextButton(onClick = onMore, modifier = Modifier.fillMaxWidth()) { Text("Show more days") }
-            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        }
+    }
+
+    @Composable
+    fun End(text: String) {
+        Box(Modifier.fillMaxWidth().clip(bottom).background(MaterialTheme.colorScheme.surface).padding(14.dp), contentAlignment = Alignment.Center) {
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

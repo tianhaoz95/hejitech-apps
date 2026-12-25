@@ -53,6 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,8 +90,8 @@ fun TimelineView(model: AppModel) {
     var searchQuery by remember { mutableStateOf("") }
     var editingEvent by remember { mutableStateOf<LogEvent?>(null) }
     val now by model.nowTick.collectAsState()
-    /** Rows in the Days view (Show more days adds two weeks). */
-    var daysShown by remember { mutableIntStateOf(14) }
+    /** Rows in the Days view: grows by three weeks as the list nears its end. */
+    var daysShown by remember { mutableIntStateOf(21) }
     var photoTargetEventId by remember { mutableStateOf<UUID?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -148,12 +149,12 @@ fun TimelineView(model: AppModel) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(if (density == TimelineDensity.DAYS) 0.dp else 12.dp)
     ) {
         // Header + Density Switcher
         item(key = "header") {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(bottom = if (density == TimelineDensity.DAYS) 12.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
@@ -174,14 +175,25 @@ fun TimelineView(model: AppModel) {
         }
 
         if (density == TimelineDensity.DAYS) {
-            item(key = "days") {
-                DaysTimeline(
-                    log = derived,
-                    household = model.household,
-                    now = now,
-                    count = daysShown,
-                    onMore = if (daysShown < 120) ({ daysShown = minOf(120, daysShown + 14) }) else null,
-                    onSelect = { editingEvent = it },
+            val birth = baby.birthDate
+            val limit = DaysTimeline.limit(birth, now)
+            val shown = minOf(daysShown, limit)
+            item(key = "days_head") { DaysTimeline.Header(now) }
+            items(shown, key = { "day-$it" }) { i ->
+                DaysTimeline.Day(derived, model.household, now, i) { editingEvent = it }
+                // Infinite scroll: near the end, add three more weeks (back to the birth date).
+                if (i >= shown - 5 && daysShown < limit) {
+                    LaunchedEffect(shown) { daysShown = minOf(limit, daysShown + 21) }
+                }
+            }
+            item(key = "days_end") {
+                val fmt = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+                DaysTimeline.End(
+                    when {
+                        shown < limit -> "Loading earlier days…"
+                        birth != null -> "Born ${fmt.format(birth)}"
+                        else -> "Since ${fmt.format(DayRibbon.dayStart(now, shown - 1))}"
+                    }
                 )
             }
         } else {
