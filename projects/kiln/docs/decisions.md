@@ -1205,3 +1205,29 @@ phone) and phase 2 (an AOSP build) autonomously.*
     (for any site); webauthn.io's Register then reached WebView's authenticator lookup, which found
     none: the emulator's image has no Google services and no credential provider at all. A passkey
     made end to end still needs a phone with a provider that allows Origami.
+
+102. **Origami on Google Play, internal testing.** The Play edition (#98) goes to testers through Google
+    Play rather than a GitHub release: the bundle is ~1.5 GB (the models ride in asset packs, #98) and
+    Play delivers them after a ~107 MB install.
+
+    - Play app "Origami: AI Phone Agent", package `com.hejitech.kiln`, app ID 4973867883773005154,
+      free, in the HEJI TECH LLC account. Internal testing track with the "HEJI owner" tester list;
+      testers join at https://play.google.com/apps/internaltest/4699861025171750769.
+    - The upload key is `~/Credentials/kiln/android-upload-keystore.jks` (+ `android-upload.env`), also
+      in the GitHub secrets `KILN_ANDROID_KEYSTORE_BASE64`, `_PASSWORD`, `_KEY_ALIAS`. Play App
+      Signing holds the real signing key.
+    - Play only takes an app's first upload in the Play Console, and the browser tool uploads at most
+      10 MB, so the first release on the track is a 6 KB placeholder (version code 1, same package and
+      upload key). Every real build after it goes through the Play Developer API.
+    - `scripts/play_upload.sh` builds the signed bundle (`versionCode` = minutes since 2020-01-01 UTC,
+      `versionName` from `package.json`) and rolls it out to internal with the shared
+      `play-publisher` service account, which may release this app to testing tracks only.
+      `scripts/play_upload.mjs` does the API part: the shared `play.mjs` reads the whole bundle into
+      memory and uses `fetch`, which stops waiting for an answer after 5 minutes, and Google takes
+      longer than that to process 1.5 GB. It streams the file and waits as long as Google takes.
+    - From this Mac, not CI, for now: a CI build would have to build the runtime and fetch the 1.1 GB
+      on-phone model and the voice models on every run.
+
+    First real build: 0.1.0, version code 3672132, released to internal on 2026-12-24 through the
+    API (16 minutes to send from this Mac, then about 2 minutes of processing at Google). Play
+    asked for no permission declarations on the internal track.

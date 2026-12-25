@@ -309,4 +309,6 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 ## Releasing
 
 `scripts/cut_release.sh kiln --dry-run`, then without `--dry-run`: bumps `package.json`, tags
-`kiln-v<version>`. No store workflow yet.
+`kiln-v<version>`. The Play edition goes to Google Play's internal testing track from this Mac with
+`scripts/play_upload.sh` (Play app "Origami: AI Phone Agent", `com.hejitech.kiln`, app ID
+4973867883773005154; upload key in `~/Credentials/kiln/`; decision #102). No CI upload yet.
