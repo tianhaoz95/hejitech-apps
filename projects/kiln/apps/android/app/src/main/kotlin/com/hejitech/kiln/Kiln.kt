@@ -64,7 +64,10 @@ class Kiln(val app: Context) {
     val powers = com.hejitech.kiln.platform.PhonePowers(app)
     /** What was on screen when the assistant was invoked, for the conversation's next message (decision #98). */
     val assistHandoff = kotlinx.coroutines.flow.MutableStateFlow<com.hejitech.kiln.assist.AssistHandoff?>(null)
-    val broker = Broker(PhoneActions(app, permissions, data, mediaDir, calendar) { powers.now.value }.all() + com.hejitech.kiln.broker.ClockActions(app).all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()),
+    /** Origami's browser (decision #100): tabs the agent and the person share. */
+    val browser = com.hejitech.kiln.browser.Browser(app, File(files, "workspace/attachments"))
+    val broker = Broker(PhoneActions(app, permissions, data, mediaDir, calendar) { powers.now.value }.all() + com.hejitech.kiln.broker.ClockActions(app).all() +
+        com.hejitech.kiln.broker.BrowserActions(app, browser, File(files, "workspace")).all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()),
         approvals, audit, permissionModes, reviewer) { powers.now.value.unavailable(it) }
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)

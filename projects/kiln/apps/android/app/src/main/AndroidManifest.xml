@@ -292,6 +292,31 @@
             android:exported="false"
             android:directBootAware="true"
             android:foregroundServiceType="systemExempted" />
+        <!-- Origami's browser (decision #100): the tabs the agent uses, and the image's web browser. -->
+        <activity
+            android:name=".browser.BrowserActivity"
+            android:exported="true"
+            android:label="Browser"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.WEB_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".clock.AlarmRingActivity"
             android:exported="false"

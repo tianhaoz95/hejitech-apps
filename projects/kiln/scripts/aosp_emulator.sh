@@ -129,7 +129,7 @@ verify() {
   # Origami as the default phone, messages and assistant app (decision #98, KilnFrameworkOverlay).
   # A user's roles are worked out when it first starts.
   adb -s "$S" shell am start-user -w "$NU" >/dev/null; sleep 5
-  for role in DIALER SMS ASSISTANT; do
+  for role in DIALER SMS ASSISTANT BROWSER; do
     h=$(adb -s "$S" shell cmd role get-role-holders --user "$NU" android.app.role.$role | tr -d '\r')
     [[ "$h" == com.hejitech.kiln ]] && ok "default $role app is Origami (new user $NU)" || bad "default $role app is '$h'"
   done

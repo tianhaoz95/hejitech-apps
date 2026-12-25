@@ -1145,3 +1145,38 @@ phone) and phase 2 (an AOSP build) autonomously.*
     other. Snooze rang again 9 minutes later, and after a reboot every alarm was back with Android.
     The kit's `.o-btn` display beat the `hidden` attribute in the views: they say
     `[hidden] { display: none !important }`.
+
+100. **A browser the agent and the person share.** Origami had none: the image removes Browser2,
+    and the OS edition couldn't open a web link. The agent needs the web too (look something up,
+    fill in a booking), but a browser it drives out of sight is one the person can't trust. So it is
+    one set of tabs (`browser/Browser`) shown on one screen (`BrowserActivity`): the person browses
+    with it like any browser (address or search, back, reload, tabs), and when the agent uses a tab
+    the screen says "Origami is using this page" with **Take over**.
+
+    - The engine is Android's WebView for now, behind what Origami needs from any engine (open,
+      read, act, picture), so GeckoView or Servo can replace it without changing the tools or the
+      screen. Tabs live off-screen at a phone's size when nobody's looking. No site gets the
+      camera or microphone, file access is off, third-party cookies are off, and only http(s) opens.
+    - What the agent sees (`assets/browser/page.js`, injected): the page's main text and its
+      interactive elements, each with a ref (`e12`) to click or type into, not pixels; a screenshot
+      is there for models that see images.
+    - The agent: `phone_browser_open/read/tabs/click/type/scroll/back/screenshot/handoff/close`,
+      agent-only capabilities `browser` (open, read) and `browser.act` (click, type), both MEDIUM.
+    - **Never the agent's:** typing into a password, card, code or similar field, and sending a form
+      that has one (a sign-in, a payment). page.js refuses both; the error tells the agent to call
+      `phone_browser_handoff` with what the person needs to do. That brings the browser to the front
+      with the ask and waits (up to 10 minutes) for **Done**. Sensitive fields read back as `••••`.
+    - Taking over stops the agent's browser actions until the person hands it back.
+    - Web links open here (http/https VIEW, APP_BROWSER, WEB_SEARCH), and the image makes Origami the
+      default browser (`config_defaultBrowser`; `scripts/aosp_emulator.sh` checks the role).
+
+    Checked on the Android 16 emulator (Play variant) over MCP: example.com read with its link;
+    a DuckDuckGo search typed and sent into the page's own form; GitHub's sign-in page read
+    (the password field marked sensitive), with typing the password and sending the form both
+    refused; the hand-off showed the page with the ask and returned when Done was tapped; a redirect
+    followed (Paper_crane → Orizuru) with the banner up; Take over made the next action fail
+    until Hand back. WebView may only be touched on the main thread: tab url and title are kept
+    from its callbacks.
+
+    Home's ask bar is two rows on a phone (what to ask above; +, permissions, model and mic
+    below), like the conversation's composer: one row was crowded.

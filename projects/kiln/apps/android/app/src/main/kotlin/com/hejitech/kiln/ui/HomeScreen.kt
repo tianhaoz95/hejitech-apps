@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -525,26 +526,46 @@ private fun AskBar(kiln: Kiln, status: RuntimeStatus, onAsk: () -> Unit, onSend:
                 }
             }
         }
+        // A phone: two rows, what to ask above and the controls under it, so neither is squeezed.
+        LocalConfiguration.current.screenWidthDp < 600 -> Column(
+            bar.clickable(onClick = onAsk).padding(start = 8.dp, end = 7.dp, top = 14.dp, bottom = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(askHint(status), color = K.dim, fontSize = 16.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AttachPlus(onAsk)
+                Spacer(Modifier.weight(1f))
+                PermissionButton(kiln, enabled = true, onSettings = onSettings)
+                ModelButton(kiln, enabled = status != RuntimeStatus.Working, onSettings = onSettings, modifier = Modifier.padding(end = 6.dp))
+                VoiceButton(Icons.Outlined.Mic, "Speak", K.ember, Color.White, size = 42, onClick = voice::start)
+            }
+        }
         else -> Row(
             bar.clickable(onClick = onAsk).padding(start = 8.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The same "+" as the conversation's composer (decision #48): it opens the conversation with
-            // the attach sheet up, since what's attached goes with a message there.
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).border(1.dp, K.line, CircleShape)
-                    .clickable { AttachRequest.open.value = true; onAsk() },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Add, "Attach", tint = K.text, modifier = Modifier.size(20.dp)) }
-            Text(
-                when (status) { RuntimeStatus.Working -> "  Working…"; RuntimeStatus.NeedsModel -> "  Set up a model to start"; else -> "  Ask or build anything" },
-                color = K.dim, fontSize = 16.sp, modifier = Modifier.weight(1f),
-            )
+            AttachPlus(onAsk)
+            Text("  " + askHint(status), color = K.dim, fontSize = 16.sp, maxLines = 1, modifier = Modifier.weight(1f))
             PermissionButton(kiln, enabled = true, onSettings = onSettings)
             ModelButton(kiln, enabled = status != RuntimeStatus.Working, onSettings = onSettings, modifier = Modifier.padding(end = 6.dp))
             VoiceButton(Icons.Outlined.Mic, "Speak", K.ember, Color.White, size = 42, onClick = voice::start)
         }
     }
+}
+
+private fun askHint(status: RuntimeStatus) = when (status) {
+    RuntimeStatus.Working -> "Working…"; RuntimeStatus.NeedsModel -> "Set up a model to start"; else -> "Ask or build anything"
+}
+
+/** The same "+" as the conversation's composer (decision #48): it opens the conversation with the
+ * attach sheet up, since what's attached goes with a message there. */
+@Composable
+private fun AttachPlus(onAsk: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).border(1.dp, K.line, CircleShape)
+            .clickable { AttachRequest.open.value = true; onAsk() },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Outlined.Add, "Attach", tint = K.text, modifier = Modifier.size(20.dp)) }
 }
 
 /** What's already in the field, then the words being heard. */

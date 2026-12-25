@@ -4,4 +4,6 @@
     <string name="config_defaultDialer" translatable="false">com.hejitech.kiln</string>
     <string name="config_defaultSms" translatable="false">com.hejitech.kiln</string>
     <string name="config_defaultAssistant" translatable="false">com.hejitech.kiln</string>
+    <!-- Origami's browser (decision #100): web links open in the tabs its agent shares with the person. -->
+    <string name="config_defaultBrowser" translatable="false">com.hejitech.kiln</string>
 </resources>

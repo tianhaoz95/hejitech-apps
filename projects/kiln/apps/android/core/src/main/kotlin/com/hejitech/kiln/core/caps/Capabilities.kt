@@ -34,6 +34,8 @@ object Capabilities {
         Capability("clipboard.write", "Copy to clipboard", Risk.LOW, "Put text on the clipboard"),
         Capability("notify", "Notifications", Risk.MEDIUM, "Show notifications"),
         Capability("alarm", "Alarms", Risk.MEDIUM, "See, set, change and stop your alarm clocks"),
+        Capability("browser", "Browser", Risk.MEDIUM, "Open and read web pages in Origami's browser, where you can watch", agentOnly = true),
+        Capability("browser.act", "Use web pages", Risk.MEDIUM, "Click and type on web pages for you (never passwords, cards or sending a sign-in or payment)", agentOnly = true),
         Capability("reminders", "Reminders", Risk.MEDIUM, "Read your reminders"),
         Capability("reminders.write", "Edit reminders", Risk.MEDIUM, "Add, change, tick off and remove your reminders"),
         Capability("location", "Location", Risk.MEDIUM, "See where the phone is"),

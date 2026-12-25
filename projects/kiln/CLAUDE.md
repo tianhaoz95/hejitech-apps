@@ -68,6 +68,9 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
                         core/…/calendar/EventTime: times as the agent writes them. Its view is a plugin (#97)
   app/…/clock           Alarms (alarm clocks: setAlarmClock, the ringing service and screen, Android's clock
                         intents) and Reminders (due notifications), #99; core/…/clock: the rules. Views: plugins
+  app/…/browser         Origami's browser (#100): Browser (tabs the agent and the person share, WebView behind
+                        open/read/act/picture), BrowserActivity (the screen, take over, hand-off);
+                        assets/browser/page.js (what the agent reads, refs, the sign-in/payment guard)
   core/…/platform        Powers: what this phone lets Origami do (roles, phone line, the image's grants), #98
   app/…/platform        PhonePowers: reads Powers; the role requests
   app/…/phone           the default phone app: OrigamiInCallService, InCallActivity, DialActivity (#98)
@@ -294,6 +297,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   A bundled plugin already installed isn't replaced by a new app build: `plugin_reset` it.
 - Gradle's incremental packager can leave a removed 1 GB model's space inside the APK: after
   switching to `-PkilnSystem`, delete `app/build/intermediates/apk/osDebug` before building.
+- Browser (#100): touch a WebView only on the main thread (tab url/title are cached from its
+  callbacks). The agent's refs come from the last `browser_read`; it must read again after acting.
 - Roles (#98): test phone and messages on an emulator with a modem (`adb emu sms send`, `adb emu gsm call`);
   `cmd role add-role-holder android.app.role.SMS com.hejitech.kiln 0` stands in for the person's choice. Use
   `RoleManager.isRoleHeld`, not `Telephony.Sms.getDefaultSmsPackage` (null right after a role change).
