@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.5"
+    static let currentVersion = "1.2.6"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,29 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.6",
+            date: "December 2026",
+            tagline: "Reminders on the web",
+            features: [
+                WhatsNewItem(
+                    icon: "bell.badge",
+                    tint: Theme.accent,
+                    title: "Reminders in the web version",
+                    description: "In the web version's Settings, turn on Show reminders here to get the same feed and diaper reminders as this app, plus a nudge when a feed, nap or timer runs long, while the website is open. Feed and diaper intervals can now be set there too, and they're shared with this app. On iPhone, add the website to your Home Screen first; reminders show while it's on screen.",
+                    kind: .feature
+                ),
+            ],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "square.grid.2x2",
+                    tint: Theme.accent,
+                    title: "A clearer web version",
+                    description: "The web version's Now screen shows times at a glance, with the clock time underneath; the timeline has a time rail and a summary for each day; settings use switches that save as you go; and the tab bar and cards are tidier.",
+                    kind: .improvement
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.5",
             date: "December 2026",

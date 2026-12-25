@@ -295,7 +295,9 @@ function remindersCard(c: HouseholdCtx) {
     here.checked = on;
     if (want && !on) toast(Notification.permission === "denied" ? t("Notifications are blocked for this site. Allow them in the browser's settings, then try again.") : t("Notifications weren't allowed"));
   });
-  const iphone = /iPhone|iPad/.test(navigator.userAgent) && !document.documentElement.classList.contains("standalone");
+  // iPadOS reports itself as a Mac: a touch screen tells them apart.
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const homeScreen = document.documentElement.classList.contains("standalone");
   const row = (ic: string, kind: string, label: string, input: Node) =>
     el("label", { class: "swrow" }, el("span", { class: `swic ${kind}` }, icon(ic)), el("span", { class: "swtxt" }, label), input);
   return section(t("Reminders"),
@@ -306,7 +308,10 @@ function remindersCard(c: HouseholdCtx) {
         row("clock", "other", t("Overdue after"), margin))),
     el("div", { class: "group" }, el("div", { class: "gsub" }, t("In this browser")),
       el("div", { class: "swlist" }, switchRow(here, t("Show reminders here"), { ic: "bell", kind: "sleep",
-        sub: supported ? t("While Wee Hours is open, also when it's in the background.") : iphone ? t("On iPhone, add Wee Hours to your Home Screen first, then turn this on there.") : t("This browser can't show notifications.") }))),
+        sub: ios && !homeScreen ? t("On iPhone, add Wee Hours to your Home Screen first, then turn this on there.")
+          : !supported ? t("This browser can't show notifications.")
+          : ios ? t("While Wee Hours is on screen. iPhone pauses it when you switch apps or lock the phone, so a reminder waits until you're back.")
+          : t("While Wee Hours is open, also when it's in the background.") }))),
     el("p", { class: "muted small", style: "margin: 4px 0 0" },
       t("Use your pediatrician's guidance. Reminders go to whoever is on duty, plus a “still going?” nudge when a feed, nap or timer runs long.")));
 }
