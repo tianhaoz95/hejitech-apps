@@ -1575,3 +1575,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     place of the button taskbar, a swipe up from another app goes to Origami, the edge swipe goes
     back. Over Origami's own screens a swipe up stays put (#42's patch); back and the screens' own
     arrows get you Home.
+
+144. **Swipe up goes to Origami's Home from its own screens too.** With gesture navigation the default
+    (#143), a swipe up over Origami's task did nothing (#50's patch), so from Plugins, Activity,
+    Settings or an open conversation it was back or the screen's arrow. `launcher3-home-gesture.patch`
+    now gives that case its own small input consumer: a swipe up past four touch slops sends the Home
+    intent, and Origami, already in front, takes it as `onNewIntent` and goes to Home, closing the
+    conversation (as pressing Home did). Quickstep is the recents provider, so it may start an
+    activity from the background. From any other app a swipe up still goes through Quickstep as before.

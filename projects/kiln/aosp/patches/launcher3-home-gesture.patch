@@ -1,18 +1,46 @@
 diff --git a/quickstep/src/com/android/quickstep/TouchInteractionService.java b/quickstep/src/com/android/quickstep/TouchInteractionService.java
-index d6a468d..84c4408 100644
+index d6a468d..d9bb22f 100644
 --- a/quickstep/src/com/android/quickstep/TouchInteractionService.java
 +++ b/quickstep/src/com/android/quickstep/TouchInteractionService.java
-@@ -1083,6 +1083,13 @@ public class TouchInteractionService extends Service
+@@ -70,6 +70,7 @@ import android.util.Log;
+ import android.view.Choreographer;
+ import android.view.InputEvent;
+ import android.view.MotionEvent;
++import android.view.ViewConfiguration;
+ import android.view.SurfaceControl;
+ import android.view.accessibility.AccessibilityManager;
+ 
+@@ -1083,6 +1084,33 @@ public class TouchInteractionService extends Service
                                              ? "launcher resumed through a shell transition"
                                              : "forceOverviewInputConsumer == true"))
                              .append(", trying to use overview input consumer"));
 +        } else if (!mOverviewComponentObserver.isHomeAndOverviewSame()
 +                && gestureState.getRunningTask().isHomeTask()) {
-+            // Origami (decision #50): the Home app isn't Launcher3, so a swipe up over Home would play
-+            // the recents animation on Home and then start Home again. On Home it does nothing, as on
-+            // Launcher3's own Home; recents is still a swipe from any app.
-+            return getDefaultInputConsumer(reasonString.append(SUBSTRING_PREFIX)
-+                    .append("running task is another Home app, no gesture"));
++            // Origami (decisions #50, #144): the Home app isn't Launcher3, so the recents animation over
++            // Home's task would play and then start Home again. Instead a swipe up there just sends
++            // Home, which takes Origami from any of its own screens back to its Home (as Home does on
++            // Launcher3). Recents is still a swipe from any app.
++            ActiveGestureLog.INSTANCE.addLog(reasonString.append(SUBSTRING_PREFIX)
++                    .append("running task is another Home app, swipe up sends Home"));
++            return new InputConsumer() {
++                private float mDownY;
++
++                @Override
++                public int getType() {
++                    return TYPE_NO_OP;
++                }
++
++                @Override
++                public void onMotionEvent(MotionEvent ev) {
++                    if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
++                        mDownY = ev.getRawY();
++                    } else if (ev.getActionMasked() == MotionEvent.ACTION_UP && mDownY - ev.getRawY()
++                            > 4 * ViewConfiguration.get(TouchInteractionService.this).getScaledTouchSlop()) {
++                        startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
++                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++                    }
++                }
++            };
          } else if (mDeviceState.isGestureBlockedTask(gestureState.getRunningTask())) {
              return getDefaultInputConsumer(reasonString.append(SUBSTRING_PREFIX)
                      .append("is gesture-blocked task, trying to use default input consumer"));
