@@ -8,7 +8,6 @@
   const KEY = 'origami-terminal';
   const MAX_ENTRIES = 120;
   const MAX_OUT = 20000;   // kept per entry; the terminal itself cuts at 60K
-  const STARTS = ['ls -la', 'apk add python3', 'python3 --version', 'df -h /', 'uname -a'];
 
   // What's kept between opens: the directory, past commands and the recent log.
   let state = { cwd: '/workspace', history: [], log: [] };
@@ -20,30 +19,39 @@
 
   const short = (dir) => dir === '/workspace' ? '~' : dir.startsWith('/workspace/') ? '~/' + dir.slice(11) : dir;
 
+  const ps1 = (dir) => {
+    const n = el('span', 'ps1');
+    n.append(el('span', 'u', 'you@origami'), ':', el('span', 'p', short(dir)), '$ ');
+    return n;
+  };
+
   function entryNode(e) {
     const n = el('div', 'entry' + (e.running ? ' running' : ''));
-    const c = el('div', 'cmd');
-    c.append(`${short(e.cwd)} $ `, el('b', null, e.command));
-    n.append(c, el('pre', null, e.output || ''));
-    if (e.error) n.append(el('div', 'exit', e.error));
-    else if (e.exit) n.append(el('div', 'exit', `exit ${e.exit}`));
+    const head = el('div');
+    head.append(ps1(e.cwd), el('span', 'cmdtext', e.command));
+    n.append(head, el('pre', null, e.output || ''));
+    if (e.error) n.append(el('div', 'err', e.error));
+    else if (e.exit) n.append(el('div', 'code', `[exit ${e.exit}]`));
     return n;
   }
 
+  const MOTD = 'Alpine Linux, shared with Origami\'s agent: same /workspace, same packages.\n' +
+    'Install with  apk add <package>.  Full-screen programs (vim, top) can\'t run here.';
+
   function render() {
-    $('cwd').textContent = short(state.cwd);
-    $('prompt').textContent = `${short(state.cwd)} $`;
-    const shown = onCard ? state.log.slice(-1) : state.log;
-    $('log').replaceChildren(...shown.map(entryNode));
+    $('title').textContent = `you@origami: ${short(state.cwd)}`;
+    $('ps1').replaceChildren(ps1(state.cwd));
+    $('line').classList.toggle('busy', busy);
+    let shown = onCard ? state.log.slice(-1) : state.log;
+    const nodes = shown.map(entryNode);
     if (onCard && shown.length) {
-      const pre = $('log').querySelector('pre');
-      if (pre) pre.textContent = pre.textContent.split('\n').slice(-6).join('\n');
+      const pre = nodes[0].querySelector('pre');
+      if (pre) pre.textContent = pre.textContent.replace(/\n$/, '').split('\n').slice(-6).join('\n');
     }
-    $('starts').replaceChildren(...(state.log.length || onCard ? [] : STARTS.map((s) => {
-      const b = el('button', 'o-chip', s); b.type = 'button'; b.onclick = () => { $('cmd').value = s; $('cmd').focus(); }; return b;
-    })));
-    if (onCard && !state.log.length) $('log').replaceChildren(el('div', 'o-sub', 'Nothing run yet. Open it to type a command.'));
-    if (!onCard) window.scrollTo(0, document.body.scrollHeight);
+    if (!onCard) nodes.unshift(el('div', 'motd', MOTD));
+    else if (!shown.length) { const n = el('div', 'entry'); n.append(ps1(state.cwd)); nodes.push(n); }
+    $('log').replaceChildren(...nodes);
+    if (!onCard) $('screen').scrollTop = $('screen').scrollHeight;
   }
 
   function glance() {
@@ -58,7 +66,7 @@
   async function run(command) {
     if (busy || !command.trim()) return;
     if (command.trim() === 'clear') { state.log = []; save(); render(); glance(); return; }
-    busy = true; $('run').disabled = true;
+    busy = true;
     state.history = state.history.filter((h) => h !== command).concat(command).slice(-100);
     back = -1;
     const entry = { command, cwd: state.cwd, output: '', running: true };
@@ -74,12 +82,12 @@
       entry.error = String(e.message || e);
     }
     delete entry.running;
-    busy = false; $('run').disabled = false;
+    busy = false;
     save(); render(); glance();
     $('cmd').focus();
   }
 
-  $('bar').onsubmit = (ev) => { ev.preventDefault(); const c = $('cmd').value; $('cmd').value = ''; run(c); };
+  $('line').onsubmit = (ev) => { ev.preventDefault(); const c = $('cmd').value; $('cmd').value = ''; run(c); };
   $('clear').onclick = () => { state.log = []; save(); render(); glance(); };
   const step = (d) => {
     const h = state.history;
@@ -90,6 +98,17 @@
     $('cmd').value = back < 0 ? '' : h[back];
   };
   $('up').onclick = () => { step(-1); $('cmd').focus(); };
+  $('down').onclick = () => { step(1); $('cmd').focus(); };
+  // Like a desktop terminal: a tap anywhere on the screen types at the prompt (unless text is being selected).
+  $('screen').addEventListener('click', () => { if (!onCard && !busy && !String(getSelection())) $('cmd').focus(); });
+  // The window is as tall as the page (no vh in plugin WebViews, #97); the keyboard opening shrinks
+  // it, so keep the prompt in sight.
+  const fit = () => {
+    if (!onCard) document.documentElement.style.setProperty('--h', innerHeight + 'px');
+    $('screen').scrollTop = $('screen').scrollHeight;
+  };
+  window.addEventListener('resize', fit);
+  fit();
   $('cmd').addEventListener('keydown', (ev) => {
     if (ev.key === 'ArrowUp') { ev.preventDefault(); step(-1); }
     if (ev.key === 'ArrowDown') { ev.preventDefault(); step(1); }
@@ -100,8 +119,8 @@
     try {
       const s = await kiln.terminal.status();
       if (!s.available) {
-        $('off').textContent = s.reason || 'The terminal isn\'t available.';
-        $('off').hidden = false; $('bar').hidden = true; $('starts').hidden = true;
+        const n = el('div', 'entry'); n.append(el('div', 'err', s.reason || 'The terminal isn\'t available.'));
+        $('log').append(n); $('line').hidden = true;
         try { kiln.glance({ value: 'Off', text: (s.reason || '').slice(0, 48), quiet: true }); } catch (e) { /* nicety */ }
         return;
       }

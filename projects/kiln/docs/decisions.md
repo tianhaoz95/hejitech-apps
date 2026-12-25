@@ -1632,7 +1632,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
 147. **Terminal and Browser plugins: the person's way into the agent's terminal and browser.**
     Both come with Origami (`assets/bundled/terminal`, `assets/bundled/browser`) and share the
     agent's: the same Alpine sandbox, `/workspace` and `apk` installs, and the same browser tabs.
-    - **Terminal**: a command line with scrollback, history (↑) and exit codes. Origami Terminal runs
+    - **Terminal**: looks like a desktop terminal (a dark window in both themes, `you@origami:~$`
+      prompt, plain scrollback, typing on the last line; the kit's colours mixed, decision #45), with
+      history (↑ ↓) and failed commands' exit codes. Origami Terminal runs
       one command at a time (`sh -c`), so `terminal.run` wraps each one to report the directory it
       ended in (`TerminalScript`), and `cd` carries over; programs that take over the screen (vim,
       top) can't run. Only preinstalled where Origami Terminal is (the OS edition).
@@ -1643,6 +1645,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
       plugin id: no other plugin may ask for them (the terminal reaches any host, a way around
       `net:<host>` grants), and the agent is denied them and doesn't get them as phone tools, since
       it has `terminal_*` and `phone_browser_*`. The bridge is `kiln.terminal` and `kiln.browser`.
+    - Plugin WebViews size `100%` heights from the same 0 px viewport as `vh` (#97): the Terminal
+      sets its window's height from `innerHeight`.
     - Found while testing: an install's test run (`kilnSelfTest`) uses the plugin's real origin, so
       what it clicked through was saved in `localStorage` and showed up in the real plugin. During a
       test run kiln.js now keeps `localStorage`/`sessionStorage` in memory. And a new action named

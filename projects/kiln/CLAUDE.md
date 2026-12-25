@@ -301,7 +301,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   Broker action names share one map: a new action named like an existing one (`browser.tabs` was the agent's)
   silently replaces it. An install's test run shares the plugin's origin; kiln.js keeps its storage in memory.
 - Plugin WebViews (#97): CSS `vh` is 0 and height media queries see a 0 px page on full-screen
-  plugins (`innerHeight` is right): size with %/flex, and gate small-card rules on `data-surface`.
+  plugins (`innerHeight` is right), and so is `height: 100%` on html/body: size with flex in the page's
+  flow, or set a height from `innerHeight` (the Terminal plugin), and gate small-card rules on `data-surface`.
   A bundled plugin nobody changed is updated from a new app build at start (#110); one the agent or
   the person changed stays as it is (`plugin_reset` puts the original back).
   Cards: style with `[data-surface=card]` and send actions that need room to the full view with
