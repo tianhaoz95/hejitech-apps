@@ -21,6 +21,7 @@ import kotlinx.serialization.json.longOrNull
  * - [progress]: 0–100, drawn as a bar
  * - [until]: a time (epoch ms) the shell counts down to, so a timer stays live without the plugin
  *   running; once it passes, the card shows [doneText] (or "Done")
+ * - [quiet]: nothing going on ("Free", "No alarms"): the lock screen puts it last, as a row (#122)
  */
 @Serializable
 data class Glance(
@@ -30,6 +31,7 @@ data class Glance(
     val progress: Int? = null,
     val until: Long? = null,
     val doneText: String = "",
+    val quiet: Boolean = false,
     val updatedAt: Long = 0,
 )
 
@@ -51,7 +53,7 @@ object Glances {
         val el = runCatching { KilnJson.parseToJsonElement(json) }.getOrElse { throw IllegalArgumentException("kiln.glance takes an object") }
         if (el is JsonNull) return null
         val o = el as? JsonObject ?: throw IllegalArgumentException("kiln.glance takes an object: { value, text, rows, progress, until }")
-        val unknown = o.keys - setOf("value", "text", "rows", "progress", "until", "doneText")
+        val unknown = o.keys - setOf("value", "text", "rows", "progress", "until", "doneText", "quiet")
         if (unknown.isNotEmpty()) throw IllegalArgumentException("kiln.glance: unknown field ${unknown.first()}")
         fun str(k: String) = (o[k] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
         val value = clean(str("value").orEmpty(), VALUE_MAX)
@@ -70,7 +72,12 @@ object Glances {
             if (t < now - 60_000 || t > now + WEEK_MS) throw IllegalArgumentException("kiln.glance: until must be within the next 7 days")
             t
         }
-        return Glance(value, clean(str("text").orEmpty(), TEXT_MAX), rows, progress, until, clean(str("doneText").orEmpty(), VALUE_MAX), now)
+        val quiet = when (val q = o["quiet"]) {
+            null, is JsonNull -> false
+            is JsonPrimitive -> q.content.toBooleanStrictOrNull() ?: throw IllegalArgumentException("kiln.glance: quiet is true or false")
+            else -> throw IllegalArgumentException("kiln.glance: quiet is true or false")
+        }
+        return Glance(value, clean(str("text").orEmpty(), TEXT_MAX), rows, progress, until, clean(str("doneText").orEmpty(), VALUE_MAX), quiet, now)
     }
 
     /** What the big line says at [now]: a countdown while [Glance.until] is ahead. */

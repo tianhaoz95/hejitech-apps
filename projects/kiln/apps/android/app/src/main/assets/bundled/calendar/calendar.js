@@ -139,7 +139,7 @@
     const next = events.filter((x) => x.ev.allDay ? x.last >= new Date(now.getFullYear(), now.getMonth(), now.getDate()) : x.end > now)
       .sort((a, b) => a.start - b.start);
     try {
-      if (!next.length) { kiln.glance({ value: 'Free', text: 'Nothing coming up' }); return; }
+      if (!next.length) { kiln.glance({ value: 'Free', text: 'Nothing coming up', quiet: true }); return; }
       const x = next[0];
       const when = x.ev.allDay ? 'All day' : clock(x.start);
       const day = sameDay(x.first, now) ? '' : sameDay(x.first, addDays(now, 1)) ? 'Tomorrow · ' : `${DAYS[x.first.getDay()].slice(0, 3)} · `;

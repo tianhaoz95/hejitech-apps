@@ -206,6 +206,7 @@ and name, and keeps it while the plugin is closed. Plain text, short:
 kiln.glance({ value: '4 to buy', text: 'since Saturday', rows: ['Oat milk', 'Lemons', 'Rice · Eggs'] });
 kiln.glance({ value: '4:00', text: 'Green tea', until: Date.now() + 240000, doneText: 'Tea ready' }); // Home counts down itself
 kiln.glance({ value: '5 of 8', text: 'glasses today', progress: 62 });
+kiln.glance({ value: 'Free', text: 'Nothing coming up', quiet: true }); // nothing on: the lock screen puts it last
 kiln.glance(null);                                                   // nothing to show
 ```
 

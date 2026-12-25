@@ -228,4 +228,15 @@ class CoreTest {
         val unknown = obj(s.handle("""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nope"}}""")!!)
         assertTrue(unknown.containsKey("error"))
     }
+
+    @org.junit.Test
+    fun quietSourcesNeverLeadTheLockScreen() {
+        val quiet = com.hejitech.kiln.core.lock.LockSource("glance:alarms", "a", "Alarms", "Off", "No alarms", quiet = true)
+        val battery = com.hejitech.kiln.core.lock.LockSource("fact:battery", "b", "Battery", "80%")
+        val layout = com.hejitech.kiln.core.lock.LockLayout(listOf("glance:alarms", "fact:battery"), by = "model", at = 0)
+        val stack = com.hejitech.kiln.core.lock.LockLayouts.stack(layout, listOf(quiet, battery), 0, wide = true)
+        org.junit.Assert.assertEquals(listOf("fact:battery", "glance:alarms"), stack.items.map { it.source.ref })
+        org.junit.Assert.assertEquals(com.hejitech.kiln.core.lock.LockSize.Row, stack.items[1].size)
+        org.junit.Assert.assertTrue(com.hejitech.kiln.core.plugins.Glances.parse("""{"value":"Free","quiet":true}""", 0)!!.quiet)
+    }
 }

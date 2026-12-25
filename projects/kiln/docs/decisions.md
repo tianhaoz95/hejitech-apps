@@ -1428,3 +1428,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
     "No alarms yet." It now offers the two usual alarms as chips, "7:00 on weekdays" and "8:30 at
     weekends", each set with one tap (shown as soon as it's set, and changed or removed like any
     other); anything else is "+ New" or asking Origami.
+
+122. **Nothing on never leads the lock screen.** On a new tablet the lock screen's large lead card
+    said "Alarms: Off · No alarms": whatever came first in the order took the lead, empty or not.
+    A glance can now say it has nothing going on (`kiln.glance({ …, quiet: true })`); the built-in
+    plugins do when there's no alarm, no event coming up or nothing due. The lock screen puts quiet
+    items after everything else and draws them only as rows (a pin still wins), and the composer
+    sees them marked "[nothing on]". A running countdown is never quiet.

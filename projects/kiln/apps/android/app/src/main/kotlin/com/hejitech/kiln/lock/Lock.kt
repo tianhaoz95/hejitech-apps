@@ -110,7 +110,7 @@ class Lock(
             val g = store.glance(p.id) ?: continue
             val running = g.until != null && g.until!! > now
             if (g.until != null && !running && now - g.until!! > 30 * 60_000) continue // a finished timer leaves after half an hour
-            out += LockSource("glance:${p.id}", v.manifest.icon, v.manifest.name, g.value, g.text, g.until, g.doneText, g.progress, urgent = running)
+            out += LockSource("glance:${p.id}", v.manifest.icon, v.manifest.name, g.value, g.text, g.until, g.doneText, g.progress, urgent = running, quiet = g.quiet && !running)
         }
         return out
     }

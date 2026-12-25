@@ -34,6 +34,8 @@ data class LockSource(
     val progress: Int? = null,
     /** Something in motion right now (a countdown, an event starting soon): the fallback puts it first. */
     val urgent: Boolean = false,
+    /** Nothing going on ("Free", "No alarms"): drawn last and only as a row (#122). */
+    val quiet: Boolean = false,
 )
 
 /** What the agent sent: the order, and optionally what stays on top until a time. */
@@ -116,10 +118,11 @@ object LockLayouts {
         val l = layout ?: fallback(sources, now)
         val pins = if (l.pinUntil != null && l.pinUntil > now) l.pinned else emptyList()
         val urgentNew = sources.filter { it.urgent && it.ref !in l.order && it.ref !in pins }.map { it.ref }
-        val order = (pins + urgentNew + l.order).distinct().mapNotNull { byRef[it] }
+        // Something with nothing going on ("No alarms") never leads (#122): quiet ones go last, as rows.
+        val order = (pins + urgentNew + l.order).distinct().mapNotNull { byRef[it] }.sortedBy { it.quiet && it.ref !in pins }
         val max = if (wide) WIDE_ITEMS else PHONE_ITEMS
         val shown = order.take(max)
-        val items = shown.mapIndexed { i, s -> LockItem(s, when (i) { 0 -> LockSize.Hero; 1, 2 -> LockSize.Card; else -> LockSize.Row }) }
+        val items = shown.mapIndexed { i, s -> LockItem(s, if (s.quiet && s.ref !in pins) LockSize.Row else when (i) { 0 -> LockSize.Hero; 1, 2 -> LockSize.Card; else -> LockSize.Row }) }
         return LockStack(items, order.size - shown.size, l.by)
     }
 
@@ -129,6 +132,7 @@ object LockLayouts {
             append(s.ref).append(": ").append(s.label).append(" — ").append(s.value)
             if (s.sub.isNotBlank()) append(" (").append(s.sub).append(")")
             if (s.urgent) append(" [in motion]")
+            if (s.quiet) append(" [nothing on]")
         }
     }
 

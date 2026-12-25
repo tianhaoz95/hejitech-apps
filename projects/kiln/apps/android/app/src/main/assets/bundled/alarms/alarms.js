@@ -85,7 +85,7 @@
   function glance() {
     const s = soonest();
     try {
-      if (!s) { kiln.glance({ value: 'Off', text: alarms.length ? 'All alarms are off' : 'No alarms' }); return; }
+      if (!s) { kiln.glance({ value: 'Off', text: alarms.length ? 'All alarms are off' : 'No alarms', quiet: true }); return; }
       const [t, ap] = face(s.time);
       kiln.glance({ value: `${t}${ap ? ' ' + ap : ''}`, text: [s.label || 'Next alarm', until(s.next)].join(' · ').slice(0, 48) });
     } catch (e) { /* a glance is optional */ }

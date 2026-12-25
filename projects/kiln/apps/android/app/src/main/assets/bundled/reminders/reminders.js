@@ -134,7 +134,7 @@
   function glance() {
     const due = items.filter(dueNow).sort((a, b) => (a.due < b.due ? -1 : 1));
     try {
-      if (!due.length) { kiln.glance({ value: 'Clear', text: 'Nothing due today' }); return; }
+      if (!due.length) { kiln.glance({ value: 'Clear', text: 'Nothing due today', quiet: true }); return; }
       const late = due.filter((r) => r.overdue).length;
       kiln.glance({
         value: String(due.length),
