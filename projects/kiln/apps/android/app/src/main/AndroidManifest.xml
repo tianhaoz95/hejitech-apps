@@ -223,6 +223,15 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".messages.SmsReplyReceiver" android:exported="false" />
+        <!-- Picture messages (#103): the MMS service's download and send results, and its files. -->
+        <receiver android:name=".messages.MmsResultReceiver" android:exported="false" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.hejitech.kiln.mms"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mms_paths" />
+        </provider>
         <service
             android:name=".messages.RespondViaMessageService"
             android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE"

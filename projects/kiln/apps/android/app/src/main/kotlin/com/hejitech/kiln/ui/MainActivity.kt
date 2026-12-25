@@ -181,6 +181,11 @@ class MainActivity : ComponentActivity() {
         }
         // Shows the lock screen without a keyguard (phones whose screen lock is "None").
         if (i.getBooleanExtra("lockPreview", false)) startActivity(Intent(this, com.hejitech.kiln.lock.LockActivity::class.java).putExtra("preview", true))
+        // A picture message's notification, as the carrier's WAP push carries it (the emulator's modem can't send one), #103.
+        i.getStringExtra("mmsNotify")?.let { b64 ->
+            val pdu = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            kotlin.concurrent.thread { com.hejitech.kiln.messages.Mms.notified(applicationContext, pdu, -1) }
+        }
         if (i.getBooleanExtra("lockCompose", false)) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { kiln.lock.compose("debug") }
         i.getStringExtra("prompt64")?.let { b64 ->
             val p = String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT))

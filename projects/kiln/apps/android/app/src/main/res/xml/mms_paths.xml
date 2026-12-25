@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picture messages in flight (#103): Android's MMS service writes downloads here and reads sends. -->
+<paths>
+    <cache-path name="mms" path="mms/" />
+</paths>

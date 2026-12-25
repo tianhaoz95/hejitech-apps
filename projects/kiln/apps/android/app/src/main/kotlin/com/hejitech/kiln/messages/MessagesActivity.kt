@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +33,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +62,7 @@ import com.hejitech.kiln.ui.K
 import com.hejitech.kiln.ui.KilnTheme
 import com.hejitech.kiln.ui.ThemeMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
@@ -147,11 +152,11 @@ private fun Threads(allowed: Boolean, isDefault: Boolean, onMakeDefault: () -> U
             items(threads, key = { it.id }) { t ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(t.address) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).clip(CircleShape).background(K.panel), contentAlignment = Alignment.Center) {
-                        Text((t.name ?: t.address).take(1).uppercase(), color = K.ember, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(((t.name ?: t.address).firstOrNull { it.isLetterOrDigit() } ?: '#').uppercase(), color = K.ember, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(t.name ?: t.address, color = K.text, fontSize = 16.sp, fontWeight = if (t.unread > 0) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text((if (t.last.mine) "You: " else "") + t.last.body, color = if (t.unread > 0) K.text else K.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text((if (t.last.mine) "You: " else "") + t.last.preview(), color = if (t.unread > 0) K.text else K.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(short(t.last.at), color = K.faint, fontSize = 12.sp)
@@ -178,30 +183,59 @@ private fun Conversation(address: String, draft: String, onDraft: (String) -> Un
     val list = rememberLazyListState()
     LaunchedEffect(texts.size) { if (texts.isNotEmpty()) list.scrollToItem(texts.size - 1) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Pictures to send with the text: a picture message (#103).
+    val attached = remember(address) { androidx.compose.runtime.mutableStateListOf<android.net.Uri>() }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(5)) { attached.addAll(it.take(5 - attached.size)) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         Header(name ?: address, if (name != null) address else null, onBack)
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(texts, key = { it.id }) { t ->
+            items(texts, key = { it.key }) { t ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (t.mine) Arrangement.End else Arrangement.Start) {
                     Column(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(18.dp)).background(if (t.mine) K.ember else K.panel).padding(horizontal = 14.dp, vertical = 9.dp)) {
-                        Text(t.body, color = if (t.mine) K.bg else K.text, fontSize = 15.sp)
-                        Text(short(t.at), color = (if (t.mine) K.bg else K.dim).copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                        t.images.forEach { Picture(it, Modifier.padding(bottom = 6.dp)) }
+                        if (t.body.isNotEmpty()) Text(t.body, color = if (t.mine) K.bg else K.text, fontSize = 15.sp)
+                        val state = when { t.failed -> " · Not sent"; t.sending -> " · Sending…"; else -> "" }
+                        Text(short(t.at) + state, color = (if (t.mine) K.bg else K.dim).copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
             }
         }
         error?.let { Text(it, color = K.bad, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp)) }
+        if (attached.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            attached.toList().forEach { u ->
+                Box {
+                    Picture(u, Modifier.size(64.dp), crop = true)
+                    Box(Modifier.align(Alignment.TopEnd).padding(2.dp).size(20.dp).clip(CircleShape).background(K.bg.copy(alpha = 0.85f)).clickable { attached.remove(u) },
+                        contentAlignment = Alignment.Center) { Text("✕", color = K.text, fontSize = 11.sp) }
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(24.dp)).background(K.panel).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.padding(end = 8.dp).size(34.dp).clip(CircleShape).clickable(enabled = attached.size < 5) {
+                pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }, contentAlignment = Alignment.Center) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Image, "Add a picture", tint = K.dim, modifier = Modifier.size(21.dp))
+            }
             Box(Modifier.weight(1f)) {
                 if (draft.isEmpty()) Text("Text message", color = K.faint, fontSize = 16.sp)
                 BasicTextField(draft, onDraft, textStyle = TextStyle(color = K.text, fontSize = 16.sp), cursorBrush = SolidColor(K.ember), modifier = Modifier.fillMaxWidth())
             }
             Spacer(Modifier.size(6.dp))
-            Box(Modifier.size(40.dp).clip(CircleShape).background(if (draft.isBlank()) K.panel else K.ember).clickable(enabled = draft.isNotBlank()) {
-                error = runCatching { Sms.send(ctx, address, draft.trim()); onDraft(""); null }.getOrElse { "Couldn't send: ${it.message}" }
+            val canSend = draft.isNotBlank() || attached.isNotEmpty()
+            Box(Modifier.size(40.dp).clip(CircleShape).background(if (!canSend) K.panel else K.ember).clickable(enabled = canSend) {
+                if (attached.isEmpty()) error = runCatching { Sms.send(ctx, address, draft.trim()); onDraft(""); null }.getOrElse { "Couldn't send: ${it.message}" }
+                else {
+                    val text = draft.trim(); val pics = attached.toList()
+                    onDraft(""); attached.clear(); error = null
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { Mms.send(ctx, address, text, pics) }.onFailure { error = "Couldn't send: ${it.message}" }
+                    }
+                }
             }, contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Outlined.Send, "Send", tint = if (draft.isBlank()) K.faint else K.bg, modifier = Modifier.size(19.dp))
+                Icon(Icons.AutoMirrored.Outlined.Send, "Send", tint = if (!canSend) K.faint else K.bg, modifier = Modifier.size(19.dp))
             }
         }
     }
@@ -212,3 +246,30 @@ private fun short(at: Long): String {
     val today = System.currentTimeMillis() - at < 20 * 3600_000L
     return if (today) DateFormat.getTimeInstance(DateFormat.SHORT).format(d) else DateFormat.getDateInstance(DateFormat.MEDIUM).format(d)
 }
+
+/** A picture from a message or the picker, decoded small on a background thread. */
+@Composable
+private fun Picture(uri: android.net.Uri, modifier: Modifier = Modifier, crop: Boolean = false) {
+    val ctx = LocalContext.current
+    val bm by produceState<android.graphics.Bitmap?>(null, uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
+                    val long = maxOf(info.size.width, info.size.height)
+                    if (long > 900) d.setTargetSampleSize(long / 900)
+                }
+            }.getOrNull()
+        }
+    }
+    val shape = RoundedCornerShape(12.dp)
+    bm?.let {
+        androidx.compose.foundation.Image(it.asImageBitmap(), "Picture",
+            contentScale = if (crop) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit,
+            // Wide pictures fill the bubble; tall ones stop at 360 dp.
+            modifier = (if (crop) modifier else modifier.widthIn(max = 280.dp).heightIn(max = 360.dp)
+                .aspectRatio(it.width.toFloat() / it.height, matchHeightConstraintsFirst = it.height > it.width)).clip(shape))
+    } ?: Box(modifier.size(if (crop) 64.dp else 160.dp).clip(shape).background(K.panel2))
+}
+
+/** One line for the conversation list. */
+private fun Text.preview() = body.ifBlank { if (images.size > 1) "📷 ${images.size} pictures" else if (images.isNotEmpty()) "📷 Picture" else "" }

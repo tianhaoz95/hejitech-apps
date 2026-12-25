@@ -75,6 +75,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/platform        PhonePowers: reads Powers; the role requests
   app/…/phone           the default phone app: OrigamiInCallService, InCallActivity, DialActivity (#98)
   app/…/messages        the default messages app: Sms (Android's SMS store), receivers, MessagesActivity (#98)
+                        and picture messages: Mms (#103; core/…/mms/MmsPdu reads and writes the PDUs)
   app/…/assist          the digital assistant: OrigamiAssistService (screen attached), OrigamiRecognition (#98)
   app/…/calls           SipTelecom: SIP calls as a self-managed phone account (#98)
   app/src/os, src/play  the variants: os manifest (privileged permissions, Terminal); EditionModels per variant
@@ -305,6 +306,10 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   `cmd role add-role-holder android.app.role.SMS com.hejitech.kiln 0` stands in for the person's choice. Use
   `RoleManager.isRoleHeld`, not `Telephony.Sms.getDefaultSmsPackage` (null right after a role change).
   A role's first holder from `KilnFrameworkOverlay` applies only when a user is first set up (a flash).
+- MMS (#103): the emulator can't deliver a WAP push and its carrier config has MMS off (result 7):
+  `cmd phone cc set-value -p enabledMMS true` as root, force-stop `com.android.mms.service`, then the
+  debug extra `mmsNotify` (base64 notification PDU) and `files/debug-mmsc.txt` (a test MMS centre for sends).
+  Log tag KilnMms.
 
 ## Releasing
 

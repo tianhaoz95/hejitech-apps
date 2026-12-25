@@ -612,11 +612,28 @@ class PhoneActions(
     // --- high risk: the person confirms every call ---
 
     private fun smsSend() = Action(
-        "sms.send", "Send a text message. The person confirms every message on the system sheet.",
-        Schema.obj(listOf("to", "text"), mapOf("to" to Schema.str("Phone number"), "text" to Schema.str("Message"))),
-        { "sms.send" }, { a -> "Text ${a.str("to")}: \"${a.str("text")?.take(160)}\"" },
+        "sms.send", "Send a text message, or a picture message with \"images\" (photos in the workspace, e.g. media/…). " +
+            "The person confirms every message on the system sheet.",
+        Schema.obj(listOf("to"), mapOf("to" to Schema.str("Phone number"), "text" to Schema.str("Message"),
+            "images" to Schema.arr(Schema.str("A picture's path in the workspace"), "Pictures to send (at most 5): a picture message"))),
+        { "sms.send" }, { a ->
+            val n = (a["images"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0
+            "Text ${a.str("to")}: \"${a.str("text").orEmpty().take(160)}\"" + if (n > 0) " with $n picture${if (n > 1) "s" else ""}" else ""
+        },
     ) { a ->
         if (!perms.ensure(Manifest.permission.SEND_SMS)) throw BrokerException("SMS permission is off for Origami")
+        val workspace = mediaDir.parentFile!!.canonicalFile
+        val images = (a["images"] as? kotlinx.serialization.json.JsonArray).orEmpty().take(5).map { e ->
+            val f = File(workspace, (e as kotlinx.serialization.json.JsonPrimitive).content).canonicalFile
+            if (!f.path.startsWith(workspace.path + File.separator) || !f.isFile) throw BrokerException("no picture at ${e.content} in the workspace")
+            Uri.fromFile(f)
+        }
+        if (images.isNotEmpty()) {
+            // A picture message (#103): only the default messages app can send one.
+            if (!com.hejitech.kiln.messages.Sms.isDefault(context)) throw BrokerException("picture messages need Origami as the default messages app")
+            val id = withContext(io) { com.hejitech.kiln.messages.Mms.send(context, a.need("to"), a.str("text").orEmpty(), images) }
+            return@Action obj("sending" to true, "pictures" to images.size, "id" to id)
+        }
         // As the default messages app Origami also keeps it in the Sent box (decision #98).
         obj("sent" to true, "parts" to com.hejitech.kiln.messages.Sms.send(context, a.need("to"), a.need("text")))
     }
@@ -638,6 +655,17 @@ class PhoneActions(
                     var n = 0
                     while (c.moveToNext() && n++ < limit) {
                         add(obj("from" to c.getString(0), "text" to c.getString(1), "at" to Instant.ofEpochMilli(c.getLong(2)).toString()))
+                    }
+                }
+                // Picture messages too (#103): their words and how many pictures.
+                runCatching {
+                    context.contentResolver.query(Telephony.Mms.Inbox.CONTENT_URI, arrayOf(Telephony.Mms._ID, Telephony.Mms.DATE, Telephony.Mms.READ),
+                        null, null, "${Telephony.Mms.DATE} DESC LIMIT $limit")?.use { c ->
+                        while (c.moveToNext()) {
+                            val m = com.hejitech.kiln.messages.Mms.text(context, c.getLong(0), c.getLong(1) * 1000, Telephony.Mms.MESSAGE_BOX_INBOX, c.getInt(2) != 0)
+                            if (from != null && !m.address.contains(from)) continue
+                            add(obj("from" to m.address, "text" to m.body, "pictures" to m.images.size, "at" to Instant.ofEpochMilli(m.at).toString()))
+                        }
                     }
                 }
             }

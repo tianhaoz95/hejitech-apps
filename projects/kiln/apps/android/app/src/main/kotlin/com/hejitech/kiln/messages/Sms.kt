@@ -17,7 +17,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** One text, as the messages screen and the agent see it. */
-data class Text(val id: Long, val address: String, val body: String, val at: Long, val mine: Boolean, val read: Boolean)
+data class Text(
+    val id: Long, val address: String, val body: String, val at: Long, val mine: Boolean, val read: Boolean,
+    /** A picture message's pictures (content://mms/part/…), #103. */
+    val images: List<Uri> = emptyList(), val mms: Boolean = false, val failed: Boolean = false, val sending: Boolean = false,
+) {
+    /** Unique across texts and picture messages (their ids overlap). */
+    val key get() = (if (mms) "m" else "s") + id
+}
 
 /** A conversation: everything with one number, newest last. */
 data class Thread(val id: Long, val address: String, val name: String?, val last: Text, val unread: Int)
@@ -49,7 +56,13 @@ object Sms {
                 if (!text.mine && !text.read) unread[t] = (unread[t] ?: 0) + 1
             }
         }
-        return latest.map { (id, last) -> Thread(id, last.address, name(context, last.address), last, unread[id] ?: 0) }
+        // Picture messages share the same threads (#103).
+        runCatching {
+            Mms.latestByThread(context).forEach { (t, m) -> if (latest[t]?.let { it.at < m.at } != false) latest[t] = m }
+            Mms.unreadByThread(context).forEach { (t, n) -> unread.merge(t, n, Int::plus) }
+        }.onFailure { android.util.Log.w(TAG, "couldn't read picture messages", it) }
+        return latest.entries.sortedByDescending { it.value.at }.take(limit)
+            .map { (id, last) -> Thread(id, last.address, name(context, last.address), last, unread[id] ?: 0) }
     }
 
     fun thread(context: Context, address: String, limit: Int = 500): List<Text> {
@@ -62,7 +75,8 @@ object Sms {
         )?.use { c ->
             while (c.moveToNext()) out += Text(c.getLong(0), c.getString(1).orEmpty(), c.getString(2).orEmpty(), c.getLong(3), c.getInt(4) != Telephony.Sms.MESSAGE_TYPE_INBOX, c.getInt(5) != 0)
         }
-        return out.asReversed()
+        runCatching { out += Mms.inThread(context, id) }.onFailure { android.util.Log.w(TAG, "couldn't read picture messages", it) }
+        return out.sortedBy { it.at }
     }
 
     fun markRead(context: Context, address: String) {
@@ -71,6 +85,7 @@ object Sms {
             context.contentResolver.update(Telephony.Sms.Inbox.CONTENT_URI, ContentValues().apply { put(Telephony.Sms.READ, 1); put(Telephony.Sms.SEEN, 1) },
                 "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.READ} = 0", arrayOf(id.toString()))
         }
+        Mms.markRead(context, id)
         context.getSystemService(NotificationManager::class.java).cancel(address.hashCode())
         changed()
     }

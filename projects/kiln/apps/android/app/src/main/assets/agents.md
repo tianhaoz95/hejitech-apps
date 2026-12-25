@@ -11,7 +11,7 @@ The `kiln` MCP server gives you the phone:
 
 - `phone_*` tools: device status, vibrate, flashlight, speak, sensors, clipboard, notifications,
   alarm clocks and reminders (below), location, camera, contacts, texts
-  (`phone_sms_send`, `phone_sms_read`), calls (`phone_phone_call`; `phone_call_audio`: what is said on the call in progress, as text; `phone_call_dial`: a call you hold yourself, below), the person's data
+  (`phone_sms_send`, `phone_sms_read`; a picture message: `phone_sms_send` with `images`, workspace paths such as a photo you took), calls (`phone_phone_call`; `phone_call_audio`: what is said on the call in progress, as text; `phone_call_dial`: a call you hold yourself, below), the person's data
   (`phone_data_*`) and `phone_net_fetch`.
 - Low-risk tools just run. Medium-risk ones (location, contacts, camera, notifications, alarms,
   data) ask the person once per conversation. Sending a text, reading texts, calling and listening to a call

@@ -1231,3 +1231,27 @@ phone) and phase 2 (an AOSP build) autonomously.*
     First real build: 0.1.0, version code 3672132, released to internal on 2026-12-24 through the
     API (16 minutes to send from this Mac, then about 2 minutes of processing at Google). Play
     asked for no permission declarations on the internal track.
+
+103. **Picture messages (MMS).** As the default messages app (#98) Origami got the carrier's "a picture
+    message is waiting" push and could only say it couldn't download it. Now it fetches, keeps, shows
+    and sends them.
+    - Android's MMS service moves the bytes over the carrier's MMS network (its APN and MMS centre:
+      `SmsManager.downloadMultimediaMessage` / `sendMultimediaMessage`, files handed over through a
+      FileProvider). Origami reads and writes the PDUs itself: `core/…/mms/MmsPdu` (OMA MMS
+      encapsulation over WSP's binary encoding; the notification, the retrieved message, the send
+      request and the "retrieved" acknowledgement). No library: AOSP's PDU code is hidden API, and
+      the open-source ports carry far more than a messages app needs.
+    - Messages go into Android's MMS store (message, parts, addresses) beside the texts, so threads,
+      backups and any other messages app see them. Threads and conversations merge both stores.
+    - Fetched as soon as the push arrives, like most messages apps (no "tap to download"). A failed
+      fetch (no mobile data) leaves a notification that retries when tapped. Pictures sent are
+      scaled and compressed to at most 300 KB, the common carrier floor.
+    - The agent: `phone_sms_send` takes `images` (workspace paths) for a picture message, still
+      confirmed on the sheet every time; `phone_sms_read` lists picture messages with their words
+      and how many pictures.
+    - Checked on the SDK emulator with Android's real MMS service end to end: a debug extra
+      (`mmsNotify`, base64) stands in for the carrier's WAP push (the emulator's modem drops raw
+      PDUs), the download comes over the emulator's mobile data from a stand-in MMS centre on the
+      Mac, and sends go to it through `files/debug-mmsc.txt`. The emulator's carrier config has MMS
+      off: `cmd phone cc set-value -p enabledMMS true` (root), then `am force-stop
+      com.android.mms.service`. Not yet tried with a real carrier and SIM.
