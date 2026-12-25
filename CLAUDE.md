@@ -185,6 +185,11 @@ in-app What's New describes the version) and publishes `flightplan-v<version>`, 
 `flightplan-testflight.yml` (App Store Connect app "Flightplan: Agent Planner"). Its backend is self-hosted
 (`services/server`, Node + SQLite or Docker), shipped from source. See `projects/flightplan/CLAUDE.md`.
 
+For Kiln (Origami) it bumps `projects/kiln/package.json` (the Android app's versionName) and publishes
+`kiln-v<version>`, which runs `kiln-play-internal.yml` (the Play edition, built with its runtime and
+models, to Google Play's internal testing track). The system image is built and flashed from a Linux
+host. See `projects/kiln/CLAUDE.md`.
+
 For HQ it bumps `MARKETING_VERSION` in `projects/hq/apps/ios/project.yml` (refusing until the in-app
 What's New describes the version) and publishes `hq-v<version>`, which runs `hq-testflight.yml`
 (App Store Connect app "HQ: Repo Autopilot", same team-wide signing secrets) and

@@ -1298,6 +1298,16 @@ phone) and phase 2 (an AOSP build) autonomously.*
     fingers, not content. Kept in device-protected storage so the lock screen reads it before the
     first unlock (#46). Separate from Android's own display and font size, which still apply under it.
 
+106. **Play releases from CI.** `scripts/cut_release.sh kiln` publishes `kiln-v<version>`, and
+    `kiln-play-internal.yml` builds the Play edition at that version and rolls it out to the
+    internal testing track. It builds what Kiln CI builds (the dsh runtime, the on-phone model and
+    the voice, speech and wake models, every download checked against its lock file and cached by
+    the lock's hash), signs with the upload key from the `KILN_ANDROID_*` secrets and uploads with
+    `scripts/play_upload.mjs` and the team's `PLAY_SERVICE_ACCOUNT_JSON`. Nothing is hosted
+    anywhere new: the models come from where the lock files say, as on the Mac.
+    `scripts/play_upload.sh` stays for an upload from the Mac between releases (same version-code
+    rule, minutes since 2020, so the two never collide).
+
 107. **The image declares Credential Manager.** Android 14 starts its Credential Manager service only
     on a device that declares `android.software.credentials`, and Google's GSI doesn't: on the Yoga
     Tab no app could reach Origami's passkey provider (androidx: "no provider dependencies found").
