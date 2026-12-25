@@ -1376,3 +1376,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     happened in full under it (it was cut after three words by a code-type time range); the third
     line says how it was allowed, what it used ("Edit reminders", not `reminders.write`) and how
     often ("12 times since 10:44 PM").
+
+114. **Small layout fixes: the date line and Edit Home's notes.** On a tablet the next alarm beside
+    the date had room for "7:00" only and wrapped "AM" under it; the alarm now moves under the date
+    as a whole when the column is narrow (one flow row, used by both layouts). Edit Home's section
+    notes ("Most recently used first; the first one runs live") sat beside their titles and were cut
+    off on a phone: they have their own line.

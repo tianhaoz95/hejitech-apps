@@ -178,13 +178,7 @@ fun HomeScreen(
                         Row(Modifier.fillMaxWidth().padding(top = 18.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
                             Column(Modifier.weight(1f).clickable(onClickLabel = "Alarms", onClick = onAlarms)) {
                                 Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 80.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp, lineHeight = 80.sp)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), color = K.dim, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                                    facts.alarm?.let {
-                                        Spacer(Modifier.width(10.dp)); Icon(Icons.Outlined.Alarm, null, tint = K.dim, modifier = Modifier.size(14.dp))
-                                        Text(" $it", color = K.dim, fontSize = 14.sp)
-                                    }
-                                }
+                                DateAndAlarm(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), facts.alarm, 16.sp, FontWeight.Medium, gap = 10.dp)
                             }
                             Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 StatusDot(status)
@@ -225,13 +219,7 @@ fun HomeScreen(
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).clickable(onClickLabel = "Alarms", onClick = onAlarms)) {
                     Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 60.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp, lineHeight = 62.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), color = K.dim, fontSize = 15.sp)
-                        facts.alarm?.let {
-                            Spacer(Modifier.width(8.dp)); Icon(Icons.Outlined.Alarm, null, tint = K.dim, modifier = Modifier.size(14.dp))
-                            Text(" $it", color = K.dim, fontSize = 14.sp)
-                        }
-                    }
+                    DateAndAlarm(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), facts.alarm, 15.sp, gap = 8.dp)
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatusDot(status)
@@ -640,3 +628,18 @@ private fun AttachPlus(onAsk: () -> Unit) {
 
 /** What's already in the field, then the words being heard. */
 fun joinDraft(a: String, b: String) = listOf(a.trimEnd(), b.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+
+/** The date, then the next alarm beside it, or under it as a whole when the column is narrow (#114). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun DateAndAlarm(date: String, alarm: String?, fontSize: androidx.compose.ui.unit.TextUnit, fontWeight: FontWeight? = null, gap: Dp) {
+    androidx.compose.foundation.layout.FlowRow {
+        Text(date, color = K.dim, fontSize = fontSize, fontWeight = fontWeight, maxLines = 1, modifier = Modifier.align(Alignment.CenterVertically).padding(end = gap))
+        alarm?.let {
+            Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Alarm, null, tint = K.dim, modifier = Modifier.size(14.dp))
+                Text(" $it", color = K.dim, fontSize = 14.sp, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}

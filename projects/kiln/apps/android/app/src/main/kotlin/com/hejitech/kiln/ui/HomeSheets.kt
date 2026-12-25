@@ -275,10 +275,13 @@ private fun RowDivider() {
 
 @Composable
 private fun Header(icon: ImageVector, title: String, note: String) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = K.ember, modifier = Modifier.size(15.dp))
-        Text(" $title", color = K.ember, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Text("  $note", color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    // The note on its own line: beside the title it was cut off on a phone.
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 20.dp, bottom = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = K.ember, modifier = Modifier.size(15.dp))
+            Text(" $title", color = K.ember, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Text(note, color = K.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
