@@ -32,3 +32,8 @@ PRODUCT_COPY_FILES += \
 # The agent shell is the product; keep the system honest about it.
 PRODUCT_SYSTEM_PROPERTIES += \
     ro.kiln.version=$(shell cat device/heji/kiln/prebuilt/VERSION 2>/dev/null)
+
+# Gesture navigation by default (decision #143): the overlay Android turns on when a user is first
+# set up. Settings → System → Navigation still switches to buttons.
+PRODUCT_SYSTEM_PROPERTIES += \
+    ro.boot.vendor.overlay.theme=com.android.internal.systemui.navbar.gestural

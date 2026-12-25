@@ -1565,3 +1565,13 @@ phone) and phase 2 (an AOSP build) autonomously.*
 142. **"All apps" instead of an icon row.** Home's row of plugin icons under the cards repeated
     them: the cards already open each one. The row is gone; an "All apps" pill next to "Made by
     Origami" (beside Edit) opens the full list, on phones and tablets alike.
+
+143. **Gesture navigation by default on the image.** Google's GSI starts in three-button navigation
+    (no navigation overlay on). The image now sets `ro.boot.vendor.overlay.theme` to
+    `com.android.internal.systemui.navbar.gestural` (`kiln.mk`, and `gsi_overlay.sh` writes it into
+    a GSI's build.prop), the overlay Android turns on when a user is first set up, so it applies
+    after a flash (every flash wipes) and Settings → System → Navigation still switches to buttons.
+    Checked on the Yoga Tab (image 21): the overlay on, `navigation_mode` 2, the gesture handle in
+    place of the button taskbar, a swipe up from another app goes to Origami, the edge swipe goes
+    back. Over Origami's own screens a swipe up stays put (#42's patch); back and the screens' own
+    arrows get you Home.

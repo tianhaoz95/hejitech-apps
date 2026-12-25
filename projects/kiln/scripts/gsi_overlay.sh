@@ -72,6 +72,8 @@ done
 # adb without a tap on the screen: this host's key, and USB debugging on by default.
 install -m 644 "$HOME/.android/adbkey.pub" "$MNT/adb_keys"
 grep -q '^persist.sys.usb.config=' "$S/build.prop" || printf '\n# Origami test image: USB debugging on by default\npersist.sys.usb.config=adb\n' >> "$S/build.prop"
+# Gesture navigation by default (#143): Android turns this overlay on when a user is first set up.
+grep -q '^ro.boot.vendor.overlay.theme=' "$S/build.prop" || printf '\n# Origami: gesture navigation by default\nro.boot.vendor.overlay.theme=com.android.internal.systemui.navbar.gestural\n' >> "$S/build.prop"
 # Everything belongs to root (fakeroot lets us say so; new files would otherwise be ours).
 chown -R 0:0 "$S/priv-app/Kiln" "$S/bin/kiln-node" "$S/bin/kiln-llama-server" "$S/etc/default-permissions" \
   "$S/etc/permissions/privapp-permissions-com.hejitech.kiln.xml" "$S/etc/permissions/com.hejitech.kiln.credentials.xml" "$MNT/adb_keys" "$S/build.prop"
