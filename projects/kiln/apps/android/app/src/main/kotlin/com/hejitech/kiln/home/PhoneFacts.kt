@@ -119,7 +119,7 @@ class PhoneFacts(private val context: Context, private val settings: HomeSetting
     }
 
     private fun messages(): Fact {
-        if (!has(Manifest.permission.READ_SMS)) return Fact.NeedsPermission("Messages", Manifest.permission.READ_SMS, "Show unread texts")
+        if (!has(Manifest.permission.READ_SMS)) return Fact.NeedsPermission("Messages", Manifest.permission.READ_SMS, "Unread texts")
         val from = LinkedHashSet<String>()
         var count = 0
         context.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI, arrayOf(Telephony.Sms.ADDRESS), Telephony.Sms.READ + " = 0", null, Telephony.Sms.DATE + " DESC")?.use { c ->
@@ -164,7 +164,7 @@ class PhoneFacts(private val context: Context, private val settings: HomeSetting
 
     @SuppressLint("MissingPermission")
     private fun weather(): Fact {
-        if (!has(Manifest.permission.ACCESS_COARSE_LOCATION)) return Fact.NeedsPermission("Weather", Manifest.permission.ACCESS_COARSE_LOCATION, "Show the weather here")
+        if (!has(Manifest.permission.ACCESS_COARSE_LOCATION)) return Fact.NeedsPermission("Weather", Manifest.permission.ACCESS_COARSE_LOCATION, "Local weather")
         val cached = settings.weatherCache?.let { runCatching { JSONObject(it) }.getOrNull() }
         val fresh = cached != null && System.currentTimeMillis() - cached.optLong("at") < 3600_000L
         val w = if (fresh) cached!! else fetchWeather() ?: cached ?: return Fact.Empty("Weather", "No location yet")

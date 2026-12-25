@@ -1352,3 +1352,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     installed, `plugins` prefs `bundled.<id>` = version and a hash of the files) whose files differ
     from this build's is installed again from them, without the sheet. One the person or the agent
     changed is theirs and stays as it is.
+
+111. **Home's quiet asks and named dock.** A widget that needs a permission said "Show the weather
+    here" over two lines in bold coral, the loudest thing on Home for something the person may not
+    want. It now reads like the other widgets: what it would show in the dim type ("Local weather",
+    "Unread texts") and a small coral "Tap to allow"; the tap still asks Android. The dock's tiles
+    were emoji only, so two plugins with similar icons couldn't be told apart: each has its name
+    under it, and the last tile is "All". The spacing around the carousel shrank a little so the
+    dock still fits above the ask bar on a phone.

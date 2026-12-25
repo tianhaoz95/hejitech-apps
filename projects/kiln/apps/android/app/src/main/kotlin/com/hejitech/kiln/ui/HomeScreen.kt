@@ -244,7 +244,7 @@ fun HomeScreen(
             FixedWidgets(kiln, facts, choices.fixed, wide, onCalendar = onCalendar)
           }
 
-            SectionHeader(onEdit, Modifier.padding(top = 20.dp))
+            SectionHeader(onEdit, Modifier.padding(top = 16.dp))
             if (shown.isEmpty()) NothingMade(status, onAsk)
             else if (wide) PluginGrid(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
             else Carousel(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
@@ -400,7 +400,11 @@ private fun WidgetCard(f: Fact, icon: ImageVector, wide: Boolean, modifier: Modi
                 if (wide && f.more.isNotEmpty()) Text(f.more, color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!wide && f.more.isNotEmpty()) Text(f.more, color = K.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            is Fact.NeedsPermission -> Text(f.ask, color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+            // A quiet ask (#111): what it would show, then "Tap to allow" (the card's tap asks Android).
+            is Fact.NeedsPermission -> {
+                Text(f.ask, color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                Text("Tap to allow", color = K.ember, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+            }
             is Fact.Empty -> Text(f.text, color = K.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -422,7 +426,7 @@ private fun Carousel(kiln: Kiln, shown: List<HomePlugin>, now: Long, onOpenPlugi
         val p = shown[i]
         if (i == 0) LiveCard(kiln, p, onOpenPlugin, onMenu) else GlanceCard(p, now, Modifier.fillMaxSize(), onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }
     }
-    if (shown.size > 1) Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
+    if (shown.size > 1) Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.Center) {
         repeat(shown.size) { i ->
             val on = i == pager.currentPage
             Box(Modifier.padding(horizontal = 2.5.dp).height(6.dp).width(if (on) 16.dp else 6.dp).clip(CircleShape).background(if (on) K.ember else K.dim.copy(alpha = 0.35f)))
@@ -536,12 +540,17 @@ private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAl
     // [packed]: side by side from the left (a wide pane), not spread across it.
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = if (packed) Arrangement.spacedBy(12.dp) else Arrangement.SpaceEvenly) {
         plugins.forEach { p ->
-            Box(Modifier.size(56.dp).paper(14.dp).combinedClickable(onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }, contentAlignment = Alignment.Center) {
-                Text(p.manifest.icon, fontSize = 26.sp)
+            // A name under each tile (#111): emoji alone don't say which plugin is which.
+            Column(Modifier.width(64.dp).combinedClickable(onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(56.dp).paper(14.dp), contentAlignment = Alignment.Center) { Text(p.manifest.icon, fontSize = 26.sp) }
+                Text(p.manifest.name, color = K.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        Box(Modifier.size(56.dp).paper(14.dp).clickable(onClick = onAll), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Apps, "All plugins", tint = K.dim, modifier = Modifier.size(24.dp))
+        Column(Modifier.width(64.dp).clickable(onClick = onAll), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(56.dp).paper(14.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Apps, null, tint = K.dim, modifier = Modifier.size(24.dp))
+            }
+            Text("All", color = K.dim, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
