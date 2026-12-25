@@ -236,8 +236,8 @@ function appHead(s: State) {
   const age = s.tab === "now" && s.target !== EVERYONE ? ageText(child) : null;
   const chipsNode = childChips(s);
   const chips = !!chipsNode;
-  // Now: the switcher sits on the title's row (the age moves under the name), so the chevron goes.
-  if (s.tab === "now" && chipsNode) {
+  // Now and Timeline: the switcher sits on the title's row (on Now the age moves under the name), so the chevron goes.
+  if ((s.tab === "now" || s.tab === "timeline") && chipsNode) {
     chipsNode.classList.add("head-segs");
     return el("header", { class: "apphead inline" },
       el("div", { class: "apphead-title" }, el("h1", {}, title), age ? el("div", { class: "agetext" }, age) : null),
@@ -950,7 +950,7 @@ function draw() {
   const body = s.tab === "now" ? nowView(s, dAll)
     : s.tab === "timeline" ? timelineView(s, dAll)
     : householdView({ h: s.h, me: s.me, email: s.email, entitlement: s.entitlement, reload: () => refresh(true), signOut });
-  root.replaceChildren(appHead(s), s.tab === "now" ? "" : childChips(s) ?? "", el("div", { class: `tabbody ${s.tab}` }, ...body), tabBar(s));
+  root.replaceChildren(appHead(s), s.tab === "now" || s.tab === "timeline" ? "" : childChips(s) ?? "", el("div", { class: `tabbody ${s.tab}` }, ...body), tabBar(s));
   remind();
 }
 
