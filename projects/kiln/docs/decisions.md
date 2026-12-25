@@ -1547,3 +1547,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     the empty list); it starts a fresh conversation, the current one kept in History, opened on its
     build suggestions. The "hold one for details" hint is gone (every card has its ••• menu), and
     narrow cards put a glance's note under its value instead of cutting it short.
+
+140. **A thought's preview says what it decided.** Collapsed "Thought" rows previewed the thought's
+    first line, which local models spend restating the request ("Okay, the user is asking, 'How's
+    my battery?'"). `ThoughtGist` picks the last real sentence instead, usually the decision ("I'll
+    generate the tool call for device status"): filler openers dropped, second thoughts ("Wait, …")
+    and restatements skipped, tool ids written as words. Opening the row still shows it all.

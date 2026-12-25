@@ -331,7 +331,7 @@ private fun Thought(text: String) {
             Text("Thought", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.width(8.dp))
             Text(
-                if (open) "" else text.replace('\n', ' ').trim().take(140),
+                if (open) "" else remember(text) { com.hejitech.kiln.core.timeline.ThoughtGist.of(text) },
                 color = K.faint, fontStyle = FontStyle.Italic, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Chevron(open)
