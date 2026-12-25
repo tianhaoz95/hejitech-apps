@@ -269,6 +269,11 @@ iframe.promo { cursor: auto; }
 .tilegrid.compact .tile-ic { width: 24px; height: 24px; margin: 0; padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 70%, transparent); }
 .tile-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .tilegrid.compact .tile .t { font-size: 16px; }
+/* a compact card's corner button (Log a finished …, camera) sits in its own space at the right, centred,
+   so it never covers the title; such a card spans two columns to leave its text room */
+.tilegrid.compact .tile:has(.tile-corner) { grid-column: span 2; }
+.tilegrid.compact .tile:has(.tile-corner) .tile-hit { padding-right: 62px; }
+.tilegrid.compact .tile-corner { top: 50%; right: 12px; transform: translateY(-50%); }
 .tilegrid.compact .tile .s { font-size: 13px; }
 .whenchip { display: inline-flex; align-items: center; border-radius: 999px; background: var(--surface); border: 1px solid var(--sep); }
 .whenchip.set { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
