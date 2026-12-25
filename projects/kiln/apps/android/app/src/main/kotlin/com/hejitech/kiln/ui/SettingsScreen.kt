@@ -188,8 +188,9 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
             WakeRows(kiln)
         }
     }
-    val look: @Composable () -> Unit = {
-        SectionLabel("Look")
+    // first: at the top of the tablet's right column, level with "Models" (#124)
+    val look: @Composable (first: Boolean) -> Unit = { first ->
+        SectionLabel("Look", first = first)
         Glass {
             // Each a small Home in proportion, at most 220 dp wide (a tablet's row would stretch them flat).
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -275,10 +276,10 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                     if (wide) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             Column(Modifier.weight(1f)) { models(); agent(); voice() }
-                            Column(Modifier.weight(1f)) { look(); phone() }
+                            Column(Modifier.weight(1f)) { look(true); phone() }
                         }
                     } else {
-                        models(); agent(); voice(); look(); phone()
+                        models(); agent(); voice(); look(false); phone()
                     }
                     footer()
                 }

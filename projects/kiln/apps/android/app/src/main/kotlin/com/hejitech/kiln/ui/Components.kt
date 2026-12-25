@@ -227,7 +227,9 @@ fun PluginSurface(kiln: Kiln, id: String, onClose: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(v?.manifest?.name ?: id, color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    v?.approved?.map { com.hejitech.kiln.core.caps.Capabilities.label(it) }?.distinct()?.joinToString(" · ").takeUnless { it.isNullOrBlank() } ?: "No access to your phone or data",
+                    // "Uses alarms", not "Alarms" under a plugin named Alarms (#124).
+                    v?.approved?.map { com.hejitech.kiln.core.caps.Capabilities.label(it).let { l -> if (l.length > 1 && l[1].isLowerCase()) l.replaceFirstChar { c -> c.lowercase() } else l } }
+                        ?.distinct()?.joinToString(" · ")?.takeUnless { it.isBlank() }?.let { "Uses $it" } ?: "No access to your phone or data",
                     color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

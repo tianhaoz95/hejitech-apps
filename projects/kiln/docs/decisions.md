@@ -1446,3 +1446,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     the model, and the person got the answer twice. Notifications and responses now go through one
     queue in the order they arrived (requests from dsh still run apart: an approval can wait
     minutes), which also keeps two updates from ever running out of order.
+
+124. **Small things seen on the tablet.** A plugin's bar said "Alarms" under a plugin named Alarms:
+    its line now reads "Uses alarms" ("Uses calendar · contacts"). Settings' right column on a
+    tablet started lower than the left; "Look" now sits level with "Models". And Activity was
+    flooded: 233 events in a day, nearly all the built-in plugins re-reading the calendar,
+    reminders and alarms each time they refresh, interleaved so the adjacent-repeat merge never
+    caught them. Routine entries (allowed, low risk) are now one row per day with their count;
+    anything that asked or was refused keeps its own row in time.

@@ -272,11 +272,23 @@ private fun activityItems(entries: List<AuditEntry>, now: Long): List<ActivityIt
     val out = ArrayList<ActivityItem>()
     entries.groupBy { dayKey(it.at) }.values.forEach { day ->
         val runs = ArrayList<ActivityRun>()
+        // Routine reads (allowed, low risk) are one row per day however they interleave (#124): the
+        // built-in plugins re-read the calendar, reminders and alarms each time they refresh, and
+        // buried everything else. Anything that asked or was refused keeps its place in time.
+        val routine = HashMap<List<String>, Int>()
         day.forEach { e ->
+            val key = listOf(e.caller, e.summary, e.grant, e.outcome)
+            val seen = routine[key]
             val last = runs.lastOrNull()
-            if (last != null && last.first.caller == e.caller && last.first.summary == e.summary && last.first.grant == e.grant && last.first.outcome == e.outcome) {
-                runs[runs.size - 1] = last.copy(count = last.count + 1, oldest = e.at)
-            } else runs += ActivityRun(e, 1, e.at)
+            when {
+                seen != null -> runs[seen] = runs[seen].let { it.copy(count = it.count + 1, oldest = e.at) }
+                last != null && last.first.caller == e.caller && last.first.summary == e.summary && last.first.grant == e.grant && last.first.outcome == e.outcome ->
+                    runs[runs.size - 1] = last.copy(count = last.count + 1, oldest = e.at)
+                else -> {
+                    runs += ActivityRun(e, 1, e.at)
+                    if (e.outcome == "allowed" && com.hejitech.kiln.core.caps.Capabilities.of(e.grant)?.risk == com.hejitech.kiln.core.caps.Risk.LOW) routine[key] = runs.lastIndex
+                }
+            }
         }
         out += ActivityItem.Day(dayLabel(day.first().at, now), day.size)
         runs.forEachIndexed { i, r -> out += ActivityItem.Line(r, top = i == 0, bottom = i == runs.lastIndex) }
