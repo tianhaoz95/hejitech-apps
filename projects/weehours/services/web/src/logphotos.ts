@@ -109,7 +109,7 @@ export function thumbs(photos: Photo[], open: (p: Photo) => void): HTMLElement |
  * An "add photo" button: a label around a hidden file input, so the browser's own picker opens
  * (camera or library on a phone). `allowed` runs first; returning false keeps the picker shut.
  */
-export function photoButton(label: string, cls: string, allowed: () => boolean, onFiles: (files: File[]) => void, aria?: string) {
+export function photoButton(label: string | Node, cls: string, allowed: () => boolean, onFiles: (files: File[]) => void, aria?: string) {
   const input = el("input", { type: "file", accept: "image/*", multiple: true, class: "visually-hidden" });
   input.addEventListener("click", (ev) => { if (!allowed()) ev.preventDefault(); });
   input.addEventListener("change", () => {

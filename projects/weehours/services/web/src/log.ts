@@ -15,7 +15,8 @@ import {
   open, photosByEntry, resolve, shiftNote, stopTimed, switchTo, timeline, tint, undo, undoAll,
   type Child, type Entitlement, type ExtraType, type Household, type Photo, type Units, type Writer,
 } from "./logmodel.ts";
-import { btn, card, el, inline, localInput, numberInput, sheet, tileBtn, timeText, toast } from "./logui.ts";
+import { action, btn, chipBtn, el, iconBtn, localInput, numberInput, sheet, tile, timeText, toast } from "./logui.ts";
+import { icon, typeIcon } from "./logicons.ts";
 import { addPhotos, deleteFile, photoButton, signedUrls, thumbs } from "./logphotos.ts";
 import { editSheet } from "./logedit.ts";
 import { householdView, setupView } from "./loghousehold.ts";
@@ -29,6 +30,8 @@ const CHILD_KEY = "weehours.web.child";
 const UNITS_KEY = "weehours.web.units";
 const EVERYONE = "everyone";
 const TABS = ["now", "timeline", "household"] as const;
+/** #settings, the app's name for the tab, opens it too. */
+const tabFromHash = (): Tab | undefined => (location.hash === "#settings" ? "household" : TABS.find((t) => location.hash === `#${t}`));
 
 type Tab = (typeof TABS)[number];
 
@@ -128,8 +131,8 @@ function requirePro(): boolean {
 }
 
 /** The button that adds pictures to an entry. */
-const addPhoto = (target: LogEvent, label = "Photo", aria?: string) =>
-  photoButton(label, "secondary small", requirePro, (files) => void attachPhotos(target, files), aria);
+const addPhoto = (target: LogEvent, label: string | Node, cls: string, aria?: string) =>
+  photoButton(label, cls, requirePro, (files) => void attachPhotos(target, files), aria);
 
 async function attachPhotos(target: LogEvent, files: File[]) {
   const s = state!;
@@ -172,151 +175,232 @@ function editEntry(e: LogEvent) {
   });
 }
 
-// ------------------------------------------------------------------ top
+// ------------------------------------------------------------------ chrome
 
 function since(ms: number | undefined) {
   return ms === undefined ? "" : duration(Date.now() - ms);
 }
 
-function whenRow(s: State) {
-  const presets: [string, number][] = [["Now", 0], ["10 min ago", 10], ["30 min ago", 30], ["1 h ago", 60]];
-  const minutesAgo = s.when ? Math.round((Date.now() - s.when.getTime()) / 60_000) : 0;
-  const custom = el("input", { type: "datetime-local", "aria-label": "Exact time", class: "when-input", max: localInput(new Date()) });
-  if (s.when && !presets.some(([, m]) => m === minutesAgo)) custom.value = localInput(s.when);
-  custom.addEventListener("change", () => {
-    const d = custom.value ? new Date(custom.value) : null;
-    s.when = d && d.getTime() <= Date.now() ? d : null;
-    draw();
-  });
-  return el("div", { class: "when" },
-    el("span", { class: "muted small" }, "When"),
-    ...presets.map(([label, m]) => el("button", {
-      type: "button", class: "chip", "aria-pressed": String(m === 0 ? !s.when : minutesAgo === m && !!s.when),
-      onclick: () => { s.when = m ? new Date(Date.now() - m * 60_000) : null; draw(); },
-    }, label)),
-    custom);
+/** "3 weeks" for a born child, "28w 3d" for an expected one (the app's toolbar pill). */
+function ageText(c: Child): string | null {
+  const day = (iso: string) => new Date(`${iso}T00:00:00`).getTime();
+  const today = new Date(new Date().toDateString()).getTime();
+  if (isExpected(c) && c.due_date) {
+    const g = 280 - Math.round((day(c.due_date) - today) / DAY);
+    return g > 0 ? `${Math.floor(g / 7)}w ${g % 7}d` : null;
+  }
+  if (!c.birth_date) return null;
+  const days = Math.round((today - day(c.birth_date)) / DAY);
+  if (days < 0) return null;
+  if (days < 14) return days === 1 ? "1 day" : `${days} days`;
+  if (days < 56) return `${Math.floor(days / 7)} weeks`;
+  const months = Math.floor(days / 30.44);
+  return months < 24 ? `${months} months` : `${Math.floor(months / 12)} years`;
 }
 
-function childRow(s: State) {
+function chooseChild(s: State, id: string) {
+  s.target = id;
+  localStorage.setItem(CHILD_KEY, id);
+  draw();
+}
+
+/** Who Now logs for and whose timeline shows: every child, and Everyone on Now. */
+function childPicker(s: State) {
   const list = kids(s);
-  if (list.length < 2) return null;
-  const choose = (id: string) => () => { s.target = id; localStorage.setItem(CHILD_KEY, id); draw(); };
-  return el("div", { class: "chips", role: "group", "aria-label": "Log for" },
-    el("span", { class: "muted small" }, s.tab === "timeline" ? "Show" : "Log for"),
-    ...list.map((c) => el("button", { type: "button", class: "chip", "aria-pressed": String(c.id === s.target), onclick: choose(c.id) }, c.name)),
-    born(s).length > 1 && s.tab === "now" ? el("button", { type: "button", class: "chip", "aria-pressed": String(s.target === EVERYONE), onclick: choose(EVERYONE) }, "Everyone") : null);
+  void sheet(s.tab === "timeline" ? "Show the timeline of" : "Log for", (close) => [
+    el("div", { class: "choices" },
+      ...list.map((c) => action(c.name, () => chooseChild(s, c.id), close, {
+        cls: c.id === s.target ? "on" : "", ic: c.id === s.target ? "check" : isExpected(c) ? "kick" : "heart", sub: ageText(c) ?? undefined,
+      })),
+      born(s).length > 1 && s.tab === "now"
+        ? action("Everyone", () => chooseChild(s, EVERYONE), close, { cls: s.target === EVERYONE ? "on" : "", ic: s.target === EVERYONE ? "check" : "people", sub: "One tap logs for every born child" })
+        : null),
+  ]);
 }
 
-function tabs(s: State) {
-  const tab = (id: Tab, label: string) => el("button", {
+function appHead(s: State) {
+  const list = kids(s);
+  const many = list.length > 1;
+  const child = primary(s);
+  const title = s.tab === "timeline" ? "Timeline" : s.tab === "household" ? "Settings" : s.target === EVERYONE ? "Everyone" : child.name;
+  const age = s.tab === "now" && s.target !== EVERYONE ? ageText(child) : null;
+  const chips = !!childChips(s);
+  const titleNode = many && s.tab !== "household" && (s.tab === "now" || !chips)
+    ? el("button", { type: "button", class: "titlebtn", onclick: () => childPicker(s), "aria-label": `${title}: choose a child` },
+        el("h1", {}, title), icon("chevron", "ic chev"))
+    : el("h1", {}, title);
+  const sub = s.tab === "timeline" && many && !chips ? child.name : null;
+  return el("header", { class: "apphead" },
+    el("div", { class: "apphead-title" }, titleNode, sub ? el("div", { class: "muted small" }, sub) : null),
+    age ? el("span", { class: "agepill" }, age) : null);
+}
+
+/** Child chips under the title when there are a few: one tap to switch, like the app's Log-for bar. */
+function childChips(s: State) {
+  const list = kids(s);
+  if (list.length < 2 || s.tab === "household") return null;
+  const everyone = born(s).length > 1 && s.tab === "now";
+  if (list.length + (everyone ? 1 : 0) > 4) return null; // more than that: the title's picker
+  const chip = (id: string, label: string) => el("button", { type: "button", class: "seg", "aria-pressed": String(s.target === id), onclick: () => chooseChild(s, id) }, label);
+  return el("div", { class: "segs", role: "group", "aria-label": s.tab === "timeline" ? "Show" : "Log for" },
+    ...list.map((c) => chip(c.id, c.name)), everyone ? chip(EVERYONE, "Everyone") : null);
+}
+
+function tabBar(s: State) {
+  const tab = (id: Tab, label: string, ic: string) => el("button", {
     type: "button", role: "tab", "aria-selected": String(s.tab === id),
-    onclick: () => { s.tab = id; history.replaceState(null, "", `#${id}`); draw(); },
-  }, label);
-  return el("div", { class: "tabs", role: "tablist" }, tab("now", "Now"), tab("timeline", "Timeline"), tab("household", "Household"));
+    onclick: () => { s.tab = id; history.replaceState(null, "", `#${id}`); draw(); scrollTo({ top: 0 }); },
+  }, icon(ic), el("span", {}, label));
+  return el("nav", { class: "tabbar", role: "tablist", "aria-label": "Wee Hours" },
+    tab("now", "Now", "now"), tab("timeline", "Timeline", "list"), tab("household", "Settings", "gear"));
 }
 
 // ------------------------------------------------------------------ Now
 
-/** "Add photo" for an ongoing session or timed activity: the picture goes on the entry that started it. */
-function livePhoto(s: State, startId: string | undefined, dAll: Derived) {
+/** When the next entry happened: now, or a time picked in the sheet (the app's "earlier" choice). */
+function whenChip(s: State) {
+  const label = s.when ? `${duration(Date.now() - s.when.getTime())} ago · ${timeText(s.when.toISOString())}` : "Now";
+  const pick = () => void sheet("When did it happen?", (close) => {
+    const custom = el("input", { type: "datetime-local", "aria-label": "Exact time", max: localInput(new Date()) });
+    custom.value = localInput(s.when ?? new Date());
+    const set = (d: Date | null) => { s.when = d; draw(); };
+    return [
+      el("div", { class: "choices" },
+        ...([["Now", 0], ["5 minutes ago", 5], ["15 minutes ago", 15], ["30 minutes ago", 30], ["1 hour ago", 60], ["2 hours ago", 120]] as const)
+          .map(([t, m]) => action(t, () => set(m ? new Date(Date.now() - m * 60_000) : null), close, { ic: "clock" }))),
+      el("form", { class: "editform", style: "margin-top: 14px", onsubmit: (ev: Event) => {
+        ev.preventDefault();
+        const d = custom.value ? new Date(custom.value) : null;
+        set(d && d.getTime() <= Date.now() ? d : null);
+        close();
+      } }, el("label", { class: "field" }, el("span", {}, "Exact time"), custom), el("button", { class: "btn primary", type: "submit" }, "Use this time")),
+    ];
+  });
+  return el("div", { class: `whenchip${s.when ? " set" : ""}` },
+    el("button", { type: "button", class: "whenbtn", onclick: pick, "aria-label": `Logging time: ${label}. Change` }, icon("clock"), el("span", {}, s.when ? label : "Logging now")),
+    s.when ? el("button", { type: "button", class: "whenx", "aria-label": "Back to now", onclick: () => { s.when = null; draw(); } }, icon("close")) : null);
+}
+
+/** A camera button for an ongoing session or timed activity: the picture goes on the entry that started it. */
+function liveCamera(s: State, startId: string | undefined, dAll: Derived) {
   const e = startId ? s.events.find((x) => x.id === startId) : undefined;
   if (!e) return null;
   const n = photosByEntry(dAll)(e).length;
-  return addPhoto(e, n ? `Add photo · ${n}` : "Add photo");
+  return addPhoto(e, el("span", { class: "camwrap" }, icon("camera"), n ? el("b", {}, String(n)) : null), "iconbtn", n ? `Add a photo (${n} so far)` : "Add a photo");
 }
 
-function feedCard(s: State, d: Derived, dAll: Derived, on: Set<string>) {
+function amountForm(placeholder: string, unit: string, label: string, submit: (v: number) => unknown, close: () => void) {
+  const input = numberInput(placeholder, { "aria-label": `${label} (${unit})` });
+  return el("form", { class: "amount", onsubmit: async (ev: Event) => {
+    ev.preventDefault();
+    if (!(input.valueAsNumber > 0)) return input.focus();
+    if (await submit(input.valueAsNumber)) close();
+  } }, input, el("span", { class: "muted" }, unit), el("button", { class: "btn primary", type: "submit" }, label));
+}
+
+function feedTiles(s: State, d: Derived, dAll: Derived, on: Set<string>): Node[] {
   const o = open(d);
-  const parts: Node[] = [];
+  const out: Node[] = [];
   if (on.has("bottle")) {
     const size = bottleMl(s.h, primary(s));
     if (o.bottle) {
-      const ml = numberInput("ml", { "aria-label": "Millilitres drunk" });
-      parts.push(el("div", { class: "group" },
-        el("div", { class: "sub live" }, el("span", {}, `Bottle going · ${since(o.bottle.start)}`), livePhoto(s, o.bottle.startEvent, dAll)),
-        el("div", { class: "row" },
-          ...([["All", 1], ["¾", 0.75], ["Half", 0.5], ["¼", 0.25]] as const).map(([label, f]) =>
-            btn(label, () => void log("feed.bottle.finish", { consumed_fraction: f }), f === 1 ? "primary" : "secondary"))),
-        inline("Finish with ml", [ml], () => ml.valueAsNumber > 0 && log("feed.bottle.finish", { consumed_ml: ml.valueAsNumber }))));
+      const finish = () => void sheet("Finish bottle", (close) => [
+        el("div", { class: "grid4" },
+          ...([["All of it", 1], ["¾", 0.75], ["Half", 0.5], ["¼", 0.25]] as const).map(([t, f]) =>
+            action(t, () => log("feed.bottle.finish", { consumed_fraction: f }), close, { cls: f === 1 ? "primary" : "" }))),
+        el("div", { class: "sheet-sub" }, "Or how much they drank"),
+        amountForm(String(size), "ml", "Finish", (v) => log("feed.bottle.finish", { consumed_ml: v }), close),
+      ], `Going ${since(o.bottle!.start)}`);
+      out.push(tile({ kind: "feed", ic: "bottle", title: "Finish bottle", sub: `going ${since(o.bottle.start)}`, live: true, onclick: finish, corner: liveCamera(s, o.bottle.startEvent, dAll) }));
     } else {
-      const ml = numberInput(`${size}`, { "aria-label": "Bottle millilitres" });
-      parts.push(el("div", { class: "group" },
-        el("div", { class: "sub" }, "Bottle"),
-        el("div", { class: "row" },
-          btn("Start bottle", () => void log("feed.bottle.start", {}), "primary"),
-          btn(`Bottle · ${size} ml`, () => void log("feed.bottle.single", { consumed_ml: size }))),
-        inline("Log bottle", [ml, el("span", { class: "muted small" }, "ml")], () => log("feed.bottle.single", { consumed_ml: ml.valueAsNumber > 0 ? ml.valueAsNumber : size }))));
+      const whole = () => void sheet("Log a whole bottle", (close) => [
+        el("div", { class: "choices" }, action(`${size} ml bottle`, () => log("feed.bottle.single", { consumed_ml: size }), close, { cls: "primary", ic: "bottle", sub: "The usual size, all of it" })),
+        el("div", { class: "sheet-sub" }, "Another amount"),
+        amountForm(String(size), "ml", "Log", (v) => log("feed.bottle.single", { consumed_ml: v }), close),
+      ], "Start and finish in one entry");
+      out.push(tile({ kind: "feed", ic: "bottle", title: "Start bottle", sub: `${size} ml`, onclick: () => void log("feed.bottle.start", {}), corner: iconBtn("plus", "Log a whole bottle", whole) }));
     }
   }
   if (on.has("breast")) {
     if (o.breast) {
+      const side = o.breast.sides.at(-1);
       const to = switchTo(o.breast);
-      parts.push(el("div", { class: "group" },
-        el("div", { class: "sub live" }, el("span", {}, `Nursing${o.breast.sides.at(-1) ? ` ${o.breast.sides.at(-1)}` : ""} · ${since(o.breast.start)}`), livePhoto(s, o.breast.startEvent, dAll)),
-        el("div", { class: "row" },
-          btn(`Switch to ${to}`, () => void log("feed.breast.switch", { side: to })),
-          btn("Finish nursing", () => void log("feed.breast.finish", {}), "primary"))));
+      out.push(tile({
+        kind: "feed", ic: "heart", title: "Nursing", sub: `${side ? `${side} · ` : ""}${since(o.breast.start)}`, live: true,
+        corner: liveCamera(s, o.breast.startEvent, dAll),
+        chips: [chipBtn(`Switch to ${to}`, () => void log("feed.breast.switch", { side: to })), chipBtn("Finish", () => void log("feed.breast.finish", {}), { class: "tchip strong" })],
+      }));
     } else {
       const next = nextSide(d);
-      parts.push(el("div", { class: "group" },
-        el("div", { class: "sub" }, `Breastfeeding · ${next} next`),
-        el("div", { class: "row" },
-          ...(["left", "right"] as const).map((side) => btn(`Start ${side}`, () => void log("feed.breast.start", { side }), side === next ? "primary" : "secondary")))));
+      const other = next === "left" ? "right" : "left";
+      const sides = () => void sheet("Start nursing", (close) => [el("div", { class: "choices" },
+        action(`Start ${next}`, () => log("feed.breast.start", { side: next }), close, { cls: "primary", ic: "heart", sub: "Next side" }),
+        action(`Start ${other}`, () => log("feed.breast.start", { side: other }), close, { ic: "heart" }))]);
+      out.push(tile({ kind: "feed", ic: "heart", title: "Start nursing", sub: `${next} side`, onclick: () => void log("feed.breast.start", { side: next }), corner: iconBtn("more", "Choose the side", sides) }));
     }
   }
-  if (on.has("solids")) {
-    const food = el("input", { type: "text", placeholder: "What did they eat?", "aria-label": "Food", maxlength: "120" });
-    parts.push(el("div", { class: "group" }, el("div", { class: "sub" }, "Solids"),
-      inline("Log solids", [food], () => !!food.value.trim() && log("feed.solids", { food: food.value.trim() }))));
-  }
-  if (on.has("pumping")) {
-    const ml = numberInput("ml", { "aria-label": "Pumped millilitres" });
-    parts.push(el("div", { class: "group" }, el("div", { class: "sub" }, "Pump"),
-      inline("Log pump", [ml, el("span", { class: "muted small" }, "ml")], () => ml.valueAsNumber > 0 && log("pump", { amount_ml: ml.valueAsNumber }))));
-  }
-  return parts.length ? card("Feeding", "feed", ...parts) : null;
+  return out;
 }
 
-function diaperCard(on: Set<string>) {
+function diaperTile(on: Set<string>) {
   if (!on.has("diaper")) return null;
-  return card("Diaper", "diaper", el("div", { class: "tiles" },
-    tileBtn("Wet", "diaper", () => void log("diaper", { kind: "wet" })),
-    tileBtn("Dirty", "diaper", () => void log("diaper", { kind: "dirty" })),
-    tileBtn("Both", "diaper", () => void log("diaper", { kind: "both" })),
-    tileBtn("Dry", "diaper", () => void log("diaper", { kind: "dry" }))));
+  return tile({ kind: "diaper", ic: "drop", title: "Diaper",
+    chips: (["wet", "dirty", "both", "dry"] as const).map((k) => chipBtn(k, () => void log("diaper", { kind: k }), { "aria-label": `Log a ${k} diaper` })) });
 }
 
-function sleepCard(s: State, d: Derived, dAll: Derived, on: Set<string>) {
+function sleepTile(s: State, d: Derived, dAll: Derived, on: Set<string>) {
   if (!on.has("sleep")) return null;
   const o = open(d);
-  return card("Sleep", "sleep", o.sleep
-    ? el("div", {}, el("div", { class: "tiles" }, tileBtn("Woke up", "sleep", () => void log("sleep.end", {}), `asleep ${since(o.sleep.start)}`)),
-        el("div", { class: "row", style: "margin-top: 10px" }, livePhoto(s, o.sleep.startEvent, dAll)))
-    : el("div", { class: "tiles" }, tileBtn("Fell asleep", "sleep", () => void log("sleep.start", {}))));
+  return o.sleep
+    ? tile({ kind: "sleep", ic: "sun", title: "Woke up", sub: `asleep ${since(o.sleep.start)}`, live: true, onclick: () => void log("sleep.end", {}), corner: liveCamera(s, o.sleep.startEvent, dAll) })
+    : tile({ kind: "sleep", ic: "moon", title: "Fell asleep", sub: "start sleep", onclick: () => void log("sleep.start", {}) });
 }
 
-function growthCard(s: State, on: Set<string>) {
-  if (!on.has("growth")) return null;
-  const u = s.units;
-  const setUnits = (next: Partial<Units>) => { s.units = { ...u, ...next }; localStorage.setItem(UNITS_KEY, JSON.stringify(s.units)); draw(); };
-  const unitSelect = (value: string, options: string[], onchange: (v: string) => void, label: string) => {
-    const sel = el("select", { "aria-label": label }, ...options.map((o) => el("option", { value: o, selected: o === value }, o)));
-    sel.addEventListener("change", () => onchange(sel.value));
-    return sel;
-  };
-  const weight = numberInput(u.weight === "kg" ? "4.2" : "9.3", { "aria-label": "Weight" });
-  const height = numberInput(u.length === "cm" ? "55" : "21.5", { "aria-label": "Height" });
-  const head = numberInput(u.length === "cm" ? "38" : "15", { "aria-label": "Head size" });
-  const cm = (v: number) => (u.length === "in" ? v * 2.54 : v);
-  return card("Growth", "other",
-    el("div", { class: "group" }, el("div", { class: "sub" }, "Weight"),
-      inline("Log weight", [weight, unitSelect(u.weight, ["kg", "lb"], (v) => setUnits({ weight: v as Units["weight"] }), "Weight unit")],
-        () => weight.valueAsNumber > 0 && log("weight", { grams: Math.round(u.weight === "lb" ? weight.valueAsNumber * 453.592 : weight.valueAsNumber * 1000) }))),
-    el("div", { class: "group" }, el("div", { class: "sub" }, "Height and head size"),
-      inline("Log height", [height, unitSelect(u.length, ["cm", "in"], (v) => setUnits({ length: v as Units["length"] }), "Length unit")],
-        () => height.valueAsNumber > 0 && log("height", { height_cm: Number(cm(height.valueAsNumber).toFixed(1)) })),
-      inline("Log head size", [head, el("span", { class: "muted small" }, u.length)],
-        () => head.valueAsNumber > 0 && log("head", { head_cm: Number(cm(head.valueAsNumber).toFixed(1)) }))));
+function growthSheet(s: State) {
+  void sheet("Growth", (close) => {
+    const u = () => s.units;
+    const unit = (value: string, options: string[], key: keyof Units, label: string) => {
+      const sel = el("select", { "aria-label": label }, ...options.map((o) => el("option", { value: o, selected: o === value }, o)));
+      sel.addEventListener("change", () => { s.units = { ...s.units, [key]: sel.value }; localStorage.setItem(UNITS_KEY, JSON.stringify(s.units)); });
+      return sel;
+    };
+    const cm = (v: number) => Number((u().length === "in" ? v * 2.54 : v).toFixed(1));
+    const row = (label: string, ph: string, extra: Node, submit: (v: number) => unknown) => {
+      const input = numberInput(ph, { "aria-label": label });
+      return el("form", { class: "amount", onsubmit: async (ev: Event) => {
+        ev.preventDefault();
+        if (input.valueAsNumber > 0 && (await submit(input.valueAsNumber))) close();
+      } }, el("span", { class: "amount-l" }, label), input, extra, el("button", { class: "btn primary small", type: "submit" }, "Log"));
+    };
+    return [
+      row("Weight", s.units.weight === "kg" ? "4.2" : "9.3", unit(s.units.weight, ["kg", "lb"], "weight", "Weight unit"),
+        (v) => log("weight", { grams: Math.round(u().weight === "lb" ? v * 453.592 : v * 1000) })),
+      row("Height", s.units.length === "cm" ? "55" : "21.5", unit(s.units.length, ["cm", "in"], "length", "Length unit"), (v) => log("height", { height_cm: cm(v) })),
+      row("Head", s.units.length === "cm" ? "38" : "15", el("span", { class: "muted" }, "same unit"), (v) => log("head", { head_cm: cm(v) })),
+    ];
+  }, "Weight, height and head size");
+}
+
+function textSheet(title: string, placeholder: string, label: string, submit: (t: string) => Promise<boolean>, sub?: string) {
+  void sheet(title, (close) => {
+    const text = el("textarea", { rows: "4", placeholder, "aria-label": title, maxlength: "500" });
+    setTimeout(() => text.focus(), 50);
+    return [el("form", { class: "editform", onsubmit: async (ev: Event) => {
+      ev.preventDefault();
+      if (text.value.trim() && (await submit(text.value.trim()))) close();
+    } }, text, el("button", { class: "btn primary", type: "submit" }, label))];
+  }, sub);
+}
+
+function moreTiles(s: State, on: Set<string>): Node[] {
+  const out: Node[] = [];
+  if (on.has("solids")) out.push(tile({ kind: "feed", ic: "spoon", title: "Solids", sub: "what they ate", onclick: () => textSheet("Solids", "Banana, oatmeal…", "Log solids", (t) => log("feed.solids", { food: t })) }));
+  if (on.has("pumping")) out.push(tile({ kind: "feed", ic: "pump", title: "Pump", sub: "amount", onclick: () => void sheet("Pump", (close) => [amountForm("120", "ml", "Log pump", (v) => log("pump", { amount_ml: v }), close)]) }));
+  if (on.has("growth")) out.push(tile({ kind: "other", ic: "ruler", title: "Growth", sub: "weight, length", onclick: () => growthSheet(s) }));
+  out.push(tile({ kind: "other", ic: "note", title: "Note", sub: "for the log", onclick: () => textSheet("Note", "Anything worth remembering", "Add note", async (t) => {
+    try { return await write(entries(s.w, s.h, "note", { transcript: t }, [primary(s).id], s.when ?? new Date())); } catch (e) { toast((e as Error).message); return false; }
+  }) }));
+  return out;
 }
 
 /** A care, health or activity type, from its spec fields (CareView.swift's one tap, menu or sheet). */
@@ -324,136 +408,169 @@ function extraTile(s: State, t: ExtraType, d: Derived, dAll: Derived): Node {
   const going = open(d).timed.get(t.id);
   if (t.timed) {
     const minutes = t.fields.find((f) => f.key === "minutes");
-    return el("div", { class: "extra" },
-      el("div", { class: `sub${going ? " live" : ""}` }, el("span", {}, going ? `${t.label} · ${since(Date.parse(going.occurred_at))}` : t.label), going ? livePhoto(s, going.id, dAll) : null),
-      going
-        ? el("div", { class: "row" }, btn("Stop", () => {
-            const rows = targets(s).map((c) => open(derive(s.events, c.id)).timed.get(t.id)).filter((x): x is LogEvent => !!x).map((x) => stopTimed(s.w, s.h, x, new Date()));
-            void write(rows);
-          }, "primary"))
-        : el("div", { class: "row" },
-            btn("Start", () => void log(t.id, { ongoing: true }), "primary"),
-            ...(minutes?.presets ?? []).map((m) => btn(`${m} min`, () => void log(t.id, { minutes: m })))));
+    if (going) {
+      return tile({ kind: "other", ic: "timer", title: `Stop ${t.label.toLowerCase()}`, sub: since(Date.parse(going.occurred_at)), live: true, corner: liveCamera(s, going.id, dAll), onclick: () => {
+        const rows = targets(s).map((c) => open(derive(s.events, c.id)).timed.get(t.id)).filter((x): x is LogEvent => !!x).map((x) => stopTimed(s.w, s.h, x, new Date()));
+        void write(rows);
+      } });
+    }
+    const presets = minutes?.presets ?? [];
+    const done = () => void sheet(`Log ${t.label.toLowerCase()}`, (close) => [
+      ...(presets.length ? [el("div", { class: "grid4" }, ...presets.map((m) => action(`${m} min`, () => log(t.id, { minutes: m }), close)))] : []),
+      el("div", { class: "sheet-sub" }, "How long it took"),
+      amountForm("10", "min", "Log", (v) => log(t.id, { minutes: Math.round(v) }), close),
+    ], "Already finished");
+    return tile({ kind: "other", ic: "timer", title: t.label, sub: "start timer", onclick: () => void log(t.id, { ongoing: true }), corner: iconBtn("plus", `Log a finished ${t.label.toLowerCase()}`, done) });
   }
-  if (!t.fields.length) return el("div", { class: "extra" }, el("div", { class: "sub" }, t.label), el("div", { class: "row" }, btn(`Log ${t.label.toLowerCase()}`, () => void log(t.id, {}))));
+  if (!t.fields.length) return tile({ kind: "other", ic: "sparkle", title: t.label, sub: "tap to log", onclick: () => void log(t.id, {}) });
   const single = t.fields.length === 1 && t.fields[0].kind === "choice" ? t.fields[0] : null;
   if (single) {
-    return el("div", { class: "extra" }, el("div", { class: "sub" }, t.label),
-      el("div", { class: "row" }, ...(single.options ?? []).map((o) => btn(o.label, () => void log(t.id, { [single.key]: o.key })))));
+    const opts = single.options ?? [];
+    return tile({ kind: "other", ic: "sparkle", title: t.label, sub: opts.map((o) => o.label.toLowerCase()).join(" · "), onclick: () => void sheet(t.label, (close) => [
+      el("div", { class: "choices" }, ...opts.map((o) => action(o.label, () => log(t.id, { [single.key]: o.key }), close))),
+    ]) });
   }
-  const inputs = t.fields.map((f) => {
-    const label = f.label ?? f.key;
-    if (f.kind === "choice") {
-      return el("select", { "aria-label": label, "data-key": f.key },
-        el("option", { value: "" }, f.required ? label : `${label} (optional)`), ...(f.options ?? []).map((o) => el("option", { value: o.key }, o.label)));
-    }
-    if (f.kind === "number") {
-      const unit = f.unit === "celsius" ? "°C" : f.unit === "minutes" ? "min" : "";
-      return numberInput(unit ? `${label} (${unit})` : label, { "aria-label": label, "data-key": f.key, step: f.unit === "celsius" ? "0.1" : "any" });
-    }
-    return el("input", { type: "text", placeholder: f.required ? label : `${label} (optional)`, "aria-label": label, "data-key": f.key, maxlength: "120" });
+  return tile({ kind: "other", ic: "sparkle", title: t.label, sub: "add details", onclick: () => void sheet(t.label, (close) => {
+    const inputs = t.fields.map((f) => {
+      const label = f.label ?? f.key;
+      let input: HTMLInputElement | HTMLSelectElement;
+      if (f.kind === "choice") {
+        input = el("select", { "data-key": f.key }, el("option", { value: "" }, f.required ? "Choose…" : "—"), ...(f.options ?? []).map((o) => el("option", { value: o.key }, o.label)));
+      } else if (f.kind === "number") {
+        input = numberInput(f.unit === "celsius" ? "37.0" : "", { "data-key": f.key, step: f.unit === "celsius" ? "0.1" : "any" });
+      } else {
+        input = el("input", { type: "text", "data-key": f.key, maxlength: "120" });
+      }
+      const unit = f.unit === "celsius" ? " (°C)" : f.unit === "minutes" ? " (min)" : "";
+      return { input, node: el("label", { class: "field" }, el("span", {}, `${label}${unit}${f.required ? "" : " (optional)"}`), input) };
+    });
+    return [el("form", { class: "editform", onsubmit: async (ev: Event) => {
+      ev.preventDefault();
+      const fields: Record<string, FieldValue> = {};
+      for (const { input: i } of inputs) {
+        const key = i.dataset.key!;
+        if (i instanceof HTMLInputElement && i.type === "number") { if (i.valueAsNumber > 0) fields[key] = i.valueAsNumber; }
+        else if (i.value.trim()) fields[key] = i.value.trim();
+      }
+      if (await log(t.id, fields)) close();
+    } }, ...inputs.map((x) => x.node), el("button", { class: "btn primary", type: "submit" }, `Log ${t.label.toLowerCase()}`))];
+  }) });
+}
+
+function kickSheet() {
+  void sheet("Count kicks", (close) => {
+    let count = 0;
+    let first = 0;
+    const big = el("div", { class: "kickcount" }, "0");
+    const info = el("div", { class: "muted small", style: "text-align: center" }, "Tap the button each time you feel a movement.");
+    const tap = el("button", { type: "button", class: "kicktap", onclick: () => {
+      if (!count) first = Date.now();
+      count += 1;
+      big.textContent = String(count);
+      info.textContent = `${Math.max(1, Math.ceil((Date.now() - first) / 60_000))} min so far${count >= 10 ? " · ten counted" : ""}`;
+    } }, icon("kick"), "Movement");
+    return [big, info, tap,
+      el("button", { class: "btn primary", type: "button", style: "width: 100%; margin-top: 12px", onclick: async () => {
+        if (!count) return;
+        if (await log("kick_count", { count, minutes: Math.max(1, Math.ceil((Date.now() - first) / 60_000)) })) close();
+      } }, "Save count"),
+      el("p", { class: "muted small", style: "margin: 12px 0 0" }, "If your baby's movements change or slow down, call your midwife or maternity unit straight away.")];
   });
-  return el("div", { class: "extra" }, el("div", { class: "sub" }, t.label), inline(`Log ${t.label.toLowerCase()}`, inputs, () => {
-    const fields: Record<string, FieldValue> = {};
-    for (const i of inputs as (HTMLInputElement | HTMLSelectElement)[]) {
-      const key = i.dataset.key!;
-      if (i instanceof HTMLInputElement && i.type === "number") { if (i.valueAsNumber > 0) fields[key] = i.valueAsNumber; }
-      else if (i.value.trim()) fields[key] = i.value.trim();
-    }
-    return log(t.id, fields);
-  }));
-}
-
-function extrasCards(s: State, d: Derived, dAll: Derived) {
-  const types = extraTypes(s.h);
-  const names: Record<string, string> = { care: "Care", health: "Health", activity: "Activities" };
-  return [...new Set(types.map((t) => t.group))].map((g) => card(names[g] ?? "More", "other", ...types.filter((t) => t.group === g).map((t) => extraTile(s, t, d, dAll))));
-}
-
-function pregnancyCard() {
-  const count = numberInput("Movements", { "aria-label": "Movements counted", step: "1" });
-  const minutes = numberInput("Minutes", { "aria-label": "Minutes it took", step: "1" });
-  return card("Movements", "other",
-    el("div", { class: "tiles" }, tileBtn("Baby moved", "other", () => void log("movement", {}))),
-    el("div", { class: "group" }, el("div", { class: "sub" }, "Kick count"),
-      inline("Log count", [count, minutes], () => {
-        if (!(count.valueAsNumber > 0)) return false;
-        return log("kick_count", { count: Math.round(count.valueAsNumber), ...(minutes.valueAsNumber > 0 ? { minutes: Math.round(minutes.valueAsNumber) } : {}) });
-      })),
-    el("p", { class: "muted small", style: "margin: 10px 0 0" }, "If your baby's movements change or slow down, call your midwife or maternity unit straight away."));
-}
-
-function noteCard() {
-  const text = el("textarea", { rows: "2", placeholder: "A note for the log", "aria-label": "Note", maxlength: "500" });
-  const form = el("form", { class: "notebox" }, text, el("button", { class: "btn secondary small", type: "submit" }, "Add note"));
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    if (!text.value.trim()) return;
-    const s = state!;
-    try {
-      if (await write(entries(s.w, s.h, "note", { transcript: text.value.trim() }, [primary(s).id], s.when ?? new Date()))) form.reset();
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  });
-  return card("Note", "other", form);
 }
 
 /** Duty and the shift note: household-wide, like the phone's handoff card. */
-function shiftCard(s: State, dAll: Derived) {
+function shiftSheet(s: State, dAll: Derived) {
   const onDuty = dAll.duty?.caregiver ?? null;
   const others = s.h.caregivers.filter((c) => c.id !== s.me);
+  void sheet("Shift", (close) => {
+    const text = el("textarea", { rows: "3", placeholder: "For whoever takes over: how the last hours went, what's next", "aria-label": "Shift note", maxlength: "500" });
+    return [
+      el("div", { class: "choices" },
+        onDuty !== s.me ? action("I'm on duty", () => write([duty(s.w, s.h, s.me)], "You're on duty"), close, { cls: "primary", ic: "people" }) : null,
+        ...others.filter((c) => c.id !== onDuty).map((c) => action(`Hand to ${c.name}`, () => write([duty(s.w, s.h, c.id)], `${c.name} is on duty`), close, { ic: "people" })),
+        onDuty ? action("End duty", () => write([duty(s.w, s.h, null)], "Duty ended"), close, { ic: "close", sub: "Nobody on duty" }) : null),
+      el("div", { class: "sheet-sub" }, "Shift note"),
+      el("form", { class: "editform", onsubmit: async (ev: Event) => {
+        ev.preventDefault();
+        if (text.value.trim() && (await write([shiftNote(s.w, s.h, text.value)], "Shift note saved"))) close();
+      } }, text, el("button", { class: "btn secondary", type: "submit" }, "Leave shift note")),
+    ];
+  }, onDuty ? `${nameOf(s, onDuty) === "you" ? "You're" : `${nameOf(s, onDuty)} is`} on duty since ${timeText(new Date(dAll.duty!.since).toISOString())}` : "Nobody is on duty");
+}
+
+function statusCard(s: State, dAll: Derived) {
+  const onDuty = dAll.duty?.caregiver ?? null;
+  const many = targets(s).length > 1;
+  const lines = targets(s).map((c) => el("div", { class: "status-line", "data-child": c.id },
+    many ? el("span", { class: "who" }, `${c.name} `) : null,
+    el("span", {}, statusLine(status(derive(s.events, c.id)), Date.now()))));
+  const dutyText = onDuty === s.me ? `You're on duty since ${timeText(new Date(dAll.duty!.since).toISOString())}`
+    : onDuty ? `${nameOf(s, onDuty)} is on duty` : "Nobody on duty";
   const note = latestShiftNote(dAll);
-  const text = el("textarea", { rows: "2", placeholder: "For whoever takes over: how the last hours went, what's next", "aria-label": "Shift note", maxlength: "500" });
-  const form = el("form", { class: "notebox" }, text, el("button", { class: "btn secondary small", type: "submit" }, "Leave shift note"));
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    if (text.value.trim() && (await write([shiftNote(s.w, s.h, text.value)], "Shift note saved"))) form.reset();
-  });
-  return card("Shift", "sleep",
-    el("div", { class: "sub" }, onDuty ? `On duty: ${nameOf(s, onDuty)} · since ${timeText(new Date(dAll.duty!.since).toISOString())}` : "Nobody is on duty"),
-    el("div", { class: "row" },
-      onDuty !== s.me ? btn("I'm on duty", () => void write([duty(s.w, s.h, s.me)], "You're on duty"), "primary") : null,
-      ...others.filter((c) => c.id !== onDuty).map((c) => btn(`Hand to ${c.name}`, () => void write([duty(s.w, s.h, c.id)], `${c.name} is on duty`))),
-      onDuty ? btn("End duty", () => void write([duty(s.w, s.h, null)], "Duty ended")) : null),
-    note ? el("div", { class: "shiftnote" }, el("div", { class: "muted small" }, `Shift note from ${nameOf(s, note.logged_by)} · ${timeText(note.occurred_at)}`), el("div", {}, String(note.fields.transcript ?? ""))) : null,
-    el("div", { style: "margin-top: 12px" }, form));
+  return el("div", { class: "statuscard" },
+    ...lines,
+    el("div", { class: "dutyrow" },
+      icon("people"),
+      el("button", { type: "button", class: "dutytext", onclick: () => shiftSheet(s, dAll) }, dutyText),
+      onDuty !== s.me
+        ? el("button", { type: "button", class: "gotit", onclick: () => void write([duty(s.w, s.h, s.me)], "You're on duty") }, "I've got it")
+        : el("button", { type: "button", class: "gotit", onclick: () => shiftSheet(s, dAll) }, "Hand over")),
+    note ? el("button", { type: "button", class: "shiftnote", onclick: () => shiftSheet(s, dAll) },
+      el("span", { class: "muted small" }, `Shift note · ${nameOf(s, note.logged_by)} · ${timeText(note.occurred_at)}`),
+      el("span", {}, String(note.fields.transcript ?? ""))) : null);
 }
 
 /** Entries waiting on something: a tilt-logged entry without its details, possible duplicates. */
-function reviewCard(s: State, d: Derived) {
+function reviewCards(s: State, d: Derived): Node[] {
   const needs = d.effective.filter((e) => d.status.get(e.id) === "active" && e.fields.needs_details === true);
   const byId = new Map(d.all.map((e) => [e.id, e]));
   const dups = d.duplicates.map((x) => [byId.get(x.original), byId.get(x.duplicate)] as const).filter((p): p is readonly [LogEvent, LogEvent] => !!p[0] && !!p[1]);
-  if (!needs.length && !dups.length) return null;
-  const who = (e: LogEvent) => `${timeText(e.occurred_at)} by ${nameOf(s, e.logged_by)}`;
-  return card("To review", "feed",
-    ...needs.map((e) => el("div", { class: "review" }, el("span", {}, `${describe(e, s.units).title} at ${who(e)} needs details`), btn("Add details", () => editEntry(e), "primary small"))),
-    ...dups.map(([a, b]) => el("div", { class: "review" },
-      el("span", {}, `${describe(a, s.units).title} logged twice? At ${who(a)}, and at ${who(b)}`),
-      el("div", { class: "row" },
-        btn("Same one: merge", () => void write([resolve(s.w, s.h, a.id, b.id, true, b.baby_id)], "Merged"), "primary small"),
-        btn("Keep both", () => void write([resolve(s.w, s.h, a.id, b.id, false, b.baby_id)], "Kept both"), "secondary small")))));
+  const who = (e: LogEvent) => `${timeText(e.occurred_at)} · ${nameOf(s, e.logged_by)}`;
+  const card = (title: string, sub: string, ...buttons: Node[]) => el("div", { class: "reviewcard" }, icon("question"),
+    el("div", { class: "rc-body" }, el("div", { class: "rc-t" }, title), el("div", { class: "muted small" }, sub), el("div", { class: "rc-actions" }, ...buttons)));
+  return [
+    ...needs.map((e) => card(`${describe(e, s.units).title} needs details`, who(e), chipBtn("Add details", () => editEntry(e), { class: "tchip strong" }))),
+    ...dups.map(([a, b]) => card(`${describe(a, s.units).title} logged twice?`, `${who(a)} and ${who(b)}`,
+      chipBtn("Same one: merge", () => void write([resolve(s.w, s.h, a.id, b.id, true, b.baby_id)], "Merged"), { class: "tchip strong" }),
+      chipBtn("Keep both", () => void write([resolve(s.w, s.h, a.id, b.id, false, b.baby_id)], "Kept both")))),
+  ];
 }
 
 function nowView(s: State, dAll: Derived): (Node | string)[] {
   const child = primary(s);
   const d = derive(s.events, child.id);
   const on = new Set(enabledCategories(s.h));
-  const lines = targets(s).map((c) => el("div", { class: "status-line", "data-child": c.id },
-    targets(s).length > 1 ? el("span", { class: "muted" }, `${c.name}: `) : null,
-    el("span", {}, statusLine(status(derive(s.events, c.id)), Date.now()))));
-  const cards = isExpected(child)
-    ? [pregnancyCard()]
-    : [feedCard(s, d, dAll, on), diaperCard(on), sleepCard(s, d, dAll, on), growthCard(s, on), ...extrasCards(s, d, dAll)];
-  return [
-    childRow(s) ?? "",
-    el("div", { class: "panel statuspanel" }, ...lines, whenRow(s)),
-    el("div", { class: "logcards" }, reviewCard(s, d) ?? "", ...cards.filter((c): c is HTMLDivElement => !!c), noteCard(), shiftCard(s, dAll)),
-  ];
+  const tiles = (list: (Node | null)[]) => el("div", { class: "tilegrid" }, ...list.filter((x): x is Node => !!x));
+  const groups: Node[] = [];
+  if (isExpected(child)) {
+    groups.push(tiles([
+      tile({ kind: "sleep", ic: "kick", title: "Baby moved", sub: "one tap", onclick: () => void log("movement", {}) }),
+      tile({ kind: "feed", ic: "timer", title: "Count kicks", sub: "tap for each", onclick: kickSheet }),
+    ]));
+  } else {
+    groups.push(tiles([...feedTiles(s, d, dAll, on), diaperTile(on), sleepTile(s, d, dAll, on)]));
+    groups.push(el("h2", { class: "tilehead" }, "More"), tiles(moreTiles(s, on)));
+    const types = extraTypes(s.h);
+    const names: Record<string, string> = { care: "Care", health: "Health", activity: "Activities" };
+    for (const g of new Set(types.map((t) => t.group))) {
+      groups.push(el("h2", { class: "tilehead" }, names[g] ?? "More"), tiles(types.filter((t) => t.group === g).map((t) => extraTile(s, t, d, dAll))));
+    }
+  }
+  return [statusCard(s, dAll), ...reviewCards(s, d), el("div", { class: "logbar" }, whenChip(s)), ...groups];
 }
 
 // ------------------------------------------------------------------ Timeline
+
+function entrySheet(s: State, dAll: Derived, e: LogEvent) {
+  const { title, detail } = describe(e, s.units);
+  const when = new Date(e.occurred_at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
+  void sheet(title, (close) => [
+    el("div", { class: "choices" },
+      action("Edit", () => editEntry(e), close, { ic: "pencil", sub: "Time, child and details" }),
+      addPhoto(e, el("span", { class: "choice-in" }, icon("camera"), el("span", { class: "choice-t" }, "Add photo", el("small", {}, "From the camera or your library"))), "choice", `Add a photo to ${title}`),
+      action("Undo", () => write(undoAll(s.w, s.h, dAll, e), `${title} undone`, false), close, { ic: "undo", cls: "danger", sub: "Takes it back for everyone" })),
+  ], [detail, when].filter(Boolean).join(" · "));
+}
 
 function timelineView(s: State, dAll: Derived): (Node | string)[] {
   const child = primary(s);
@@ -465,51 +582,60 @@ function timelineView(s: State, dAll: Derived): (Node | string)[] {
     const k = dayKey(iso);
     if (k === new Date().toDateString()) return "Today";
     if (k === new Date(Date.now() - DAY).toDateString()) return "Yesterday";
-    return new Date(iso).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+    return new Date(iso).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   };
-  const rows: Node[] = [];
+  const days: Node[] = [];
+  let list: HTMLElement | null = null;
   let lastDay = "";
   for (const e of items) {
     if (dayKey(e.occurred_at) !== lastDay) {
       lastDay = dayKey(e.occurred_at);
-      rows.push(el("div", { class: "tl-day" }, dayLabel(e.occurred_at)));
+      list = el("div", { class: "tl-card" });
+      days.push(el("h2", { class: "tl-day" }, dayLabel(e.occurred_at)), list);
     }
     const { title, detail } = describe(e, s.units);
-    const by = e.logged_by === s.me ? null : nameOf(s, e.logged_by);
+    const who = e.logged_by === s.me ? "You" : nameOf(s, e.logged_by);
     const dup = d.status.get(e.id) === "duplicate_unresolved";
-    rows.push(el("div", { class: `tl ${tint(e.type)}` },
-      el("time", { datetime: e.occurred_at }, timeText(e.occurred_at)),
-      el("div", { class: "what" },
-        el("div", {}, el("b", {}, title), dup ? el("span", { class: "pill", style: "margin-left: 8px" }, "duplicate?") : null,
-          e.fields.needs_details === true ? el("span", { class: "pill write", style: "margin-left: 8px" }, "needs details") : null),
-        detail || by ? el("div", { class: "muted small" }, [detail, by && `by ${by}`].filter(Boolean).join(" · ")) : null,
-        thumbs(photos(e), openPhoto)),
-      el("div", { class: "tl-actions" },
-        btn("Edit", () => editEntry(e), "secondary small"),
-        addPhoto(e, "Photo", `Add a photo to ${title}`),
-        btn("Undo", () => void write(undoAll(s.w, s.h, dAll, e), `${title} undone`, false), "secondary small"))));
+    const needs = e.fields.needs_details === true;
+    const caller = (e.provenance as { caller?: string; surface?: string; input?: string } | undefined);
+    const via = caller?.caller === "web" ? "web" : caller?.input === "voice" ? "voice" : caller?.surface === "watch" ? "watch" : caller?.surface === "glasses" ? "glasses" : caller?.input === "agent" ? "agent" : null;
+    list!.append(el("div", { class: "tl-row" },
+      el("button", { type: "button", class: "tl-hit", onclick: () => entrySheet(s, dAll, e), "aria-label": `${title}${detail ? `, ${detail}` : ""}, ${timeText(e.occurred_at)}. Edit, add a photo or undo` },
+        el("span", { class: `tl-ic ${tint(e.type)}` }, icon(typeIcon(e.type))),
+        el("span", { class: "tl-main" },
+          el("span", { class: "tl-t" }, title, detail ? el("span", { class: "tl-d" }, ` · ${detail}`) : null),
+          el("span", { class: "tl-m" }, [timeText(e.occurred_at), who, via].filter(Boolean).join(" · "),
+            dup ? el("span", { class: "flag" }, " · duplicate?") : null, needs ? el("span", { class: "flag" }, " · needs details") : null))),
+      thumbs(photos(e), openPhoto)));
   }
-  const range = el("select", { "aria-label": "How far back" },
-    ...([[1, "Last 24 hours"], [3, "3 days"], [7, "7 days"], [30, "30 days"]] as const).map(([v, t]) => el("option", { value: String(v), selected: v === s.days }, t)));
-  range.addEventListener("change", async () => {
-    s.days = Number(range.value);
-    if (s.days > s.loadedDays) {
-      root.append(spinner());
-      s.events = await fetchEvents(s.h.id, s.days);
-      s.loadedDays = s.days;
-    }
-    draw();
-  });
+  const ranges = el("div", { class: "segs", role: "group", "aria-label": "How far back" },
+    ...([[1, "Day"], [3, "3 days"], [7, "Week"], [30, "Month"]] as const).map(([v, t]) => el("button", {
+      type: "button", class: "seg", "aria-pressed": String(v === s.days), onclick: async () => {
+        s.days = v;
+        if (s.days > s.loadedDays) {
+          root.append(spinner());
+          s.events = await fetchEvents(s.h.id, s.days);
+          s.loadedDays = s.days;
+        }
+        draw();
+      },
+    }, t)));
   return [
-    childRow(s) ?? "",
-    el("div", { class: "panel" },
-      el("div", { class: "head" }, el("h2", {}, kids(s).length > 1 ? `${child.name}'s timeline` : "Timeline"), range),
-      rows.length ? el("div", { class: "tl-list" }, ...rows) : el("p", { class: "muted", style: "margin: 0" }, "Nothing logged in this time."),
-      el("p", { class: "muted small", style: "margin: 14px 0 0" }, "Undo takes an entry back for everyone. Photos stay with an entry when you edit it.")),
+    ranges,
+    days.length ? el("div", {}, ...days) : el("div", { class: "empty" }, icon("list"), el("p", {}, "Nothing logged in this time.")),
+    items.length ? el("p", { class: "muted small hint" }, "Tap an entry to edit it, add a photo or undo it.") : "",
   ];
 }
 
 // ------------------------------------------------------------------ page
+
+async function signOut() {
+  await supabase.auth.signOut({ scope: "local" });
+  channel?.unsubscribe();
+  channel = null;
+  state = null;
+  void render();
+}
 
 function draw() {
   const s = state;
@@ -519,13 +645,10 @@ function draw() {
   if (s.target !== EVERYONE && !list.some((c) => c.id === s.target)) s.target = (list.find((c) => !isExpected(c)) ?? list[0]).id;
   if (s.target === EVERYONE && (born(s).length < 2 || s.tab !== "now")) s.target = born(s)[0]?.id ?? list[0].id;
   const dAll = derive(s.events);
-  const head = el("div", { class: "loghead" },
-    el("div", {}, el("h1", {}, list.length > 1 ? s.h.name : list[0].name), el("div", { class: "muted small" }, s.email)),
-    btn("Sign out", async () => { await supabase.auth.signOut({ scope: "local" }); channel?.unsubscribe(); channel = null; state = null; render(); }, "secondary small"));
   const body = s.tab === "now" ? nowView(s, dAll)
     : s.tab === "timeline" ? timelineView(s, dAll)
-    : householdView({ h: s.h, me: s.me, entitlement: s.entitlement, reload: () => refresh(true) });
-  root.replaceChildren(head, tabs(s), ...body);
+    : householdView({ h: s.h, me: s.me, email: s.email, entitlement: s.entitlement, reload: () => refresh(true), signOut });
+  root.replaceChildren(appHead(s), childChips(s) ?? "", el("div", { class: `tabbody ${s.tab}` }, ...body), tabBar(s));
 }
 
 /** Reload from the server: after someone else wrote (waits while the user types), or a change here (`now`). */
@@ -572,7 +695,7 @@ async function render() {
       h, me: session.user.id, email: session.user.email ?? "",
       w: { householdId: h.id, userId: session.user.id },
       events, loadedDays: 3, entitlement,
-      tab: TABS.find((t) => location.hash === `#${t}`) ?? "now",
+      tab: tabFromHash() ?? "now",
       target: saved && (saved === EVERYONE || list.some((c) => c.id === saved)) ? saved : (list.find((c) => !isExpected(c)) ?? list[0]).id,
       when: null, days: 1, units: loadUnits(),
     };
@@ -600,7 +723,7 @@ document.addEventListener("focusout", () => {
   if (staleWhileTyping) setTimeout(() => { if (staleWhileTyping && !(document.activeElement instanceof HTMLInputElement) && !document.querySelector("dialog[open]")) draw(); }, 200);
 });
 window.addEventListener("hashchange", () => {
-  const t = TABS.find((x) => location.hash === `#${x}`);
+  const t = tabFromHash();
   if (state && t) { state.tab = t; draw(); }
 });
 

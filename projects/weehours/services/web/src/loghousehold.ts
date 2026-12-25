@@ -9,7 +9,8 @@ import {
   access, babyRow, children, isExpected, newHouseholdSettings, updateHouseholdArgs, withRole,
   type Child, type Entitlement, type Household,
 } from "./logmodel.ts";
-import { btn, card, el, inline, localDay, numberInput, toast } from "./logui.ts";
+import { btn, el, inline, localDay, numberInput, section, toast } from "./logui.ts";
+import { icon } from "./logicons.ts";
 
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args);
@@ -96,10 +97,10 @@ export function setupView(opts: { me: string; email: string; reload: () => Promi
   });
 
   return [
-    el("div", { class: "loghead" }, el("div", {}, el("h1", {}, "Welcome"), el("div", { class: "muted small" }, opts.email))),
-    el("div", { class: "logcards" },
-      card("Start a household", "feed", el("p", { class: "muted small" }, "For you and your baby. You can invite a partner or caregiver afterwards."), create),
-      card("Join a household", "sleep", el("p", { class: "muted small" }, "Someone already logs for your baby? Join them with their invite code."), join)),
+    el("header", { class: "apphead" }, el("div", { class: "apphead-title" }, el("h1", {}, "Welcome"), el("div", { class: "muted small" }, opts.email))),
+    el("div", { class: "tabbody" },
+      section("Start a household", el("p", { class: "muted small" }, "For you and your baby. You can invite a partner or caregiver afterwards."), create),
+      section("Or join one", el("p", { class: "muted small" }, "Someone already logs for your baby? Join them with their invite code."), join)),
   ];
 }
 
@@ -108,8 +109,10 @@ export function setupView(opts: { me: string; email: string; reload: () => Promi
 export interface HouseholdCtx {
   h: Household;
   me: string;
+  email: string;
   entitlement: Entitlement | null;
   reload: () => Promise<void>;
+  signOut: () => Promise<void>;
 }
 
 function youCard(c: HouseholdCtx) {
@@ -125,7 +128,7 @@ function youCard(c: HouseholdCtx) {
       await rpc("update_household", updateHouseholdArgs(c.h, { caregivers: withRole(c.h, c.me, name.value.trim(), role.value) }));
     }, c.reload);
   });
-  return card("You", "other", form);
+  return section("You", form);
 }
 
 function householdCard(c: HouseholdCtx) {
@@ -156,8 +159,8 @@ function householdCard(c: HouseholdCtx) {
       const me = c.h.caregivers.find((x) => x.id === c.me)?.name ?? "Me";
       return run("You joined the household", () => rpc("join_household", { p_code: code.value.trim(), p_display_name: me }), c.reload);
     }));
-  return card("Household", "feed", rename, el("div", { class: "sub", style: "margin-top: 16px" }, "Caregivers"), people,
-    el("div", { style: "margin-top: 14px" }, invite), result, leave);
+  return section("Household", rename, el("div", { class: "gsub" }, "Caregivers"), people,
+    el("div", { class: "gsplit" }, invite), result, leave);
 }
 
 function childEditor(c: HouseholdCtx, child: Child & { position?: number }, all: Child[]) {
@@ -203,7 +206,7 @@ function childEditor(c: HouseholdCtx, child: Child & { position?: number }, all:
     }, c.reload);
   });
   return el("details", { class: "child", open: all.length === 1 },
-    el("summary", {}, child.name, el("span", { class: "muted small" }, child.archived ? " · archived" : expecting ? ` · due ${child.due_date}` : child.birth_date ? ` · born ${child.birth_date}` : "")),
+    el("summary", {}, el("span", {}, child.name, el("span", { class: "muted small" }, child.archived ? " · archived" : expecting ? ` · due ${child.due_date}` : child.birth_date ? ` · born ${child.birth_date}` : ""))),
     form);
 }
 
@@ -215,7 +218,7 @@ function childrenCard(c: HouseholdCtx) {
     return run(`${name.value.trim()} added: set their birth or due date below`, () =>
       rpc("save_babies", { p_babies: [babyRow({ id: crypto.randomUUID(), name: name.value.trim(), birth_date: null, position: all.length })] }), c.reload);
   });
-  return card("Children", "sleep", ...all.map((x) => childEditor(c, x, all)), el("div", { style: "margin-top: 14px" }, add));
+  return section("Children", ...all.map((x) => childEditor(c, x, all)), el("div", { class: "gsplit" }, add));
 }
 
 function trackingCard(c: HouseholdCtx) {
@@ -226,7 +229,7 @@ function trackingCard(c: HouseholdCtx) {
   const sections = groups.map(([g, title]) => {
     const cats = registry.categories.filter((x) => groupOf(x as { id: string; group?: string }) === g);
     if (!cats.length) return null;
-    return el("div", { class: "group" }, el("div", { class: "sub" }, title),
+    return el("div", { class: "group" }, el("div", { class: "gsub" }, title),
       el("div", { class: "checks-grid" }, ...cats.map((x) => {
         const box = el("input", { type: "checkbox", checked: on.has(x.id) });
         boxes.set(x.id, box);
@@ -242,31 +245,39 @@ function trackingCard(c: HouseholdCtx) {
       categories, track_milk_stash: stash.checked || undefined, bottle_ml: bottle.valueAsNumber > 0 ? bottle.valueAsNumber : c.h.bottle_ml ?? 120,
     })), c.reload);
   }, "primary small");
-  return card("Tracking", "other",
+  return section("Tracking",
     el("p", { class: "muted small" }, "What the household logs. It's the same list in every app."),
     ...sections,
-    el("div", { class: "group" }, el("div", { class: "sub" }, "Bottles"),
+    el("div", { class: "group" }, el("div", { class: "gsub" }, "Bottles"),
       field("Usual bottle size (ml)", bottle),
       el("label", { class: "check" }, stash, "Track the milk stash (fridge and freezer)")),
-    el("div", { style: "margin-top: 14px" }, save));
+    el("div", { class: "gsplit" }, save));
 }
 
 function proCard(c: HouseholdCtx) {
   const a = access(c.entitlement);
-  return card("Wee Hours Pro", "feed",
-    el("div", { class: "status-line", style: "font-size: 19px" }, a.label),
+  return section("Wee Hours Pro",
+    el("div", { class: "prorow" }, icon("sparkle"), el("b", {}, a.label)),
     el("p", { class: "muted small", style: "margin: 8px 0 0" },
       a.pro ? "Photos, voice, agents and the rest of Pro work for everyone in the household." : "Logging always works. Photos and the other Pro features need Wee Hours Pro, which you can buy in the iPhone app for the whole household."));
 }
 
 function homeScreenCard() {
   if (document.documentElement.classList.contains("standalone")) return null;
-  return card("On your Home Screen", "diaper",
+  return section("On your Home Screen",
     el("p", { class: "muted small", style: "margin: 0" },
       "Open this site on your phone and add it to the Home Screen: on iPhone, tap Share, then Add to Home Screen; on Android, open Chrome's menu, then Add to Home screen. It opens straight into the log, full screen, like an app."));
 }
 
+function accountCard(c: HouseholdCtx) {
+  return section("Account",
+    el("div", { class: "list" },
+      el("div", { class: "item" }, el("span", {}, "Signed in as"), el("span", { class: "muted" }, c.email)),
+      el("a", { class: "item link", href: "/account/" }, el("span", {}, "Account, AI agents and data"), icon("chevron", "ic chev-r")),
+      el("a", { class: "item link", href: "/support/" }, el("span", {}, "Help and support"), icon("chevron", "ic chev-r"))),
+    el("div", { class: "gsplit" }, btn("Sign out", () => void c.signOut(), "secondary small")));
+}
+
 export function householdView(c: HouseholdCtx): Node[] {
-  const home = homeScreenCard();
-  return [el("div", { class: "logcards" }, householdCard(c), youCard(c), childrenCard(c), trackingCard(c), proCard(c), ...(home ? [home] : []))];
+  return [householdCard(c), childrenCard(c), youCard(c), trackingCard(c), proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
 }
