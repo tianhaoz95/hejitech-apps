@@ -1,5 +1,6 @@
 package com.hejitech.kiln.core
 
+import com.hejitech.kiln.core.timeline.Item
 import com.hejitech.kiln.core.timeline.Timeline
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -12,6 +13,15 @@ class HistorySkillsTest {
         val t = Timeline().withNotice("hi").withUser("  Build me\n a tea   timer ").withUser("second")
         assertEquals("Build me a tea timer", t.title())
         assertEquals(80, Timeline().withUser("x".repeat(200)).title().length)
+    }
+
+    @Test fun timelinePreviewIsHowItEnded() {
+        assertEquals(null, Timeline().withUser("hi").preview())
+        val noAnswer = Timeline().withUser("How's my battery?").withNotice("That needs the main model.")
+        assertEquals("That needs the main model.", noAnswer.preview())
+        val answered = Timeline(noAnswer.items + Item.Agent("a1", "Your battery is at **100%**.\n\nAnything else?"))
+        assertEquals("Your battery is at 100%. Anything else?", answered.preview())
+        assertEquals(120, Timeline(listOf(Item.Agent("a", "y".repeat(300)))).preview()!!.length)
     }
 
     @Test fun frontMatterAndListing() {

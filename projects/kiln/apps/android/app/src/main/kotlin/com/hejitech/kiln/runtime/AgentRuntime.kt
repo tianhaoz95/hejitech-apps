@@ -70,7 +70,7 @@ sealed interface RuntimeStatus {
  *   saved per session in `files/conversations/`.
  */
 /** One saved conversation, as History lists it. */
-data class ConversationInfo(val id: String, val title: String, val updated: Long, val onPhoneOnly: Boolean)
+data class ConversationInfo(val id: String, val title: String, val updated: Long, val onPhoneOnly: Boolean, val preview: String? = null)
 
 class AgentRuntime(
     private val context: Context,
@@ -356,7 +356,7 @@ class AgentRuntime(
                     val id = f.name.removeSuffix(".json")
                     val t = loadConversation(id) ?: return@mapNotNull null
                     if (t.items.none { it is com.hejitech.kiln.core.timeline.Item.User }) return@mapNotNull null
-                    ConversationInfo(id, t.title(), f.lastModified(), id.startsWith(PHONE_SESSION))
+                    ConversationInfo(id, t.title(), f.lastModified(), id.startsWith(PHONE_SESSION), t.preview())
                 }
         }
     }

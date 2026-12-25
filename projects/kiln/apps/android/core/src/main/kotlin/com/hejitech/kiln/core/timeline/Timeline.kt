@@ -62,6 +62,16 @@ data class Timeline(
         ?: if (items.any { it is Item.User }) "Photo" else "New conversation"
 
     /**
+     * The last thing the agent said, on one line, for History (#130): conversations that began with
+     * the same request ("How's my battery?") are told apart by how they ended (a notice when there was
+     * no answer). Markdown marks dropped.
+     */
+    fun preview(): String? = ((items.lastOrNull { it is Item.Agent && it.text.isNotBlank() } as Item.Agent?)?.text
+        ?: (items.lastOrNull { it is Item.Notice } as Item.Notice?)?.text)
+        ?.replace(Regex("[*_`#>]+"), "")?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { if (it.length > 120) it.take(119) + "…" else it }
+
+    /**
      * Whether the agent's turn since item [from] ended in thinking: nothing at all, or a thought
      * after its last reply, tool call, plan or surface. Local models plan the next step in their
      * thinking and stop there, at the start (decision #58) or after a tool call (gemma4, #64).

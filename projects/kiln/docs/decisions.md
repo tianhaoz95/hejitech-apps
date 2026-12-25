@@ -1484,3 +1484,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
     field that suggests contacts by name or number (Android's phone filter, when Origami may read
     contacts) and offers "Text 555-0199" for any number typed out; Go takes the first. It opens the
     thread with its text box, as a reply would.
+
+130. **History tells conversations apart.** History listed each conversation by its first request
+    only, so six "How's my battery?" rows looked the same, and its Delete removed one for good at a
+    tap. Rows are now grouped by day ("Today", "Yesterday", a date) with the time, and carry
+    how each one ended: `Timeline.preview`, the agent's last reply on one line with Markdown marks
+    dropped, else the last notice (an on-phone conversation that needed the main model says so).
+    Delete is a bin icon that turns into a red "Delete" to confirm.
