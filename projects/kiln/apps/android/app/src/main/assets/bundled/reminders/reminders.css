@@ -1,0 +1,35 @@
+/* The reminders view's layout; every colour is the kit's (decision #45). */
+[hidden] { display: none !important; }
+.rem { max-width: 760px; margin: 0 auto; padding-bottom: 96px; }
+.head { margin-bottom: 8px; }
+.head h1 { margin: 0; }
+.views { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; }
+.views::-webkit-scrollbar { display: none; }
+.views .o-chip { flex: none; }
+.views .o-chip .n { color: var(--o-faint); font-weight: 400; }
+.views .o-chip[aria-pressed="true"] .n { color: inherit; }
+.rem > .o-sub { margin: 2px 0 6px; min-height: 1em; }
+.item { cursor: pointer; }
+.item .o-check { flex: none; }
+.item .what { min-width: 0; }
+.item .what > div:first-child { overflow: hidden; text-overflow: ellipsis; }
+.item .meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--o-dim); }
+.item .meta .late { color: var(--o-bad); font-weight: 500; }
+.item .flag { color: var(--o-accent); font-size: 16px; flex: none; }
+.group { margin-top: 14px; }
+.clear { margin-top: 10px; }
+.quick { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--o-bg); border-top: 1px solid var(--o-line); max-width: 760px; margin: 0 auto; gap: 8px; }
+.quick input { min-width: 0; }
+.more { width: 44px; padding: 0; font-size: 20px; }
+.sheet-shade { position: fixed; inset: 0; background: color-mix(in srgb, var(--o-text) 35%, transparent); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.sheet-shade[hidden] { display: none; }
+.sheet { width: 100%; max-width: 640px; background: var(--o-bg); border-radius: var(--o-radius-lg) var(--o-radius-lg) 0 0; padding: 20px; max-height: 92%; overflow: auto; }
+.sheet label:not(.o-row) { display: block; }
+.sheet [hidden] { display: none !important; }
+.sheet .when label { display: flex; flex-direction: column; gap: 4px; }
+.sheet h2 { margin: 0; }
+/* A small card (Home): just the list, no add bar. */
+@media (max-height: 420px) {
+  :root:not([data-surface=page]) .quick, :root:not([data-surface=page]) .head button, :root:not([data-surface=page]) .views { display: none; }
+  :root:not([data-surface=page]) .rem { padding-bottom: 0; }
+}

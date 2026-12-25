@@ -1,0 +1,27 @@
+/* The alarms view's layout; every colour is the kit's (decision #45). */
+[hidden] { display: none !important; }
+.alarms { max-width: 720px; margin: 0 auto; padding-bottom: 100px; }
+.head { margin-bottom: 14px; }
+.head h1 { margin: 0; }
+.alarm { display: flex; align-items: center; gap: 14px; padding: 14px 18px; cursor: pointer; }
+.alarm .what { min-width: 0; }
+.alarm .t { font-size: 40px; font-weight: 300; letter-spacing: -1px; line-height: 1.1; color: var(--o-text); }
+.alarm .t small { font-size: 16px; letter-spacing: 0; margin-left: 4px; color: var(--o-dim); }
+.alarm .d { font-size: 14px; color: var(--o-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alarm.off .t, .alarm.off .t small { color: var(--o-faint); }
+.alarm .o-switch { flex: none; }
+.add { position: fixed; right: 24px; bottom: 24px; font-size: 30px; }
+.sheet-shade { position: fixed; inset: 0; background: color-mix(in srgb, var(--o-text) 35%, transparent); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.sheet-shade[hidden] { display: none; }
+.sheet { width: 100%; max-width: 560px; background: var(--o-bg); border-radius: var(--o-radius-lg) var(--o-radius-lg) 0 0; padding: 20px; max-height: 92%; overflow: auto; }
+.sheet [hidden] { display: none !important; }
+.sheet h2 { margin: 0; }
+.big-time { font-size: 40px; font-weight: 300; text-align: center; padding: 10px; }
+.repeat-label { margin-bottom: 8px; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.days .o-chip { justify-content: center; padding: 0; min-height: 40px; }
+@media (max-height: 420px) {
+  :root:not([data-surface=page]) .add { display: none; }
+  :root:not([data-surface=page]) .alarms { padding-bottom: 0; }
+  :root:not([data-surface=page]) .alarm .t { font-size: 28px; }
+}

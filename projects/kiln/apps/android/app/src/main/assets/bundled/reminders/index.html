@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="reminders.css">
+</head>
+<body>
+<main class="o-page rem">
+  <div class="o-row head">
+    <h1 id="title" class="o-grow">Today</h1>
+    <button class="o-btn small quiet" id="showDone">Show done</button>
+  </div>
+  <div class="views" id="views"></div>
+  <div class="o-sub" id="sub"></div>
+  <div class="o-list" id="items"></div>
+  <button class="o-btn small quiet clear" id="clearDone" hidden>Clear done</button>
+  <form class="quick o-row" id="quick" autocomplete="off">
+    <input id="quickTitle" class="o-grow" placeholder="New reminder">
+    <button type="button" class="o-btn quiet more" id="more" aria-label="Add with details">⋯</button>
+    <button type="submit" class="o-btn primary" id="quickAdd">Add</button>
+  </form>
+</main>
+
+<div class="sheet-shade" id="shade" hidden>
+  <form class="sheet o-stack" id="sheet" autocomplete="off" novalidate>
+    <h2 id="sheetTitle">New reminder</h2>
+    <input id="fTitle" placeholder="What to do">
+    <textarea id="fNotes" rows="2" placeholder="Notes (optional)"></textarea>
+    <label class="o-row"><span class="o-grow">Date</span><input type="checkbox" class="o-switch" id="fHasDate"></label>
+    <div class="o-row when" id="fWhen">
+      <label class="o-grow"><span class="o-faint">Day</span><input type="date" id="fDate"></label>
+      <label class="o-grow"><span class="o-faint">Time (optional)</span><input type="time" id="fTime"></label>
+    </div>
+    <label id="fRepeatRow"><span class="o-faint">Repeat</span>
+      <select id="fRepeat">
+        <option value="">Never</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option>
+        <option value="weekly">Every week</option><option value="monthly">Every month</option><option value="yearly">Every year</option>
+      </select>
+    </label>
+    <label><span class="o-faint">List</span><select id="fList"></select></label>
+    <input id="fNewList" placeholder="New list name" hidden>
+    <label class="o-row"><span class="o-grow">Flagged</span><input type="checkbox" class="o-switch" id="fFlag"></label>
+    <div class="o-bad" id="fError"></div>
+    <div class="o-row">
+      <button type="button" class="o-btn quiet danger" id="fDelete">Delete</button>
+      <span class="o-grow"></span>
+      <button type="button" class="o-btn quiet" id="fCancel">Cancel</button>
+      <button type="submit" class="o-btn primary" id="fSave">Save</button>
+    </div>
+  </form>
+</div>
+<script src="reminders.js"></script>
+</body>
+</html>

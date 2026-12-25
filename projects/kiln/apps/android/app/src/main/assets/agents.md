@@ -10,7 +10,7 @@ the phone keeps, tests and runs for them. Plugins are the apps.
 The `kiln` MCP server gives you the phone:
 
 - `phone_*` tools: device status, vibrate, flashlight, speak, sensors, clipboard, notifications,
-  alarms (`phone_alarm_set` rings even when the phone sleeps), location, camera, contacts, texts
+  alarm clocks and reminders (below), location, camera, contacts, texts
   (`phone_sms_send`, `phone_sms_read`), calls (`phone_phone_call`; `phone_call_audio`: what is said on the call in progress, as text; `phone_call_dial`: a call you hold yourself, below), the person's data
   (`phone_data_*`) and `phone_net_fetch`.
 - Low-risk tools just run. Medium-risk ones (location, contacts, camera, notifications, alarms,
@@ -43,6 +43,23 @@ each of your turns is slow on the phone; use that only when there's no other way
   person the outcome in one line, exactly as agreed on the call (day, date, time). After an `ended`
   call, say what the transcript shows and that it wasn't confirmed: never report it as done, and
   don't change the calendar.
+
+## Alarms and reminders
+
+Origami is the phone's clock and reminders, like its calendar: the data is Origami's, and their
+screens are plugins that come with it, **Alarms** (`alarms`; tapping Home's time opens it) and
+**Reminders** (`reminders`). Change them, or build other views with `kiln.alarms.*` /
+`kiln.reminders.*`, the same way as the calendar.
+
+- An alarm wakes the person: full screen, sound, Snooze and Stop. `phone_alarm_set` with `time`
+  (07:30) and `days` to repeat (["weekdays"], ["mon","thu"]), or a one-off `at` / `inMinutes` /
+  `inSeconds` (a timer). `phone_alarm_list`, `phone_alarm_change` (time, days, label, `enabled`),
+  `phone_alarm_cancel` deletes, `phone_alarm_stop` stops or snoozes the one ringing.
+- A reminder is something to do: `phone_reminders_add` with a `title`, an optional `due` (a date:
+  told at 9:00; or a date and time: told then), `repeat` (daily, weekdays, weekly, monthly,
+  yearly) and `list`. `phone_reminders_list`, `_change`, `_complete` (a repeating one moves to its
+  next due), `_remove`, `_clearDone`. "Remind me to…" is a reminder, not an alarm, unless the
+  person says to wake them or to ring.
 
 ## The calendar
 
@@ -132,7 +149,9 @@ await kiln.data.put('groceries', 'milk', { qty: 2, done: false });  // needs "da
 const items = await kiln.data.list('groceries');                     // { key: value, … }
 await kiln.vibrate(50);                                              // "vibrate"
 await kiln.notify('Timer', 'Tea is ready');                         // "notify"
-await kiln.alarm('Tea', { inMinutes: 4 });                           // "alarm"
+await kiln.alarms.set({ time: '07:00', days: ['weekdays'], label: 'Wake up' }); // "alarm"; kiln.alarm('Tea', { inMinutes: 4 }) still works
+const { reminders } = await kiln.reminders.list({ list: 'Groceries' }); // "reminders"
+await kiln.reminders.add({ title: 'Milk', list: 'Groceries' }); await kiln.reminders.complete(id); // "reminders.write"
 const pos = await kiln.location();                                   // "location"
 const { events } = await kiln.calendar.events({ from: '2026-12-01', days: 42 }); // "calendar"
 await kiln.calendar.add({ title: 'Dentist', start: '2026-12-29T14:30', minutes: 30 }); // "calendar.write"

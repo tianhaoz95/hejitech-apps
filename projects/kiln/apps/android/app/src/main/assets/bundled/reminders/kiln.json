@@ -1,0 +1,8 @@
+{
+  "id": "reminders",
+  "name": "Reminders",
+  "description": "Your reminders: today's, the scheduled ones, your lists, and ticking them off. Comes with Origami; ask Origami to change how it looks or works.",
+  "icon": "☑️",
+  "entry": "index.html",
+  "capabilities": ["reminders", "reminders.write"]
+}

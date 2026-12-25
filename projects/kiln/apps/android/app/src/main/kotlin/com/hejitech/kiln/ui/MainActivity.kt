@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
                         initialSheet = screen.equals("agent", true) || intent.action == Intent.ACTION_ASSIST,
                         requestHomeRole = ::requestHomeRole,
                         navigate = navRequests,
+                        initialView = screen.takeIf { savedInstanceState == null },
                     )
                     if (covered.value) LockedListening(kiln)
                 }
@@ -200,10 +201,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Origami's own views that are plugins it brings (#97, #99), opened by `screen` like the shell's screens. */
+val BUNDLED_VIEWS = listOf("calendar", "reminders", "alarms")
+
 @Composable
 fun Shell(
     kiln: Kiln, initial: Screen, initialSheet: Boolean, requestHomeRole: () -> Unit,
     navigate: kotlinx.coroutines.flow.Flow<String>,
+    initialView: String? = null,
 ) {
     var screen by rememberSaveable { mutableStateOf(initial) }
     var sheet by rememberSaveable { mutableStateOf(initialSheet) }
@@ -214,7 +219,10 @@ fun Shell(
     val open: (String) -> Unit = { kiln.home.opened(it); openPlugin = it }
     // The calendar's view is a plugin that comes with Origami (decision #96): installed the first time.
     val shellScope = rememberCoroutineScope()
-    val openCalendar: () -> Unit = { shellScope.launch { if (kiln.ensureBundled("calendar")) open("calendar") } }
+    val openBundled: (String) -> Unit = { id -> shellScope.launch { if (kiln.ensureBundled(id)) open(id) } }
+    val openCalendar: () -> Unit = { openBundled("calendar") }
+    // Origami's own views that are plugins (#97, #99): `screen` names them too (notifications, Android's clock intents).
+    LaunchedEffect(Unit) { initialView?.let { if (it in BUNDLED_VIEWS) openBundled(it) } }
 
     // The Home button (or a `screen` extra) while Kiln is in front.
     LaunchedEffect(Unit) {
@@ -222,7 +230,7 @@ fun Shell(
             openPlugin = null
             sheet = t.equals("agent", true)
             screen = Screen.entries.firstOrNull { it.name.equals(t, true) } ?: Screen.Home
-            if (t.equals("calendar", true)) openCalendar()
+            BUNDLED_VIEWS.firstOrNull { it.equals(t, true) }?.let(openBundled)
         }
     }
     // The agent opened a plugin (plugin_open): show it over whatever is on screen.
@@ -254,6 +262,7 @@ fun Shell(
                     onAll = { screen = Screen.Plugins },
                     onActivity = { screen = Screen.Activity },
                     onCalendar = openCalendar,
+                    onAlarms = { openBundled("alarms") },
                     onSettings = { screen = Screen.Settings },
                     onEdit = { screen = Screen.EditHome },
                     onAskBounds = { askBounds = it },

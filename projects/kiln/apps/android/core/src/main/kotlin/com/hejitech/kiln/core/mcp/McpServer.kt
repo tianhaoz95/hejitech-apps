@@ -134,6 +134,7 @@ object Schema {
         putJsonArray("enum") { values.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
     }
     fun any(desc: String) = buildJsonObject { put("description", desc) }
+    fun arr(items: JsonObject, desc: String) = buildJsonObject { put("type", "array"); put("description", desc); put("items", items) }
 }
 
 fun JsonObject.str(key: String): String? = this[key]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }

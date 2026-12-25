@@ -132,6 +132,7 @@ fun HomeScreen(
     onAll: () -> Unit,
     onActivity: () -> Unit,
     onCalendar: () -> Unit = {},
+    onAlarms: () -> Unit = {},
     onSettings: () -> Unit,
     onEdit: () -> Unit,
     /** Where the ask bar is (root coordinates): the conversation sheet grows out of it. */
@@ -164,7 +165,7 @@ fun HomeScreen(
                 Column(Modifier.width(360.dp).fillMaxHeight()) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         Row(Modifier.fillMaxWidth().padding(top = 18.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f).clickable(onClickLabel = "Alarms", onClick = onAlarms)) {
                                 Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 80.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp, lineHeight = 80.sp)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), color = K.dim, fontSize = 16.sp, fontWeight = FontWeight.Medium)
@@ -203,7 +204,7 @@ fun HomeScreen(
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.weight(1f).widthIn(max = 1040.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 28.dp else 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).clickable(onClickLabel = "Alarms", onClick = onAlarms)) {
                     Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 60.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp, lineHeight = 62.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(Date(now.longValue)), color = K.dim, fontSize = 15.sp)

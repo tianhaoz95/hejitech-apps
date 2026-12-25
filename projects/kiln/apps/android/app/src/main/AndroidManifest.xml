@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- A ringing alarm (decision #99): allowed to an app holding USE_EXACT_ALARM, i.e. a clock. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <!-- "Hey Ori" (decision #44): the listener is a foreground service of type microphone. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -270,7 +272,51 @@
             </intent-filter>
         </service>
 
+        <!-- Alarms and reminders (decision #99): native, their views are bundled plugins. Alarms ring before
+             the first unlock after a restart too (device-protected storage, direct-boot aware). -->
         <receiver android:name=".broker.AlarmReceiver" android:exported="false" />
+        <receiver android:name=".clock.AlarmRingReceiver" android:exported="false" android:directBootAware="true" />
+        <receiver android:name=".clock.AlarmActionReceiver" android:exported="false" android:directBootAware="true" />
+        <receiver android:name=".clock.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".clock.AlarmBootReceiver" android:exported="false" android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".clock.AlarmRingService"
+            android:exported="false"
+            android:directBootAware="true"
+            android:foregroundServiceType="systemExempted" />
+        <activity
+            android:name=".clock.AlarmRingActivity"
+            android:exported="false"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name=".clock.AlarmClockActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SET_ALARM" />
+                <action android:name="android.intent.action.SET_TIMER" />
+                <action android:name="android.intent.action.SHOW_ALARMS" />
+                <action android:name="android.intent.action.DISMISS_ALARM" />
+                <action android:name="android.intent.action.DISMISS_TIMER" />
+                <action android:name="android.intent.action.SNOOZE_ALARM" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <!-- Decision #46: the lock screen before the first unlock after a restart. -->
         <receiver android:name=".lock.LockedBootReceiver" android:exported="false" android:directBootAware="true">
             <intent-filter>

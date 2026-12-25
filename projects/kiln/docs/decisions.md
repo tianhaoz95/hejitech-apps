@@ -1111,3 +1111,37 @@ phone) and phase 2 (an AOSP build) autonomously.*
     the in-call service by the stock InCallUI's fixed class name, so calls rang with no screen.
     `KilnTelecomOverlay` names `OrigamiInCallService` (`incall_default_class`); the call then showed
     Origami's incoming-call notification.
+
+99. **Alarms and reminders are Origami's; their screens are plugins.** Calendar's split (#96, #97)
+    for the two other things a phone keeps on a schedule. What Android must do stays native:
+    ringing at a time while the phone sleeps, sound on the alarm stream, a screen over the lock
+    screen, Android's clock intents. What the person looks at is a plugin that comes with Origami
+    (`assets/bundled/alarms`, `assets/bundled/reminders`), installed the first time it's opened, theirs to change.
+
+    - **Alarms** (`clock/Alarms`, `core/…/clock`): a time with repeat days, a date, or a one-off to
+      the second (a timer). Kept in device-protected storage and handed to Android with
+      `setAlarmClock`, so they show in the status bar and still ring after a restart before the
+      first unlock (the receivers, service and ringing screen are direct-boot aware and never touch
+      Kiln). Ringing is a `systemExempted` foreground service (allowed to a clock holding
+      USE_EXACT_ALARM) that loops the alarm sound and vibrates, with a full-screen ringing screen:
+      Snooze (9 minutes) or Stop; after 10 minutes it gives up. Android's SET_ALARM, SET_TIMER,
+      SHOW_ALARMS, DISMISS and SNOOZE intents go to `AlarmClockActivity`, so other apps and
+      assistants use Origami's alarms. The one-shot alarms of `alarm.set` before #99 move over.
+    - **Reminders** (`clock/Reminders`): a title, notes, a due date (told at 9:00) or date and time,
+      a repeat (daily, weekdays, weekly, monthly, yearly), a list and a flag. A notification says
+      when one is due, with Done and "In 1 hour"; a repeating one moves to its next due when
+      ticked off, past any it missed.
+    - The agent: `phone_alarm_list/set/change/cancel/stop` and `phone_reminders_list/add/change/
+      complete/remove/clearDone`. Plugins: `kiln.alarms.*` and `kiln.reminders.*`, under the
+      capabilities `alarm`, `reminders` and `reminders.write`.
+    - Home's time opens Alarms; the next alarm already showed beside the date. A notification or a
+      `screen` extra (`alarms`, `reminders`) opens either view.
+
+    Checked on the Android 16 emulator (Play variant): a 25-second SET_TIMER rang on time over Home
+    with the ringing screen and the alarm stream playing; Stop silenced it and turned it off. A
+    weekday alarm and reminders set over MCP, the due ones notified, the repeating one moved a week
+    on and its notification cleared. Both views installed through the usual sheet and their
+    self-tests; a weekend alarm was added in the view, a reminder added and ticked off in the
+    other. Snooze rang again 9 minutes later, and after a reboot every alarm was back with Android.
+    The kit's `.o-btn` display beat the `hidden` attribute in the views: they say
+    `[hidden] { display: none !important }`.

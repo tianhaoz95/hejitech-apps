@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="alarms.css">
+</head>
+<body>
+<main class="o-page alarms">
+  <div class="head">
+    <h1>Alarms</h1>
+    <div class="o-sub" id="next"></div>
+  </div>
+  <div class="o-stack" id="list"></div>
+  <button class="o-btn primary round add" id="add" aria-label="Add an alarm">+</button>
+</main>
+
+<div class="sheet-shade" id="shade" hidden>
+  <form class="sheet o-stack" id="sheet" autocomplete="off" novalidate>
+    <h2 id="sheetTitle">New alarm</h2>
+    <input type="time" id="fTime" class="big-time">
+    <div>
+      <div class="o-faint repeat-label">Repeat</div>
+      <div class="days" id="fDays"></div>
+    </div>
+    <input id="fLabel" placeholder="Label (optional), e.g. Gym">
+    <div class="o-bad" id="fError"></div>
+    <div class="o-row">
+      <button type="button" class="o-btn quiet danger" id="fDelete">Delete</button>
+      <span class="o-grow"></span>
+      <button type="button" class="o-btn quiet" id="fCancel">Cancel</button>
+      <button type="submit" class="o-btn primary" id="fSave">Save</button>
+    </div>
+  </form>
+</div>
+<script src="alarms.js"></script>
+</body>
+</html>

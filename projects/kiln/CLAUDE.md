@@ -66,6 +66,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   core/…/lock           LockLayouts: the ranked stack's grammar, validation, fallback
   app/…/calendar        OrigamiCalendar: Origami's own local calendar in Android's calendar store, read/add/change/remove (#96);
                         core/…/calendar/EventTime: times as the agent writes them. Its view is a plugin (#97)
+  app/…/clock           Alarms (alarm clocks: setAlarmClock, the ringing service and screen, Android's clock
+                        intents) and Reminders (due notifications), #99; core/…/clock: the rules. Views: plugins
   core/…/platform        Powers: what this phone lets Origami do (roles, phone line, the image's grants), #98
   app/…/platform        PhonePowers: reads Powers; the role requests
   app/…/phone           the default phone app: OrigamiInCallService, InCallActivity, DialActivity (#98)
@@ -82,7 +84,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/connectors      Connectors: the person's MCP servers (encrypted list, check, OAuth sign-in)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md),
                         kit/origami.css (the plugin kit, served at kit.kiln.local, decision #45),
-                        bundled/<id>/ (plugins that come with Origami: calendar; Kiln.ensureBundled, #97)
+                        bundled/<id>/ (plugins that come with Origami: calendar, alarms, reminders; Kiln.ensureBundled, #97, #99)
   terminal/             Origami Terminal (com.hejitech.kiln.terminal): a second app, targetSdk 28,
                         only INTERNET; TerminalService runs commands in Alpine under proot
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
@@ -161,7 +163,7 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   by Kiln, not through the broker; weather asks open-meteo.com hourly, logged as `kiln`), then
   "Made by Kiln": the last-used plugin live, the others as **glances** (`kiln.glance(…)` →
   `PluginStore.setGlance`, drawn natively, `core/plugins/Glance.kt`), a dock and the ask bar, which
-  opens the conversation as a sheet. Debug extra `screen`: home|agent|plugins|activity|settings|edithome|calendar.
+  opens the conversation as a sheet. Debug extra `screen`: home|agent|plugins|activity|settings|edithome|calendar|alarms|reminders.
 - **Plugins**: the agent writes `workspace/plugins/<id>/` (kiln.json + files). `plugin_install`
   snapshots a new version, runs it headless with mocked capabilities (`kilnSelfTest`, undeclared
   capability use fails), asks the person to approve its capabilities, then makes it current.

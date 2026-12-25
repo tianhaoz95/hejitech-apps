@@ -71,6 +71,26 @@
     location: (precise) => call('location.get', { precise: !!precise }),
     photo: (front) => call('camera.photo', { front: !!front }),
     alarm: (label, when) => call('alarm.set', Object.assign({ label }, when)),
+    // Origami's alarm clocks and reminders (decision #99): the data is Origami's; any number of views share it.
+    // kiln.alarms.list(), .set({time, days, label} | {at|inMinutes|inSeconds, label}), .change({id, time, days, label, enabled}),
+    // .remove(id), .stop({snooze}).
+    alarms: {
+      list: () => call('alarm.list', {}),
+      set: (alarm) => call('alarm.set', alarm || {}),
+      change: (alarm) => call('alarm.change', alarm),
+      remove: (id) => call('alarm.cancel', { id }),
+      stop: (opts) => call('alarm.stop', opts || {}),
+    },
+    // kiln.reminders.list({list, done, days}), .add({title, due, repeat, notes, list, flagged}), .change({id, ...}),
+    // .complete(id, done = true), .remove(id), .clearDone(list).
+    reminders: {
+      list: (opts) => call('reminders.list', opts || {}),
+      add: (r) => call('reminders.add', r),
+      change: (r) => call('reminders.change', r),
+      complete: (id, done) => call('reminders.complete', { id, done: done !== false }),
+      remove: (id) => call('reminders.remove', { id }),
+      clearDone: (list) => call('reminders.clearDone', list ? { list } : {}),
+    },
     fetch: (url, options) => call('net.fetch', Object.assign({ url }, options || {})),
   });
   window.addEventListener('error', (e) => KilnNative.log('error', `${e.message} (${e.filename}:${e.lineno})`));

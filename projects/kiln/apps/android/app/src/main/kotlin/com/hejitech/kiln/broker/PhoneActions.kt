@@ -114,7 +114,7 @@ class PhoneActions(
 
     fun all(): Map<String, Action> = listOf(
         device(), vibrate(), torch(), volume(), brightness(), wifi(), calendar(), calendarAdd(), calendarChange(), calendarRemove(), calendarList(), calendarDefault(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
-        alarmSet(), alarmList(), alarmCancel(), location(), camera(), contacts(), smsSend(), smsRead(),
+        location(), camera(), contacts(), smsSend(), smsRead(),
         call(), callsRecent(), callsBlock(), dataGet(), dataList(), dataPut(), dataDelete(), netFetch(),
     ).associateBy { it.name }
 
@@ -520,86 +520,6 @@ class PhoneActions(
         obj("id" to id)
     }
 
-    private val alarmPrefs get() = context.getSharedPreferences("kiln-alarms", Context.MODE_PRIVATE)
-    private fun loadAlarms(): List<AlarmEntry> = runCatching {
-        KilnJson.decodeFromString(ListSerializer(AlarmEntry.serializer()), alarmPrefs.getString("alarms", "[]")!!)
-    }.getOrDefault(emptyList())
-    private fun saveAlarms(list: List<AlarmEntry>) =
-        alarmPrefs.edit().putString("alarms", KilnJson.encodeToString(ListSerializer(AlarmEntry.serializer()), list)).apply()
-
-    private fun parseWhen(a: JsonObject): Long {
-        a.long("inMinutes")?.let { return System.currentTimeMillis() + it * 60_000 }
-        a.int("inSeconds")?.let { return System.currentTimeMillis() + it * 1000L }
-        val at = a.need("at")
-        return runCatching { Instant.parse(at).toEpochMilli() }.getOrElse {
-            runCatching { LocalDateTime.parse(at).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-                .getOrElse { throw BrokerException("\"at\" must be an ISO time like 2026-12-22T07:30") }
-        }
-    }
-
-    /** "in 2 minutes", "in 90 seconds", "in 1 hour 30 minutes" for a relative time, else null. */
-    private fun relative(a: JsonObject): String? {
-        a.long("inMinutes")?.let { m ->
-            val h = m / 60; val r = m % 60
-            fun unit(n: Long, w: String) = "$n $w${if (n == 1L) "" else "s"}"
-            return "in " + listOfNotNull(unit(h, "hour").takeIf { h > 0 }, unit(r, "minute").takeIf { r > 0 || h == 0L }).joinToString(" ")
-        }
-        a.int("inSeconds")?.let { return "in $it second${if (it == 1) "" else "s"}" }
-        return null
-    }
-
-    private fun alarmSet() = Action(
-        "alarm.set", "Set an alarm or reminder that rings and notifies at a time, even if the phone sleeps. Give \"at\" (local ISO time like 2026-12-22T07:30), \"inMinutes\" or \"inSeconds\".",
-        Schema.obj(
-            listOf("label"),
-            mapOf(
-                "label" to Schema.str("What it is for"),
-                "at" to Schema.str("Local time, ISO 8601"),
-                "inMinutes" to Schema.int("Minutes from now"),
-                "inSeconds" to Schema.int("Seconds from now"),
-            ),
-        ),
-        { "alarm" },
-        // A relative time counts from when the person approves, so the sheet says "in 2 minutes" (#70).
-        { a -> "Set an alarm \"${a.str("label")}\" " + (relative(a) ?: "for ${runCatching { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(parseWhen(a))) }.getOrDefault("?")}") },
-    ) { a ->
-        val at = parseWhen(a)
-        if (at < System.currentTimeMillis() - 60_000) throw BrokerException("that time is in the past")
-        val list = loadAlarms()
-        val entry = AlarmEntry((list.maxOfOrNull { it.id } ?: 0) + 1, at, a.need("label").take(100), "kiln")
-        saveAlarms(list + entry)
-        schedule(context, entry)
-        val local = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime()
-        obj(
-            "id" to entry.id, "ringsAt" to local.toString(),
-            "say" to "It rings at ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))}" + (relative(a)?.let { ", $it" } ?: "") + ".",
-        )
-    }
-
-    private fun alarmList() = Action(
-        "alarm.list", "The alarms that are set.", Schema.obj(props = emptyMap()), { "alarm" }, { "List alarms" },
-    ) {
-        val now = System.currentTimeMillis()
-        val live = loadAlarms().filter { it.at > now - 60_000 }
-        saveAlarms(live)
-        buildJsonArray {
-            live.forEach { add(obj("id" to it.id, "label" to it.label, "at" to Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDateTime().toString())) }
-        }
-    }
-
-    private fun alarmCancel() = Action(
-        "alarm.cancel", "Cancel an alarm by id.",
-        Schema.obj(listOf("id"), mapOf("id" to Schema.int("Alarm id from alarm.set or alarm.list"))),
-        { "alarm" }, { a -> "Cancel alarm ${a.int("id")}" },
-    ) { a ->
-        val id = a.int("id") ?: throw BrokerException("missing \"id\"")
-        val list = loadAlarms()
-        val entry = list.firstOrNull { it.id == id } ?: throw BrokerException("no alarm $id")
-        context.getSystemService(AlarmManager::class.java).cancel(alarmIntent(context, entry))
-        saveAlarms(list - entry)
-        obj("cancelled" to id)
-    }
-
     @SuppressLint("MissingPermission")
     private fun location() = Action(
         "location.get", "Where the phone is now (latitude, longitude, accuracy in meters).",
@@ -918,6 +838,6 @@ class AlarmReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) PhoneActions.rescheduleAll(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) com.hejitech.kiln.clock.Alarms.scheduleAll(context)
     }
 }
