@@ -35,6 +35,8 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -116,7 +118,7 @@ class MessagesActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Header(title: String, sub: String? = null, onBack: (() -> Unit)?) {
+private fun Header(title: String, sub: String? = null, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null) {
     val ctx = LocalContext.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(38.dp).clip(CircleShape).clickable { onBack?.invoke() ?: (ctx as? ComponentActivity)?.finish() }, contentAlignment = Alignment.Center) {
@@ -125,6 +127,55 @@ private fun Header(title: String, sub: String? = null, onBack: (() -> Unit)?) {
         Column(Modifier.padding(start = 8.dp)) {
             Text(title, color = K.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             sub?.let { Text(it, color = K.dim, fontSize = 13.sp) }
+        }
+        if (action != null) { Spacer(Modifier.weight(1f)); action() }
+    }
+}
+
+/** Contacts whose name or number matches what's typed in the To field, for a new text. */
+private fun contactsMatching(ctx: android.content.Context, q: String): List<Pair<String, String>> {
+    if (q.isBlank() || ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return emptyList()
+    val uri = android.net.Uri.withAppendedPath(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, android.net.Uri.encode(q))
+    return runCatching {
+        ctx.contentResolver.query(uri, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
+            buildList { while (c.moveToNext() && size < 8) add(c.getString(0).orEmpty() to c.getString(1).orEmpty()) }
+        }.orEmpty().distinctBy { it.second.filter(Char::isDigit) }
+    }.getOrDefault(emptyList())
+}
+
+/** The To field of a new text: a contact by name, or any number typed out (#129). */
+@Composable
+private fun NewText(onOpen: (String) -> Unit, onCancel: () -> Unit) {
+    val ctx = LocalContext.current
+    var to by remember { mutableStateOf("") }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val matches by produceState(emptyList<Pair<String, String>>(), to) {
+        value = withContext(Dispatchers.IO) { contactsMatching(ctx, to.trim()) }
+    }
+    val number = to.filter { it.isDigit() || it == '+' }.takeIf { it.count(Char::isDigit) >= 3 && to.none(Char::isLetter) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(18.dp)).background(K.panel)) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("To", color = K.dim, fontSize = 15.sp, modifier = Modifier.padding(end = 10.dp))
+            Box(Modifier.weight(1f)) {
+                if (to.isEmpty()) Text("Name or number", color = K.faint, fontSize = 16.sp)
+                BasicTextField(to, { to = it }, singleLine = true, textStyle = TextStyle(color = K.text, fontSize = 16.sp), cursorBrush = SolidColor(K.ember),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Go),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { (number ?: matches.firstOrNull()?.second)?.let(onOpen) }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus))
+            }
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
+                Text("✕", color = K.dim, fontSize = 14.sp)
+            }
+        }
+        val rows = matches.map { it.first to it.second } + listOfNotNull(number?.takeIf { n -> matches.none { it.second.filter(Char::isDigit) == n.filter(Char::isDigit) } }?.let { "Text ${Sms.pretty(ctx, it)}" to it })
+        rows.forEach { (label, n) ->
+            Row(Modifier.fillMaxWidth().clickable { onOpen(n) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = K.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!label.startsWith("Text ")) Text(Sms.pretty(ctx, n), color = K.dim, fontSize = 13.sp)
+                }
+            }
         }
     }
 }
@@ -136,8 +187,16 @@ private fun Threads(allowed: Boolean, isDefault: Boolean, onMakeDefault: () -> U
     val threads by produceState(emptyList<Thread>(), allowed, changes) {
         value = if (allowed) withContext(Dispatchers.IO) { runCatching { Sms.threads(ctx) }.getOrDefault(emptyList()) } else emptyList()
     }
+    var composing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Header("Messages", onBack = null)
+        Header("Messages", onBack = null, action = if (allowed && !composing) ({
+            Row(Modifier.clip(RoundedCornerShape(20.dp)).background(K.panel).clickable { composing = true }.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Edit, null, tint = K.ember, modifier = Modifier.size(17.dp))
+                Text("New", color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+            }
+        }) else null)
+        if (composing) NewText(onOpen = { composing = false; onOpen(it) }, onCancel = { composing = false })
         if (!isDefault) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(K.panel).clickable(onClick = onMakeDefault).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically) {

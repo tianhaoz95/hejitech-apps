@@ -1478,3 +1478,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     number for the phone's country (Android's `PhoneNumberUtils`, by the network's country, then the
     SIM's, then the locale), for showing only: sending and matching keep the raw number. Senders with
     letters in them (a bank's short name) stay as they are. `Sms.who` is the contact's name, else that.
+
+129. **A new text from Messages.** Messages listed threads and answered them, but there was no way to
+    start one there: only an `sms:` link or the agent could. A New button by the title opens a To
+    field that suggests contacts by name or number (Android's phone filter, when Origami may read
+    contacts) and offers "Text 555-0199" for any number typed out; Go takes the first. It opens the
+    thread with its text box, as a reply would.
