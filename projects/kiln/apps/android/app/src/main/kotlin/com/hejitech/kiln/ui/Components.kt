@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -64,20 +65,21 @@ import kotlinx.coroutines.delay
 @Composable
 fun SystemStrip(kiln: Kiln, title: String, onBack: () -> Unit, width: androidx.compose.ui.unit.Dp = 760.dp) {
     val status by kiln.runtime.status.collectAsState()
-    val model by kiln.runtime.model.collectAsState()
-    // Lined up with the screen's content, which wide screens centre (readable()).
+    // Lined up with the screen's content, which wide screens centre (readable()). Back and the
+    // title on the screen's own ground (#113); the agent's state only when it isn't simply ready.
     Column(Modifier.fillMaxWidth().background(K.bg)) { Column(Modifier.readable(width)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹", color = K.text, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onBack).padding(horizontal = 12.dp, vertical = 2.dp))
-            Text(title, color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
-            Spacer(Modifier.width(10.dp))
-            StatusDot(status)
-            Spacer(Modifier.width(6.dp))
-            Text(model ?: statusText(status), style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = K.text, modifier = Modifier.size(22.dp))
+            }
+            Text(title, color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            if (status != RuntimeStatus.Ready && status != RuntimeStatus.Working) {
+                StatusDot(status)
+                Text(" " + statusText(status).replaceFirstChar { it.uppercase() }, color = K.dim, fontSize = 13.sp, maxLines = 1)
+            }
         }
-        LiveUse(kiln, Modifier.padding(start = 14.dp, bottom = 6.dp))
+        LiveUse(kiln, Modifier.padding(start = 16.dp, bottom = 6.dp))
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(K.line))
     }
 }
 

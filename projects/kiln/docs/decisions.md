@@ -1367,3 +1367,12 @@ phone) and phase 2 (an AOSP build) autonomously.*
     a small paper tile, the name, what it may use in plain words (or "No access to your phone or
     data"), and a 44 dp close button. The version is still in the plugin's menu and in Activity.
     The kit hides an empty `.o-sub`, which left a gap in pages that fill it in later.
+
+113. **Plain screens: Plugins, Activity, Edit Home.** Their shared bar showed the main model's name in
+    code type next to the title (on the plugin library it meant nothing), behind a ‹ glyph and over a
+    rule. Now: a 44 dp back arrow and the title on the screen's ground, and Origami's state only when
+    it isn't ready ("Starting…", "No model set"). The library drops the version beside each name and
+    says "hold one for details" in words. Activity's rows put who and when on the first line and what
+    happened in full under it (it was cut after three words by a code-type time range); the third
+    line says how it was allowed, what it used ("Edit reminders", not `reminders.write`) and how
+    often ("12 times since 10:44 PM").

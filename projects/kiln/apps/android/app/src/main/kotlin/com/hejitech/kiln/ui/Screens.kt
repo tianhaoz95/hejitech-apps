@@ -117,7 +117,7 @@ fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit, onMenu: (String) -> Unit
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (plugins.size == 1) "1 plugin" else "${plugins.size} plugins", color = K.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("  ·  long press for details", style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("  ·  hold one for details", color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             items(plugins, key = { it.id }) { p ->
@@ -150,7 +150,6 @@ private fun PluginCard(p: PluginState, g: Glance?, now: Long, compact: Boolean, 
         }
         Row(Modifier.padding(top = 12.dp, end = 10.dp), verticalAlignment = Alignment.Bottom) {
             Text(m.name, color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text("  v${v.version}", style = K.monoSmall.copy(fontSize = 11.sp, color = K.faint), maxLines = 1)
         }
         if (m.description.isNotBlank()) {
             Text(m.description, color = K.dim, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, end = 10.dp))
@@ -295,7 +294,7 @@ fun ActivityScreen(kiln: Kiln) {
             when (item) {
                 is ActivityItem.Day -> Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(item.label, color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(if (item.count == 1) "1 event" else "${item.count} events", style = K.monoSmall.copy(fontSize = 11.sp, color = K.faint))
+                    Text(if (item.count == 1) "1 event" else "${item.count} events", color = K.faint, fontSize = 12.sp)
                 }
                 is ActivityItem.Line -> ActivityRow(item, names, fmt)
             }
@@ -329,24 +328,23 @@ private fun ActivityRow(item: ActivityItem.Line, names: Map<String, com.hejitech
         if (!item.top) Box(Modifier.padding(start = 40.dp).fillMaxWidth().height(1.dp).background(K.line.copy(alpha = 0.55f)))
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+            // Who and when on top, what it did in full under it, then how it was allowed, what it
+            // used and how often, in words (#113).
             Column(Modifier.padding(start = 16.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (m != null) Text(m.icon + " ", fontSize = 13.sp)
-                    Text(who, color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Text("  " + e.summary, color = K.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(who, color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(fmt.format(Date(e.at)), color = K.faint, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
                 }
+                Text(e.summary, color = K.text, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                val meta = listOfNotNull(
+                    com.hejitech.kiln.core.caps.Capabilities.label(e.grant).takeIf { it.isNotBlank() },
+                    if (r.count > 1) "${r.count} times since ${fmt.format(Date(r.oldest))}" else null,
+                ).joinToString("  ·  ")
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (label != null) Text(label + "  ·  ", color = color, fontFamily = K.mono, fontSize = 11.sp)
-                    Text(e.grant, style = K.monoSmall.copy(fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (label != null) Text(label.replaceFirstChar { it.uppercase() } + if (meta.isNotEmpty()) "  ·  " else "", color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(meta, color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            }
-            Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
-                val time = if (r.count > 1 && fmt.format(Date(r.oldest)) != fmt.format(Date(e.at))) fmt.format(Date(r.oldest)) + " – " + fmt.format(Date(e.at)) else fmt.format(Date(e.at))
-                Text(time, style = K.monoSmall.copy(fontSize = 11.sp), maxLines = 1)
-                if (r.count > 1) Text(
-                    "×${r.count}", color = K.dim, fontFamily = K.mono, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 3.dp).clip(CircleShape).background(K.panel2).padding(horizontal = 7.dp, vertical = 1.dp),
-                )
             }
         }
     }
