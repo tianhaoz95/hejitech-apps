@@ -205,7 +205,13 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     fun backspace() {
         val ic = currentInputConnection ?: return
         lastWasSpace = false
-        if (mirror.hasSelection) ic.commitText("", 1) else ic.deleteSurroundingTextInCodePoints(1, 0)
+        when {
+            mirror.hasSelection -> ic.commitText("", 1)
+            // Nothing before the cursor: send a real Delete key, as other keyboards do. An editor that
+            // keeps no text of its own (the Terminal plugin's xterm.js, #148) only sees that.
+            ic.getTextBeforeCursor(1, 0).isNullOrEmpty() -> sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
+            else -> ic.deleteSurroundingTextInCodePoints(1, 0)
+        }
         mirror.deleted(1)
         autoShift()
     }
