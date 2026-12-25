@@ -277,12 +277,13 @@ private fun activityItems(entries: List<AuditEntry>, now: Long): List<ActivityIt
         // buried everything else. Anything that asked or was refused keeps its place in time.
         val routine = HashMap<List<String>, Int>()
         day.forEach { e ->
-            val key = listOf(e.caller, e.summary, e.grant, e.outcome)
+            // A plugin's version isn't part of who did it: an update mid-day is still the same Alarms.
+            val key = listOf(e.caller.substringBefore('@'), e.summary, e.grant, e.outcome)
             val seen = routine[key]
             val last = runs.lastOrNull()
             when {
                 seen != null -> runs[seen] = runs[seen].let { it.copy(count = it.count + 1, oldest = e.at) }
-                last != null && last.first.caller == e.caller && last.first.summary == e.summary && last.first.grant == e.grant && last.first.outcome == e.outcome ->
+                last != null && last.first.caller.substringBefore('@') == e.caller.substringBefore('@') && last.first.summary == e.summary && last.first.grant == e.grant && last.first.outcome == e.outcome ->
                     runs[runs.size - 1] = last.copy(count = last.count + 1, oldest = e.at)
                 else -> {
                     runs += ActivityRun(e, 1, e.at)
