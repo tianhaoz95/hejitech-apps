@@ -1414,3 +1414,5 @@ phone) and phase 2 (an AOSP build) autonomously.*
     "Alarms 7:00 AM". The lock screen leaves out the Alarms glance while there is a next alarm, and
     the Calendar glance while the next-event fact shows; with nothing planned, Calendar's "Free"
     still stands. The freed place goes to the next source (Reminders).
+    Home's Calendar card names itself "Calendar" like the Alarms and Reminders cards, with the day
+    ("Today, December 24") under it.

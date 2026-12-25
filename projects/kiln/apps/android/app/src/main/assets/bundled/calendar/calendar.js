@@ -88,8 +88,9 @@
   function renderDay() {
     const today = new Date();
     const t = sameDay(selected, today) ? 'Today' : sameDay(selected, addDays(today, 1)) ? 'Tomorrow' : sameDay(selected, addDays(today, -1)) ? 'Yesterday' : DAYS[selected.getDay()];
-    $('dayTitle').textContent = t;
-    $('daySub').textContent = `${MONTHS[selected.getMonth()]} ${selected.getDate()}, ${selected.getFullYear()}`;
+    // On Home's card it names itself like the other cards (#119); the day goes under it.
+    $('dayTitle').textContent = onCard ? 'Calendar' : t;
+    $('daySub').textContent = onCard ? `${t}, ${MONTHS[selected.getMonth()]} ${selected.getDate()}` : `${MONTHS[selected.getMonth()]} ${selected.getDate()}, ${selected.getFullYear()}`;
     const all = on(selected);
     // Home's card (#110): today's first three and "New event", which opens the full view.
     const list = onCard ? all.slice(0, 3) : all;
