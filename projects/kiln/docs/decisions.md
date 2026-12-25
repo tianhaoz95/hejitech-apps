@@ -1416,3 +1416,5 @@ phone) and phase 2 (an AOSP build) autonomously.*
     still stands. The freed place goes to the next source (Reminders).
     Home's Calendar card names itself "Calendar" like the Alarms and Reminders cards, with the day
     ("Today, December 24") under it.
+    The browser's empty page centres its note under its title and shows Reload only when there is a
+    page to reload.

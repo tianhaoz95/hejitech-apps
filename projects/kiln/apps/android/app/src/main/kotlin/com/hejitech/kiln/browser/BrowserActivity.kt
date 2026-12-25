@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -135,7 +136,7 @@ private fun BrowserScreen(browser: Browser, onClose: () -> Unit) {
             AddressField(info?.url.orEmpty(), Modifier.weight(1f)) { typed ->
                 scope.launch { runCatching { browser.open(typed, newTab = tab == null) } }
             }
-            IconBox(Icons.Outlined.Refresh, "Reload", enabled = tab != null) { tab?.web?.reload() }
+            if (tab != null) IconBox(Icons.Outlined.Refresh, "Reload", enabled = true) { tab?.web?.reload() }
             Box(
                 Modifier.padding(start = 4.dp).size(34.dp).clip(RoundedCornerShape(9.dp)).border(1.5.dp, K.dim, RoundedCornerShape(9.dp))
                     .clickable { showTabs = !showTabs },
@@ -156,7 +157,7 @@ private fun BrowserScreen(browser: Browser, onClose: () -> Unit) {
                 Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Browser", color = K.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     Text("Type an address or what to search for. Origami uses these same tabs when it browses for you, and you can watch or take over.",
-                        color = K.dim, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+                        color = K.dim, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp).widthIn(max = 420.dp))
                 }
             } else key(tab.id) {
                 AndroidView(
