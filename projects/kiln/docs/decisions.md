@@ -1404,3 +1404,7 @@ phone) and phase 2 (an AOSP build) autonomously.*
     keypad under half a screen of nothing: it has a back arrow and "Phone" like the other screens,
     and "Enter a number" until there is one. A conversation with a bare number had its first digit
     as an avatar ("1", "5"); it gets a person.
+
+118. **Calendar opens drawn.** Until its events arrived the Calendar showed "Month", an empty grid card
+    and a bare "Today". It now draws the month at once and fills in the events when they come;
+    "Nothing planned" waits until they have loaded, so it never flashes on a day that has plans.

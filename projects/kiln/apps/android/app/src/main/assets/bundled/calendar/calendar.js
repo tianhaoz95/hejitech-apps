@@ -30,8 +30,11 @@
 
   const gridStart = () => addDays(month, -month.getDay());
 
+  // The month draws at once (#118); "Nothing planned" waits until the events have loaded.
+  let loaded = false;
   async function load() {
     const from = gridStart();
+    if (!loaded) render();
     try {
       const [r, c] = await Promise.all([
         kiln.calendar.events({ from: ymd(from), days: 42 }),
@@ -51,6 +54,7 @@
       events = []; calendars = [];
       $('events').replaceChildren(el('div', 'o-empty', String(e.message || e)));
     }
+    loaded = true;
     render();
     glance();
   }
@@ -94,6 +98,7 @@
       add.onclick = () => kiln.expand('new');
       document.querySelector('.day-head').append(add);
     }
+    if (!list.length && !loaded) { $('events').replaceChildren(); return; }
     if (!list.length) { $('events').replaceChildren(el('div', 'o-faint', onCard ? 'Nothing planned today.' : 'Nothing planned. Tap + or ask Origami to add something.')); return; }
     $('events').replaceChildren(...list.map((x) => {
       const row = el('div', 'o-card tap ev');
