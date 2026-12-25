@@ -321,6 +321,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   until the image adds it; its WebView (113) has no WebAuthn. Copy `scripts/gsi_*.sh` from the repo to the Linux
   host before each image: an old copy there left the Framework and Telecom overlays out of image 11 (no default
   phone or assistant). The tablet has no network time, and its clock goes back at every reboot.
+  Sync a new device tree onto the host's copy of the last one without `--delete`: the host's `prebuilt/` holds
+  the patched `Launcher3QuickStep.apk` (`aosp_patch.sh`, not in the repo), and an image without it has a black taskbar.
 - MMS (#103): the emulator can't deliver a WAP push and its carrier config has MMS off (result 7):
   `cmd phone cc set-value -p enabledMMS true` as root, force-stop `com.android.mms.service`, then the
   debug extra `mmsNotify` (base64 notification PDU) and `files/debug-mmsc.txt` (a test MMS centre for sends).
