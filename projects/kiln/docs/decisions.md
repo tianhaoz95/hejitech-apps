@@ -1418,3 +1418,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
     ("Today, December 24") under it.
     The browser's empty page centres its note under its title and shows Reload only when there is a
     page to reload.
+
+120. **A plugin's versions in words.** The plugin sheet listed "v3  12/24/26 11:01 PM" in code type
+    with "run this" beside each. Now each is "Version 3" with when it was made ("Today, 11:01 PM"),
+    marked "In use" or "Go back to this" (a real touch target). Only the newest three show, with
+    "Show N older": built-in plugins gain a version each time Origami updates them (#110).

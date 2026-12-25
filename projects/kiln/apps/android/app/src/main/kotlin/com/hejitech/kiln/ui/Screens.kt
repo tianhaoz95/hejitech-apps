@@ -199,19 +199,30 @@ fun PluginSheet(kiln: Kiln, id: String, onOpen: (String) -> Unit, onClose: () ->
             if (cur.approved.isEmpty()) Text("Nothing: no access to your phone or data", color = K.text, fontSize = 14.sp)
             cur.approved.forEach { Text("· " + Capabilities.describe(it), color = K.text, fontSize = 14.sp) }
             Text("Versions", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
-            p.versions.sortedByDescending { it.version }.take(5).forEach { v ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "v${v.version}  " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(v.createdAt)),
-                        color = if (v.version == p.current) K.text else K.dim, fontFamily = K.mono, fontSize = 13.sp, modifier = Modifier.weight(1f),
-                    )
+            // In words (#120): "Version 4", when, and "In use" or "Go back to this". The newest three;
+            // older ones on request (built-in plugins gain one with each Origami update).
+            var older by remember(id) { mutableStateOf(false) }
+            val all = p.versions.sortedByDescending { it.version }
+            (if (older) all else all.take(3)).forEach { v ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Version ${v.version}", color = if (v.version == p.current) K.text else K.dim, fontSize = 14.sp, fontWeight = if (v.version == p.current) FontWeight.SemiBold else FontWeight.Normal)
+                        Text(whenMade(v.createdAt), color = K.faint, fontSize = 12.sp)
+                    }
                     when {
-                        v.version == p.current -> Text("running", color = K.dim, fontSize = 12.sp)
-                        v.approved.isNotEmpty() || v.manifest.capabilities.isEmpty() -> Text("run this", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { kiln.store.rollback(id, v.version) })
-                        else -> Text("not approved", color = K.faint, fontSize = 12.sp)
+                        v.version == p.current -> Text("In use", color = K.ok, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        v.approved.isNotEmpty() || v.manifest.capabilities.isEmpty() -> Text(
+                            "Go back to this", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(CircleShape).clickable { kiln.store.rollback(id, v.version) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                        else -> Text("Not approved", color = K.faint, fontSize = 12.sp)
                     }
                 }
             }
+            if (all.size > 3 && !older) Text(
+                "Show ${all.size - 3} older", color = K.dim, fontSize = 13.sp,
+                modifier = Modifier.padding(top = 2.dp).clip(CircleShape).clickable { older = true }.padding(vertical = 6.dp),
+            )
             if (!confirm) Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SheetButton("Remove", K.bad.copy(alpha = 0.12f), K.bad, Modifier.weight(1f).testTag("plugin-remove")) { confirm = true }
                 SheetButton("Open", K.ember, K.onEmber, Modifier.weight(1f)) { onClose(); onOpen(id) }
@@ -347,5 +358,19 @@ private fun ActivityRow(item: ActivityItem.Line, names: Map<String, com.hejitech
                 }
             }
         }
+    }
+}
+
+/** "Today, 11:04 PM", "Yesterday, 9:10 AM", or the date and time. */
+private fun whenMade(at: Long): String {
+    val day = Calendar.getInstance().apply { timeInMillis = at }
+    val today = Calendar.getInstance()
+    val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))
+    fun same(a: Calendar, b: Calendar) = a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+    val yesterday = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+    return when {
+        same(day, today) -> "Today, $time"
+        same(day, yesterday) -> "Yesterday, $time"
+        else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at)) + ", " + time
     }
 }
