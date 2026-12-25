@@ -127,16 +127,42 @@ class Kiln(val app: Context) {
         val prefs = app.getSharedPreferences("plugins", android.content.Context.MODE_PRIVATE)
         val done = prefs.getStringSet("preinstalled", emptySet())!!.toMutableSet()
         for (id in ids) {
-            if (id in done) continue
+            if (id in done) { updateBundled(id, prefs); continue }
             val ok = store.state(id)?.currentVersion != null || run {
                 val files = bundledFiles(id) ?: return@run false
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.putSource(id, files) }
                 val (ok, text) = tools.installPlugin(id, who = "Origami", showOnHome = true, preapproved = true)
                 if (!ok) android.util.Log.w("KilnPlugins", "preinstall $id: $text")
+                if (ok) prefs.edit().putString("bundled.$id", "${store.state(id)?.currentVersion?.version ?: 1}:${bundledHash(files)}").apply()
                 ok
             }
             if (ok) { done += id; prefs.edit().putStringSet("preinstalled", done.toSet()).apply() }
+            updateBundled(id, prefs)
         }
+    }
+
+    /**
+     * A built-in plugin nobody has changed follows the app (#110): when this build's files differ
+     * from the ones it was installed from, it is installed again from them. One the person or the
+     * agent changed (a newer version than Origami installed) is theirs and is left alone.
+     * `bundled.<id>` = "<version>:<hash>" of the last install from the app; none yet means v1 was.
+     */
+    private suspend fun updateBundled(id: String, prefs: android.content.SharedPreferences) {
+        val current = store.state(id)?.currentVersion ?: return
+        val files = bundledFiles(id) ?: return
+        val hash = bundledHash(files)
+        val (version, last) = prefs.getString("bundled.$id", null)?.split(':', limit = 2)?.let { it[0].toIntOrNull() to it.getOrNull(1) } ?: (1 to null)
+        if (current.version != version || last == hash) return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.putSource(id, files) }
+        val (ok, text) = tools.installPlugin(id, who = "Origami", preapproved = true)
+        if (!ok) { android.util.Log.w("KilnPlugins", "update $id: $text"); return }
+        val now = store.state(id)?.currentVersion?.version ?: return
+        prefs.edit().putString("bundled.$id", "$now:$hash").apply()
+    }
+
+    private fun bundledHash(files: Map<String, ByteArray>): String = java.security.MessageDigest.getInstance("SHA-256").run {
+        files.toSortedMap().forEach { (n, b) -> update(n.toByteArray()); update(0); update(b) }
+        digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun bundledFiles(id: String): Map<String, ByteArray>? {

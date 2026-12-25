@@ -1348,3 +1348,7 @@ phone) and phase 2 (an AOSP build) autonomously.*
     Home's clock said "alarm · alarms" in code type all day, because the Alarms card reads its own
     alarms: it now says who and what in words ("Alarms · Alarm clocks") in a tinted pill, and
     leaves out the built-in plugins reading Origami's own data, unless that use is high risk.
+    Built-in plugins now follow the app: at start, one nobody has changed (still the version Origami
+    installed, `plugins` prefs `bundled.<id>` = version and a hash of the files) whose files differ
+    from this build's is installed again from them, without the sheet. One the person or the agent
+    changed is theirs and stays as it is.

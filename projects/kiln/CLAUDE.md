@@ -298,7 +298,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   (AcpUpdate.Live → `AgentRuntime.live`). The live row is not part of the timeline: don't save it.
 - Plugin WebViews (#97): CSS `vh` is 0 and height media queries see a 0 px page on full-screen
   plugins (`innerHeight` is right): size with %/flex, and gate small-card rules on `data-surface`.
-  A bundled plugin already installed isn't replaced by a new app build: `plugin_reset` it.
+  A bundled plugin nobody changed is updated from a new app build at start (#110); one the agent or
+  the person changed stays as it is (`plugin_reset` puts the original back).
   Cards: style with `[data-surface=card]` and send actions that need room to the full view with
   `kiln.expand('new')` (#110); `SurfaceTarget.Plugin.suffix` carries the query and hash to the page.
 - Gradle's incremental packager can leave a removed 1 GB model's space inside the APK: after
