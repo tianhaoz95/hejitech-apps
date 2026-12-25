@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.3"
+    static let currentVersion = "1.2.4"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.4",
+            date: "December 2026",
+            tagline: "Wear OS polish",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "applewatch",
+                    tint: Theme.accent,
+                    title: "Scrollbar on the Wear OS watch",
+                    description: "On a Wear OS watch, the Wee Hours screen now shows a scrollbar while you scroll, so you can see when there are more buttons below.",
+                    kind: .improvement
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.3",
             date: "December 2026",

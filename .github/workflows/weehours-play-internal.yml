@@ -87,6 +87,9 @@ jobs:
           releaseName: ${{ env.VERSION }} (${{ env.VERSION_CODE }})
           track: internal
           status: completed
+          # Managed publishing is off: without this, committing the edit also sends every production
+          # draft in the console for review. Production is sent by hand from Publishing overview.
+          changesNotSentForReview: true
 
       - name: Upload the watch app to the Wear OS internal testing track
         uses: r0adkll/upload-google-play@v1
@@ -98,6 +101,7 @@ jobs:
           releaseName: ${{ env.VERSION }} watch (${{ env.VERSION_CODE }})
           track: wear:internal
           status: completed
+          changesNotSentForReview: true
 
       - name: Clean up signing material
         if: always()

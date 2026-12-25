@@ -39,7 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.PositionIndicator
+import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -156,299 +159,305 @@ fun WearMainScreen(
     val statusLine = remember(statusLines, baby) { link.currentStatusLine() }
     val openInfo = remember(openSessions, baby) { link.currentOpenInfo() }
 
-    ScalingLazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF12100E)),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // 1. Child Pill & Status Line
-        item(key = "header") {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        watchHaptic(context, longArrayOf(0, 20))
-                        link.cycleSelectedBaby()
-                    }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                val multiHint = if (link.activeBabies.size > 1) " ▾" else ""
-                Text(
-                    text = "${baby.name}$multiHint",
-                    color = Color(0xFFE59838),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = statusLine,
-                    color = Color(0xFFF5ECE6),
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
-                )
-                if (!lastSummary.isNullOrBlank()) {
+    val listState = rememberScalingLazyListState()
+
+    // Wear App Quality: a scrolling screen shows its scrollbar (Play rejected version code 3644725 without it).
+    Scaffold(positionIndicator = { PositionIndicator(scalingLazyListState = listState) }) {
+        ScalingLazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF12100E)),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // 1. Child Pill & Status Line
+            item(key = "header") {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            watchHaptic(context, longArrayOf(0, 20))
+                            link.cycleSelectedBaby()
+                        }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    val multiHint = if (link.activeBabies.size > 1) " ▾" else ""
                     Text(
-                        text = "✓ $lastSummary",
-                        color = Color(0xFF6CC08A),
-                        fontSize = 11.sp,
+                        text = "${baby.name}$multiHint",
+                        color = Color(0xFFE59838),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = statusLine,
+                        color = Color(0xFFF5ECE6),
+                        fontSize = 12.sp,
                         textAlign = TextAlign.Center
+                    )
+                    if (!lastSummary.isNullOrBlank()) {
+                        Text(
+                            text = "✓ $lastSummary",
+                            color = Color(0xFF6CC08A),
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            // 2. Top Row: Speak & Tilt Mode
+            item(key = "speak_and_tilt") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WearPillButton(
+                        label = "🎤 Speak",
+                        bgColor = Color(0xFFE59838),
+                        textColor = Color(0xFF1A1614),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            watchHaptic(context, longArrayOf(0, 25))
+                            launchSpeechRecognizer()
+                        }
+                    )
+                    WearPillButton(
+                        label = "🧭 Tilt",
+                        bgColor = Color(0xFF2B2623),
+                        textColor = Color(0xFFF5ECE6),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            watchHaptic(context, longArrayOf(0, 25))
+                            showTiltMode = true
+                        }
                     )
                 }
             }
-        }
 
-        // 2. Top Row: Speak & Tilt Mode
-        item(key = "speak_and_tilt") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                WearPillButton(
-                    label = "🎤 Speak",
-                    bgColor = Color(0xFFE59838),
-                    textColor = Color(0xFF1A1614),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        watchHaptic(context, longArrayOf(0, 25))
-                        launchSpeechRecognizer()
-                    }
-                )
-                WearPillButton(
-                    label = "🧭 Tilt",
-                    bgColor = Color(0xFF2B2623),
-                    textColor = Color(0xFFF5ECE6),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        watchHaptic(context, longArrayOf(0, 25))
-                        showTiltMode = true
-                    }
-                )
-            }
-        }
-
-        // 3. Pregnancy Mode (if expecting)
-        if (baby.isExpected) {
-            item(key = "expecting_kick") {
-                WearPillButton(
-                    label = "🤰 Felt Movement",
-                    bgColor = Color(0xFF9C598D),
-                    textColor = Color.White,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        watchHaptic(context, longArrayOf(0, 30))
-                        link.sendAction(kind = "tap", action = "movement.kick")
-                    }
-                )
-            }
-        } else {
-            // 4. Feed Controls (Open vs Closed)
-            item(key = "feed_controls") {
-                if (openInfo?.feedSinceMs != null) {
-                    val mins = max(0L, (nowMs - openInfo.feedSinceMs) / 60_000L)
-                    Column(
+            // 3. Pregnancy Mode (if expecting)
+            if (baby.isExpected) {
+                item(key = "expecting_kick") {
+                    WearPillButton(
+                        label = "🤰 Felt Movement",
+                        bgColor = Color(0xFF9C598D),
+                        textColor = Color.White,
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (openInfo.feedKind == "breast") {
-                            val sideLabel = openInfo.nursingSide?.uppercase(Locale.US) ?: "L"
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                WearPillButton(
-                                    label = "⇄ Switch ($sideLabel)",
-                                    bgColor = Color(0xFF3A2D24),
-                                    textColor = Color(0xFFE58538),
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        watchHaptic(context, longArrayOf(0, 25))
-                                        link.sendAction(kind = "tap", action = "feed.breast.switch")
-                                    }
-                                )
-                                WearPillButton(
-                                    label = "Done ${mins}m",
-                                    bgColor = Color(0xFFE58538),
-                                    textColor = Color.White,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        watchHaptic(context, longArrayOf(0, 35))
-                                        link.sendAction(kind = "tap", action = "feed.toggle")
-                                    }
-                                )
-                            }
-                        } else {
-                            // Open Bottle: Fraction buttons
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                listOf(1.0 to "All", 0.75 to "¾", 0.5 to "½", 0.25 to "¼").forEach { (frac, label) ->
+                        onClick = {
+                            watchHaptic(context, longArrayOf(0, 30))
+                            link.sendAction(kind = "tap", action = "movement.kick")
+                        }
+                    )
+                }
+            } else {
+                // 4. Feed Controls (Open vs Closed)
+                item(key = "feed_controls") {
+                    if (openInfo?.feedSinceMs != null) {
+                        val mins = max(0L, (nowMs - openInfo.feedSinceMs) / 60_000L)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (openInfo.feedKind == "breast") {
+                                val sideLabel = openInfo.nursingSide?.uppercase(Locale.US) ?: "L"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     WearPillButton(
-                                        label = label,
+                                        label = "⇄ Switch ($sideLabel)",
+                                        bgColor = Color(0xFF3A2D24),
+                                        textColor = Color(0xFFE58538),
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            watchHaptic(context, longArrayOf(0, 25))
+                                            link.sendAction(kind = "tap", action = "feed.breast.switch")
+                                        }
+                                    )
+                                    WearPillButton(
+                                        label = "Done ${mins}m",
                                         bgColor = Color(0xFFE58538),
                                         textColor = Color.White,
                                         modifier = Modifier.weight(1f),
                                         onClick = {
                                             watchHaptic(context, longArrayOf(0, 35))
-                                            link.sendAction(kind = "bottle", fraction = frac)
+                                            link.sendAction(kind = "tap", action = "feed.toggle")
                                         }
                                     )
                                 }
+                            } else {
+                                // Open Bottle: Fraction buttons
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(1.0 to "All", 0.75 to "¾", 0.5 to "½", 0.25 to "¼").forEach { (frac, label) ->
+                                        WearPillButton(
+                                            label = label,
+                                            bgColor = Color(0xFFE58538),
+                                            textColor = Color.White,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                watchHaptic(context, longArrayOf(0, 35))
+                                                link.sendAction(kind = "bottle", fraction = frac)
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            WearPillButton(
+                                label = "🍼 Bottle",
+                                bgColor = Color(0xFFE58538),
+                                textColor = Color.White,
+                                modifier = Modifier.weight(1.3f),
+                                onClick = {
+                                    watchHaptic(context, longArrayOf(0, 30))
+                                    link.sendAction(kind = "tap", action = "feed.toggle")
+                                }
+                            )
+                            WearPillButton(
+                                label = "L",
+                                bgColor = Color(0xFF3A2D24),
+                                textColor = Color(0xFFE58538),
+                                modifier = Modifier.weight(0.85f),
+                                onClick = {
+                                    watchHaptic(context, longArrayOf(0, 30))
+                                    link.sendAction(kind = "tap", action = "feed.breast.left")
+                                }
+                            )
+                            WearPillButton(
+                                label = "R",
+                                bgColor = Color(0xFF3A2D24),
+                                textColor = Color(0xFFE58538),
+                                modifier = Modifier.weight(0.85f),
+                                onClick = {
+                                    watchHaptic(context, longArrayOf(0, 30))
+                                    link.sendAction(kind = "tap", action = "feed.breast.right")
+                                }
+                            )
+                        }
                     }
-                } else {
+                }
+
+                // 5. Diaper Row: Wet / Dirty / Both
+                item(key = "diaper_controls") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         WearPillButton(
-                            label = "🍼 Bottle",
-                            bgColor = Color(0xFFE58538),
+                            label = "💧 Wet",
+                            bgColor = Color(0xFF4E9A6F),
                             textColor = Color.White,
-                            modifier = Modifier.weight(1.3f),
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 watchHaptic(context, longArrayOf(0, 30))
-                                link.sendAction(kind = "tap", action = "feed.toggle")
+                                link.sendAction(kind = "tap", action = "diaper.wet")
                             }
                         )
                         WearPillButton(
-                            label = "L",
-                            bgColor = Color(0xFF3A2D24),
-                            textColor = Color(0xFFE58538),
-                            modifier = Modifier.weight(0.85f),
+                            label = "💩 Dirty",
+                            bgColor = Color(0xFF4E9A6F),
+                            textColor = Color.White,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 watchHaptic(context, longArrayOf(0, 30))
-                                link.sendAction(kind = "tap", action = "feed.breast.left")
+                                link.sendAction(kind = "tap", action = "diaper.dirty")
                             }
                         )
                         WearPillButton(
-                            label = "R",
-                            bgColor = Color(0xFF3A2D24),
-                            textColor = Color(0xFFE58538),
+                            label = "Both",
+                            bgColor = Color(0xFF356B4D),
+                            textColor = Color.White,
                             modifier = Modifier.weight(0.85f),
                             onClick = {
                                 watchHaptic(context, longArrayOf(0, 30))
-                                link.sendAction(kind = "tap", action = "feed.breast.right")
+                                link.sendAction(kind = "tap", action = "diaper.both")
                             }
                         )
                     }
                 }
-            }
 
-            // 5. Diaper Row: Wet / Dirty / Both
-            item(key = "diaper_controls") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                // 6. Sleep Toggle
+                item(key = "sleep_control") {
+                    val sleepSince = openInfo?.sleepSinceMs
+                    val sleepLabel = if (sleepSince != null) {
+                        val mins = max(0L, (nowMs - sleepSince) / 60_000L)
+                        "☀️ Woke Up (${mins}m)"
+                    } else {
+                        "🌙 Fell Asleep"
+                    }
                     WearPillButton(
-                        label = "💧 Wet",
-                        bgColor = Color(0xFF4E9A6F),
+                        label = sleepLabel,
+                        bgColor = Color(0xFF4A78B8),
                         textColor = Color.White,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             watchHaptic(context, longArrayOf(0, 30))
-                            link.sendAction(kind = "tap", action = "diaper.wet")
-                        }
-                    )
-                    WearPillButton(
-                        label = "💩 Dirty",
-                        bgColor = Color(0xFF4E9A6F),
-                        textColor = Color.White,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            watchHaptic(context, longArrayOf(0, 30))
-                            link.sendAction(kind = "tap", action = "diaper.dirty")
-                        }
-                    )
-                    WearPillButton(
-                        label = "Both",
-                        bgColor = Color(0xFF356B4D),
-                        textColor = Color.White,
-                        modifier = Modifier.weight(0.85f),
-                        onClick = {
-                            watchHaptic(context, longArrayOf(0, 30))
-                            link.sendAction(kind = "tap", action = "diaper.both")
+                            link.sendAction(kind = "tap", action = "sleep.toggle")
                         }
                     )
                 }
             }
 
-            // 6. Sleep Toggle
-            item(key = "sleep_control") {
-                val sleepSince = openInfo?.sleepSinceMs
-                val sleepLabel = if (sleepSince != null) {
-                    val mins = max(0L, (nowMs - sleepSince) / 60_000L)
-                    "☀️ Woke Up (${mins}m)"
+            // 7. Pinned Care & Timed Activities
+            items(pinnedCategories, key = { it }) { cat ->
+                val runningSince = openInfo?.timedActivities?.get(cat)
+                val label = if (runningSince != null) {
+                    val mins = max(0L, (nowMs - runningSince) / 60_000L)
+                    "⏹ Stop ${cat.replace('_', ' ')} (${mins}m)"
                 } else {
-                    "🌙 Fell Asleep"
+                    cat.replace('_', ' ').replaceFirstChar { it.uppercase() }
                 }
                 WearPillButton(
-                    label = sleepLabel,
-                    bgColor = Color(0xFF4A78B8),
+                    label = label,
+                    bgColor = if (runningSince != null) Color(0xFFD96B52) else Color(0xFF2B2623),
                     textColor = Color.White,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        watchHaptic(context, longArrayOf(0, 30))
-                        link.sendAction(kind = "tap", action = "sleep.toggle")
+                        watchHaptic(context, longArrayOf(0, 25))
+                        if (runningSince != null) {
+                            link.sendAction(kind = "stop_timed", action = cat, category = cat)
+                        } else {
+                            link.sendAction(kind = "care", action = cat, category = cat)
+                        }
                     }
                 )
             }
-        }
 
-        // 7. Pinned Care & Timed Activities
-        items(pinnedCategories, key = { it }) { cat ->
-            val runningSince = openInfo?.timedActivities?.get(cat)
-            val label = if (runningSince != null) {
-                val mins = max(0L, (nowMs - runningSince) / 60_000L)
-                "⏹ Stop ${cat.replace('_', ' ')} (${mins}m)"
-            } else {
-                cat.replace('_', ' ').replaceFirstChar { it.uppercase() }
-            }
-            WearPillButton(
-                label = label,
-                bgColor = if (runningSince != null) Color(0xFFD96B52) else Color(0xFF2B2623),
-                textColor = Color.White,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    watchHaptic(context, longArrayOf(0, 25))
-                    if (runningSince != null) {
-                        link.sendAction(kind = "stop_timed", action = cat, category = cat)
-                    } else {
-                        link.sendAction(kind = "care", action = cat, category = cat)
-                    }
-                }
-            )
-        }
-
-        // 8. Undo & Offline Queue Status
-        item(key = "undo_footer") {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                WearPillButton(
-                    label = "↩ Undo Last",
-                    bgColor = Color(0xFF24201D),
-                    textColor = Color(0xFFB5ADA3),
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        watchHaptic(context, longArrayOf(0, 20))
-                        link.sendAction(kind = "undo")
-                    }
-                )
-                if (pendingCount > 0) {
-                    Text(
-                        text = "$pendingCount queued for phone",
-                        color = Color(0xFF9E948B),
-                        fontSize = 10.sp
+            // 8. Undo & Offline Queue Status
+            item(key = "undo_footer") {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    WearPillButton(
+                        label = "↩ Undo Last",
+                        bgColor = Color(0xFF24201D),
+                        textColor = Color(0xFFB5ADA3),
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            watchHaptic(context, longArrayOf(0, 20))
+                            link.sendAction(kind = "undo")
+                        }
                     )
+                    if (pendingCount > 0) {
+                        Text(
+                            text = "$pendingCount queued for phone",
+                            color = Color(0xFF9E948B),
+                            fontSize = 10.sp
+                        )
+                    }
                 }
             }
         }

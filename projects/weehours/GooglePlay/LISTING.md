@@ -36,6 +36,7 @@ LOG ANY WAY
 • Voice, in English or Chinese, from the app or the Speak widget
 • One tap on the Now screen, or the one-handed thumb dock
 • Your Wear OS watch: buttons, or tilt mode with just the watch arm
+• A Wear OS tile with your baby's status, and watch face complications that start Speak or tilt mode in one tap
 • Even Realities G2 glasses and R1 ring
 
 ONE LOG FOR THE WHOLE HOUSEHOLD
