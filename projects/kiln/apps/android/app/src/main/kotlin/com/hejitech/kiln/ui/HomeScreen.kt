@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BatteryStd
@@ -193,10 +194,9 @@ fun HomeScreen(
                         FixedWidgets(kiln, facts, choices.fixed, stacked = true, onCalendar = onCalendar)
                         Spacer(Modifier.height(16.dp))
                     }
-                    if (plugins.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { Dock(plugins.take(4), onOpenPlugin, onAll, onPluginMenu, packed = true) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().fadeBottom(fade = 40.dp).verticalScroll(rememberScrollState())) {
-                    SectionHeader(onEdit, Modifier.padding(top = 30.dp))
+                    SectionHeader(onEdit, onAll.takeIf { plugins.isNotEmpty() }, Modifier.padding(top = 30.dp))
                     if (shown.isEmpty()) NothingMade(status, onAsk)
                     else PluginBoard(kiln, shown, now.longValue, (this@BoxWithConstraints.maxHeight - 150.dp).coerceIn(260.dp, 600.dp), onOpenPlugin, onPluginMenu)
                     Spacer(Modifier.height(28.dp))
@@ -238,11 +238,10 @@ fun HomeScreen(
             FixedWidgets(kiln, facts, choices.fixed, wide, onCalendar = onCalendar)
           }
 
-            SectionHeader(onEdit, Modifier.padding(top = 16.dp))
+            SectionHeader(onEdit, onAll.takeIf { plugins.isNotEmpty() }, Modifier.padding(top = 16.dp))
             if (shown.isEmpty()) NothingMade(status, onAsk)
             else if (wide) PluginGrid(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
             else Carousel(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
-            if (plugins.isNotEmpty()) Dock(plugins.take(if (wide) 8 else 4), onOpenPlugin, onAll, onPluginMenu)
             Spacer(Modifier.height(16.dp + askDp))
         }
         androidx.compose.animation.AnimatedVisibility(compact, Modifier.align(Alignment.TopCenter), enter = fadeIn() + slideInVertically { -it / 3 }, exit = fadeOut() + slideOutVertically { -it / 3 }) {
@@ -298,12 +297,23 @@ private fun CompactTop(now: Long, facts: com.hejitech.kiln.home.Facts, on: Set<F
     }
 }
 
-/** "Made by Origami" over the plugins, with Edit at its end as a quiet pill. */
+/**
+ * "Made by Origami" over the plugins, with All apps and Edit at its end as quiet pills. All apps
+ * replaced the row of plugin icons under the cards (#142): the cards already open them.
+ */
 @Composable
-private fun SectionHeader(onEdit: () -> Unit, modifier: Modifier = Modifier) {
+private fun SectionHeader(onEdit: () -> Unit, onAll: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(start = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.AutoAwesome, null, tint = K.ember, modifier = Modifier.size(15.dp))
         Text(" Made by Origami", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp, modifier = Modifier.weight(1f))
+        if (onAll != null) Row(
+            Modifier.padding(end = 8.dp).clip(CircleShape).border(1.dp, K.line, CircleShape).clickable(onClickLabel = "All apps", onClick = onAll)
+                .padding(start = 10.dp, end = 14.dp, top = 5.dp, bottom = 5.dp).testTag("home-all"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Apps, null, tint = K.dim, modifier = Modifier.size(15.dp))
+            Text(" All apps", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
         Text(
             "Edit", color = K.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(CircleShape).border(1.dp, K.line, CircleShape).clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 5.dp),
@@ -534,26 +544,6 @@ private fun NothingMade(status: RuntimeStatus, onAsk: () -> Unit) {
             else "Ask Origami for something you'll come back to: a timer, a list, a tracker. It shows up here.",
             color = K.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp),
         )
-    }
-}
-
-@Composable
-private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAll: () -> Unit, onMenu: (String) -> Unit, packed: Boolean = false) {
-    // [packed]: side by side from the left (a wide pane), not spread across it.
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = if (packed) Arrangement.spacedBy(12.dp) else Arrangement.SpaceEvenly) {
-        plugins.forEach { p ->
-            // A name under each tile (#111): emoji alone don't say which plugin is which.
-            Column(Modifier.width(64.dp).combinedClickable(onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(56.dp).paper(14.dp), contentAlignment = Alignment.Center) { PluginGlyph(p.manifest.icon, 26.sp) }
-                Text(p.manifest.name, color = K.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-        Column(Modifier.width(64.dp).clickable(onClick = onAll), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(56.dp).paper(14.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Apps, null, tint = K.dim, modifier = Modifier.size(24.dp))
-            }
-            Text("All", color = K.dim, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
-        }
     }
 }
 

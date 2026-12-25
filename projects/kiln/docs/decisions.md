@@ -1553,3 +1553,15 @@ phone) and phase 2 (an AOSP build) autonomously.*
     my battery?'"). `ThoughtGist` picks the last real sentence instead, usually the decision ("I'll
     generate the tool call for device status"): filler openers dropped, second thoughts ("Wait, …")
     and restatements skipped, tool ids written as words. Opening the row still shows it all.
+
+141. **An answered call gets out of the way.** The call's notification stayed a high-importance
+    banner after answering and sat over the call screen it opens, covering the caller. A call in
+    progress now posts on a quiet channel ("Ongoing calls": status bar and shade, no banner); only
+    ringing pops up. Answer from the notification opens the call screen and answers there:
+    Android 12 won't let a notification's receiver start an activity, so it had been answering
+    the call with no screen. A CallStyle notification must carry a full-screen intent (Android
+    refuses it otherwise); on a low-importance channel the intent neither pops up nor opens.
+
+142. **"All apps" instead of an icon row.** Home's row of plugin icons under the cards repeated
+    them: the cards already open each one. The row is gone; an "All apps" pill next to "Made by
+    Origami" (beside Edit) opens the full list, on phones and tablets alike.

@@ -65,11 +65,21 @@ class InCallActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true); setTurnScreenOn(true)
         enableEdgeToEdge()
+        answerIfAsked(intent)
         val kiln = Kiln.get(this)
         setContent {
             val mode by kiln.settings.theme.collectAsState()
             KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System) { com.hejitech.kiln.ui.ClearSystemBars(this@InCallActivity); CallScreen { finish() } }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); answerIfAsked(intent) }
+
+    /** The notification's Answer opens this screen and answers here: Android won't let a receiver open it (#141). */
+    private fun answerIfAsked(i: Intent?) {
+        if (i?.action != OrigamiInCallService.ANSWER) return
+        PhoneCalls.current()?.let { if (PhoneCalls.state(it) == android.telecom.Call.STATE_RINGING) PhoneCalls.answer(it) }
+        i.action = null
     }
 
     companion object {
