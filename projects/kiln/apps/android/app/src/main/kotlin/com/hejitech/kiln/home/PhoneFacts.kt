@@ -167,15 +167,40 @@ class PhoneFacts(private val context: Context, private val settings: HomeSetting
         if (!has(Manifest.permission.ACCESS_COARSE_LOCATION)) return Fact.NeedsPermission("Weather", Manifest.permission.ACCESS_COARSE_LOCATION, "Local weather")
         val cached = settings.weatherCache?.let { runCatching { JSONObject(it) }.getOrNull() }
         val fresh = cached != null && System.currentTimeMillis() - cached.optLong("at") < 3600_000L
+        if (!fresh && cached == null && !context.getSystemService(LocationManager::class.java).isLocationEnabled) return Fact.Empty("Weather", "Location is off")
         val w = if (fresh) cached!! else fetchWeather() ?: cached ?: return Fact.Empty("Weather", "No location yet")
-        return Fact.Shown(w.optString("place", "Here"), "${w.getInt("temp")}°", w.optString("sky"), w.optString("next"))
+        return Fact.Shown(w.optString("place").takeUnless { it.isBlank() || it == "Here" } ?: "Weather", "${w.getInt("temp")}°", w.optString("sky"), w.optString("next"))
+    }
+
+    @Volatile private var lastFixTry = 0L
+
+    /**
+     * Android keeps a last known location only once some app has asked for one, so a new phone (or
+     * a freshly flashed one) had none and Home said "No location yet" for ever (#134). Ask for one
+     * coarse fix, network first, at most every 15 minutes while there's none, waiting up to 15 s.
+     */
+    @SuppressLint("MissingPermission")
+    private fun freshFix(lm: LocationManager): android.location.Location? {
+        val now = System.currentTimeMillis()
+        if (now - lastFixTry < 15 * 60_000L) return null
+        lastFixTry = now
+        val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER)
+            .firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) } ?: return null
+        val got = java.util.concurrent.atomic.AtomicReference<android.location.Location?>()
+        val done = java.util.concurrent.CountDownLatch(1)
+        val cancel = android.os.CancellationSignal()
+        runCatching {
+            lm.getCurrentLocation(provider, cancel, java.util.concurrent.Executors.newSingleThreadExecutor()) { got.set(it); done.countDown() }
+        }.onFailure { return null }
+        if (!done.await(15, java.util.concurrent.TimeUnit.SECONDS)) cancel.cancel()
+        return got.get()
     }
 
     @SuppressLint("MissingPermission")
     private fun fetchWeather(): JSONObject? {
         val lm = context.getSystemService(LocationManager::class.java)
         val loc = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER)
-            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return null
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: freshFix(lm) ?: return null
         // Rounded to ~1 km: weather doesn't need more, and less leaves the phone.
         val lat = "%.2f".format(Locale.US, loc.latitude); val lon = "%.2f".format(Locale.US, loc.longitude)
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code" +
@@ -209,7 +234,7 @@ class PhoneFacts(private val context: Context, private val settings: HomeSetting
         val place = runCatching {
             @Suppress("DEPRECATION")
             Geocoder(context).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea }
-        }.getOrNull() ?: "Here"
+        }.getOrNull() ?: ""
         val w = JSONObject().put("at", System.currentTimeMillis()).put("temp", cur.getDouble("temperature_2m").toInt())
             .put("sky", sky(cur.getInt("weather_code"))).put("next", next).put("place", place)
         settings.weatherCache = w.toString()

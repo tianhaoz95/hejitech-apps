@@ -63,6 +63,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -174,7 +176,7 @@ fun HomeScreen(
                 // Left: the time, the phone's widgets (scrolling if they must) and the dock held at
                 // the pane's foot, so the column ends where the board does instead of trailing off.
                 Column(Modifier.width(360.dp).fillMaxHeight()) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Column(Modifier.weight(1f).fadeBottom(fade = 40.dp).verticalScroll(rememberScrollState())) {
                         Row(Modifier.fillMaxWidth().padding(top = 18.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
                             Column(Modifier.weight(1f).clickable(onClickLabel = "Alarms", onClick = onAlarms)) {
                                 Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 80.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp, lineHeight = 80.sp)
@@ -193,11 +195,11 @@ fun HomeScreen(
                     }
                     if (plugins.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { Dock(plugins.take(4), onOpenPlugin, onAll, onPluginMenu, packed = true) }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f).fillMaxHeight().fadeBottom(fade = 40.dp).verticalScroll(rememberScrollState())) {
                     SectionHeader(onEdit, Modifier.padding(top = 30.dp))
                     if (shown.isEmpty()) NothingMade(status, onAsk)
                     else PluginBoard(kiln, shown, now.longValue, (this@BoxWithConstraints.maxHeight - 150.dp).coerceIn(260.dp, 600.dp), onOpenPlugin, onPluginMenu)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(28.dp))
                 }
             }
             Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = 12.dp)) {
@@ -212,8 +214,12 @@ fun HomeScreen(
     val compactAt = with(LocalDensity.current) { 64.dp.roundToPx() }
     val compact = !wide && topHeight > 0 && scroll.value > topHeight - compactAt
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-      Box(Modifier.weight(1f).widthIn(max = 1040.dp).fillMaxWidth()) {
+    // The ask bar floats over Home's foot and what scrolls under it fades out above it, rather than
+    // being cut off at a hard line (#135).
+    var askHeight by remember { mutableIntStateOf(0) }
+    val askDp = with(LocalDensity.current) { askHeight.toDp() }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+      Box(Modifier.fillMaxSize().widthIn(max = 1040.dp).fadeBottom(under = askDp, fade = 56.dp)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (wide) 28.dp else 16.dp)) {
           Column(Modifier.onSizeChanged { topHeight = it.height }) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
@@ -237,18 +243,36 @@ fun HomeScreen(
             else if (wide) PluginGrid(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
             else Carousel(kiln, shown, now.longValue, onOpenPlugin, onPluginMenu)
             if (plugins.isNotEmpty()) Dock(plugins.take(if (wide) 8 else 4), onOpenPlugin, onAll, onPluginMenu)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp + askDp))
         }
         androidx.compose.animation.AnimatedVisibility(compact, Modifier.align(Alignment.TopCenter), enter = fadeIn() + slideInVertically { -it / 3 }, exit = fadeOut() + slideOutVertically { -it / 3 }) {
             CompactTop(now.longValue, facts, choices.fixed) { scope.launch { scroll.animateScrollTo(0) } }
         }
       }
-        Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = if (wide) 12.dp else 0.dp)) {
+        Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 760.dp).fillMaxWidth().onSizeChanged { askHeight = it.height }.padding(bottom = if (wide) 12.dp else 0.dp)) {
             AskBar(kiln, status, onAsk, onSend, onAskBounds, onSettings)
         }
     }
     }
 }
+
+/**
+ * Fades what's drawn out toward the bottom: fully gone [under] from the bottom (behind the ask bar)
+ * and fading over the [fade] above that, so scrolling content dissolves into Home's ground (#135).
+ */
+private fun Modifier.fadeBottom(under: androidx.compose.ui.unit.Dp = 0.dp, fade: androidx.compose.ui.unit.Dp) =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val h = size.height
+            if (h <= 0f) return@drawWithContent
+            val end = ((h - under.toPx()) / h).coerceIn(0.01f, 1f)
+            val start = ((h - under.toPx() - fade.toPx()) / h).coerceIn(0f, end - 0.005f)
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, start to Color.Black, end to Color.Transparent, 1f to Color.Transparent),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+            )
+        }
 
 /**
  * The phone's Home scrolled past its clock and widgets: a small clock and the widgets as mini chips,
@@ -350,8 +374,9 @@ private fun FixedWidgets(kiln: Kiln, facts: com.hejitech.kiln.home.Facts, on: Se
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         event?.let { WidgetCard(it, Icons.Outlined.Event, wide = true, modifier = Modifier.fillMaxWidth()) { tap(it) } }
-        if (small.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            small.forEach { (f, icon) -> WidgetCard(f, icon, wide = false, modifier = Modifier.weight(1f)) { tap(f) } }
+        // One height for the row: the weather's high and low line made it taller than its neighbours (#134).
+        if (small.isNotEmpty()) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            small.forEach { (f, icon) -> WidgetCard(f, icon, wide = false, modifier = Modifier.weight(1f).fillMaxHeight()) { tap(f) } }
         }
     }
 }

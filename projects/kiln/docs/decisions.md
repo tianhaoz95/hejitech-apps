@@ -1509,3 +1509,16 @@ phone) and phase 2 (an AOSP build) autonomously.*
     define, describe, compare or summarise, and what/who/why/how/when/where questions, go to the
     main model, unless they're about the phone or the person ("my", "I", battery, alarms, time,
     texts, storage…) or a sum ("what's 17 times 23?"). With no main model they still stay on the phone.
+
+134. **Weather on a new phone.** Home's weather read only Android's last known location, which exists
+    only once some app has asked for one, so a new or freshly flashed phone (the tablet, the
+    emulator) said "No location yet" for ever. With none, Origami asks for one coarse fix (network
+    first, up to 15 s, at most every 15 minutes while there's none). Location turned off says
+    "Location is off". With no place name the card is "Weather", not "Here", and the row of small
+    widgets is one height (the weather's high and low line made it taller than its neighbours).
+
+135. **The ask bar floats; Home fades under it.** Home's content stopped at a hard line above the
+    ask bar. On a phone the bar now floats over Home's foot and the content scrolls under it,
+    fading out over the 56 dp above the bar (a `DstIn` gradient mask, `fadeBottom`), with room at
+    the end to scroll everything clear of it. On a tablet both panes stop above the bar (the left
+    pane's dock would sit under it) and fade out over their last 40 dp instead of being cut.
