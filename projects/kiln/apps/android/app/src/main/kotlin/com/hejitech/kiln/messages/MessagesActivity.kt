@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +69,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
+import android.text.format.DateUtils
 import java.util.Date
 
 /**
@@ -184,9 +186,10 @@ private fun NewText(onOpen: (String) -> Unit, onCancel: () -> Unit) {
 private fun Threads(allowed: Boolean, isDefault: Boolean, onMakeDefault: () -> Unit, onOpen: (String) -> Unit) {
     val ctx = LocalContext.current
     val changes by Sms.changes.collectAsState()
-    val threads by produceState(emptyList<Thread>(), allowed, changes) {
+    val loaded by produceState<List<Thread>?>(null, allowed, changes) {
         value = if (allowed) withContext(Dispatchers.IO) { runCatching { Sms.threads(ctx) }.getOrDefault(emptyList()) } else emptyList()
     }
+    val threads = loaded.orEmpty()
     var composing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Header("Messages", onBack = null, action = if (allowed && !composing) ({
@@ -208,7 +211,7 @@ private fun Threads(allowed: Boolean, isDefault: Boolean, onMakeDefault: () -> U
             }
         }
         if (!allowed) Text("Origami needs to read your texts to show them here.", color = K.dim, modifier = Modifier.padding(20.dp))
-        else if (threads.isEmpty()) Text("No texts yet.", color = K.dim, modifier = Modifier.padding(20.dp))
+        else if (loaded?.isEmpty() == true) Text("No texts yet.", color = K.dim, modifier = Modifier.padding(20.dp))
         LazyColumn(Modifier.fillMaxSize()) {
             items(threads, key = { it.id }) { t ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(t.address) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -240,9 +243,11 @@ private fun Conversation(address: String, draft: String, onDraft: (String) -> Un
     BackHandler(onBack = onBack)
     val changes by Sms.changes.collectAsState()
     val name = remember(address) { Sms.name(ctx, address) }
-    val texts by produceState(emptyList<Text>(), address, changes) {
+    // null until read, so an empty note never flashes before a thread's texts arrive.
+    val read by produceState<List<Text>?>(null, address, changes) {
         value = withContext(Dispatchers.IO) { runCatching { Sms.thread(ctx, address) }.getOrDefault(emptyList()) }
     }
+    val texts = read.orEmpty()
     LaunchedEffect(address, texts.size) { withContext(Dispatchers.IO) { runCatching { Sms.markRead(ctx, address) } } }
     val list = rememberLazyListState()
     LaunchedEffect(texts.size) { if (texts.isNotEmpty()) list.scrollToItem(texts.size - 1) }
@@ -254,14 +259,24 @@ private fun Conversation(address: String, draft: String, onDraft: (String) -> Un
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         Header(name ?: Sms.pretty(ctx, address), if (name != null) Sms.pretty(ctx, address) else null, onBack)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(texts, key = { it.key }) { t ->
+        // A thread with nothing in it yet says so, at the foot where the first text will appear (#137).
+        if (read?.isEmpty() == true) Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.BottomCenter) {
+            Text("No texts with ${name ?: Sms.pretty(ctx, address)} yet.", color = K.faint, fontSize = 14.sp)
+        } else
+        // Held at the foot like any chat, with a heading where the day changes (#137); bubbles then
+        // carry only the time.
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = list, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
+            itemsIndexed(texts, key = { _, it -> it.key }) { i, t ->
+                if (i == 0 || dayOf(texts[i - 1].at) != dayOf(t.at)) {
+                    Text(dayHeading(ctx, t.at), color = K.faint, fontSize = 12.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = if (i == 0) 4.dp else 14.dp, bottom = 4.dp))
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (t.mine) Arrangement.End else Arrangement.Start) {
                     Column(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(18.dp)).background(if (t.mine) K.ember else K.panel).padding(horizontal = 14.dp, vertical = 9.dp)) {
                         t.images.forEach { Picture(it, Modifier.padding(bottom = 6.dp)) }
                         if (t.body.isNotEmpty()) Text(t.body, color = if (t.mine) K.bg else K.text, fontSize = 15.sp)
                         val state = when { t.failed -> " · Not sent"; t.sending -> " · Sending…"; else -> "" }
-                        Text(short(t.at) + state, color = (if (t.mine) K.bg else K.dim).copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                        Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t.at)) + state, color = (if (t.mine) K.bg else K.dim).copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
             }
@@ -302,6 +317,18 @@ private fun Conversation(address: String, draft: String, onDraft: (String) -> Un
                 Icon(Icons.AutoMirrored.Outlined.Send, "Send", tint = if (!canSend) K.faint else K.bg, modifier = Modifier.size(19.dp))
             }
         }
+    }
+}
+
+private fun dayOf(at: Long): Int = java.util.Calendar.getInstance().run { timeInMillis = at; get(java.util.Calendar.YEAR) * 1000 + get(java.util.Calendar.DAY_OF_YEAR) }
+
+/** "Today", "Yesterday", else the weekday and date. */
+private fun dayHeading(ctx: android.content.Context, at: Long): String {
+    return when {
+        DateUtils.isToday(at) -> "Today"
+        DateUtils.isToday(at + DateUtils.DAY_IN_MILLIS) -> "Yesterday"
+        else -> DateUtils.formatDateTime(ctx, at, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or
+            (if (System.currentTimeMillis() - at > 300L * DateUtils.DAY_IN_MILLIS) DateUtils.FORMAT_SHOW_YEAR else DateUtils.FORMAT_NO_YEAR))
     }
 }
 

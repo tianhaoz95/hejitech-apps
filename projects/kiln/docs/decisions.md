@@ -1528,3 +1528,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     2 d 23 h"; it now reads "Next on Monday" ("tomorrow", or a date past a week), on the card, the
     glance and the lock screen. Within a day it keeps "in 5 h 13 min". A card with one alarm also
     offers the usual start it doesn't have yet ("+ 8:30 at weekends"), one tap, as the empty card does.
+
+137. **A thread reads like a chat.** A conversation in Messages hung from the top of the screen and
+    its bubbles mixed times and dates with no day between them. Texts now sit at the foot by the
+    text box, a "Today" / "Yesterday" / date heading marks each day, and bubbles carry only the
+    time. A new thread says "No texts with 555-0199 yet." where the first text will appear; that
+    note, and the list's "No texts yet.", wait until the texts have been read, so they never flash.
