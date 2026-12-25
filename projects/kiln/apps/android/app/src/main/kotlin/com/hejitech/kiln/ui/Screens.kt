@@ -87,7 +87,7 @@ import java.util.Date
  * long press or ⋯ opens the plugin's sheet.
  */
 @Composable
-fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit, onMenu: (String) -> Unit) {
+fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit, onMenu: (String) -> Unit, onNew: () -> Unit = {}) {
     val changes by kiln.store.changes.collectAsState()
     val plugins = remember(changes) {
         kiln.store.list().filter { it.currentVersion != null }.sortedBy { it.currentVersion!!.manifest.name.lowercase() }
@@ -97,6 +97,8 @@ fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit, onMenu: (String) -> Unit
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Nothing built yet", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text("Ask the agent for something you'll come back to (a timer, a list, a tracker) and it lands here.", color = K.dim, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp).widthIn(max = 420.dp))
+            Text("Make one", color = K.onEmber, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 18.dp).clip(CircleShape).background(K.ember).clickable(onClick = onNew).padding(horizontal = 22.dp, vertical = 11.dp))
         }
         return
     }
@@ -117,11 +119,25 @@ fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit, onMenu: (String) -> Unit
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (plugins.size == 1) "1 plugin" else "${plugins.size} plugins", color = K.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("  ·  hold one for details", color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             items(plugins, key = { it.id }) { p ->
                 PluginCard(p, glances[p.id], now, compact = columns == 2 && w < 600.dp, onOpen = { onOpen(p.id) }, onMenu = { onMenu(p.id) })
+            }
+            // Making another is one tap from the list of what's been made (#139): a fresh
+            // conversation, opened on its build suggestions; the current one stays in History.
+            item(key = "new") {
+                Column(
+                    Modifier.fillMaxWidth().height(if (columns == 2 && w < 600.dp) 222.dp else 216.dp).clip(RoundedCornerShape(18.dp))
+                        .border(1.5.dp, K.line, RoundedCornerShape(18.dp)).clickable(onClick = onNew).padding(16.dp).testTag("plugin-new"),
+                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(K.ember.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                        Text("+", color = K.ember, fontSize = 26.sp, fontWeight = FontWeight.Light)
+                    }
+                    Text("New plugin", color = K.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                    Text("Describe it; Origami builds it", color = K.dim, fontSize = 12.5.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
+                }
             }
         }
     }
@@ -133,7 +149,7 @@ private fun PluginCard(p: PluginState, g: Glance?, now: Long, compact: Boolean, 
     val m = v.manifest
     val tint = pluginTint(p.id)
     Column(
-        Modifier.fillMaxWidth().height(if (compact) 206.dp else 216.dp).paper(18.dp)
+        Modifier.fillMaxWidth().height(if (compact) 222.dp else 216.dp).paper(18.dp)
             .combinedClickable(onLongClick = onMenu, onClick = onOpen).padding(start = 16.dp, top = 16.dp, end = 6.dp, bottom = 16.dp)
             .testTag("plugin-card-${p.id}"),
     ) {
@@ -157,7 +173,11 @@ private fun PluginCard(p: PluginState, g: Glance?, now: Long, compact: Boolean, 
         Spacer(Modifier.weight(1f))
         if (g != null) {
             Box(Modifier.padding(top = 10.dp, end = 10.dp).fillMaxWidth().height(1.dp).background(K.line.copy(alpha = 0.6f)))
-            Row(Modifier.padding(top = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Narrow cards put the note under the value rather than cut it short ("Next alarm · …").
+            if (compact) Column(Modifier.padding(top = 8.dp, end = 10.dp)) {
+                Text(Glances.display(g, now), color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (g.text.isNotEmpty()) Text(g.text, color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else Row(Modifier.padding(top = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(Glances.display(g, now), color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 if (g.text.isNotEmpty()) Text("  " + g.text, color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

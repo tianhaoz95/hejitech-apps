@@ -1541,3 +1541,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     (`Sms.pretty`); and while nothing is typed the space above the keypad lists the last eight
     numbers called or calling (the call log, which the phone role may read), missed ones in red,
     with who and when. A tap puts the number in, ready to call: it doesn't dial.
+
+139. **Make one from Plugins.** The list of what Origami made had no way to make another: that took
+    knowing to go back to Home and ask. A "New plugin" tile ends the grid (and a "Make one" button
+    the empty list); it starts a fresh conversation, the current one kept in History, opened on its
+    build suggestions. The "hold one for details" hint is gone (every card has its ••• menu), and
+    narrow cards put a glance's note under its value instead of cutting it short.

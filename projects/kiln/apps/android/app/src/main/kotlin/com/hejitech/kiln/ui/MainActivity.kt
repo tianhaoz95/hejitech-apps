@@ -287,7 +287,7 @@ fun Shell(
                 SystemStrip(kiln, screen.title, onBack = { screen = Screen.Home }, width = width)
                 Box(Modifier.readable(width).weight(1f)) {
                     when (screen) {
-                        Screen.Plugins -> PluginsScreen(kiln, onOpen = open, onMenu = { pluginMenu = it })
+                        Screen.Plugins -> PluginsScreen(kiln, onOpen = open, onMenu = { pluginMenu = it }, onNew = { kiln.runtime.newConversation(); sheet = true })
                         Screen.Activity -> ActivityScreen(kiln)
                         Screen.EditHome -> EditHomeScreen(kiln)
                         Screen.Home, Screen.Settings -> {}
