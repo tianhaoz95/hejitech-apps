@@ -74,7 +74,10 @@ class BrowserActions(private val context: Context, private val browser: Browser,
 
     private fun tabs() = Action(
         "browser.tabs", "The browser's open tabs.", Schema.obj(props = emptyMap()), { "browser" }, { "See the browser's tabs" },
-    ) { JsonArray(browser.tabs.value.map(::tabJson)) }
+    ) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { browser.restore() }
+        JsonArray(browser.tabs.value.map(::tabJson))
+    }
 
     private fun click() = Action(
         "browser.click", "Click an element on the page by its ref from browser.read (a link, button, checkbox, tab…).",

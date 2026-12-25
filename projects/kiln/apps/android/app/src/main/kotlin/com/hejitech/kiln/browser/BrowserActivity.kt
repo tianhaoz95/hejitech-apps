@@ -75,6 +75,7 @@ class BrowserActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        browser.restore()
         if (savedInstanceState == null) openFrom(intent)
         val kiln = Kiln.get(this)
         setContent {
@@ -83,6 +84,11 @@ class BrowserActivity : ComponentActivity() {
                 BrowserScreen(browser, onClose = { finish() })
             }
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        browser.flush()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -156,6 +162,7 @@ private fun BrowserScreen(browser: Browser, onClose: () -> Unit) {
                     factory = { ctx ->
                         (tab.web.parent as? ViewGroup)?.removeView(tab.web)
                         tab.host.baseContext = ctx
+                        browser.wake(tab)
                         tab.web.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         tab.web
                     },

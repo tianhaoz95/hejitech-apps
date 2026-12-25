@@ -116,6 +116,7 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
 dependencies {
     implementation(project(":core"))
     implementation(libs.core.ktx)
+    implementation(libs.webkit)
     implementation(libs.lifecycle.runtime.ktx)
     implementation(libs.lifecycle.process)
     implementation(libs.lifecycle.viewmodel.compose)

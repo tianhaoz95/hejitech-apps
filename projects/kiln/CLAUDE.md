@@ -299,6 +299,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   switching to `-PkilnSystem`, delete `app/build/intermediates/apk/osDebug` before building.
 - Browser (#100): touch a WebView only on the main thread (tab url/title are cached from its
   callbacks). The agent's refs come from the last `browser_read`; it must read again after acting.
+  Passkeys (#101) need a credential provider that allowlists Origami as a browser (Google Password
+  Manager by Google's approval); the plain SDK emulator has no provider. Log tag KilnBrowser.
 - Roles (#98): test phone and messages on an emulator with a modem (`adb emu sms send`, `adb emu gsm call`);
   `cmd role add-role-holder android.app.role.SMS com.hejitech.kiln 0` stands in for the person's choice. Use
   `RoleManager.isRoleHeld`, not `Telephony.Sms.getDefaultSmsPackage` (null right after a role change).

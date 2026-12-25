@@ -5,6 +5,8 @@
     <!-- One manifest for both editions (decision #98); the image's privileged permissions are in
          src/os/AndroidManifest.xml. The agent runtime talks to the model provider; plugins fetch
          only through the broker. -->
+    <!-- Passkeys in Origami's browser (#101): WebView asks Credential Manager for the page's origin, as a browser. -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

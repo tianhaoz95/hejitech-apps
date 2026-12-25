@@ -1180,3 +1180,29 @@ phone) and phase 2 (an AOSP build) autonomously.*
 
     Home's ask bar is two rows on a phone (what to ask above; +, permissions, model and mic
     below), like the conversation's composer: one row was crowded.
+
+101. **Sign-ins last and passkeys work, as in Chrome.** The browser (#100) kept cookies only while
+    it ran its tabs, and passkeys were off (WebView's default).
+
+    - Cookies are accepted, third-party ones too (Chrome's default: sign-in buttons and single
+      sign-on in another site's frame need them), and written to disk after every page and when the
+      screen pauses. Site storage (localStorage, IndexedDB) was already kept.
+    - Tabs last across restarts (`files/browser-tabs.json`: address and title); a tab's page loads
+      only when it's shown or the agent uses it.
+    - Passkeys: `WebSettingsCompat.setWebAuthenticationSupport(…, WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER)`
+      (androidx.webkit 1.14) when the WebView has `WEB_AUTHENTICATION`, and the normal permission
+      `CREDENTIAL_MANAGER_SET_ORIGIN`, so WebView asks Credential Manager for passkeys of the page's
+      own site, as a browser does. Passwords fill through Android's autofill like any app.
+    - **Limits.** Credential providers only answer browsers on their allowlist of privileged
+      apps (Android 14+): Google Password Manager needs Google to approve Origami (a request form),
+      Bitwarden and 1Password keep their own lists. Until then a passkey request finds no
+      authenticator. On the image, Origami could also be its own passkey provider. Session
+      cookies (no expiry) last only while Origami runs: WebView doesn't keep them, so a site that signs
+      in with one asks again after a restart. Google may refuse to sign in inside a WebView; Origami
+      doesn't hide that it is one.
+
+    Checked on the Android 16 emulator (Play variant): a cookie with a day's Max-Age and its tab
+    were back after a force-stop (httpbin.org/cookies showed it). WebView reported support level 2
+    (for any site); webauthn.io's Register then reached WebView's authenticator lookup, which found
+    none: the emulator's image has no Google services and no credential provider at all. A passkey
+    made end to end still needs a phone with a provider that allows Origami.

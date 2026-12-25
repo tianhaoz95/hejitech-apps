@@ -17,7 +17,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,7 +65,15 @@ class Browser(private val app: Context, private val shots: File) {
             settings.displayZoomControls = false
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+            // Like Chrome: cookies kept (sign-ins last), third-party ones too (sign-in buttons and
+            // single sign-on that live in another site's frame need them).
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            // Passkeys (#101): WebView takes WebAuthn to Credential Manager as a browser would, for any site.
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+                WebSettingsCompat.setWebAuthenticationSupport(settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER)
+                Log.i("KilnBrowser", "passkeys: support ${WebSettingsCompat.getWebAuthenticationSupport(settings)}")
+            } else Log.i("KilnBrowser", "passkeys: this WebView has no WebAuthn support")
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val u = request.url
@@ -81,6 +92,7 @@ class Browser(private val app: Context, private val shots: File) {
                 override fun onPageFinished(view: WebView, url: String) {
                     this@Tab.url = view.url ?: url; this@Tab.title = view.title.orEmpty()
                     this@Tab.loaded.complete(Unit); update()
+                    CookieManager.getInstance().flush()
                 }
                 override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) { this@Tab.url = url; update() }
             }
@@ -96,6 +108,8 @@ class Browser(private val app: Context, private val shots: File) {
         // Kept from the WebView's callbacks (main thread), so any thread can read them.
         @Volatile var url = ""
         @Volatile var title = ""
+        /** A tab brought back from the last run: its page loads the first time it's used. */
+        var pending: String? = null
 
         fun info() = TabInfo(id, url, title, progress in 1..99, progress)
     }
@@ -116,16 +130,76 @@ class Browser(private val app: Context, private val shots: File) {
 
     fun agentDriving() = System.currentTimeMillis() - agentAt.value < 4000
 
-    private fun update() { _tabs.value = all.values.map { it.info() } }
+    private fun update() { _tabs.value = all.values.map { it.info() }; save() }
 
     fun tab(id: Int?): Tab? = all[id ?: current.value ?: -1] ?: all.values.lastOrNull()
+
+    // ---- tabs last across restarts, like Chrome's (sign-ins live in the cookie store) ----
+
+    private val saved = File(app.filesDir, "browser-tabs.json")
+    private val io = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private var lastSaved = ""
+    private var restored = false
+
+    private fun save() {
+        if (!restored) return
+        val list = all.values.filter { it.url.startsWith("http") }
+        val json = kotlinx.serialization.json.buildJsonObject {
+            put("current", JsonPrimitive(list.indexOfFirst { it.id == current.value }))
+            put("tabs", kotlinx.serialization.json.JsonArray(list.map { t ->
+                kotlinx.serialization.json.buildJsonObject { put("url", JsonPrimitive(t.url)); put("title", JsonPrimitive(t.title)) }
+            }))
+        }.toString()
+        if (json == lastSaved) return
+        lastSaved = json
+        io.launch { runCatching { saved.writeText(json) } }
+    }
+
+    /** Brings back the last run's tabs (main thread), without loading them until they're used. */
+    fun restore() {
+        if (restored) return
+        restored = true
+        runCatching {
+            val o = Json.parseToJsonElement(saved.readText()).jsonObject
+            val list = (o["tabs"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+            list.forEach { e ->
+                val u = (e.jsonObject["url"] as? JsonPrimitive)?.content ?: return@forEach
+                val t = Tab(nextId++)
+                t.url = u; t.title = (e.jsonObject["title"] as? JsonPrimitive)?.content.orEmpty(); t.pending = u
+                all[t.id] = t
+            }
+            val i = (o["current"] as? JsonPrimitive)?.content?.toIntOrNull() ?: -1
+            current.value = all.values.elementAtOrNull(i)?.id ?: all.keys.lastOrNull()
+        }
+        lastSaved = ""
+        update()
+    }
+
+    /** Loads a restored tab's page the first time it's shown or used. */
+    fun wake(t: Tab) {
+        val u = t.pending ?: return
+        t.pending = null
+        t.loaded = CompletableDeferred()
+        t.web.loadUrl(u)
+    }
+
+    /** The tab the agent means, restored and loading. */
+    private suspend fun use(id: Int?): Tab = withContext(Dispatchers.Main) {
+        restore()
+        (tab(id) ?: throw IllegalStateException("no tab open: open a page first")).also { wake(it) }
+    }
+
+    /** Writes cookies to disk now (the screen going away, the app pausing). */
+    fun flush() { CookieManager.getInstance().flush() }
 
     // ---- the person and the agent alike ----
 
     suspend fun open(target: String, newTab: Boolean = false): Tab = withContext(Dispatchers.Main) {
+        restore()
         val url = toUrl(target)
         val t = if (newTab || all.isEmpty()) Tab(nextId++).also { all[it.id] = it; offscreen(it) } else tab(null)!!
         current.value = t.id
+        t.pending = null
         t.loaded = CompletableDeferred()
         t.url = url
         t.web.loadUrl(url)
@@ -177,14 +251,14 @@ class Browser(private val app: Context, private val shots: File) {
 
     suspend fun read(id: Int?, maxText: Int): JsonObject {
         checkTurn()
-        val t = tab(id) ?: throw IllegalStateException("no tab open: open a page first")
+        val t = use(id)
         settle(t, 8_000)
         return call(t, "read", JsonPrimitive(maxText)).jsonObject
     }
 
     suspend fun click(id: Int?, ref: String): JsonElement {
         checkTurn()
-        val t = tab(id) ?: throw IllegalStateException("no tab open")
+        val t = use(id)
         val r = call(t, "click", JsonPrimitive(ref))
         delay(300)
         settle(t, 10_000)
@@ -193,7 +267,7 @@ class Browser(private val app: Context, private val shots: File) {
 
     suspend fun type(id: Int?, ref: String, text: String, submit: Boolean): JsonElement {
         checkTurn()
-        val t = tab(id) ?: throw IllegalStateException("no tab open")
+        val t = use(id)
         val r = call(t, "type", JsonPrimitive(ref), JsonPrimitive(text), JsonPrimitive(submit))
         if (submit) { delay(300); settle(t, 10_000) }
         return r
@@ -201,13 +275,13 @@ class Browser(private val app: Context, private val shots: File) {
 
     suspend fun scroll(id: Int?, dir: String): JsonElement {
         checkTurn()
-        val t = tab(id) ?: throw IllegalStateException("no tab open")
+        val t = use(id)
         return call(t, "scroll", JsonPrimitive(dir))
     }
 
     suspend fun back(id: Int?): Boolean {
         checkTurn()
-        val t = tab(id) ?: throw IllegalStateException("no tab open")
+        val t = use(id)
         val went = withContext(Dispatchers.Main) { t.web.canGoBack().also { if (it) { t.loaded = CompletableDeferred(); t.web.goBack() } } }
         if (went) settle(t, 10_000)
         return went
@@ -216,7 +290,7 @@ class Browser(private val app: Context, private val shots: File) {
     /** A picture of what the tab shows now, as a JPEG in the workspace (for a model that sees images). */
     suspend fun screenshot(id: Int?): File {
         checkTurn()
-        val t = tab(id) ?: throw IllegalStateException("no tab open")
+        val t = use(id)
         return withContext(Dispatchers.Main) {
             if (t.web.width == 0) offscreen(t)
             val bm = Bitmap.createBitmap(t.web.width, t.web.height, Bitmap.Config.ARGB_8888)
