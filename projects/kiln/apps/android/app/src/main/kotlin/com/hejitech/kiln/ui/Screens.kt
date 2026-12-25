@@ -142,7 +142,7 @@ private fun PluginCard(p: PluginState, g: Glance?, now: Long, compact: Boolean, 
                 Modifier.size(if (compact) 48.dp else 56.dp).clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.14f))
                     .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Text(m.icon, fontSize = if (compact) 24.sp else 28.sp) }
+            ) { PluginGlyph(m.icon, if (compact) 24.sp else 28.sp) }
             Spacer(Modifier.weight(1f))
             Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMenu).testTag("plugin-menu-${p.id}"), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.MoreHoriz, "Details for ${m.name}", tint = K.dim, modifier = Modifier.size(20.dp))
@@ -189,7 +189,7 @@ fun PluginSheet(kiln: Kiln, id: String, onOpen: (String) -> Unit, onClose: () ->
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}.padding(18.dp).testTag("plugin-sheet"),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(cur.manifest.icon, fontSize = 30.sp)
+                PluginGlyph(cur.manifest.icon, 30.sp)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(cur.manifest.name, color = K.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     if (cur.manifest.description.isNotBlank()) Text(cur.manifest.description, color = K.dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -358,7 +358,7 @@ private fun ActivityRow(item: ActivityItem.Line, names: Map<String, com.hejitech
             // used and how often, in words (#113).
             Column(Modifier.padding(start = 16.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (m != null) Text(m.icon + " ", fontSize = 13.sp)
+                    if (m != null) PluginGlyph(m.icon, 13.sp, Modifier.padding(end = 5.dp))
                     Text(who, color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text(fmt.format(Date(e.at)), color = K.faint, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
                 }

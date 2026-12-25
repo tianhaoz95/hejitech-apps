@@ -1466,3 +1466,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     and its + floated at the window's far right edge. It now sits at the list's right edge on a wide
     screen (and 24 px from the edge on a phone). Calendar's fills the width on a tablet, so its +
     stays where it is.
+
+127. **The calendar's icon shows today.** Plugin icons are the emoji in kiln.json, and every calendar
+    emoji draws a page dated July 17, so the Calendar plugin's tile on Home said July 17 on
+    December 25. `PluginGlyph` draws any plugin icon; a calendar emoji (📅 📆 🗓️) becomes a small
+    page with today's month and day, which turns over at midnight. Every place a plugin icon is
+    drawn uses it (Home's dock and cards, Edit Home, Plugins, the plugin bar, Activity).

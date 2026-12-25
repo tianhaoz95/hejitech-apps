@@ -222,7 +222,7 @@ fun PluginSurface(kiln: Kiln, id: String, onClose: () -> Unit) {
         // On the page's own ground, so the bar and the plugin read as one screen (#112). What it may
         // use, in words; the version is in the plugin's menu and Activity, not here.
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).paper(10.dp), contentAlignment = Alignment.Center) { Text(v?.manifest?.icon ?: "◻️", fontSize = 18.sp) }
+            Box(Modifier.size(34.dp).paper(10.dp), contentAlignment = Alignment.Center) { PluginGlyph(v?.manifest?.icon ?: "◻️", 18.sp) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(v?.manifest?.name ?: id, color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

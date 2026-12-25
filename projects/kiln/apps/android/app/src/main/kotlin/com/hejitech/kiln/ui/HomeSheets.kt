@@ -225,7 +225,7 @@ fun EditHomeScreen(kiln: Kiln) {
                         val g = p.glance?.let { listOf(it.value, it.text).filter(String::isNotEmpty).joinToString(" · ") } ?: p.manifest.description
                         ToggleRow(
                             title = p.manifest.name, sub = g, on = p.id !in choices.hidden, live = p.id == liveId,
-                            tile = { Text(p.manifest.icon, fontSize = 17.sp) }, tileTint = pluginTint(p.id),
+                            tile = { PluginGlyph(p.manifest.icon, 17.sp) }, tileTint = pluginTint(p.id),
                         ) { kiln.home.setShown(p.id, it) }
                     }
                 }
@@ -367,7 +367,7 @@ private fun SketchCard(p: HomePlugin, live: Boolean, modifier: Modifier) {
             .then(if (live) Modifier.border(1.dp, K.ember.copy(alpha = 0.7f), RoundedCornerShape(5.dp)) else Modifier)
             .padding(3.dp),
     ) {
-        Text(p.manifest.icon, fontSize = if (live) 11.sp else 8.sp, modifier = Modifier.align(Alignment.TopStart))
+        PluginGlyph(p.manifest.icon, if (live) 11.sp else 8.sp, Modifier.align(Alignment.TopStart))
         if (live) Text("live", color = K.ember, fontSize = 7.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.BottomEnd))
     }
 }

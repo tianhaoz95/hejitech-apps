@@ -491,7 +491,7 @@ fun GlanceCard(p: HomePlugin, now: Long, modifier: Modifier, onLongClick: (() ->
         // The plugin's icon on a wash of its colour, then its name: the same at every size.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Text(p.manifest.icon, fontSize = 17.sp)
+                PluginGlyph(p.manifest.icon, 17.sp)
             }
             Text(p.manifest.name, color = K.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 10.dp))
             Text("↗", color = K.dim.copy(alpha = 0.7f), fontSize = 13.sp)
@@ -537,7 +537,7 @@ private fun Dock(plugins: List<HomePlugin>, onOpenPlugin: (String) -> Unit, onAl
         plugins.forEach { p ->
             // A name under each tile (#111): emoji alone don't say which plugin is which.
             Column(Modifier.width(64.dp).combinedClickable(onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(56.dp).paper(14.dp), contentAlignment = Alignment.Center) { Text(p.manifest.icon, fontSize = 26.sp) }
+                Box(Modifier.size(56.dp).paper(14.dp), contentAlignment = Alignment.Center) { PluginGlyph(p.manifest.icon, 26.sp) }
                 Text(p.manifest.name, color = K.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
         }
