@@ -59,6 +59,8 @@ interface State {
   tlView?: "list" | "days";
   /** How many rows the Days view shows; "Show more days" adds two weeks. */
   daysShown?: number;
+  /** Where the Days box is scrolled, kept across redraws (sync, the clock tick). */
+  daysScroll?: number;
 }
 
 let state: State | null = null;
@@ -210,6 +212,7 @@ function ageText(c: Child): string | null {
 
 function chooseChild(s: State, id: string) {
   s.target = id;
+  s.daysScroll = 0;
   localStorage.setItem(CHILD_KEY, id);
   draw();
 }
@@ -765,6 +768,7 @@ const viewSwitch = (s: State, extra?: Node) => el("div", { class: "tl-bar" }, el
   ...([["list", "List"], ["days", "Days"]] as const).map(([v, lbl]) => el("button", {
     type: "button", class: "seg", "aria-pressed": String((s.tlView ?? "list") === v), onclick: async () => {
       s.tlView = v;
+      s.daysScroll = 0;
       const need = (s.daysShown ?? 21) + 1;
       if (v === "days" && need > s.loadedDays) {
         root.append(spinner());
@@ -819,12 +823,14 @@ function daysView(s: State): (Node | string)[] {
           isToday ? el("span", { class: "rh-now", style: `left: ${pct(Math.min(1, (now - r.day) / DAY))}` }) : null));
     });
   };
-  const list = el("div", { class: "dv" },
+  // A fixed-height box with its own scroll: opens on today, down for earlier days, up back to today.
+  const list = el("div", { class: "dv dv-box", tabindex: "0", "aria-label": t("Days") },
     el("div", { class: "dv-head", "aria-hidden": "true" },
       el("span", { class: "dv-month" }, new Date(now).toLocaleDateString(locale(), { month: "short", year: "numeric" })),
       el("div", { class: "dv-hours" }, ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => el("span", { style: `left: ${pct(h / 24)}` }, hour(h))))),
     ...rowsFor(0, count));
   const end = el("p", { class: "dv-end muted small" }, count >= limit ? endText() : t("Loading earlier days…"));
+  list.append(end);
   function endText() {
     return Number.isFinite(born) && count >= limit
       ? t("Born {date}", { date: new Date(born).toLocaleDateString(locale(), { month: "short", day: "numeric", year: "numeric" }) })
@@ -841,18 +847,28 @@ function daysView(s: State): (Node | string)[] {
       s.loadedDays = want;
     }
     if (!end.isConnected) return;
-    list.append(...rowsFor(count, next));
+    end.before(...rowsFor(count, next));
     count = s.daysShown = next;
     end.textContent = count >= limit ? endText() : t("Loading earlier days…");
     busy = false;
-    // Still on screen (a tall window): keep going.
-    if (count < limit && end.getBoundingClientRect().top < innerHeight + 800) void more();
+    // Still in view (a tall box): keep going.
+    if (count < limit && end.getBoundingClientRect().top < list.getBoundingClientRect().bottom + 600) void more();
   };
   new IntersectionObserver((entries, io) => {
     if (!end.isConnected) return io.disconnect();
     if (entries.some((e) => e.isIntersecting)) void more();
-  }, { rootMargin: "0px 0px 800px 0px" }).observe(end);
-  return [viewSwitch(s), list, end];
+  }, { root: list, rootMargin: "0px 0px 600px 0px" }).observe(end);
+  // Size the box to the space between the List | Days row and the tab bar.
+  const fit = () => {
+    if (!list.isConnected) return removeEventListener("resize", fit);
+    const bar = document.querySelector<HTMLElement>(".tabbar");
+    const bottom = bar ? bar.getBoundingClientRect().top - 12 : innerHeight - 16;
+    list.style.height = `${Math.max(280, Math.round(bottom - list.getBoundingClientRect().top))}px`;
+  };
+  list.addEventListener("scroll", () => { s.daysScroll = list.scrollTop; }, { passive: true });
+  requestAnimationFrame(() => { fit(); if (s.daysScroll) list.scrollTop = s.daysScroll; });
+  addEventListener("resize", fit);
+  return [viewSwitch(s), list];
 }
 
 function timelineView(s: State, dAll: Derived): (Node | string)[] {
