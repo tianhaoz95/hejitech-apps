@@ -181,6 +181,8 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 ThemeMode.entries.forEach { m -> ThemePreview(m, theme == m.name, Modifier.weight(1f, fill = false).widthIn(max = 220.dp)) { kiln.settings.setTheme(m.name) } }
             }
+            Divider()
+            SizeRow()
         }
     }
     val phone: @Composable () -> Unit = {
@@ -824,4 +826,34 @@ private fun SkillsSheet(kiln: Kiln, onClose: () -> Unit) {
         "Done", color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier.padding(top = 14.dp).fillMaxWidth().clip(CircleShape).background(K.panel).clickable(onClick = onClose).padding(vertical = 13.dp),
     )
+}
+
+/** Settings → Look → Size: drag to preview the number, let go to apply (the screen re-lays out). */
+@Composable
+private fun SizeRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val applied by UiScale.value.collectAsState()
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shown = dragging ?: applied
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Size", color = K.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text("${Math.round(shown * 100)}%", color = K.dim, fontSize = 15.sp)
+            if (applied != 1f) Text("Reset", color = K.ember, fontSize = 15.sp,
+                modifier = Modifier.padding(start = 14.dp).clickable { dragging = null; UiScale.set(ctx, 1f) })
+        }
+        Text("Smaller fits more on each screen.", color = K.faint, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Text("A", color = K.dim, fontSize = 13.sp)
+            androidx.compose.material3.Slider(
+                value = shown, onValueChange = { dragging = it },
+                onValueChangeFinished = { dragging?.let { UiScale.set(ctx, it) }; dragging = null },
+                valueRange = UiScale.MIN..UiScale.MAX, steps = 7,
+                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = K.ember, activeTrackColor = K.ember, inactiveTrackColor = K.line,
+                    activeTickColor = K.bg.copy(alpha = 0.6f), inactiveTickColor = K.dim.copy(alpha = 0.5f)),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+            )
+            Text("A", color = K.dim, fontSize = 19.sp)
+        }
+    }
 }

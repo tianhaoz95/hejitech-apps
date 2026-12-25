@@ -121,6 +121,8 @@ class Surfaces(
             mediaPlaybackRequiresUserGesture = true
             setSupportMultipleWindows(false)
             javaScriptCanOpenWindowsAutomatically = false
+            // Settings → Look → Size reaches plugin pages as their text size.
+            textZoom = Math.round(com.hejitech.kiln.ui.UiScale.load(context) * 100)
         }
         web.setBackgroundColor(com.hejitech.kiln.ui.K.bg.toArgb())
         web.addJavascriptInterface(Bridge(web, target, caller, onClose, report), "KilnNative")

@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +73,7 @@ object K {
 }
 
 @Composable
-fun KilnTheme(mode: ThemeMode, onPalette: (Palette) -> Unit = {}, content: @Composable () -> Unit) {
+fun KilnTheme(mode: ThemeMode, onPalette: (Palette) -> Unit = {}, scaled: Boolean = true, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.System -> isSystemInDarkTheme()
         ThemeMode.Light -> false
@@ -94,5 +95,13 @@ fun KilnTheme(mode: ThemeMode, onPalette: (Palette) -> Unit = {}, content: @Comp
             secondary = p.dim, error = p.bad,
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    // Settings → Look → Size: the whole shell drawn larger or smaller (the keyboard keeps its own size).
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { UiScale.load(ctx) }
+    val scale by UiScale.value.collectAsState()
+    val base = androidx.compose.ui.platform.LocalDensity.current
+    if (!scaled || scale == 1f) MaterialTheme(colorScheme = scheme, content = content)
+    else androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * scale, base.fontScale),
+    ) { MaterialTheme(colorScheme = scheme, content = content) }
 }

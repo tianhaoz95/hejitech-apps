@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 fun KeyboardUi(kb: OrigamiKeyboard) {
     val app = kb.application as KilnApp
     val mode = if (app.ready) app.kiln.settings.theme.collectAsState().value else DirectBoot.theme(kb)
-    KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System) {
+    KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System, scaled = false) {
         // The strip under the keys (Android's back and switch buttons for a keyboard) on the same paper.
         val bg = K.bg
         val dark = K.palette.dark

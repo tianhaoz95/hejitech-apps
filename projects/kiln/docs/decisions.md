@@ -1288,3 +1288,12 @@ phone) and phase 2 (an AOSP build) autonomously.*
       is likely that WebView build. To check on the Yoga Tab's image.
     - Asking Google to allowlist Origami in Google Password Manager is still open: it's a form
       sent to Google, the owner's call.
+
+105. **A size slider.** Settings → Look → Size, 80% to 120% in steps of 5%: smaller fits more on each
+    screen, larger is easier to read. One setting scales the shell's density in `KilnTheme`
+    (`ui/UiScale`), so Home's widgets, glances, cards, sheets, Settings, messages, calls, the
+    browser's frame and the lock screen all follow; it applies when the slider is let go, not while
+    dragging (the slider would move under the finger). Plugin pages follow through WebView's text
+    zoom (their layout is the plugin's own). Origami Keyboard keeps its size: key size is about
+    fingers, not content. Kept in device-protected storage so the lock screen reads it before the
+    first unlock (#46). Separate from Android's own display and font size, which still apply under it.
