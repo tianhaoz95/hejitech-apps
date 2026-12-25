@@ -32,3 +32,4 @@
 [data-surface=card] .head .o-sub { grid-column: 1; grid-row: 2; }
 [data-surface=card] .head .new { grid-column: 2; grid-row: 1 / span 2; }
 [data-surface=card] .head { padding-right: 40px; }
+[data-surface=card] .quick-row { flex-wrap: wrap; gap: 8px; }

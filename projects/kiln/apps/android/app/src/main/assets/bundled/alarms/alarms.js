@@ -49,7 +49,16 @@
       document.querySelector('.head').append(b);
     }
     if (!alarms.length) {
-      $('list').replaceChildren(el('div', 'o-faint', onCard ? 'No alarms yet.' : 'No alarms. Tap + or ask Origami, "wake me at 7 on weekdays".'));
+      if (!onCard) { $('list').replaceChildren(el('div', 'o-faint', 'No alarms. Tap + or ask Origami, "wake me at 7 on weekdays".')); return; }
+      // An empty card offers the usual start in one tap (#121); anything else is "+ New".
+      const quick = (label, time, days) => {
+        const b = el('button', 'o-chip quick', label);
+        b.onclick = async () => { b.disabled = true; try { await kiln.alarms.set({ time, days, label: '' }); } catch (e) { b.disabled = false; } load(); };
+        return b;
+      };
+      const row = el('div', 'o-row quick-row');
+      row.append(quick('7:00 on weekdays', '07:00', ['mon', 'tue', 'wed', 'thu', 'fri']), quick('8:30 at weekends', '08:30', ['sat', 'sun']));
+      $('list').replaceChildren(el('div', 'o-faint', 'No alarms yet.'), row);
       return;
     }
     const shown = onCard ? [...alarms].sort((a, b) => (b.enabled - a.enabled) || ((a.next || '~') < (b.next || '~') ? -1 : 1)).slice(0, 2) : alarms;

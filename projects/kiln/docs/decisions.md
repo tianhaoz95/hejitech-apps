@@ -1423,3 +1423,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
     with "run this" beside each. Now each is "Version 3" with when it was made ("Today, 11:01 PM"),
     marked "In use" or "Go back to this" (a real touch target). Only the newest three show, with
     "Show N older": built-in plugins gain a version each time Origami updates them (#110).
+
+121. **An empty Alarms card offers a start.** On a new phone the Alarms card was a large box saying
+    "No alarms yet." It now offers the two usual alarms as chips, "7:00 on weekdays" and "8:30 at
+    weekends", each set with one tap (shown as soon as it's set, and changed or removed like any
+    other); anything else is "+ New" or asking Origami.
