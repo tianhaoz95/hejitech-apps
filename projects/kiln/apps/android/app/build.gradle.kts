@@ -39,12 +39,23 @@ android {
     // testing) has none (bundletool --local-testing serves the packs).
     assetPacks += listOf(":phonemodel", ":voicemodels")
 
+    // The Play upload key (~/Credentials/kiln/android-upload.env, GitHub secrets in CI) when it's set;
+    // otherwise release builds are signed with the debug key, for sideloading.
+    val uploadKey = System.getenv("KILN_ANDROID_KEYSTORE")?.takeIf { it.isNotBlank() && file(it).exists() }
+    signingConfigs {
+        if (uploadKey != null) create("upload") {
+            storeFile = file(uploadKey)
+            storePassword = System.getenv("KILN_ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KILN_ANDROID_KEY_ALIAS") ?: "upload"
+            keyPassword = System.getenv("KILN_ANDROID_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // No upload key yet: release builds are signed with the debug key for sideloading.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (uploadKey != null) "upload" else "debug")
         }
     }
 

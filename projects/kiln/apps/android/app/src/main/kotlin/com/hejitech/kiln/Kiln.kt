@@ -226,6 +226,11 @@ class KilnApp : Application() {
         val kiln = started
         runCatching { startForegroundService(Intent(this, AgentService::class.java)) }
         kiln.runtime.start()
+        // The Play edition's models come in asset packs after install (decision #98): when one lands,
+        // start the on-phone model (a no-op on the os edition, whose models are always there).
+        EditionModels.fetch(this) {
+            if (kiln.phoneModel.bundled) kiln.phoneModel.start { kiln.runtime.warmQuickLane() }
+        }
         // What the lock screen needs before the next first unlock, kept where it can be read then.
         // The shade and Settings in Origami's colours, and its Light/Dark for the whole OS (#49).
         com.hejitech.kiln.home.SystemLook.applyPalette(this)
