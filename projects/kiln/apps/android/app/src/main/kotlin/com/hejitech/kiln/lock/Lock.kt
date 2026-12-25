@@ -102,7 +102,10 @@ class Lock(
             val pct = b.value.removeSuffix("%").toIntOrNull() ?: 100
             out += LockSource("fact:battery", "bolt", "Battery", b.value, b.sub, urgent = pct <= 15 && !b.sub.startsWith("Charging"))
         }
+        // Origami's own Alarms and Calendar views publish what the facts above already say (#119).
+        val said = buildSet { if (f.alarm != null) add("alarms"); if (f.event is Fact.Shown) add("calendar") }
         for (p in store.list()) {
+            if (p.id in said) continue
             val v = p.currentVersion ?: continue
             val g = store.glance(p.id) ?: continue
             val running = g.until != null && g.until!! > now

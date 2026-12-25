@@ -1408,3 +1408,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
 118. **Calendar opens drawn.** Until its events arrived the Calendar showed "Month", an empty grid card
     and a bare "Today". It now draws the month at once and fills in the events when they come;
     "Nothing planned" waits until they have loaded, so it never flashes on a day that has plans.
+
+119. **The lock screen says each thing once.** With Alarms and Calendar on every phone (#109), their
+    glances repeated what the lock screen's own facts already show: "Alarm 7:00 AM" and, below it,
+    "Alarms 7:00 AM". The lock screen leaves out the Alarms glance while there is a next alarm, and
+    the Calendar glance while the next-event fact shows; with nothing planned, Calendar's "Free"
+    still stands. The freed place goes to the next source (Reminders).
