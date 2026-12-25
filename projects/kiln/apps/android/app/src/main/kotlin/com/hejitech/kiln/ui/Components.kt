@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -216,17 +217,21 @@ fun PluginSurface(kiln: Kiln, id: String, onClose: () -> Unit) {
     val state = remember(id) { kiln.store.state(id) }
     val v = state?.currentVersion
     Column(Modifier.fillMaxSize().background(K.bg).padding(top = 0.dp)) {
-        Row(Modifier.fillMaxWidth().background(K.panel).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(v?.manifest?.icon ?: "◻️", fontSize = 18.sp)
-            Spacer(Modifier.width(8.dp))
+        // On the page's own ground, so the bar and the plugin read as one screen (#112). What it may
+        // use, in words; the version is in the plugin's menu and Activity, not here.
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).paper(10.dp), contentAlignment = Alignment.Center) { Text(v?.manifest?.icon ?: "◻️", fontSize = 18.sp) }
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(v?.manifest?.name ?: id, color = K.text, fontWeight = FontWeight.SemiBold)
+                Text(v?.manifest?.name ?: id, color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "v${v?.version ?: "-"} · " + (v?.approved?.joinToString(" · ") { com.hejitech.kiln.core.caps.Capabilities.label(it) }.takeUnless { it.isNullOrBlank() } ?: "no access"),
-                    style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    v?.approved?.map { com.hejitech.kiln.core.caps.Capabilities.label(it) }?.distinct()?.joinToString(" · ").takeUnless { it.isNullOrBlank() } ?: "No access to your phone or data",
+                    color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text("✕", color = K.dim, fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onClose).padding(8.dp))
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Close", onClick = onClose), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Close, "Close", tint = K.dim, modifier = Modifier.size(22.dp))
+            }
         }
         if (v == null) Text("This plugin isn't installed.", color = K.dim, modifier = Modifier.padding(20.dp))
         else {

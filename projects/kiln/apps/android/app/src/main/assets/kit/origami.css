@@ -68,6 +68,7 @@ body {
 /* ---- Type ---- */
 .o-title { font-size: 28px; font-weight: 600; letter-spacing: -0.4px; line-height: 1.15; }
 .o-sub, .o-dim { color: var(--o-dim); font-size: 14px; }
+.o-sub:empty { display: none; }
 .o-faint { color: var(--o-faint); font-size: 13px; }
 .o-label { /* a section's name, like "Made by Origami" on Home */
   display: flex; align-items: center; gap: 6px;

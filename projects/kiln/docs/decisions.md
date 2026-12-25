@@ -1360,3 +1360,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
     were emoji only, so two plugins with similar icons couldn't be told apart: each has its name
     under it, and the last tile is "All". The spacing around the carousel shrank a little so the
     dock still fits above the ask bar on a phone.
+
+112. **A plugin's screen is one screen.** Its bar above the plugin was a white strip in a different
+    colour from the page, with "v2 · Reminders · Edit reminders" in code type: a version number and
+    capability names written for a developer. The bar now sits on the page's own ground: the icon on
+    a small paper tile, the name, what it may use in plain words (or "No access to your phone or
+    data"), and a 44 dp close button. The version is still in the plugin's menu and in Activity.
+    The kit hides an empty `.o-sub`, which left a gap in pages that fill it in later.

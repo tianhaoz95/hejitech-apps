@@ -657,7 +657,7 @@ private fun PhotoThumb(file: java.io.File, size: androidx.compose.ui.unit.Dp) {
 @Composable
 private fun Welcome(status: RuntimeStatus, onPick: (String) -> Unit) {
     val examples = listOf(
-        "⏲" to "Build me a tea timer with a 4 minute preset",
+        "🍵" to "Build me a tea timer with a 4 minute preset",
         "🔋" to "How's my battery?",
         "🛒" to "Make a grocery list I can check off",
         "🔦" to "Turn on the flashlight",
