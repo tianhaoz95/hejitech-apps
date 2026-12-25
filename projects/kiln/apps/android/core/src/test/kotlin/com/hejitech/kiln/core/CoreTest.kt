@@ -24,6 +24,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -238,5 +240,28 @@ class CoreTest {
         org.junit.Assert.assertEquals(listOf("fact:battery", "glance:alarms"), stack.items.map { it.source.ref })
         org.junit.Assert.assertEquals(com.hejitech.kiln.core.lock.LockSize.Row, stack.items[1].size)
         org.junit.Assert.assertTrue(com.hejitech.kiln.core.plugins.Glances.parse("""{"value":"Free","quiet":true}""", 0)!!.quiet)
+    }
+
+    @org.junit.Test
+    fun aResponseNeverOvertakesTheUpdatesBeforeIt() = kotlinx.coroutines.runBlocking {
+        val seen = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val toPeer = java.io.PipedOutputStream(); val fromUs = java.io.PipedInputStream(toPeer)
+        val peerOut = java.io.PipedOutputStream(); val ourIn = java.io.PipedInputStream(peerOut)
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        val rpc = com.hejitech.kiln.core.acp.JsonRpcConnection(ourIn, toPeer, scope, { _, _ -> kotlinx.serialization.json.JsonNull }, { _, p ->
+            kotlinx.coroutines.delay(20); seen += p["n"].toString()
+        })
+        rpc.start()
+        val peer = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val line = java.io.BufferedReader(java.io.InputStreamReader(fromUs)).readLine()
+            val id = com.hejitech.kiln.core.acp.KilnJson.parseToJsonElement(line).jsonObject["id"]
+            val out = StringBuilder()
+            for (n in 1..5) out.append("""{"jsonrpc":"2.0","method":"session/update","params":{"n":$n}}""").append('\n')
+            out.append("""{"jsonrpc":"2.0","id":$id,"result":{}}""").append('\n')
+            peerOut.write(out.toString().toByteArray()); peerOut.flush()
+        }
+        rpc.request("session/prompt", kotlinx.serialization.json.JsonObject(emptyMap()))
+        org.junit.Assert.assertEquals(listOf("1", "2", "3", "4", "5"), seen.toList())
+        peer.cancel(); scope.cancel()
     }
 }

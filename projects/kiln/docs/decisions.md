@@ -1435,3 +1435,14 @@ phone) and phase 2 (an AOSP build) autonomously.*
     plugins do when there's no alarm, no event coming up or nothing due. The lock screen puts quiet
     items after everything else and draws them only as rows (a pin still wins), and the composer
     sees them marked "[nothing on]". A running countdown is never quiet.
+
+123. **The conversation in words, and one answer per question.** Tool rows named the tool's code
+    ("phone device status"); a phone tool now reads as the audit log says it ("Read device status",
+    `Broker.describeTool`), Origami's other tools have plain names ("Install plugin"), and the rest
+    start with a capital. The status line no longer says "on-phone model" when the picker beside it
+    already does. And a real bug: the JSON-RPC client handled each notification in its own
+    coroutine while a response completed at once, so a turn's last message could land after
+    `session/prompt` returned. The runtime then saw a turn that "stopped after thinking", nudged
+    the model, and the person got the answer twice. Notifications and responses now go through one
+    queue in the order they arrived (requests from dsh still run apart: an approval can wait
+    minutes), which also keeps two updates from ever running out of order.

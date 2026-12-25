@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -51,7 +52,16 @@ class JsonRpcConnection(
     private val writeLock = Mutex()
     private var readJob: Job? = null
 
+    /**
+     * Notifications and responses, in the order they arrived (#123). A turn's last update must be
+     * handled before its `session/prompt` response completes, or the caller sees the turn end
+     * without its answer; and two updates must never run out of order. Requests from the peer
+     * don't wait here: an approval can take minutes.
+     */
+    private val inbox = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
     fun start() {
+        scope.launch { for (job in inbox) job() }
         readJob = scope.launch(Dispatchers.IO) {
             var failure: Throwable? = null
             try {
@@ -67,6 +77,7 @@ class JsonRpcConnection(
             val closed = RpcError(-32000, "connection closed")
             pending.values.forEach { it.completeExceptionally(failure ?: closed) }
             pending.clear()
+            inbox.close()
             onClosed(failure)
         }
     }
@@ -78,34 +89,36 @@ class JsonRpcConnection(
             val key = (id as? JsonPrimitive)?.longOrNull ?: return
             val waiter = pending.remove(key) ?: return
             val error = msg["error"] as? JsonObject
-            if (error != null) {
-                waiter.completeExceptionally(
-                    RpcError(
-                        error["code"]?.jsonPrimitive?.int ?: -32603,
-                        error["message"]?.jsonPrimitive?.contentOrNull ?: "error",
-                        error["data"],
-                    ),
-                )
-            } else {
-                waiter.complete(msg["result"] ?: JsonNull)
+            inbox.trySend {
+                if (error != null) {
+                    waiter.completeExceptionally(
+                        RpcError(
+                            error["code"]?.jsonPrimitive?.int ?: -32603,
+                            error["message"]?.jsonPrimitive?.contentOrNull ?: "error",
+                            error["data"],
+                        ),
+                    )
+                } else {
+                    waiter.complete(msg["result"] ?: JsonNull)
+                }
             }
             return
         }
         val params = msg["params"] as? JsonObject ?: JsonObject(emptyMap())
+        if (id == null || id is JsonNull) {
+            inbox.trySend { runCatching { onNotification(method, params) } }
+            return
+        }
         scope.launch {
-            if (id == null || id is JsonNull) {
-                runCatching { onNotification(method, params) }
-            } else {
-                val reply = try {
-                    val result = onRequest(method, params)
-                    buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", result) }
-                } catch (e: RpcError) {
-                    errorReply(id, e.code, e.message)
-                } catch (t: Throwable) {
-                    errorReply(id, -32603, t.message ?: t.toString())
-                }
-                write(reply)
+            val reply = try {
+                val result = onRequest(method, params)
+                buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", result) }
+            } catch (e: RpcError) {
+                errorReply(id, e.code, e.message)
+            } catch (t: Throwable) {
+                errorReply(id, -32603, t.message ?: t.toString())
             }
+            write(reply)
         }
     }
 

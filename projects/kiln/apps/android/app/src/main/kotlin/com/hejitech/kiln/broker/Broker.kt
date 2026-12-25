@@ -50,6 +50,17 @@ class Broker(
     /** The actions this phone allows now: the agent's phone_* tools (decision #98). */
     fun available(): Collection<Action> = actions.values.filter { unavailable(it.name) == null }
 
+    /**
+     * A phone tool call in words, as the audit log says it ("Read device status"), for the
+     * conversation's tool rows (#123). Null for anything that isn't one of the broker's tools.
+     */
+    fun describeTool(tool: String, input: String?): String? {
+        val name = tool.substringAfterLast("__").removePrefix("phone_").takeIf { it != tool.substringAfterLast("__") } ?: return null
+        val a = actions.values.firstOrNull { it.name.replace('.', '_') == name } ?: return null
+        val args = input?.let { runCatching { com.hejitech.kiln.core.acp.KilnJson.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: JsonObject(emptyMap())
+        return runCatching { a.describe(args) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     suspend fun invoke(caller: Caller, name: String, args: JsonObject): JsonElement {
         val action = actions[name] ?: throw BrokerException("no such action: $name")
         unavailable(name)?.let { throw BrokerException(it) }

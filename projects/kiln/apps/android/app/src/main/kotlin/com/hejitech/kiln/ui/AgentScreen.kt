@@ -172,7 +172,7 @@ private fun TimelineItem(kiln: Kiln, item: Item, onOpenPlugin: (String) -> Unit,
             if (done && item.text.isNotBlank()) ReadAloudButton(kiln, item.key, item.text)
         }
         is Item.Thought -> Thought(item.text)
-        is Item.Tool -> ToolRow(item)
+        is Item.Tool -> ToolRow(item, kiln.broker.describeTool(item.title, item.input))
         is Item.Surface -> SurfaceCard(kiln, item, onOpenPlugin)
         is Item.Plan -> PlanCard(item)
         is Item.Notice -> NoticeRow(item)
@@ -372,7 +372,7 @@ private fun ToolStatus(status: String) {
  * output. A failure shows its first line under it without opening.
  */
 @Composable
-private fun ToolRow(t: Item.Tool) {
+private fun ToolRow(t: Item.Tool, said: String? = null) {
     var open by rememberSaveable(t.key) { mutableStateOf(false) }
     val failed = t.status == "failed"
     val edge = when { failed -> K.bad.copy(alpha = 0.35f); t.status != "completed" -> K.ember.copy(alpha = 0.35f); else -> K.line }
@@ -383,9 +383,12 @@ private fun ToolRow(t: Item.Tool) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ToolStatus(t.status)
             Spacer(Modifier.width(10.dp))
-            Text(prettyTool(t.title), color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
-            Spacer(Modifier.width(8.dp))
-            Text(gist(t.input), style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // In words where Origami knows the tool (#123): "Read device status", not "phone device status".
+            Text(said ?: prettyTool(t.title), color = K.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (said != null) Modifier.weight(1f) else Modifier)
+            if (said == null) {
+                Spacer(Modifier.width(8.dp))
+                Text(gist(t.input), style = K.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            }
             if (t.input != null || t.output != null) Chevron(open)
         }
         if (!open && failed && t.output != null) {
@@ -416,7 +419,22 @@ private fun Detail(label: String, text: String, error: Boolean = false) {
 }
 
 /** `mcp__kiln__phone_location_get` → `phone location get`; dsh's own tools keep their names. */
-fun prettyTool(title: String): String = title.substringAfterLast("__").replace('_', ' ')
+fun prettyTool(title: String): String {
+    val t = title.substringAfterLast("__")
+    TOOL_NAMES[t]?.let { return it }
+    return t.replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+/** Origami's own tools that aren't phone actions, in words (#123). */
+private val TOOL_NAMES = mapOf(
+    "plugin_install" to "Install plugin", "plugin_open" to "Open plugin", "plugin_list" to "List plugins",
+    "plugin_rollback" to "Go back a version", "plugin_remove" to "Remove plugin", "plugin_reset" to "Reset plugin",
+    "present" to "Show", "terminal_run" to "Run in terminal", "terminal_copy_in" to "Copy into terminal",
+    "terminal_copy_out" to "Copy from terminal", "terminal_reset" to "Reset terminal",
+    "call_transcript" to "Listen to the call", "call_stop" to "Stop listening", "call_say" to "Say on the call",
+    "call_keys" to "Press keys", "call_hang_up" to "Hang up", "call_continue" to "Keep the call going",
+    "lock_compose" to "Arrange the lock screen", "hand_off" to "Hand off to the main model",
+)
 
 fun gist(input: String?): String = com.hejitech.kiln.core.timeline.ToolGist.of(input)
 
@@ -441,7 +459,8 @@ private fun SurfaceCard(kiln: Kiln, s: Item.Surface, onOpenPlugin: (String) -> U
 
 /** The on-phone model's part in the status line: what it says, and whether that's a problem. */
 private fun phoneLabel(p: PhoneModelStatus, model: String?): Pair<String, Boolean>? = when (p) {
-    PhoneModelStatus.Ready -> (if (model?.contains("on this phone") == true) "on-phone model" else "⚡ quick actions on-device") to false
+    // The picker already says "On-phone" when it's the main model (#123).
+    PhoneModelStatus.Ready -> if (model?.contains("on this phone") == true) null else "⚡ quick actions on-device" to false
     PhoneModelStatus.Starting, PhoneModelStatus.Warming -> "on-phone model loading…" to false
     is PhoneModelStatus.Failed -> "on-phone model failed" to true
     else -> null
