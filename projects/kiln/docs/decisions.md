@@ -1458,3 +1458,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
 125. **Plugins' title lines up with its cards.** On a tablet the Plugins screen's back arrow and
     title sat at 1160 dp while its grid caps itself at 960 dp, so the title stood left of the
     cards. Both use 960 dp now.
+
+126. **Alarms' + by its list.** On a tablet the Alarms page's list is a 720 px column in the middle
+    and its + floated at the window's far right edge. It now sits at the list's right edge on a wide
+    screen (and 24 px from the edge on a phone). Calendar's fills the width on a tablet, so its +
+    stays where it is.

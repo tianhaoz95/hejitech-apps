@@ -10,7 +10,8 @@
 .alarm .d { font-size: 14px; color: var(--o-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alarm.off .t, .alarm.off .t small { color: var(--o-faint); }
 .alarm .o-switch { flex: none; }
-.add { position: fixed; right: 24px; bottom: 24px; font-size: 30px; }
+/* At the list's right edge on a wide screen, not the window's (#126). */
+.add { position: fixed; right: max(24px, calc((100% - 720px) / 2)); bottom: 24px; font-size: 30px; }
 .sheet-shade { position: fixed; inset: 0; background: color-mix(in srgb, var(--o-text) 35%, transparent); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
 .sheet-shade[hidden] { display: none; }
 .sheet { width: 100%; max-width: 560px; background: var(--o-bg); border-radius: var(--o-radius-lg) var(--o-radius-lg) 0 0; padding: 20px; max-height: 92%; overflow: auto; }
