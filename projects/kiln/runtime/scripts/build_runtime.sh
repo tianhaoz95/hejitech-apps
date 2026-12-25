@@ -24,18 +24,15 @@ case "$(uname -s)" in Darwin) HOST=darwin-x86_64 ;; *) HOST=linux-x86_64 ;; esac
 CC=$NDK/toolchains/llvm/prebuilt/$HOST/bin/clang
 [[ -x "$CC" ]] || { echo "!! Android NDK not found (set ANDROID_NDK_HOME)" >&2; exit 1; }
 
+source "$(dirname "${BASH_SOURCE[0]}")/termux_fetch.sh"
 echo "== Node for Android (Termux packages, checked against node.lock)"
 grep -v '^#' node.lock | while read -r name file sha; do
   [[ -z "$name" ]] && continue
-  deb=$CACHE/debs/$(basename "$file")
-  [[ -f "$deb" ]] || curl -sfL --retry 3 -o "$deb" "https://packages.termux.dev/apt/termux-main/$file"
-  echo "$sha  $deb" | shasum -a 256 -c - >/dev/null || { echo "!! checksum mismatch: $deb" >&2; rm -f "$deb"; exit 1; }
+  termux_fetch "$file" "$CACHE/debs/$(basename "$file")" "$sha"
 done
 grep -v '^#' phone-model.lock | while read -r kind name file sha _; do
   [[ "$kind" == deb ]] || continue
-  deb=$CACHE/debs/$(basename "$file")
-  [[ -f "$deb" ]] || curl -sfL --retry 3 -o "$deb" "https://packages.termux.dev/apt/termux-main/$file"
-  echo "$sha  $deb" | shasum -a 256 -c - >/dev/null || { echo "!! checksum mismatch: $deb" >&2; rm -f "$deb"; exit 1; }
+  termux_fetch "$file" "$CACHE/debs/$(basename "$file")" "$sha"
 done
 X=$CACHE/termux; rm -rf "$X"; mkdir -p "$X"
 # A .deb is an ar archive: macOS's bsdtar reads it, GNU tar doesn't; GNU ar reads it, macOS's ar doesn't.

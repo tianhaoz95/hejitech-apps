@@ -12,6 +12,7 @@ T=$RT/../apps/android/terminal/src/main
 CACHE=$RT/.cache
 mkdir -p "$CACHE/terminal" "$T/jniLibs/arm64-v8a" "$T/assets"
 
+source "$(dirname "${BASH_SOURCE[0]}")/termux_fetch.sh"
 fetch() { # url out sha
   [[ -f "$2" ]] || curl -sfL --retry 3 -o "$2" "$1"
   echo "$3  $2" | shasum -a 256 -c - >/dev/null || { echo "!! checksum mismatch: $2" >&2; rm -f "$2"; exit 1; }
@@ -21,7 +22,7 @@ unpack_deb() { if tar -tf "$1" >/dev/null 2>&1; then tar -xf "$1"; else ar x "$1
 grep -v '^#' terminal.lock | while read -r kind name path sha; do
   [[ -z "$kind" ]] && continue
   case "$kind" in
-    deb) out=$CACHE/terminal/$(basename "$path"); fetch "https://packages.termux.dev/apt/termux-main/$path" "$out" "$sha"
+    deb) out=$CACHE/terminal/$(basename "$path"); termux_fetch "$path" "$out" "$sha"
          (cd "$X" && unpack_deb "$out" && tar -xf data.tar.* && rm -f data.tar.* control.tar.* debian-binary) ;;
     rootfs) out=$CACHE/terminal/$(basename "$path"); fetch "https://dl-cdn.alpinelinux.org/alpine/latest-stable/$path" "$out" "$sha"
          cp "$out" "$T/assets/alpine.tar.gz"; basename "$path" .tar.gz > "$T/assets/alpine.version" ;;
