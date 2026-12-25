@@ -3,6 +3,6 @@
 # Android's native-library folder can't hold), and Liquid AI's LFM3 Omni 2B (text weights, Q4_K_M,
 # no vision/audio projector) from Ollama's model registry. Everything is checked by SHA-256.
 # kind  name  source  sha256  [size]
-deb    ollama   pool/main/o/ollama/ollama_0.40.25_aarch64.deb  e35958c9635569172305389279f5079df1d34d229cc078b47e059743e181c64a
+deb    ollama   pool/main/o/ollama/ollama_0.40.26_aarch64.deb  6842e1c7bb26d354584ded78cece52c10bd01e855f0a83ffea9dc03ed981be14
 blob   model    library/lfm3-omni  9f8d30e9d4fd7a9349d586e077988229b3ca0a0e4ad730897563d1eccc9893e2  1099630080
 blob   license  library/lfm3-omni  4d28ca14dedc0b3d0fcc2b3339f0e79931faa33874f3d24f522183a8fc70068c  10574
