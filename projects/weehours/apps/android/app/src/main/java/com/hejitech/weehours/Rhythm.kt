@@ -1,0 +1,399 @@
+package com.hejitech.weehours
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hejitech.weehours.core.DerivedLog
+import com.hejitech.weehours.core.Household
+import com.hejitech.weehours.core.LogEvent
+import com.hejitech.weehours.core.Session
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.abs
+
+/**
+ * Day ribbons: the iPhone's RhythmCompare.swift and TimelineDays.swift, and the web's logrhythm.ts.
+ * Sleep as bars, feeds as ticks, diapers as dots, placed by clock time (0 to 1 across a day).
+ */
+object DayRibbon {
+    enum class Kind { SLEEP, FEED, DIAPER }
+    data class Mark(val kind: Kind, val from: Double, val to: Double, val event: UUID?)
+
+    fun dayStart(d: Date, back: Int = 0): Date = Calendar.getInstance().apply {
+        time = d
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        add(Calendar.DAY_OF_YEAR, -back)
+    }.time
+
+    fun nextDay(d: Date): Date = Calendar.getInstance().apply { time = d; add(Calendar.DAY_OF_YEAR, 1) }.time
+
+    fun frac(d: Date, dayStart: Date): Double {
+        if (!d.after(dayStart)) return 0.0
+        if (!d.before(nextDay(dayStart))) return 1.0
+        val c = Calendar.getInstance().apply { time = d }
+        return (c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)) / 1440.0
+    }
+
+    fun marks(log: DerivedLog, dayStart: Date, now: Date): List<Mark> {
+        val next = nextDay(dayStart)
+        val out = mutableListOf<Mark>()
+        for (s in log.sessions) {
+            val start = s.start ?: continue
+            if (s.kind == Session.Kind.SLEEP) {
+                val end = s.end ?: if (s.isOpen) now else start
+                if (!end.after(dayStart) || !start.before(next)) continue
+                val a = if (start.before(dayStart)) dayStart else start
+                val b = if (end.after(next)) next else end
+                out += Mark(Kind.SLEEP, frac(a, dayStart), if (b == next) 1.0 else frac(b, dayStart), s.startEvent)
+            } else if (!s.anchor.before(dayStart) && s.anchor.before(next)) {
+                val f = frac(s.anchor, dayStart)
+                out += Mark(Kind.FEED, f, f, s.startEvent ?: s.endEvent)
+            }
+        }
+        for (e in log.counted) {
+            if (e.type != "diaper" && e.type != "feed.solids") continue
+            if (e.occurredAt.before(dayStart) || !e.occurredAt.before(next)) continue
+            val f = frac(e.occurredAt, dayStart)
+            out += Mark(if (e.type == "diaper") Kind.DIAPER else Kind.FEED, f, f, e.id)
+        }
+        return out
+    }
+
+    data class Totals(val sleepMin: Int, val feeds: Int, val ml: Double, val diapers: Int)
+
+    /** Totals over [from, until): sleep minutes, feeds (bottle and nursing sessions, solids), ml and diapers. */
+    fun totals(log: DerivedLog, household: Household, from: Date, until: Date): Totals {
+        var sleep = 0L
+        var feeds = 0
+        var ml = 0.0
+        for (s in log.sessions) {
+            val start = s.start ?: continue
+            if (s.kind == Session.Kind.SLEEP) {
+                val end = s.end ?: if (s.isOpen) until else continue
+                val a = maxOf(start.time, from.time)
+                val b = minOf(end.time, until.time)
+                if (b > a) sleep += b - a
+            } else if (!s.anchor.before(from) && s.anchor.before(until)) {
+                feeds += 1
+                ml += s.consumedMl ?: 0.0
+            }
+        }
+        var diapers = 0
+        for (e in log.counted) {
+            if (e.occurredAt.before(from) || !e.occurredAt.before(until)) continue
+            if (e.type == "diaper") diapers += 1
+            if (e.type == "feed.solids") feeds += 1
+        }
+        return Totals((sleep / 60000).toInt(), feeds, ml, diapers)
+    }
+}
+
+private fun minutesText(m: Int): String = if (m >= 60) "${m / 60}h${(m % 60).toString().padStart(2, '0')}m" else "${m}m"
+
+/** Night hours (21:00–07:00 wraps midnight) as one or two bands. */
+private fun nightBands(h: Household): List<Pair<Double, Double>> {
+    val s = h.nightStart / 1440.0
+    val e = h.nightEnd / 1440.0
+    return if (s > e) listOf(0.0 to e, s to 1.0) else listOf(s to e)
+}
+
+@Composable
+private fun RibbonBar(
+    marks: List<DayRibbon.Mark>,
+    nowFrac: Double?,
+    height: Dp,
+    night: List<Pair<Double, Double>> = emptyList(),
+    grid: Boolean = false,
+    background: Color = MaterialTheme.colorScheme.surfaceVariant,
+    onSelect: ((UUID) -> Unit)? = null,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val line = MaterialTheme.colorScheme.onSurface
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(6.dp))
+            .background(background)
+            .then(
+                if (onSelect == null) Modifier else Modifier.pointerInput(marks) {
+                    detectTapGestures { p ->
+                        val w = size.width.toFloat()
+                        val x = p.x / w
+                        val point = marks.filter { it.kind != DayRibbon.Kind.SLEEP }.minByOrNull { abs(it.from - x) }
+                        val bar = marks.firstOrNull { it.kind == DayRibbon.Kind.SLEEP && x >= it.from && x <= it.to }
+                        val hit = if (point != null && abs(point.from - x) * w < 14.dp.toPx()) point else bar
+                        hit?.event?.let(onSelect)
+                    }
+                }
+            )
+    ) {
+        val w = maxWidth
+        fun at(f: Double): Dp = w * f.toFloat()
+        night.forEach { (a, b) ->
+            Box(Modifier.offset(x = at(a)).width(at(b - a)).fillMaxHeight().background(WeeColors.SleepBlue.copy(alpha = 0.08f)))
+        }
+        if (grid) for (hr in listOf(3, 6, 9, 12, 15, 18, 21)) {
+            Box(Modifier.offset(x = at(hr / 24.0)).width(1.dp).fillMaxHeight().background(line.copy(alpha = if (hr % 6 == 0) 0.1f else 0.05f)))
+        }
+        val mid = height / 2
+        for (m in marks) when (m.kind) {
+            DayRibbon.Kind.SLEEP -> Box(
+                Modifier.offset(x = at(m.from), y = mid - height * 0.3f)
+                    .width(maxOf(3.dp, at(m.to - m.from))).height(height * 0.6f)
+                    .clip(RoundedCornerShape(3.dp)).background(WeeColors.SleepBlue.copy(alpha = 0.85f))
+            )
+            DayRibbon.Kind.FEED -> Box(
+                Modifier.offset(x = minOf(w - 3.dp, maxOf(0.dp, at(m.from) - 1.5.dp)), y = height * 0.12f)
+                    .width(3.dp).height(height * 0.76f).clip(RoundedCornerShape(2.dp)).background(WeeColors.FeedOrange)
+            )
+            DayRibbon.Kind.DIAPER -> Box(
+                Modifier.offset(x = minOf(w - 6.dp, maxOf(0.dp, at(m.from) - 3.dp)), y = height * 0.72f)
+                    .size(6.dp).clip(CircleShape).background(WeeColors.DiaperGreen)
+            )
+        }
+        nowFrac?.let { Box(Modifier.offset(x = at(it) - 1.dp).width(2.dp).fillMaxHeight().background(if (onSelect == null) line.copy(alpha = 0.5f) else accent)) }
+    }
+}
+
+/**
+ * Now → Today vs yesterday: two ribbons, today up to now against yesterday up to the same time, with
+ * totals. Swipe right for earlier days (two whole days compared), left to come back; Today returns.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RhythmCompareCard(model: AppModel) {
+    val revision by model.revision.collectAsState()
+    val now by model.nowTick.collectAsState()
+    var back by remember { mutableIntStateOf(0) }
+    val maxBack = 60
+    val baby = remember(revision) { model.primaryBaby }
+    val log = remember(revision, baby) { model.derived(baby.id) }
+    val household = model.household
+    val go = { by: Int -> back = (back + by).coerceIn(0, maxBack) }
+    val threshold = with(LocalDensity.current) { 56.dp.toPx() }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                var dx = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dx = 0f },
+                    onDragEnd = { if (dx > threshold) go(1) else if (dx < -threshold) go(-1) },
+                    onHorizontalDrag = { change, amount -> dx += amount; change.consume() },
+                )
+            }
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction("Previous day") { go(1); true },
+                    CustomAccessibilityAction("Next day") { go(-1); true },
+                )
+            }
+    ) {
+        AnimatedContent(
+            targetState = back,
+            transitionSpec = {
+                val dir = if (targetState > initialState) -1 else 1
+                slideInHorizontally { -dir * it / 3 } togetherWith slideOutHorizontally { dir * it / 3 }
+            },
+            label = "rhythm",
+        ) { b ->
+            val live = b == 0
+            val today = DayRibbon.dayStart(now, b)
+            val yesterday = DayRibbon.dayStart(now, b + 1)
+            val end = DayRibbon.nextDay(today)
+            val cutoff = if (live) now else end
+            val yCut = Date(yesterday.time + (cutoff.time - today.time))
+            val t = DayRibbon.totals(log, household, today, cutoff)
+            val y = DayRibbon.totals(log, household, yesterday, yCut)
+            val short = SimpleDateFormat("EEE", Locale.getDefault())
+            val long = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
+            val title = when {
+                live -> "Today vs yesterday"
+                b == 1 -> "Yesterday vs ${long.format(yesterday)}"
+                else -> "${long.format(today)} vs ${long.format(yesterday)}"
+            }
+            val labels = if (live) "Today" to "Yest" else if (b == 1) "Yest" to short.format(yesterday) else short.format(today) to short.format(yesterday)
+            val nowFrac = if (live) DayRibbon.frac(now, today) else null
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Legend()
+                }
+                listOf(labels.first to DayRibbon.marks(log, today, cutoff), labels.second to DayRibbon.marks(log, yesterday, yCut)).forEach { (lbl, marks) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(lbl, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
+                        RibbonBar(marks, nowFrac, 26.dp)
+                    }
+                }
+                HourLabels(start = 44.dp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Stat("Sleep ${minutesText(t.sleepMin)}", delta(t.sleepMin - y.sleepMin) { minutesText(abs(it)) }, WeeColors.SleepBlue)
+                    Stat("${t.feeds} feed${if (t.feeds == 1) "" else "s"}", delta(t.feeds - y.feeds) { "$it" }, WeeColors.FeedOrange)
+                    Stat("${t.diapers} diaper${if (t.diapers == 1) "" else "s"}", delta(t.diapers - y.diapers) { "$it" }, WeeColors.DiaperGreen)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (live) "Compared with yesterday up to ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(now)} · swipe for other days"
+                        else "Whole days compared · swipe for more",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!live) TextButton(onClick = { back = 0 }) { Text("Today") }
+                }
+            }
+        }
+    }
+}
+
+private fun delta(d: Int, fmt: (Int) -> String): String = when {
+    d == 0 -> "same"
+    d > 0 -> "+${fmt(d)}"
+    else -> "−${fmt(abs(d))}"
+}
+
+@Composable
+private fun Stat(text: String, delta: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+        Text(delta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun Legend() {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Sleep" to WeeColors.SleepBlue, "Feed" to WeeColors.FeedOrange, "Diaper" to WeeColors.DiaperGreen).forEach { (l, c) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(c))
+                Text(l, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private fun hourLabel(h: Int): String {
+    val d = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, 0) }.time
+    return SimpleDateFormat("ha", Locale.getDefault()).format(d).lowercase(Locale.getDefault()).replace("m", "").replace(" ", "")
+}
+
+@Composable
+private fun HourLabels(start: Dp, hours: List<Int> = listOf(0, 6, 12, 18)) {
+    Row(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.width(start))
+        BoxWithConstraints(Modifier.weight(1f).height(16.dp)) {
+            hours.forEach { h ->
+                Text(hourLabel(h), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.offset(x = (maxWidth * (h / 24f)) - if (h == 0) 0.dp else 8.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Timeline → Days: one 24-hour row per day, newest at the top, aligned by clock time so the days line
+ * up, with the household's night hours shaded. Tap a mark to open its entry.
+ */
+@Composable
+fun DaysTimeline(log: DerivedLog, household: Household, now: Date, count: Int, onMore: (() -> Unit)?, onSelect: (LogEvent) -> Unit) {
+    val night = remember(household.nightStart, household.nightEnd) { nightBands(household) }
+    val byId = remember(log) { log.all.associateBy { it.id } }
+    val wk = SimpleDateFormat("EEE", Locale.getDefault())
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(SimpleDateFormat("MMM", Locale.getDefault()).format(now), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
+                Box(Modifier.weight(1f)) { HourLabels(0.dp, listOf(0, 3, 6, 9, 12, 15, 18, 21)) }
+            }
+            HorizontalDivider(Modifier.padding(top = 4.dp))
+            for (i in 0 until count) {
+                val day = DayRibbon.dayStart(now, i)
+                val marks = DayRibbon.marks(log, day, now)
+                val isToday = i == 0
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.height(44.dp).semantics {
+                        contentDescription = "${SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(day)}: " +
+                            "${marks.count { it.kind == DayRibbon.Kind.FEED }} feeds, ${marks.count { it.kind == DayRibbon.Kind.DIAPER }} diapers, " +
+                            "${marks.count { it.kind == DayRibbon.Kind.SLEEP }} sleeps"
+                    },
+                ) {
+                    Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(wk.format(day), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${Calendar.getInstance().apply { time = day }.get(Calendar.DAY_OF_MONTH)}", fontWeight = FontWeight.SemiBold,
+                            color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
+                    RibbonBar(
+                        marks, if (isToday) DayRibbon.frac(now, day) else null, 32.dp, night = night, grid = true,
+                        background = Color.Transparent,
+                        onSelect = { id -> byId[id]?.let(onSelect) },
+                    )
+                }
+                if (i < count - 1) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            }
+            if (onMore != null) {
+                TextButton(onClick = onMore, modifier = Modifier.fillMaxWidth()) { Text("Show more days") }
+            }
+        }
+    }
+}

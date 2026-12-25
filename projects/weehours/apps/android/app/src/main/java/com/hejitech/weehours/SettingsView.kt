@@ -930,6 +930,8 @@ fun WhatsNewSheet(onDismiss: () -> Unit) {
         ) {
             Text("What's New in Wee Hours ${AppModel.CURRENT_VERSION}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             listOf(
+                "Today vs Yesterday" to "Now compares today with yesterday up to the same time: sleep, feeds and diapers on two 24-hour ribbons. Swipe the card right for earlier days and left to come back.",
+                "Days on the Timeline" to "Timeline → Days shows one 24-hour row per day, newest on top, so you can see sleep, feeds and diapers settle into a rhythm across weeks. Tap a mark to open the entry.",
                 "Take a Photo From the Live Card" to "While a bottle, nursing, nap or activity like tummy time is going, its card on Now has a camera button. Tap it to take a picture that goes straight onto that feed, nap or activity.",
                 "Photos Attach Again" to "Attaching a photo to an entry silently did nothing since 1.1.4. Photos from the camera and from your gallery now attach again.",
                 "Delete a Child" to "In Settings, a child's profile can now be deleted along with their entries and photos, for everyone in your household.",

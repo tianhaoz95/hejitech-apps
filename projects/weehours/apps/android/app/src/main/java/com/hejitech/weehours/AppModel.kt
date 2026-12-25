@@ -73,6 +73,7 @@ enum class MainTab {
 }
 
 enum class TimelineDensity(val label: String) {
+    DAYS("Days"),
     GRID("24h Grid"),
     CARDS("Cards"),
     AUDIT("Audit Log")
@@ -187,7 +188,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private var settingsSaveJob: Job? = null
 
     companion object {
-        const val CURRENT_VERSION = "1.2.3"
+        const val CURRENT_VERSION = "1.2.6"
     }
 
     init {

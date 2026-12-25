@@ -37,6 +37,8 @@ struct TimelineView: View {
     /// How much each day shows: a 24-hour grid, the usual cards, or every detail (pinch to change).
     @AppStorage("timelineDensity") private var density = TimelineDensity.cards
     @State private var hourCell: HourCell?
+    /// Rows in the Days view (Show more days adds two weeks).
+    @State private var daysShown = 14
     @State private var viewing: PhotoViewing?
     @State private var showingGallery = false
     /// The day on screen (search looks across every day instead).
@@ -155,6 +157,10 @@ struct TimelineView: View {
     var body: some View {
         NavigationStack {
             List {
+                if density == .days && !searching {
+                    if filtering { Section { filterChip }.listRowBackground(Color.clear) }
+                    DaysRhythmSection(log: model.log, child: child, household: model.household, count: $daysShown) { editing = $0 }
+                } else {
                 if !searching {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
@@ -229,6 +235,7 @@ struct TimelineView: View {
                             }
                         }
                     }
+                }
                 }
                 }
             }
@@ -748,12 +755,12 @@ struct DiaperDetails: View {
 }
 
 enum TimelineDensity: String, CaseIterable, Identifiable {
-    case grid, cards, audit
+    case days, grid, cards, audit
     var id: String { rawValue }
-    var title: String { [.grid: "Day grid", .cards: "Cards", .audit: "Audit"][self]! }
-    var icon: String { [.grid: "square.grid.3x3", .cards: "list.bullet", .audit: "doc.text.magnifyingglass"][self]! }
-    var more: TimelineDensity { self == .grid ? .cards : .audit }
-    var less: TimelineDensity { self == .audit ? .cards : .grid }
+    var title: String { [.days: "Days", .grid: "Day grid", .cards: "Cards", .audit: "Audit"][self]! }
+    var icon: String { [.days: "calendar.day.timeline.left", .grid: "square.grid.3x3", .cards: "list.bullet", .audit: "doc.text.magnifyingglass"][self]! }
+    var more: TimelineDensity { [.days: .grid, .grid: .cards, .cards: .audit, .audit: .audit][self]! }
+    var less: TimelineDensity { [.days: .days, .grid: .days, .cards: .grid, .audit: .cards][self]! }
 }
 
 struct HourCell: Identifiable {

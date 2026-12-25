@@ -48,8 +48,22 @@ struct WhatsNewView: View {
         ReleaseHistoryItem(
             version: "1.2.6",
             date: "December 2026",
-            tagline: "Reminders and today vs yesterday on the web",
+            tagline: "Days on the Timeline, and reminders on the web",
             features: [
+                WhatsNewItem(
+                    icon: "calendar.day.timeline.left",
+                    tint: Theme.accent,
+                    title: "Days on the Timeline",
+                    description: "Choose Days in the Timeline's view menu for one 24-hour row per day, newest on top, with night hours shaded. Sleep, feeds and diapers line up by time of day, so you can watch a rhythm settle in over weeks. Tap a mark to open the entry. It's on Android and the web version too.",
+                    kind: .feature
+                ),
+                WhatsNewItem(
+                    icon: "hand.draw",
+                    tint: Theme.accent,
+                    title: "Swipe through earlier days",
+                    description: "Swipe the Today vs yesterday card on Now to the right to compare earlier days, two whole days at a time, and to the left to come back. Today takes you straight back.",
+                    kind: .feature
+                ),
                 WhatsNewItem(
                     icon: "bell.badge",
                     tint: Theme.accent,

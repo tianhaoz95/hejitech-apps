@@ -22,7 +22,7 @@ import { addPhotos, deleteFile, photoButton, signedUrls, thumbs } from "./logpho
 import { editSheet } from "./logedit.ts";
 import { householdView, setupView } from "./loghousehold.ts";
 import { checkReminders, planReminders } from "./logreminders.ts";
-import { delta, rhythm, rhythmOn, type Mark } from "./logrhythm.ts";
+import { dayRows, delta, rhythm, rhythmOn, type Mark } from "./logrhythm.ts";
 
 const root = document.getElementById("app")!;
 /** On the landing page's address (index.html): without a session, show the landing page instead. */
@@ -53,6 +53,12 @@ interface State {
   when: Date | null;
   days: number;
   units: Units;
+  /** Today vs yesterday: how many days back the card is swiped (0 is today). */
+  rhythmBack?: number;
+  /** Timeline as a list of entries, or as Days: one 24-hour row per day, newest first. */
+  tlView?: "list" | "days";
+  /** How many rows the Days view shows; "Show more days" adds two weeks. */
+  daysShown?: number;
 }
 
 let state: State | null = null;
@@ -564,7 +570,8 @@ function rhythmCard(s: State, dAll: Derived): Node | null {
   if (!list.length) return null;
   const d = s.target === EVERYONE ? dAll : derive(s.events, list[0].id);
   const now = Date.now();
-  const r = rhythm(d, now, (b) => bottleMl(s.h, kids(s).find((c) => c.id === b) ?? list[0]));
+  const back = s.rhythmBack ?? 0;
+  const r = rhythm(d, now, (b) => bottleMl(s.h, kids(s).find((c) => c.id === b) ?? list[0]), back);
   const byId = new Map(dAll.all.map((e) => [e.id, e]));
   const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   const mark = (m: Mark) => {
@@ -582,11 +589,14 @@ function rhythmCard(s: State, dAll: Derived): Node | null {
   const chip = (ic: string, kind: string, text: string, change: string | null) =>
     el("span", { class: `rh-chip ${kind}` }, icon(ic), el("b", {}, text), change ? el("span", { class: "muted" }, same(change)) : null);
   const { t: a, y: b } = r;
-  return el("section", { class: "rhythm", "aria-label": t("Today vs yesterday") },
-    el("div", { class: "rh-head" }, el("span", { class: "rh-title" }, t("Today vs yesterday")),
+  const short = (day: number) => new Date(day).toLocaleDateString(locale(), { weekday: "short" });
+  const long = (day: number) => new Date(day).toLocaleDateString(locale(), { weekday: "short", month: "short", day: "numeric" });
+  const title = r.live ? t("Today vs yesterday") : t("{a} vs {b}", { a: back === 1 ? t("Yesterday") : long(r.day), b: long(r.prev) });
+  const card = el("section", { class: `rhythm${r.live ? "" : " past"}`, "aria-label": title, "aria-roledescription": t("swipe for other days"), tabindex: "0" },
+    el("div", { class: "rh-head" }, el("span", { class: "rh-title" }, title),
       el("span", { class: "rh-legend" }, ...([["sleep", "Sleep"], ["feed", "Feed"], ["diaper", "Diaper"]] as const).map(([k, l]) => el("span", { class: k }, el("i", {}), t(l))))),
-    ribbon(t("Today"), r.today, r.now),
-    ribbon(t("Yest"), r.yesterday, r.cutoff),
+    ribbon(r.live ? t("Today") : back === 1 ? t("Yest") : short(r.day), r.today, r.live ? r.now : 1),
+    ribbon(r.live || back === 0 ? t("Yest") : short(r.prev), r.yesterday, r.live ? r.cutoff : 1),
     el("div", { class: "rh-axis", "aria-hidden": "true" }, ...[0, 6, 12, 18, 0].map((h) => el("span", {}, hour(h)))),
     el("div", { class: "rh-chips" },
       chip("moon", "sleep", t("Sleep {d}", { d: dur(a.sleep) }), delta(a.sleep - b.sleep, (x) => dur(x), 60_000)),
@@ -594,7 +604,72 @@ function rhythmCard(s: State, dAll: Derived): Node | null {
       a.ml || b.ml ? chip("drop", "feed", `${a.ml} ml`, delta(a.ml - b.ml, (x) => `${Math.round(x)} ml`)) : null,
       chip("drop", "diaper", a.diapers === 1 ? t("1 diaper") : t("{n} diapers", { n: a.diapers }), delta(a.diapers - b.diapers)),
       r.cluster ? chip("heart", "cluster", t("Cluster feeding {from}–{to}", { from: timeText(new Date(r.cluster[0]).toISOString()), to: timeText(new Date(r.cluster[1]).toISOString()) }), null) : null),
-    el("div", { class: "rh-foot muted" }, t("Compared with yesterday up to {time}", { time: timeText(new Date(now).toISOString()) })));
+    el("div", { class: "rh-foot" },
+      el("span", { class: "muted" }, r.live ? t("Compared with yesterday up to {time}", { time: timeText(new Date(now).toISOString()) }) : t("Whole days compared")),
+      el("span", { class: "rh-nav" },
+        el("button", { type: "button", class: "rh-arrow", "aria-label": t("Previous day"), title: t("Previous day"), disabled: back >= RHYTHM_MAX_BACK, onclick: () => void shiftRhythm(s, 1) }, icon("chevron", "ic chev-l")),
+        r.live ? null : el("button", { type: "button", class: "rh-today", onclick: () => void shiftRhythm(s, -back) }, t("Today")),
+        el("button", { type: "button", class: "rh-arrow", "aria-label": t("Next day"), title: t("Next day"), disabled: r.live, onclick: () => void shiftRhythm(s, -1) }, icon("chevron", "ic chev-r")))));
+  swipeable(card, (dir) => void shiftRhythm(s, dir));
+  card.addEventListener("keydown", (ev) => {
+    if (ev.target !== card) return;
+    if (ev.key === "ArrowLeft") void shiftRhythm(s, 1);
+    if (ev.key === "ArrowRight") void shiftRhythm(s, -1);
+  });
+  return card;
+}
+
+const RHYTHM_MAX_BACK = 28;
+
+/** Moves Today vs yesterday `by` days further back (negative: toward today), loading older entries when needed. */
+async function shiftRhythm(s: State, by: number) {
+  const back = Math.min(RHYTHM_MAX_BACK, Math.max(0, (s.rhythmBack ?? 0) + by));
+  if (back === (s.rhythmBack ?? 0)) return;
+  s.rhythmBack = back;
+  if (back + 2 > s.loadedDays) {
+    const days = Math.min(RHYTHM_MAX_BACK + 2, back + 9);
+    s.events = await fetchEvents(s.h.id, days);
+    s.loadedDays = days;
+  }
+  const old = document.querySelector<HTMLElement>(".rhythm");
+  const next = rhythmCard(s, derive(s.events));
+  if (old && next instanceof HTMLElement) {
+    next.classList.add(by > 0 ? "from-left" : "from-right");
+    old.replaceWith(next);
+    if (old.contains(document.activeElement) || document.activeElement === old) next.focus({ preventScroll: true });
+  }
+}
+
+/**
+ * A horizontal swipe on `node` (touch, pen or a mouse drag; a trackpad's sideways scroll too) calls `go`
+ * with 1 for a swipe right (back a day) or -1 for left. Vertical scrolling stays the page's, and a drag
+ * doesn't also click the mark it started on.
+ */
+function swipeable(node: HTMLElement, go: (dir: 1 | -1) => void) {
+  let x0 = 0, y0 = 0, id: number | null = null, dragged = false;
+  node.addEventListener("pointerdown", (e) => { if (e.button) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; dragged = false; });
+  node.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== id) return;
+    if (Math.abs(e.clientX - x0) > 10 && Math.abs(e.clientX - x0) > Math.abs(e.clientY - y0)) dragged = true;
+  });
+  const end = (e: PointerEvent) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx > 0 ? 1 : -1);
+  };
+  node.addEventListener("pointerup", end);
+  node.addEventListener("pointercancel", () => { id = null; });
+  node.addEventListener("click", (e) => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
+  let wheel = 0, quietUntil = 0;
+  node.addEventListener("wheel", (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    const now = Date.now();
+    if (now < quietUntil) return;
+    wheel += e.deltaX;
+    if (Math.abs(wheel) > 80) { go(wheel < 0 ? 1 : -1); wheel = 0; quietUntil = now + 600; }
+  }, { passive: false });
 }
 
 /** Entries waiting on something: a tilt-logged entry without its details, possible duplicates. */
@@ -677,7 +752,80 @@ function daySummary(d: Derived, items: LogEvent[], iso: string): Node | null {
   return chips.length ? el("div", { class: "tl-sums" }, ...chips) : null;
 }
 
+const viewSwitch = (s: State) => el("div", { class: "segs tl-views", role: "group", "aria-label": t("Timeline view") },
+  ...([["list", "List"], ["days", "Days"]] as const).map(([v, lbl]) => el("button", {
+    type: "button", class: "seg", "aria-pressed": String((s.tlView ?? "list") === v), onclick: async () => {
+      s.tlView = v;
+      const need = (s.daysShown ?? 14) + 1;
+      if (v === "days" && need > s.loadedDays) {
+        root.append(spinner());
+        s.events = await fetchEvents(s.h.id, need);
+        s.loadedDays = need;
+      }
+      draw();
+    },
+  }, t(lbl))));
+
+/**
+ * Timeline → Days: one 24-hour row per day, newest at the top, aligned by clock time so the days line
+ * up (sleep bars, feed ticks, diaper dots, the household's night hours shaded). Click a mark to open it.
+ */
+function daysView(s: State, dAll: Derived): (Node | string)[] {
+  const child = primary(s);
+  const d = derive(s.events, child.id);
+  const count = s.daysShown ?? 14;
+  const now = Date.now();
+  const rows = dayRows(d, now, count);
+  const byId = new Map(dAll.all.map((e) => [e.id, e]));
+  const hs = s.h as unknown as { night_start?: number; night_end?: number };
+  const ns = (hs.night_start ?? 21 * 60) / 1440, ne = (hs.night_end ?? 7 * 60) / 1440;
+  const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
+  const night = ns > ne
+    ? [el("span", { class: "dv-night", style: `left: 0; width: ${pct(ne)}` }), el("span", { class: "dv-night", style: `left: ${pct(ns)}; right: 0` })]
+    : [el("span", { class: "dv-night", style: `left: ${pct(ns)}; width: ${pct(ne - ns)}` })];
+  const mark = (m: Mark) => {
+    const style = m.kind === "sleep" ? `left: ${pct(m.from)}; width: max(3px, ${pct(m.to - m.from)})` : `left: ${pct(m.from)}`;
+    const e = m.event ? byId.get(m.event) : undefined;
+    if (!e) return el("span", { class: `rh-m ${m.kind}`, style });
+    const label = `${describe(e, s.units).title} · ${new Date(e.occurred_at).toLocaleString(locale(), { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
+    return el("button", { type: "button", class: `rh-m ${m.kind}`, style, title: label, "aria-label": label, onclick: () => entrySheet(s, dAll, e) });
+  };
+  const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(locale(), { hour: "numeric" }).replace(/\s?([ap])\.?\s?m\.?/i, (_, x: string) => x.toLowerCase());
+  const today = new Date(now).toDateString();
+  const first = new Date(rows.at(-1)!.day);
+  const loaded = now - s.loadedDays * DAY;
+  return [
+    viewSwitch(s),
+    el("div", { class: "dv" },
+      el("div", { class: "dv-head", "aria-hidden": "true" },
+        el("span", { class: "dv-month" }, new Date(now).toLocaleDateString(locale(), { month: "short", year: "numeric" })),
+        el("div", { class: "dv-hours" }, ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => el("span", { style: `left: ${pct(h / 24)}` }, hour(h))))),
+      ...rows.map((r) => {
+        const date = new Date(r.day);
+        const isToday = date.toDateString() === today;
+        return el("div", { class: `dv-row${isToday ? " today" : ""}` },
+          el("div", { class: "dv-date" }, el("small", {}, date.toLocaleDateString(locale(), { weekday: "short" })), el("b", {}, String(date.getDate()))),
+          el("div", { class: "dv-bar" }, ...night.map((n) => n.cloneNode()),
+            ...[3, 6, 9, 12, 15, 18, 21].map((h) => el("span", { class: `dv-grid${h % 6 ? "" : " major"}`, style: `left: ${pct(h / 24)}` })),
+            ...(r.day < loaded ? [] : r.marks.map(mark)),
+            isToday ? el("span", { class: "rh-now", style: `left: ${pct(Math.min(1, (now - r.day) / DAY))}` }) : null));
+      })),
+    el("div", { class: "dv-more" },
+      el("span", { class: "muted small" }, t("Since {date}", { date: first.toLocaleDateString(locale(), { month: "short", day: "numeric" }) })),
+      count < 90 ? btn(t("Show more days"), async () => {
+        s.daysShown = Math.min(90, count + 14);
+        if (s.daysShown + 1 > s.loadedDays) {
+          root.append(spinner());
+          s.events = await fetchEvents(s.h.id, s.daysShown + 1);
+          s.loadedDays = s.daysShown + 1;
+        }
+        draw();
+      }, "secondary small") : null),
+  ];
+}
+
 function timelineView(s: State, dAll: Derived): (Node | string)[] {
+  if (s.tlView === "days") return daysView(s, dAll);
   const child = primary(s);
   const d = derive(s.events, child.id);
   const items = timeline(d, Date.now() - s.days * DAY);
@@ -744,6 +892,7 @@ function timelineView(s: State, dAll: Derived): (Node | string)[] {
       },
     }, t(lbl))));
   return [
+    viewSwitch(s),
     ranges,
     days.length ? el("div", {}, ...days) : el("div", { class: "empty" }, icon("list"), el("p", {}, t("Nothing logged in this time."))),
     items.length ? el("p", { class: "muted small hint" }, t("Tap an entry to edit it, add a photo or undo it.")) : "",

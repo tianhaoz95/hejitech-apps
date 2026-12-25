@@ -88,6 +88,9 @@ fun TimelineView(model: AppModel) {
     var categoryFilter by remember { mutableStateOf("all") }
     var searchQuery by remember { mutableStateOf("") }
     var editingEvent by remember { mutableStateOf<LogEvent?>(null) }
+    val now by model.nowTick.collectAsState()
+    /** Rows in the Days view (Show more days adds two weeks). */
+    var daysShown by remember { mutableIntStateOf(14) }
     var photoTargetEventId by remember { mutableStateOf<UUID?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -149,17 +152,16 @@ fun TimelineView(model: AppModel) {
     ) {
         // Header + Density Switcher
         item(key = "header") {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "Timeline · ${baby.name}",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TimelineDensity.entries.forEach { d ->
                         FilterChip(
                             selected = density == d,
@@ -171,6 +173,18 @@ fun TimelineView(model: AppModel) {
             }
         }
 
+        if (density == TimelineDensity.DAYS) {
+            item(key = "days") {
+                DaysTimeline(
+                    log = derived,
+                    household = model.household,
+                    now = now,
+                    count = daysShown,
+                    onMore = if (daysShown < 120) ({ daysShown = minOf(120, daysShown + 14) }) else null,
+                    onSelect = { editingEvent = it },
+                )
+            }
+        } else {
         // Day Strip Navigator + 24-Hour Sparkline
         item(key = "day_strip") {
             Card(
@@ -430,6 +444,7 @@ fun TimelineView(model: AppModel) {
                     }
                 }
             }
+        }
         }
     }
 

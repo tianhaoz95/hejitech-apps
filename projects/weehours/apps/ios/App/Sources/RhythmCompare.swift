@@ -8,13 +8,17 @@ enum NowRhythm {
 
 /// Today and yesterday as two 24-hour ribbons aligned by clock time: sleep as bars, feeds as
 /// ticks, diapers as dots, with how today compares to yesterday at the same time of day. Tap a
-/// mark to open its entry. Shown on Now when the setting is on (the Timeline has the day strip).
+/// mark to open its entry. Swipe right for earlier days (two whole days compared), left to come
+/// back. Shown on Now when the setting is on (the Timeline has the day strip).
 struct RhythmCompare: View {
     let log: DerivedLog
     let child: UUID?
     let household: Household
     let onSelect: (LogEvent) -> Void
     @State private var now = Date()
+    /// Days back from today the card is swiped (0: today vs yesterday, up to now).
+    @State private var back = 0
+    static let maxBack = 60
     private let tick = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     struct Mark { let kind: Kind; let from: Double; let to: Double; let event: UUID? }
@@ -23,21 +27,27 @@ struct RhythmCompare: View {
     private var cal: Calendar { Calendar.current }
 
     var body: some View {
-        let today = cal.startOfDay(for: now)
+        let live = back == 0
+        let start = cal.startOfDay(for: now)
+        let today = cal.date(byAdding: .day, value: -back, to: start) ?? start
         let yesterday = cal.date(byAdding: .day, value: -1, to: today) ?? today
-        let cutoff = yesterday.addingTimeInterval(now.timeIntervalSince(today))
-        let t = totals(from: today, to: now), y = totals(from: yesterday, to: cutoff)
-        let cluster = clusterFeeding(today)
+        let end = live ? now : (cal.date(byAdding: .day, value: 1, to: today) ?? now)
+        let cutoff = live ? yesterday.addingTimeInterval(now.timeIntervalSince(today)) : today
+        let t = totals(from: today, to: end), y = totals(from: yesterday, to: cutoff)
+        let cluster = clusterFeeding(today, until: end)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Today vs yesterday").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(title(today, yesterday)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
                 Spacer()
                 HStack(spacing: 8) {
                     legend(Theme.sleep, "Sleep"); legend(Theme.feed, "Feed"); legend(Theme.diaper, "Diaper")
                 }
             }
-            ribbon("Today", start: today, extra: cluster.map { [Mark(kind: .cluster, from: frac($0.0, in: today), to: frac($0.1, in: today), event: nil)] } ?? [], nowMark: frac(now, in: today))
-            ribbon("Yest", start: yesterday, extra: [], nowMark: frac(cutoff, in: yesterday))
+            ribbon(live ? "Today" : back == 1 ? "Yest" : today.formatted(.dateTime.weekday(.abbreviated)), start: today,
+                   extra: cluster.map { [Mark(kind: .cluster, from: frac($0.0, in: today), to: frac($0.1, in: today), event: nil)] } ?? [],
+                   nowMark: live ? frac(now, in: today) : 1)
+            ribbon(back == 0 ? "Yest" : yesterday.formatted(.dateTime.weekday(.abbreviated)), start: yesterday, extra: [], nowMark: live ? frac(cutoff, in: yesterday) : 1)
             HStack(spacing: 0) {
                 Spacer().frame(width: 42)
                 ForEach(Array(["12a", "6a", "12p", "6p", "12a"].enumerated()), id: \.offset) { i, h in
@@ -56,11 +66,41 @@ struct RhythmCompare: View {
                     }
                 }
             }
-            Text("Compared with yesterday up to \(now.formatted(date: .omitted, time: .shortened))").font(.system(size: 10)).foregroundStyle(.tertiary)
+            HStack {
+                Text(live ? "Compared with yesterday up to \(now.formatted(date: .omitted, time: .shortened))" : "Whole days compared · swipe for more")
+                    .font(.system(size: 10)).foregroundStyle(.tertiary)
+                Spacer()
+                if !live {
+                    Button("Today") { go(-back) }
+                        .font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent).buttonStyle(.borderless)
+                }
+            }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        // Right for an earlier day, left to come back. Mostly sideways, so the list still scrolls.
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { v in
+            let dx = v.translation.width, dy = v.translation.height
+            guard abs(dx) > 50, abs(dx) > abs(dy) * 1.5 else { return }
+            go(dx > 0 ? 1 : -1)
+        })
+        .accessibilityAction(named: "Previous day") { go(1) }
+        .accessibilityAction(named: "Next day") { go(-1) }
         .onReceive(tick) { now = $0 }
+        .sensoryFeedback(.selection, trigger: back)
         .accessibilityIdentifier("rhythmCompare")
+    }
+
+    private func go(_ by: Int) {
+        let next = min(Self.maxBack, max(0, back + by))
+        guard next != back else { return }
+        withAnimation(.snappy) { back = next }
+    }
+
+    private func title(_ day: Date, _ prev: Date) -> String {
+        if back == 0 { return "Today vs yesterday" }
+        let f: (Date) -> String = { $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
+        return "\(back == 1 ? "Yesterday" : f(day)) vs \(f(prev))"
     }
 
     // MARK: data
@@ -115,8 +155,8 @@ struct RhythmCompare: View {
     }
 
     /// Four or more feeds starting within three hours today: the stretch they cover.
-    private func clusterFeeding(_ today: Date) -> (Date, Date)? {
-        let starts = sessions.filter { $0.kind != .sleep && $0.anchor >= today }.map(\.anchor).sorted()
+    private func clusterFeeding(_ today: Date, until end: Date) -> (Date, Date)? {
+        let starts = sessions.filter { $0.kind != .sleep && $0.anchor >= today && $0.anchor < end }.map(\.anchor).sorted()
         guard starts.count >= 4 else { return nil }
         var best: (Date, Date)?
         for i in 0...(starts.count - 4) {
