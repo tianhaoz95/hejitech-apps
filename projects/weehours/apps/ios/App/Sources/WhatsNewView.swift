@@ -58,6 +58,13 @@ struct WhatsNewView: View {
                     description: "Timeline → Days keeps loading earlier days as you scroll, back to the day your baby was born, with the first of each month marked. No more Show more days.",
                     kind: .improvement
                 ),
+                WhatsNewItem(
+                    icon: "waterbottle.fill",
+                    tint: Theme.accent,
+                    title: "Icons on the day ribbons",
+                    description: "In Timeline → Days and Today vs yesterday, each feed and diaper is a small icon (a bottle, nursing, solids or a diaper) and each sleep starts with a moon, so you can tell them apart at a glance.",
+                    kind: .improvement
+                ),
             ]
         ),
         ReleaseHistoryItem(

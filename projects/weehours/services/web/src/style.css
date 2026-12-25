@@ -507,8 +507,14 @@ html:not(.app-mode) .app-shell { display: none; }
 .rh-m { position: absolute; padding: 0; border: 0; background: var(--tc); cursor: pointer; }
 button.rh-m::after { content: ""; position: absolute; inset: -8px -5px; } /* a bigger target than the mark */
 .rh-m.sleep { top: 8px; height: 14px; border-radius: 4px; opacity: .85; }
-.rh-m.feed { top: 4px; width: 3px; height: 22px; border-radius: 2px; transform: translateX(-1.5px); }
-.rh-m.diaper { top: 18px; width: 7px; height: 7px; border-radius: 50%; transform: translateX(-3.5px); }
+/* Feeds and diapers are small round icons (feeds on the upper half, diapers the lower, so a change and a
+   feed minutes apart both show); sleep is a bar with a moon at its start when it's wide enough. */
+.rh-m.feed, .rh-m.diaper { z-index: 1; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; transform: translateX(-50%); box-shadow: 0 0 0 1.5px var(--status); color: #fff; }
+.rh-m.feed { top: -1px; }
+.rh-m.diaper { top: 14px; }
+.rh-m.feed .ic, .rh-m.diaper .ic { display: block; width: 11px; height: 11px; }
+.rh-m.sleep { overflow: hidden; color: #fff; }
+.rh-m.sleep .ic { position: absolute; left: 3px; top: 2px; width: 10px; height: 10px; display: block; opacity: .95; }
 .rh-m.cluster { top: 0; bottom: 0; height: auto; border-radius: 8px; background: rgb(255 59 48 / .18); cursor: default; }
 button.rh-m:hover, button.rh-m:focus-visible { filter: brightness(1.15); outline: 2px solid var(--tc); outline-offset: 1px; }
 .rh-now { position: absolute; top: -2px; bottom: -2px; width: 1.5px; margin-left: -.75px; background: color-mix(in srgb, var(--fg) 40%, transparent); pointer-events: none; }
@@ -553,8 +559,8 @@ button.rh-m:hover, button.rh-m:focus-visible { filter: brightness(1.15); outline
 .dv-grid { position: absolute; top: -6px; bottom: -6px; width: 1px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .dv-grid.major { background: color-mix(in srgb, var(--fg) 10%, transparent); }
 .dv-bar .rh-m.sleep { top: 9px; height: 14px; }
-.dv-bar .rh-m.feed { top: 5px; }
-.dv-bar .rh-m.diaper { top: 21px; }
+.dv-bar .rh-m.feed { top: 0; box-shadow: 0 0 0 1.5px var(--surface); }
+.dv-bar .rh-m.diaper { top: 15px; box-shadow: 0 0 0 1.5px var(--surface); }
 .dv-bar .rh-now { top: -6px; bottom: -6px; background: var(--accent); width: 2px; }
 .dv-end { text-align: center; margin: 14px 0 0; }
 .dv-row.first { border-top: 2px solid color-mix(in srgb, var(--fg) 14%, transparent); }

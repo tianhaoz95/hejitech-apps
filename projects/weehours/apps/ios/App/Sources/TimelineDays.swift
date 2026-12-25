@@ -57,7 +57,7 @@ struct DaysRhythmSection: View {
 
 /// The marks on one day's ribbon, by clock time (0 to 1 across the day).
 enum DayMarks {
-    struct Mark { enum Kind { case sleep, feed, diaper }; let kind: Kind; let from: Double; let to: Double; let event: UUID? }
+    struct Mark { enum Kind { case sleep, feed, diaper }; let kind: Kind; let from: Double; let to: Double; let event: UUID?; var symbol: String? = nil }
 
     static func frac(_ d: Date, in dayStart: Date, calendar cal: Calendar = .current) -> Double {
         guard let next = cal.date(byAdding: .day, value: 1, to: dayStart) else { return 0 }
@@ -75,16 +75,16 @@ enum DayMarks {
             guard let start = s.start else { continue }
             let end = s.end ?? (s.isOpen ? now : start)
             guard end > dayStart, start < next else { continue }
-            out.append(Mark(kind: .sleep, from: frac(max(start, dayStart), in: dayStart), to: frac(min(end, next), in: dayStart), event: s.startEvent))
+            out.append(Mark(kind: .sleep, from: frac(max(start, dayStart), in: dayStart), to: frac(min(end, next), in: dayStart), event: s.startEvent, symbol: "moon.fill"))
         }
         for s in sessions where s.kind != .sleep && s.anchor >= dayStart && s.anchor < next {
             let f = frac(s.anchor, in: dayStart)
-            out.append(Mark(kind: .feed, from: f, to: f, event: s.startEvent ?? s.endEvent))
+            out.append(Mark(kind: .feed, from: f, to: f, event: s.startEvent ?? s.endEvent, symbol: s.kind == .breast ? "heart.fill" : "waterbottle.fill"))
         }
         for e in log.counted where (child == nil || e.babyId == child) && (e.type == "diaper" || e.type == "feed.solids")
             && e.occurredAt >= dayStart && e.occurredAt < next {
             let f = frac(e.occurredAt, in: dayStart)
-            out.append(Mark(kind: e.type == "diaper" ? .diaper : .feed, from: f, to: f, event: e.id))
+            out.append(Mark(kind: e.type == "diaper" ? .diaper : .feed, from: f, to: f, event: e.id, symbol: e.type == "diaper" ? "humidity.fill" : "fork.knife"))
         }
         return out
     }
@@ -145,12 +145,11 @@ private struct DayRibbonRow: View {
                     ForEach(Array(marks.enumerated()), id: \.offset) { _, m in
                         switch m.kind {
                         case .sleep:
-                            RoundedRectangle(cornerRadius: 3).fill(Theme.sleep.opacity(0.85))
-                                .frame(width: max(3, (m.to - m.from) * w), height: 14).offset(x: m.from * w)
+                            SleepBar(width: max(3, (m.to - m.from) * w), symbol: m.symbol).offset(x: m.from * w)
                         case .feed:
-                            Capsule().fill(Theme.feed).frame(width: 3, height: 22).offset(x: min(w - 3, m.from * w - 1.5))
+                            RibbonIcon(symbol: m.symbol, color: Theme.feed).offset(x: RibbonIcon.x(m.from, in: w), y: -8)
                         case .diaper:
-                            Circle().fill(Theme.diaper).frame(width: 6, height: 6).offset(x: min(w - 6, max(0, m.from * w - 3)), y: 10)
+                            RibbonIcon(symbol: m.symbol, color: Theme.diaper).offset(x: RibbonIcon.x(m.from, in: w), y: 8)
                         }
                     }
                     if isToday {

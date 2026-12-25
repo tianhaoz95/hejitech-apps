@@ -5,6 +5,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocalDrink
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -68,7 +77,8 @@ import kotlin.math.roundToLong
  */
 object DayRibbon {
     enum class Kind { SLEEP, FEED, DIAPER }
-    data class Mark(val kind: Kind, val from: Double, val to: Double, val event: UUID?)
+    /** `icon`: what the mark shows (bottle, nursing, solids, diaper; a moon at a sleep's start). */
+    data class Mark(val kind: Kind, val from: Double, val to: Double, val event: UUID?, val icon: ImageVector? = null)
 
     fun dayStart(d: Date, back: Int = 0): Date = Calendar.getInstance().apply {
         time = d
@@ -95,17 +105,17 @@ object DayRibbon {
                 if (!end.after(dayStart) || !start.before(next)) continue
                 val a = if (start.before(dayStart)) dayStart else start
                 val b = if (end.after(next)) next else end
-                out += Mark(Kind.SLEEP, frac(a, dayStart), if (b == next) 1.0 else frac(b, dayStart), s.startEvent)
+                out += Mark(Kind.SLEEP, frac(a, dayStart), if (b == next) 1.0 else frac(b, dayStart), s.startEvent, Icons.Default.Bedtime)
             } else if (!s.anchor.before(dayStart) && s.anchor.before(next)) {
                 val f = frac(s.anchor, dayStart)
-                out += Mark(Kind.FEED, f, f, s.startEvent ?: s.endEvent)
+                out += Mark(Kind.FEED, f, f, s.startEvent ?: s.endEvent, if (s.kind == Session.Kind.BREAST) Icons.Default.Favorite else Icons.Default.LocalDrink)
             }
         }
         for (e in log.counted) {
             if (e.type != "diaper" && e.type != "feed.solids") continue
             if (e.occurredAt.before(dayStart) || !e.occurredAt.before(next)) continue
             val f = frac(e.occurredAt, dayStart)
-            out += Mark(if (e.type == "diaper") Kind.DIAPER else Kind.FEED, f, f, e.id)
+            out += Mark(if (e.type == "diaper") Kind.DIAPER else Kind.FEED, f, f, e.id, if (e.type == "diaper") Icons.Default.WaterDrop else Icons.Default.Restaurant)
         }
         return out
     }
@@ -159,6 +169,7 @@ private fun RibbonBar(
     onSelect: ((UUID) -> Unit)? = null,
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val ringColor = MaterialTheme.colorScheme.surface
     val line = MaterialTheme.colorScheme.onSurface
     BoxWithConstraints(
         Modifier
@@ -188,20 +199,29 @@ private fun RibbonBar(
             Box(Modifier.offset(x = at(hr / 24.0)).width(1.dp).fillMaxHeight().background(line.copy(alpha = if (hr % 6 == 0) 0.1f else 0.05f)))
         }
         val mid = height / 2
-        for (m in marks) when (m.kind) {
-            DayRibbon.Kind.SLEEP -> Box(
-                Modifier.offset(x = at(m.from), y = mid - height * 0.3f)
-                    .width(maxOf(3.dp, at(m.to - m.from))).height(height * 0.6f)
-                    .clip(RoundedCornerShape(3.dp)).background(WeeColors.SleepBlue.copy(alpha = 0.85f))
-            )
-            DayRibbon.Kind.FEED -> Box(
-                Modifier.offset(x = minOf(w - 3.dp, maxOf(0.dp, at(m.from) - 1.5.dp)), y = height * 0.12f)
-                    .width(3.dp).height(height * 0.76f).clip(RoundedCornerShape(2.dp)).background(WeeColors.FeedOrange)
-            )
-            DayRibbon.Kind.DIAPER -> Box(
-                Modifier.offset(x = minOf(w - 6.dp, maxOf(0.dp, at(m.from) - 3.dp)), y = height * 0.72f)
-                    .size(6.dp).clip(CircleShape).background(WeeColors.DiaperGreen)
-            )
+        val dot = 16.dp
+        fun dotX(f: Double): Dp = minOf(w - dot, maxOf(0.dp, at(f) - dot / 2))
+        for (m in marks) if (m.kind == DayRibbon.Kind.SLEEP) {
+            val bw = maxOf(3.dp, at(m.to - m.from))
+            Box(
+                Modifier.offset(x = at(m.from), y = mid - 7.dp).width(bw).height(14.dp)
+                    .clip(RoundedCornerShape(3.dp)).background(WeeColors.SleepBlue.copy(alpha = 0.85f)),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (bw >= 16.dp && m.icon != null) Icon(m.icon, null, tint = Color.White, modifier = Modifier.padding(start = 3.dp).size(9.dp))
+            }
+        }
+        // Feeds a little above the middle, diapers below, so a change and a feed minutes apart both show.
+        for (m in marks) if (m.kind != DayRibbon.Kind.SLEEP) {
+            val color = if (m.kind == DayRibbon.Kind.DIAPER) WeeColors.DiaperGreen else WeeColors.FeedOrange
+            val y = mid - dot / 2 + if (m.kind == DayRibbon.Kind.DIAPER) 7.dp else (-7).dp
+            Box(
+                Modifier.offset(x = dotX(m.from), y = y).size(dot)
+                    .border(1.5.dp, ringColor, CircleShape).padding(1.dp).clip(CircleShape).background(color),
+                contentAlignment = Alignment.Center,
+            ) {
+                m.icon?.let { Icon(it, null, tint = Color.White, modifier = Modifier.size(9.dp)) }
+            }
         }
         nowFrac?.let { Box(Modifier.offset(x = at(it) - 1.dp).width(2.dp).fillMaxHeight().background(if (onSelect == null) line.copy(alpha = 0.5f) else accent)) }
     }
@@ -278,7 +298,7 @@ fun RhythmCompareCard(model: AppModel) {
                 listOf(labels.first to DayRibbon.marks(log, today, cutoff), labels.second to DayRibbon.marks(log, yesterday, yCut)).forEach { (lbl, marks) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(lbl, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
-                        RibbonBar(marks, nowFrac, 26.dp)
+                        RibbonBar(marks, nowFrac, 30.dp)
                     }
                 }
                 HourLabels(start = 44.dp)

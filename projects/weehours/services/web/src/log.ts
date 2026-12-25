@@ -585,9 +585,9 @@ function rhythmCard(s: State, dAll: Derived): Node | null {
   const mark = (m: Mark) => {
     const style = m.kind === "sleep" || m.kind === "cluster" ? `left: ${pct(m.from)}; width: max(3px, ${pct(m.to - m.from)})` : `left: ${pct(m.from)}`;
     const e = m.event ? byId.get(m.event) : undefined;
-    if (!e) return el("span", { class: `rh-m ${m.kind}`, style });
+    if (!e) return el("span", { class: `rh-m ${m.kind}`, style }, m.icon ? icon(m.icon) : null);
     const label = `${describe(e, s.units).title} · ${timeText(e.occurred_at)}`;
-    return el("button", { type: "button", class: `rh-m ${m.kind}`, style, title: label, "aria-label": label, onclick: () => entrySheet(s, dAll, e) });
+    return el("button", { type: "button", class: `rh-m ${m.kind}`, style, title: label, "aria-label": label, onclick: () => entrySheet(s, dAll, e) }, m.icon ? icon(m.icon) : null);
   };
   const ribbon = (label: string, marks: Mark[], at: number) => el("div", { class: "rh-row" },
     el("span", { class: "rh-l" }, label),
@@ -800,9 +800,9 @@ function daysView(s: State): (Node | string)[] {
     const mark = (m: Mark) => {
       const style = m.kind === "sleep" ? `left: ${pct(m.from)}; width: max(3px, ${pct(m.to - m.from)})` : `left: ${pct(m.from)}`;
       const e = m.event ? byId.get(m.event) : undefined;
-      if (!e) return el("span", { class: `rh-m ${m.kind}`, style });
+      if (!e) return el("span", { class: `rh-m ${m.kind}`, style }, m.icon ? icon(m.icon) : null);
       const label = `${describe(e, s.units).title} · ${new Date(e.occurred_at).toLocaleString(locale(), { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
-      return el("button", { type: "button", class: `rh-m ${m.kind}`, style, title: label, "aria-label": label, onclick: () => entrySheet(s, derive(s.events), e) });
+      return el("button", { type: "button", class: `rh-m ${m.kind}`, style, title: label, "aria-label": label, onclick: () => entrySheet(s, derive(s.events), e) }, m.icon ? icon(m.icon) : null);
     };
     return dayRows(all, now, to).slice(from).map((r) => {
       const date = new Date(r.day);

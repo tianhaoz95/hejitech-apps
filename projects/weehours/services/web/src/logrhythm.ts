@@ -9,7 +9,8 @@ export const rhythmOn = () => localStorage.getItem(KEY) !== "0";
 export const setRhythmOn = (on: boolean) => localStorage.setItem(KEY, on ? "1" : "0");
 
 export type MarkKind = "sleep" | "feed" | "diaper" | "cluster";
-export interface Mark { kind: MarkKind; from: number; to: number; event?: string }
+/** `icon`: the logicons name drawn on the mark (bottle, nursing, solids, diaper; a moon on sleep). */
+export interface Mark { kind: MarkKind; from: number; to: number; event?: string; icon?: string }
 export interface Totals { sleep: number; feeds: number; ml: number; diapers: number }
 export interface Rhythm {
   /** The newer day's start (today, or `back` days ago) and the day before it. */
@@ -50,20 +51,20 @@ export function dayMarks(d: Derived, dayStart: number, now: number): Mark[] {
     if (s.kind !== "sleep" || s.start === undefined) continue;
     const end = s.end ?? (isOpen(s) ? now : s.start);
     if (end <= dayStart || s.start >= next) continue;
-    out.push({ kind: "sleep", from: frac(Math.max(s.start, dayStart), dayStart), to: frac(Math.min(end, next), dayStart), event: s.startEvent });
+    out.push({ kind: "sleep", from: frac(Math.max(s.start, dayStart), dayStart), to: frac(Math.min(end, next), dayStart), event: s.startEvent, icon: "moon" });
   }
   for (const s of d.sessions) {
     const a = anchor(s);
     if (s.kind === "sleep" || a === undefined || a < dayStart || a >= next) continue;
     const f = frac(a, dayStart);
-    out.push({ kind: "feed", from: f, to: f, event: s.startEvent ?? s.endEvent });
+    out.push({ kind: "feed", from: f, to: f, event: s.startEvent ?? s.endEvent, icon: s.kind === "breast" ? "heart" : "bottle" });
   }
   for (const e of events) {
     if (e.type !== "diaper" && e.type !== "feed.solids") continue;
     const at = Date.parse(e.occurred_at);
     if (at < dayStart || at >= next) continue;
     const f = frac(at, dayStart);
-    out.push({ kind: e.type === "diaper" ? "diaper" : "feed", from: f, to: f, event: e.id });
+    out.push({ kind: e.type === "diaper" ? "diaper" : "feed", from: f, to: f, event: e.id, icon: e.type === "diaper" ? "drop" : "spoon" });
   }
   return out;
 }

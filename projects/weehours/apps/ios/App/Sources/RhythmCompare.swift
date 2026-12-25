@@ -21,7 +21,7 @@ struct RhythmCompare: View {
     static let maxBack = 60
     private let tick = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
-    struct Mark { let kind: Kind; let from: Double; let to: Double; let event: UUID? }
+    struct Mark { let kind: Kind; let from: Double; let to: Double; let event: UUID?; var symbol: String? = nil }
     enum Kind { case sleep, feed, diaper, cluster }
 
     private var cal: Calendar { Calendar.current }
@@ -124,15 +124,15 @@ struct RhythmCompare: View {
             guard let start = s.start else { continue }
             let end = s.end ?? (s.isOpen ? now : start)
             guard end > dayStart, start < next else { continue }
-            out.append(Mark(kind: .sleep, from: frac(max(start, dayStart), in: dayStart), to: frac(min(end, next), in: dayStart), event: s.startEvent))
+            out.append(Mark(kind: .sleep, from: frac(max(start, dayStart), in: dayStart), to: frac(min(end, next), in: dayStart), event: s.startEvent, symbol: "moon.fill"))
         }
         for s in sessions where s.kind != .sleep && s.anchor >= dayStart && s.anchor < next {
             let f = frac(s.anchor, in: dayStart)
-            out.append(Mark(kind: .feed, from: f, to: f, event: s.startEvent ?? s.endEvent))
+            out.append(Mark(kind: .feed, from: f, to: f, event: s.startEvent ?? s.endEvent, symbol: s.kind == .breast ? "heart.fill" : "waterbottle.fill"))
         }
         for e in events where (e.type == "diaper" || e.type == "feed.solids") && e.occurredAt >= dayStart && e.occurredAt < next {
             let f = frac(e.occurredAt, in: dayStart)
-            out.append(Mark(kind: e.type == "diaper" ? .diaper : .feed, from: f, to: f, event: e.id))
+            out.append(Mark(kind: e.type == "diaper" ? .diaper : .feed, from: f, to: f, event: e.id, symbol: e.type == "diaper" ? "humidity.fill" : "fork.knife"))
         }
         return out
     }
@@ -184,12 +184,11 @@ struct RhythmCompare: View {
                             RoundedRectangle(cornerRadius: 5).fill(Color.red.opacity(0.18))
                                 .frame(width: max(6, (m.to - m.from) * w)).offset(x: m.from * w)
                         case .sleep:
-                            RoundedRectangle(cornerRadius: 3).fill(Theme.sleep.opacity(0.85))
-                                .frame(width: max(3, (m.to - m.from) * w), height: 14).offset(x: m.from * w)
+                            SleepBar(width: max(3, (m.to - m.from) * w), symbol: m.symbol).offset(x: m.from * w)
                         case .feed:
-                            Capsule().fill(Theme.feed).frame(width: 3, height: 22).offset(x: min(w - 3, m.from * w - 1.5))
+                            RibbonIcon(symbol: m.symbol, color: Theme.feed).offset(x: RibbonIcon.x(m.from, in: w), y: -7)
                         case .diaper:
-                            Circle().fill(Theme.diaper).frame(width: 6, height: 6).offset(x: min(w - 6, max(0, m.from * w - 3)), y: 8)
+                            RibbonIcon(symbol: m.symbol, color: Theme.diaper).offset(x: RibbonIcon.x(m.from, in: w), y: 7)
                         }
                     }
                     if nowMark > 0, nowMark < 1 {
@@ -243,3 +242,38 @@ struct RhythmCompare: View {
     }
 }
 
+
+/// A feed or diaper on a day ribbon: a small round icon (bottle, nursing, solids, diaper). Feeds sit a
+/// little above the middle and diapers below, so a change and a feed minutes apart both show.
+struct RibbonIcon: View {
+    let symbol: String?
+    let color: Color
+    static let size: CGFloat = 16
+
+    /// The icon's leading edge for a mark at `f` (0 to 1) across width `w`, kept inside the ribbon.
+    static func x(_ f: Double, in w: CGFloat) -> CGFloat { min(w - size, max(0, f * w - size / 2)) }
+
+    var body: some View {
+        Circle().fill(color)
+            .overlay { Image(systemName: symbol ?? "circle.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.white) }
+            .overlay { Circle().stroke(Color(.systemBackground), lineWidth: 1.5) }
+            .frame(width: Self.size, height: Self.size)
+    }
+}
+
+/// Sleep on a day ribbon: a bar with a moon at its start when it's wide enough.
+struct SleepBar: View {
+    let width: CGFloat
+    let symbol: String?
+    var height: CGFloat = 14
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3).fill(Theme.sleep.opacity(0.85))
+            .frame(width: width, height: height)
+            .overlay(alignment: .leading) {
+                if width >= 16, let symbol {
+                    Image(systemName: symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(.white).padding(.leading, 3)
+                }
+            }
+    }
+}
