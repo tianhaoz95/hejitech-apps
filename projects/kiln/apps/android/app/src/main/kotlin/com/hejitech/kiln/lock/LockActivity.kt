@@ -254,7 +254,7 @@ private fun display(s: LockSource, now: Long): String =
 private fun Label(s: LockSource, size: TextUnit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         val ic = iconFor(s.icon)
-        if (ic != null) Icon(ic, null, tint = K.ember, modifier = Modifier.size(15.dp)) else Text(s.icon, fontSize = size)
+        if (ic != null) Icon(ic, null, tint = K.ember, modifier = Modifier.size(15.dp)) else com.hejitech.kiln.ui.PluginGlyph(s.icon, size)
         Text("  ${s.label}", color = K.ember, fontSize = size, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         // Something the framework updates by itself.
         if (s.until != null) Box(Modifier.size(7.dp).clip(CircleShape).background(K.ok))
@@ -302,7 +302,7 @@ private fun Rows(items: List<LockItem>) {
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(K.line.copy(alpha = 0.6f)))
             Row(Modifier.padding(vertical = 11.dp).semantics { contentDescription = "${it.source.label}: ${it.source.value}" }.testTag("lock-row"), verticalAlignment = Alignment.CenterVertically) {
                 val ic = iconFor(it.source.icon)
-                if (ic != null) Icon(ic, null, tint = K.dim, modifier = Modifier.size(16.dp)) else Text(it.source.icon, fontSize = 14.sp)
+                if (ic != null) Icon(ic, null, tint = K.dim, modifier = Modifier.size(16.dp)) else com.hejitech.kiln.ui.PluginGlyph(it.source.icon, 14.sp)
                 Text("  ${it.source.label}", color = K.dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(it.source.value, color = K.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }

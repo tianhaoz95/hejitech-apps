@@ -1471,7 +1471,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
     emoji draws a page dated July 17, so the Calendar plugin's tile on Home said July 17 on
     December 25. `PluginGlyph` draws any plugin icon; a calendar emoji (📅 📆 🗓️) becomes a small
     page with today's month and day, which turns over at midnight. Every place a plugin icon is
-    drawn uses it (Home's dock and cards, Edit Home, Plugins, the plugin bar, Activity).
+    drawn uses it (Home's dock and cards, Edit Home, Plugins, the plugin bar, Activity, and the
+    lock screen's cards and rows).
 
 128. **Numbers written the way people write them.** A text from a number with no contact showed as
     "5551234" on Home, in Messages, its notification and the call screen. `Sms.pretty` formats a
@@ -1526,7 +1527,7 @@ phone) and phase 2 (an AOSP build) autonomously.*
 
 136. **Alarms' card says the day, and fills its room.** An alarm a day or more away read "Next in
     2 d 23 h"; it now reads "Next on Monday" ("tomorrow", or a date past a week), on the card, the
-    glance and the lock screen. Within a day it keeps "in 5 h 13 min". A card with one alarm also
+    glance and the lock screen (there "Next alarm · Monday"). Within a day it keeps "in 5 h 13 min". A card with one alarm also
     offers the usual start it doesn't have yet ("+ 8:30 at weekends"), one tap, as the empty card does.
 
 137. **A thread reads like a chat.** A conversation in Messages hung from the top of the screen and
