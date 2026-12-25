@@ -48,7 +48,7 @@ struct WhatsNewView: View {
         ReleaseHistoryItem(
             version: "1.2.7",
             date: "December 2026",
-            tagline: "Days that keep scrolling",
+            tagline: "Days that keep scrolling, with icons",
             features: [],
             improvementsAndFixes: [
                 WhatsNewItem(
@@ -63,6 +63,13 @@ struct WhatsNewView: View {
                     tint: Theme.accent,
                     title: "Icons on the day ribbons",
                     description: "In Timeline → Days and Today vs yesterday, each feed and diaper is a small icon (a bottle, nursing, solids or a diaper) and each sleep starts with a moon, so you can tell them apart at a glance.",
+                    kind: .improvement
+                ),
+                WhatsNewItem(
+                    icon: "rectangle.compress.vertical",
+                    tint: Theme.accent,
+                    title: "A roomier web version",
+                    description: "In the web version, the child switcher sits next to the name on Now and next to the title on the Timeline, the timeline's range is a dropdown beside List and Days, and Days scrolls in its own box with the hours pinned on top.",
                     kind: .improvement
                 ),
             ]
