@@ -1491,3 +1491,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
     how each one ended: `Timeline.preview`, the agent's last reply on one line with Markdown marks
     dropped, else the last notice (an on-phone conversation that needed the main model says so).
     Delete is a bin icon that turns into a red "Delete" to confirm.
+
+131. **"Uses reminders, can edit".** The plugin bar listed each capability's label, so a plugin
+    that reads and edits the same thing said it twice: "Uses reminders · edit reminders". `usesLine`
+    folds an edit into the thing it edits ("Uses calendar, can edit"), names edits of something the
+    plugin doesn't read ("Uses contacts, can edit calendar"), and an edit-only plugin reads "Can edit
+    calendar". Reminders' empty note in its list was a bare line inside the list's padded panel,
+    squashed against its edges; it is a list row now.

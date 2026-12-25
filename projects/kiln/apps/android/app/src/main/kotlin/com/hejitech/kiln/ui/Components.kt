@@ -228,8 +228,7 @@ fun PluginSurface(kiln: Kiln, id: String, onClose: () -> Unit) {
                 Text(v?.manifest?.name ?: id, color = K.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     // "Uses alarms", not "Alarms" under a plugin named Alarms (#124).
-                    v?.approved?.map { com.hejitech.kiln.core.caps.Capabilities.label(it).let { l -> if (l.length > 1 && l[1].isLowerCase()) l.replaceFirstChar { c -> c.lowercase() } else l } }
-                        ?.distinct()?.joinToString(" · ")?.takeUnless { it.isBlank() }?.let { "Uses $it" } ?: "No access to your phone or data",
+                    usesLine(v?.approved?.map { com.hejitech.kiln.core.caps.Capabilities.label(it).let { l -> if (l.length > 1 && l[1].isLowerCase()) l.replaceFirstChar { c -> c.lowercase() } else l } }.orEmpty()),
                     color = K.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -295,3 +294,21 @@ private fun inline(s: String): AnnotatedString = buildAnnotatedString {
  */
 fun Modifier.readable(max: androidx.compose.ui.unit.Dp = 760.dp): Modifier =
     this.fillMaxWidth().wrapContentWidth(androidx.compose.ui.Alignment.CenterHorizontally).widthIn(max = max).fillMaxWidth()
+
+/**
+ * A plugin bar's line from its capabilities' labels: "Uses reminders, can edit" rather than "Uses
+ * reminders · edit reminders" (#131); edits of something it doesn't read are named ("Uses contacts,
+ * can edit calendar"), and an edit-only plugin "Can edit calendar".
+ */
+internal fun usesLine(labels: List<String>): String {
+    val all = labels.distinct()
+    val edits = all.filter { it.startsWith("edit ") }.map { it.removePrefix("edit ") }
+    val uses = all.filterNot { it.startsWith("edit ") }
+    return when {
+        all.isEmpty() -> "No access to your phone or data"
+        uses.isEmpty() -> "Can edit " + edits.joinToString(", ")
+        edits.isEmpty() -> "Uses " + uses.joinToString(" · ")
+        edits.all { it in uses } && edits.size == uses.size -> "Uses " + uses.joinToString(" · ") + ", can edit"
+        else -> "Uses " + uses.joinToString(" · ") + ", can edit " + edits.joinToString(", ")
+    }
+}

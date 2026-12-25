@@ -75,7 +75,7 @@
         document.querySelector('.head').append(add);
       }
     } else if (!shown.length) {
-      $('items').replaceChildren(el('div', 'o-faint', view === 'today' ? 'Nothing due today. Add one below, or ask Origami.' : 'Nothing here.'));
+      $('items').replaceChildren(el('div', 'o-item o-faint', view === 'today' ? 'Nothing due today. Add one below, or ask Origami.' : 'Nothing here.'));
     } else if (view === 'scheduled') {
       // Grouped by day.
       const groups = new Map();
