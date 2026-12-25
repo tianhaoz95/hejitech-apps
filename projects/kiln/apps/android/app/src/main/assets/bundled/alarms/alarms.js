@@ -23,6 +23,13 @@
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(next);
     const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
     let mins = Math.max(1, Math.round((at - new Date()) / 60000));
+    // A day or more away reads as the day ("on Monday"), not "in 2 d 23 h" (#136).
+    if (mins >= 1440) {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()) - today) / 86400000);
+      return days === 1 ? 'tomorrow' : days < 7 ? 'on ' + at.toLocaleDateString(undefined, { weekday: 'long' })
+        : 'on ' + at.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    }
     const d = Math.floor(mins / 1440); mins -= d * 1440;
     const h = Math.floor(mins / 60); mins -= h * 60;
     return 'in ' + [d && `${d} d`, h && `${h} h`, (!d && mins) && `${mins} min`].filter(Boolean).join(' ');
@@ -48,16 +55,17 @@
       const b = el('button', 'o-btn small quiet new', '+ New'); b.id = 'cardNew'; b.onclick = () => kiln.expand('new');
       document.querySelector('.head').append(b);
     }
+    // The usual starts, one tap each (#121); anything else is "+ New".
+    const QUICK = [['7:00 on weekdays', '07:00', ['mon', 'tue', 'wed', 'thu', 'fri']], ['8:30 at weekends', '08:30', ['sat', 'sun']]];
+    const quick = ([label, time, days]) => {
+      const b = el('button', 'o-chip quick', label);
+      b.onclick = async () => { b.disabled = true; try { await kiln.alarms.set({ time, days, label: '' }); } catch (e) { b.disabled = false; } load(); };
+      return b;
+    };
     if (!alarms.length) {
       if (!onCard) { $('list').replaceChildren(el('div', 'o-faint', 'No alarms. Tap + or ask Origami, "wake me at 7 on weekdays".')); return; }
-      // An empty card offers the usual start in one tap (#121); anything else is "+ New".
-      const quick = (label, time, days) => {
-        const b = el('button', 'o-chip quick', label);
-        b.onclick = async () => { b.disabled = true; try { await kiln.alarms.set({ time, days, label: '' }); } catch (e) { b.disabled = false; } load(); };
-        return b;
-      };
       const row = el('div', 'o-row quick-row');
-      row.append(quick('7:00 on weekdays', '07:00', ['mon', 'tue', 'wed', 'thu', 'fri']), quick('8:30 at weekends', '08:30', ['sat', 'sun']));
+      row.append(...QUICK.map(quick));
       $('list').replaceChildren(el('div', 'o-faint', 'No alarms yet.'), row);
       return;
     }
@@ -79,6 +87,15 @@
       card.onclick = () => (onCard ? kiln.expand('alarm-' + a.id) : openSheet(a));
       return card;
     }));
+    // A card with one alarm has room: the usual start it doesn't have yet, in one tap (#136).
+    if (onCard && alarms.length === 1) {
+      const missing = QUICK.filter(([, time]) => !alarms.some((x) => x.time === time));
+      if (missing.length) {
+        const row = el('div', 'o-row quick-row');
+        row.append(...missing.slice(0, 1).map(([label, time, days]) => quick(['+ ' + label, time, days])));
+        $('list').append(row);
+      }
+    }
   }
 
   // Home's glance and the lock screen: when the next alarm rings.

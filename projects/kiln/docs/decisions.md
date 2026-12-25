@@ -1523,3 +1523,8 @@ phone) and phase 2 (an AOSP build) autonomously.*
     the end to scroll everything clear of it. On a tablet both panes stop above the bar (the left
     pane's dock would sit under it) and fade out over their last 40 dp instead of being cut. The
     conversation's messages fade the same way above its status line, and at the top once scrolled.
+
+136. **Alarms' card says the day, and fills its room.** An alarm a day or more away read "Next in
+    2 d 23 h"; it now reads "Next on Monday" ("tomorrow", or a date past a week), on the card, the
+    glance and the lock screen. Within a day it keeps "in 5 h 13 min". A card with one alarm also
+    offers the usual start it doesn't have yet ("+ 8:30 at weekends"), one tap, as the empty card does.
