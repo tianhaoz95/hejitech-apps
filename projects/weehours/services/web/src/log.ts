@@ -17,7 +17,7 @@ import {
   type Child, type Entitlement, type ExtraType, type Household, type Photo, type Units, type Writer,
 } from "./logmodel.ts";
 import { action, btn, chipBtn, el, iconBtn, localInput, numberInput, sheet, tile, timeText, toast } from "./logui.ts";
-import { icon, typeIcon } from "./logicons.ts";
+import { categoryIcon, icon, typeIcon } from "./logicons.ts";
 import { addPhotos, deleteFile, photoButton, signedUrls, thumbs } from "./logphotos.ts";
 import { editSheet } from "./logedit.ts";
 import { householdView, setupView } from "./loghousehold.ts";
@@ -422,17 +422,17 @@ function extraTile(s: State, x: ExtraType, d: Derived, dAll: Derived): Node {
       el("div", { class: "sheet-sub" }, t("How long it took")),
       amountForm("10", "min", t("Log"), (v) => log(x.id, { minutes: Math.round(v) }), close),
     ], t("Already finished"));
-    return tile({ kind: "other", ic: "timer", title: t(x.label), sub: t("start timer"), onclick: () => void log(x.id, { ongoing: true }), corner: iconBtn("plus", t("Log a finished {what}", { what: t(x.label).toLowerCase() }), done) });
+    return tile({ kind: "other", ic: categoryIcon(x.category)[0], title: t(x.label), sub: t("start timer"), onclick: () => void log(x.id, { ongoing: true }), corner: iconBtn("plus", t("Log a finished {what}", { what: t(x.label).toLowerCase() }), done) });
   }
-  if (!x.fields.length) return tile({ kind: "other", ic: "sparkle", title: t(x.label), sub: t("tap to log"), onclick: () => void log(x.id, {}) });
+  if (!x.fields.length) return tile({ kind: "other", ic: categoryIcon(x.category)[0], title: t(x.label), sub: t("tap to log"), onclick: () => void log(x.id, {}) });
   const single = x.fields.length === 1 && x.fields[0].kind === "choice" ? x.fields[0] : null;
   if (single) {
     const opts = single.options ?? [];
-    return tile({ kind: "other", ic: "sparkle", title: t(x.label), sub: opts.map((o) => t(o.label).toLowerCase()).join(" · "), onclick: () => void sheet(t(x.label), (close) => [
+    return tile({ kind: "other", ic: categoryIcon(x.category)[0], title: t(x.label), sub: opts.map((o) => t(o.label).toLowerCase()).join(" · "), onclick: () => void sheet(t(x.label), (close) => [
       el("div", { class: "choices" }, ...opts.map((o) => action(t(o.label), () => log(x.id, { [single.key]: o.key }), close))),
     ]) });
   }
-  return tile({ kind: "other", ic: "sparkle", title: t(x.label), sub: t("add details"), onclick: () => void sheet(t(x.label), (close) => {
+  return tile({ kind: "other", ic: categoryIcon(x.category)[0], title: t(x.label), sub: t("add details"), onclick: () => void sheet(t(x.label), (close) => {
     const inputs = x.fields.map((f) => {
       const label = t(f.label ?? f.key);
       let input: HTMLInputElement | HTMLSelectElement;

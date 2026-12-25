@@ -10,8 +10,8 @@ import {
   access, babyRow, children, isExpected, newHouseholdSettings, updateHouseholdArgs, withRole,
   type Child, type Entitlement, type Household,
 } from "./logmodel.ts";
-import { btn, el, inline, localDay, numberInput, section, toast } from "./logui.ts";
-import { icon } from "./logicons.ts";
+import { btn, el, inline, localDay, numberInput, section, switchInput, switchRow, toast } from "./logui.ts";
+import { categoryIcon, icon } from "./logicons.ts";
 
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args);
@@ -52,7 +52,7 @@ function dateInput(value: string | null | undefined, attrs: Record<string, strin
 export function setupView(opts: { me: string; email: string; reload: () => Promise<void> }) {
   const myName = textInput("", { placeholder: t("Your name"), required: true, autocomplete: "given-name" });
   const baby = textInput("", { placeholder: t("Baby's name"), required: true });
-  const born = el("input", { type: "checkbox", checked: true });
+  const born = switchInput(true);
   const date = dateInput(null, { max: localDay(new Date()) });
   const dateLabel = el("span", {}, t("Birth date"));
   born.addEventListener("change", () => {
@@ -63,7 +63,7 @@ export function setupView(opts: { me: string; email: string; reload: () => Promi
   const create = el("form", { class: "editform" },
     field(t("Your name"), myName, t("How your household sees you.")),
     field(t("Baby's name"), baby),
-    el("label", { class: "check" }, born, t("Already born")),
+    switchRow(born, t("Already born")),
     el("label", { class: "field" }, dateLabel, date),
     el("button", { class: "btn primary", type: "submit" }, t("Create household")));
   create.addEventListener("submit", async (ev) => {
@@ -167,7 +167,7 @@ function householdCard(c: HouseholdCtx) {
 function childEditor(c: HouseholdCtx, child: Child & { position?: number }, all: Child[]) {
   const name = textInput(child.name, { "aria-label": t("Name"), required: true });
   const expecting = isExpected(child);
-  const born = el("input", { type: "checkbox", checked: !expecting });
+  const born = switchInput(!expecting);
   const birth = dateInput(child.birth_date, { "aria-label": t("Birth date"), max: localDay(new Date()) });
   const due = dateInput(child.due_date, { "aria-label": t("Due date") });
   const birthRow = field(t("Birth date"), birth), dueRow = field(t("Due date"), due);
@@ -179,7 +179,7 @@ function childEditor(c: HouseholdCtx, child: Child & { position?: number }, all:
   const active = all.filter((x) => !x.archived);
   const save = el("button", { class: "btn secondary small", type: "submit" }, t("Save"));
   const form = el("form", { class: "editform" },
-    field(t("Name"), name), el("label", { class: "check" }, born, t("Born")), birthRow, dueRow,
+    field(t("Name"), name), switchRow(born, t("Born")), birthRow, dueRow,
     field(t("Bottle size (ml)"), ml, t("Leave empty to use the household's.")),
     el("div", { class: "row" }, save,
       child.archived
@@ -222,37 +222,49 @@ function childrenCard(c: HouseholdCtx) {
   return section(t("Children"), ...all.map((x) => childEditor(c, x, all)), el("div", { class: "gsplit" }, add));
 }
 
+
+let trackingSave: Promise<unknown> = Promise.resolve();
+
 function trackingCard(c: HouseholdCtx) {
   const on = new Set(c.h.categories ?? registry.categories.filter((x) => (x as { defaultEnabled?: boolean }).defaultEnabled).map((x) => x.id));
   const groups: [string, string][] = [["", t("Feeding, diapers, sleep and growth")], ["care", t("Care")], ["health", t("Health")], ["activity", t("Activities")], ["pregnancy", t("Before birth")]];
   const boxes = new Map<string, HTMLInputElement>();
   const groupOf = (x: { id: string; group?: string }) => (x.id === "movement" ? "pregnancy" : x.group ?? "");
+  const stash = switchInput(!!(c.h as unknown as Record<string, unknown>).track_milk_stash);
+  const bottle = numberInput(String(c.h.bottle_ml ?? 120), { "aria-label": t("Bottle size (ml)"), step: "5" });
+  bottle.value = String(c.h.bottle_ml ?? 120);
+  // Saves as soon as something changes, like the app's Settings: a short pause gathers quick taps into one save.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const save = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const categories = registry.categories.map((x) => x.id).filter((id) => boxes.get(id)?.checked);
+      trackingSave = trackingSave.then(() => run(t("Tracking saved"), () => rpc("update_household", updateHouseholdArgs(c.h, {
+        categories, track_milk_stash: stash.checked || undefined, bottle_ml: bottle.valueAsNumber > 0 ? bottle.valueAsNumber : c.h.bottle_ml ?? 120,
+      })), c.reload));
+    }, 450);
+  };
   const sections = groups.map(([g, title]) => {
     const cats = registry.categories.filter((x) => groupOf(x as { id: string; group?: string }) === g);
     if (!cats.length) return null;
     return el("div", { class: "group" }, el("div", { class: "gsub" }, title),
-      el("div", { class: "checks-grid" }, ...cats.map((x) => {
-        const box = el("input", { type: "checkbox", checked: on.has(x.id) });
+      el("div", { class: "swlist" }, ...cats.map((x) => {
+        const box = switchInput(on.has(x.id));
+        box.addEventListener("change", save);
         boxes.set(x.id, box);
-        return el("label", { class: "check" }, box, t(x.label));
+        const [ic, kind] = categoryIcon(x.id);
+        return switchRow(box, t(x.label), { ic, kind });
       })));
   });
-  const stash = el("input", { type: "checkbox", checked: !!(c.h as unknown as Record<string, unknown>).track_milk_stash });
-  const bottle = numberInput(String(c.h.bottle_ml ?? 120), { "aria-label": t("Bottle size (ml)"), step: "5" });
-  bottle.value = String(c.h.bottle_ml ?? 120);
-  const save = btn(t("Save tracking"), () => {
-    const categories = registry.categories.map((x) => x.id).filter((id) => boxes.get(id)?.checked);
-    void run(t("Tracking saved"), () => rpc("update_household", updateHouseholdArgs(c.h, {
-      categories, track_milk_stash: stash.checked || undefined, bottle_ml: bottle.valueAsNumber > 0 ? bottle.valueAsNumber : c.h.bottle_ml ?? 120,
-    })), c.reload);
-  }, "primary small");
+  stash.addEventListener("change", save);
+  bottle.addEventListener("change", save);
   return section(t("Tracking"),
     el("p", { class: "muted small" }, t("What the household logs. It's the same list in every app.")),
     ...sections,
     el("div", { class: "group" }, el("div", { class: "gsub" }, t("Bottles")),
-      field(t("Usual bottle size (ml)"), bottle),
-      el("label", { class: "check" }, stash, t("Track the milk stash (fridge and freezer)"))),
-    el("div", { class: "gsplit" }, save));
+      el("div", { class: "swlist" },
+        el("label", { class: "swrow" }, el("span", { class: "swic feed" }, icon("bottle")), el("span", { class: "swtxt" }, t("Usual bottle size (ml)")), bottle),
+        switchRow(stash, t("Track the milk stash (fridge and freezer)"), { ic: "pump", kind: "feed" }))));
 }
 
 function proCard(c: HouseholdCtx) {

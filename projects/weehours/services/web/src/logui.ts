@@ -92,6 +92,21 @@ export const chipBtn = (label: string, onclick: () => void, attrs: Record<string
 export const iconBtn = (name: string, label: string, onclick: () => void) =>
   el("button", { type: "button", class: "iconbtn", "aria-label": label, title: label, onclick }, icon(name));
 
+/** An iOS-style on/off switch: a real checkbox (forms, keyboard and screen readers as usual) drawn as a sliding toggle. */
+export function switchInput(checked: boolean, attrs: Record<string, string> = {}) {
+  const input = el("input", { type: "checkbox", class: "switch", role: "switch", ...attrs });
+  input.checked = checked;
+  return input;
+}
+
+/** A settings row: optional tinted icon, the label (and a hint under it), the switch on the right. */
+export function switchRow(input: HTMLInputElement, label: string, o: { ic?: string; kind?: string; sub?: string } = {}) {
+  return el("label", { class: "swrow" },
+    o.ic ? el("span", { class: `swic ${o.kind ?? "other"}` }, icon(o.ic)) : null,
+    el("span", { class: "swtxt" }, el("span", {}, label), o.sub ? el("span", { class: "muted small" }, o.sub) : null),
+    input);
+}
+
 /** A grouped settings section, as in the app's Settings: a heading and a rounded card. */
 export function section(title: string, ...body: (Node | null | false | undefined)[]) {
   return el("section", { class: "gsec" }, el("h3", {}, title), el("div", { class: "gcard" }, ...body.filter((b): b is Node => !!b)));

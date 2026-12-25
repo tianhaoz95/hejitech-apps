@@ -4,7 +4,7 @@
 import { t } from "./logi18n.ts";
 import { fieldSpecs, STOOL_COLORS, type FieldValue, type LogEvent } from "@weehours/core";
 import { describe, isExpected, type Child, type Units } from "./logmodel.ts";
-import { el, localInput, numberInput, select, sheet } from "./logui.ts";
+import { el, localInput, numberInput, select, sheet, switchInput, switchRow } from "./logui.ts";
 
 type Input = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -35,8 +35,7 @@ function text(label: string, key: string, f: Record<string, FieldValue>, area = 
 }
 
 function yesNo(label: string, key: string, f: Record<string, FieldValue>): Field {
-  const input = el("input", { type: "checkbox" });
-  input.checked = f[key] === "yes";
+  const input = switchInput(f[key] === "yes");
   return { label, input, read: (o) => { if (input.checked) o[key] = "yes"; else delete o[key]; } };
 }
 
@@ -93,7 +92,7 @@ export function editSheet(e: LogEvent, kids: Child[], units: Units, save: (r: Ed
   const eligible = kids.filter((c) => isExpected(c) === movement);
   const child = eligible.length > 1 && e.type !== "note" ? select(t("Child"), eligible.map((c) => [c.id, c.name]), e.baby_id) : null;
   const error = el("p", { class: "error", hidden: true });
-  const row = (label: string, input: Node) => el("label", { class: "field" }, el("span", {}, label), input);
+  const row = (label: string, input: Node) => (input instanceof HTMLInputElement && input.type === "checkbox" ? switchRow(input, label) : el("label", { class: "field" }, el("span", {}, label), input));
   return sheet(t("Edit {what}", { what: describe(e, units).title.toLowerCase() }), (close) => {
     const form = el("form", { class: "editform" },
       row(t("When"), when),

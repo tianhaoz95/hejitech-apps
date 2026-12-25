@@ -301,6 +301,7 @@ export interface ExtraType {
   id: string;
   label: string;
   group: string;
+  category: string;
   timed: boolean;
   fields: ReturnType<typeof fieldSpecs>;
 }
@@ -311,7 +312,7 @@ export function extraTypes(h: Household): ExtraType[] {
   const groupOf = new Map(registry.categories.map((c) => [c.id, (c as { group?: string }).group ?? ""]));
   return eventTypes
     .filter((t) => "fields" in t && on.has(t.category) && t.category !== "movement")
-    .map((t) => ({ id: t.id, label: t.label, group: groupOf.get(t.category) ?? "", timed: !!(t as { timed?: boolean }).timed, fields: fieldSpecs(t.id) }));
+    .map((t) => ({ id: t.id, label: t.label, category: t.category, group: groupOf.get(t.category) ?? "", timed: !!(t as { timed?: boolean }).timed, fields: fieldSpecs(t.id) }));
 }
 
 // ------------------------------------------------------------------ timeline
