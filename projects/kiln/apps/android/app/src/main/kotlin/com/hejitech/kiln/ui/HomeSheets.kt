@@ -81,6 +81,9 @@ import kotlin.math.roundToInt
  * the status line; drag the handle up for full screen, down to go back to the sheet or close.
  * Kept composed while it animates closed, back into the bar it came from.
  */
+/** Whether the conversation sheet is open; false while it is kept built behind Home. */
+internal val LocalSheetActive = androidx.compose.runtime.compositionLocalOf { true }
+
 @Composable
 fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (String) -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
     // The spring overshoots a little past 1: positions may, corners and colours may not.
@@ -88,9 +91,19 @@ fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (Str
     val pc = p.coerceIn(0f, 1f)
     var full by rememberSaveable { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
-    LaunchedEffect(open) { if (open) { full = false; history = false } }
+    LaunchedEffect(open) {
+        if (open) { full = false; history = false }
+        // Closed: a recording in the conversation's text box stops, as it did when the sheet went away.
+        else if ((kiln.dictation.state.value as? com.hejitech.kiln.voice.DictationState.Recording)?.owner == "conversation") kiln.dictation.cancel()
+    }
     val fullness by animateFloatAsState(if (full) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 420f), label = "full")
-    if (!open && p == 0f) return
+    // Kept composed once built (#146): building the conversation took ~40 ms in the first frame of
+    // every open. It's built once, a moment after Home appears, and closed it's laid out but not
+    // placed: not drawn, not touchable.
+    var warm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); warm = true }
+    val hidden = !open && p == 0f
+    if (hidden && !warm) return
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
@@ -103,7 +116,8 @@ fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (Str
     val sheetCorner = with(density) { 28.dp.toPx() }
 
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(K.scrim.copy(alpha = 0.35f * pc))
+        Modifier.then(if (hidden) Modifier.layout { m, c -> m.measure(c); layout(0, 0) {} } else Modifier)
+            .fillMaxSize().background(K.scrim.copy(alpha = 0.35f * pc))
             .then(if (open) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose) else Modifier),
     ) {
         val w = constraints.maxWidth.toFloat()
@@ -180,7 +194,7 @@ fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (Str
                     LiveUse(kiln, Modifier.padding(start = 18.dp, bottom = 4.dp))
                 }
                 Box(Modifier.readable(880.dp).weight(1f)) {
-                    AgentScreen(kiln, onOpenPlugin = onOpenPlugin, onSettings = onSettings)
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSheetActive provides open) { AgentScreen(kiln, onOpenPlugin = onOpenPlugin, onSettings = onSettings) }
                 }
             }
             if (history) GlassSheet(onClose = { history = false }) { HistorySheet(kiln) { history = false } }

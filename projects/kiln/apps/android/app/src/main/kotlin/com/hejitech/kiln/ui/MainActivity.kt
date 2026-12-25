@@ -247,13 +247,18 @@ fun Shell(
     }
     // The agent opened a plugin (plugin_open): show it over whatever is on screen.
     LaunchedEffect(Unit) { kiln.runtime.openPluginRequests.collect { kiln.home.opened(it); openPlugin = it } }
-    BackHandler(enabled = pluginMenu != null || openPlugin != null || sheet || screen != Screen.Home) {
+    // Always ours (#146): with nothing to close, Back used to fall through to the activity, which
+    // finished it, and Android then rebuilt Home from scratch (~300 ms, the live card's WebView again).
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    BackHandler {
         when {
             pluginMenu != null -> pluginMenu = null
             openPlugin != null -> openPlugin = null
             sheet -> sheet = false
-            screen == Screen.EditHome -> screen = Screen.Home
-            else -> screen = Screen.Home
+            screen != Screen.Home -> screen = Screen.Home
+            // On Home, as on any launcher, Back does nothing; opened as an app, it leaves without
+            // destroying anything.
+            !isHomeApp(activity) -> activity?.moveTaskToBack(true)
         }
     }
 
@@ -325,4 +330,11 @@ private fun LockedListening(kiln: Kiln) {
             androidx.compose.material3.Text("Unlock to see the answer", color = K.dim, fontSize = 13.sp)
         }
     }
+}
+
+/** Whether Origami is the Home app right now (then Back on Home does nothing). */
+private fun isHomeApp(a: android.app.Activity?): Boolean {
+    a ?: return false
+    val home = a.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+    return home?.activityInfo?.packageName == a.packageName
 }

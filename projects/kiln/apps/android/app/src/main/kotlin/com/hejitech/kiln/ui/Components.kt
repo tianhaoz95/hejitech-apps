@@ -93,7 +93,11 @@ fun SystemStrip(kiln: Kiln, title: String, onBack: () -> Unit, width: androidx.c
 fun LiveUse(kiln: Kiln, modifier: Modifier = Modifier) {
     val audit by kiln.audit.entries.collectAsState()
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); now.longValue = System.currentTimeMillis() } }
+    // Ticks only while the newest use is under 20 s old, then once more to drop it (#146).
+    LaunchedEffect(audit) {
+        while (audit.firstOrNull()?.let { System.currentTimeMillis() - it.at < 20_000 } == true) { delay(1000); now.longValue = System.currentTimeMillis() }
+        now.longValue = System.currentTimeMillis()
+    }
     val live = audit.takeWhile { now.longValue - it.at < 20_000 }
         .filter { it.outcome.contains("allowed") && (Capabilities.of(it.grant)?.risk ?: Risk.LOW) != Risk.LOW }
         // Origami's own plugins (Calendar, Alarms, Reminders, #109) read their own data all the time
@@ -134,10 +138,10 @@ fun StatusDot(s: RuntimeStatus) {
         is RuntimeStatus.Failed -> K.bad
         else -> K.faint
     }
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val a by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
     val busy = s == RuntimeStatus.Working || s == RuntimeStatus.Starting || s is RuntimeStatus.Installing
-    Box(Modifier.size(9.dp).alpha(if (busy) a else 1f).clip(CircleShape).background(color))
+    // The pulse runs only while busy (#146): an endless transition asks for every frame, even unread.
+    val a = if (busy) rememberInfiniteTransition(label = "pulse").animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a") else null
+    Box(Modifier.size(9.dp).graphicsLayer { alpha = a?.value ?: 1f }.clip(CircleShape).background(color))
 }
 
 /** The system approval sheet: Kiln asks the person, outside any web surface. */

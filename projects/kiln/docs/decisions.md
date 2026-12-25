@@ -1607,3 +1607,24 @@ phone) and phase 2 (an AOSP build) autonomously.*
       later in the background, keeping the last value meanwhile.
     After (image 25, same steps, two runs): 16–21% of frames late, median 20 ms, 90th percentile
     53–61 ms, 99th 105–117 ms (from 300). What's left is mostly opening the conversation sheet.
+
+146. **Opening the conversation, smooth: Back never closes Origami, the sheet stays built.**
+    Traced on the Yoga Tab (image 25) and on the OnePlus Open with a release APK (Origami as Home),
+    opening and closing the conversation four times (`dumpsys gfxinfo` framestats, `atrace`):
+    - **Back with nothing to close finished the activity.** The `BackHandler` was off on Home, so
+      Back fell through to `MainActivity`, which finished; Android, Origami being Home, started it
+      again: ~300 ms on the main thread rebuilding Home and the live card's WebView, every time.
+      The handler is now always on: it closes what is open, and on Home it does nothing (Origami is
+      the Home app) or moves the task back (opened as an app), never destroying anything.
+    - **The sheet rebuilt the whole conversation in the first frame of every open** (~40 ms of
+      measure/compose in one frame on the OnePlus). It's now built once, 1.5 s after Home appears,
+      and kept: closed, it's measured but not placed (not drawn, not touchable). `LocalSheetActive`
+      tells its contents whether it's open: read-aloud prepares on open and stops on close, Home's
+      "+" attach request is taken only when open, and closing cancels a recording in its text box.
+    - **Nothing animates while idle.** `StatusDot` ran its endless pulse even when not pulsing (a
+      frame callback every vsync), and `LiveUse` recomposed every second with no chip to show. The
+      pulse now exists only while busy and the tick only while a use is under 20 s old: Home draws
+      0 frames in 10 s idle.
+    Results, same steps: OnePlus, the old debug build 15.2% late, p90 36 ms, p99 105 ms (4 of 4 Backs
+    rebuilt Origami); release before these changes 9.1%, 36 ms, 73 ms; after 2.6%, 8 ms, 38 ms. Yoga
+    Tab (Back fix only, image 26): 26.6% late, p99 350 ms → 3.8%, 65 ms.

@@ -83,7 +83,8 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
     val timeline by kiln.runtime.timeline.collectAsState()
     val status by kiln.runtime.status.collectAsState()
     val list = rememberLazyListState()
-    LaunchedEffect(Unit) { kiln.readAloud.prepare() }
+    val active = LocalSheetActive.current
+    LaunchedEffect(active) { if (active) kiln.readAloud.prepare() else kiln.readAloud.stop() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { kiln.readAloud.stop() } }
     val live by kiln.runtime.live.collectAsState()
     val showLive = live != null && status == RuntimeStatus.Working
@@ -563,7 +564,8 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
         }
     }
     val asked by AttachRequest.open.collectAsState()
-    LaunchedEffect(asked, enabled) { if (asked && enabled) { AttachRequest.open.value = false; sheet = true } }
+    val active = LocalSheetActive.current
+    LaunchedEffect(asked, enabled, active) { if (asked && enabled && active) { AttachRequest.open.value = false; sheet = true } }
     if (sheet) AttachSheet(
         kiln, onDismiss = { sheet = false },
         onCamera = { sheet = false; scope.launch { if (kiln.permissions.ensure(android.Manifest.permission.CAMERA)) camera = true } },
