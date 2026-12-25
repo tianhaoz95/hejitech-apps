@@ -21,6 +21,7 @@ import { categoryIcon, icon, typeIcon } from "./logicons.ts";
 import { addPhotos, deleteFile, photoButton, signedUrls, thumbs } from "./logphotos.ts";
 import { editSheet } from "./logedit.ts";
 import { householdView, setupView } from "./loghousehold.ts";
+import { checkReminders, planReminders } from "./logreminders.ts";
 
 const root = document.getElementById("app")!;
 /** On the landing page's address (index.html): without a session, show the landing page instead. */
@@ -730,6 +731,13 @@ function draw() {
     : s.tab === "timeline" ? timelineView(s, dAll)
     : householdView({ h: s.h, me: s.me, email: s.email, entitlement: s.entitlement, reload: () => refresh(true), signOut });
   root.replaceChildren(appHead(s), childChips(s) ?? "", el("div", { class: `tabbody ${s.tab}` }, ...body), tabBar(s));
+  remind();
+}
+
+/** This browser's reminders (Settings → Reminders): shown while the app is open, checked on every draw and tick. */
+function remind() {
+  const s = state;
+  if (s) void checkReminders(planReminders(s.events, s.h, children(s.h), s.me, Date.now()));
 }
 
 /** Reload from the server: after someone else wrote (waits while the user types), or a change here (`now`). */
@@ -797,6 +805,7 @@ setInterval(() => {
   for (const line of document.querySelectorAll<HTMLElement>(".status-line[data-child]")) {
     line.lastElementChild!.textContent = statusText(status(derive(s.events, line.dataset.child!)), Date.now());
   }
+  remind();
 }, 30_000);
 setInterval(() => void refresh(), 120_000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void refresh(); });

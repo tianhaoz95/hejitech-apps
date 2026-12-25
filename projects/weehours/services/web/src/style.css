@@ -435,6 +435,7 @@ input.switch:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent)
 .swic { --tc: var(--other); flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--t-other); color: var(--tc); }
 .swic.feed { --tc: var(--feed); background: var(--t-feed); } .swic.diaper { --tc: var(--diaper); background: var(--t-diaper); } .swic.sleep { --tc: var(--sleep); background: var(--t-sleep); }
 .swic .ic { width: 18px; height: 18px; }
+.swrow select { flex: none; min-height: 40px; padding: 0 30px 0 12px; border-radius: 10px; border: 1px solid var(--sep); background-color: var(--app-bg, var(--bg)); color: var(--fg); font: inherit; font-size: 15px; }
 .swrow input[type=number] { width: 96px; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--sep); background: var(--app-bg, var(--bg)); color: var(--fg); font: inherit; text-align: right; }
 .editform .swrow, .gcard form .swrow { font-size: 15px; }
 .field small { font-weight: 400; }

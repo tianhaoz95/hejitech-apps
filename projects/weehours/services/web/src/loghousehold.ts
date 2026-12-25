@@ -3,7 +3,8 @@
 // Everything goes through the same RPCs as the phones (Sync.swift): update_household with the whole
 // settings object, save_babies / delete_baby for children, create_invite / join_household,
 // set_display_name.
-import { t, getLang, setLang, LANGS } from "./logi18n.ts";
+import { t, dur, getLang, setLang, LANGS } from "./logi18n.ts";
+import { notificationsSupported, reminderSettings, remindersOn, setRemindersOn } from "./logreminders.ts";
 import { registry } from "@weehours/core";
 import { supabase } from "./supabase.ts";
 import {
@@ -267,6 +268,49 @@ function trackingCard(c: HouseholdCtx) {
         switchRow(stash, t("Track the milk stash (fridge and freezer)"), { ic: "pump", kind: "feed" }))));
 }
 
+/**
+ * Settings → Reminders: how often feeds and diaper checks are due (household-wide, the same settings the
+ * phones use) and whether this browser shows them. The browser shows them only while the app is open.
+ */
+function remindersCard(c: HouseholdCtx) {
+  const r = reminderSettings(c.h);
+  const interval = (value: number | null | undefined, label: string) => el("select", { "aria-label": label },
+    el("option", { value: "", selected: !value }, t("Off")),
+    ...[90, 120, 150, 180, 210, 240, 300, 360].map((m) => el("option", { value: String(m), selected: value === m }, dur(m * 60_000))));
+  const feed = interval(r.feed_every_minutes, t("Feed every"));
+  const diaper = interval(r.diaper_every_minutes, t("Diaper check every"));
+  const margin = el("select", { "aria-label": t("Overdue after") },
+    ...[5, 10, 15, 20, 30, 45, 60, 90].map((m) => el("option", { value: String(m), selected: r.overdue_margin_minutes === m }, t("{n} min", { n: m }))));
+  const save = () => void run(t("Reminders saved"), () => rpc("update_household", updateHouseholdArgs(c.h, {
+    reminders: { ...((c.h as unknown as { reminders?: object }).reminders ?? {}), feed_every_minutes: feed.value ? Number(feed.value) : null,
+      diaper_every_minutes: diaper.value ? Number(diaper.value) : null, overdue_margin_minutes: Number(margin.value) },
+  })), c.reload);
+  for (const x of [feed, diaper, margin]) x.addEventListener("change", save);
+
+  const supported = notificationsSupported();
+  const here = switchInput(remindersOn(), supported ? {} : { disabled: "" });
+  here.addEventListener("change", async () => {
+    const want = here.checked;
+    const on = await setRemindersOn(want);
+    here.checked = on;
+    if (want && !on) toast(Notification.permission === "denied" ? t("Notifications are blocked for this site. Allow them in the browser's settings, then try again.") : t("Notifications weren't allowed"));
+  });
+  const iphone = /iPhone|iPad/.test(navigator.userAgent) && !document.documentElement.classList.contains("standalone");
+  const row = (ic: string, kind: string, label: string, input: Node) =>
+    el("label", { class: "swrow" }, el("span", { class: `swic ${kind}` }, icon(ic)), el("span", { class: "swtxt" }, label), input);
+  return section(t("Reminders"),
+    el("div", { class: "group" }, el("div", { class: "gsub" }, t("For the household")),
+      el("div", { class: "swlist" },
+        row("bottle", "feed", t("Feed every"), feed),
+        row("drop", "diaper", t("Diaper check every"), diaper),
+        row("clock", "other", t("Overdue after"), margin))),
+    el("div", { class: "group" }, el("div", { class: "gsub" }, t("In this browser")),
+      el("div", { class: "swlist" }, switchRow(here, t("Show reminders here"), { ic: "bell", kind: "sleep",
+        sub: supported ? t("While Wee Hours is open, also when it's in the background.") : iphone ? t("On iPhone, add Wee Hours to your Home Screen first, then turn this on there.") : t("This browser can't show notifications.") }))),
+    el("p", { class: "muted small", style: "margin: 4px 0 0" },
+      t("Use your pediatrician's guidance. Reminders go to whoever is on duty, plus a “still going?” nudge when a feed, nap or timer runs long.")));
+}
+
 function proCard(c: HouseholdCtx) {
   const a = access(c.entitlement);
   return section(t("Wee Hours Pro"),
@@ -301,5 +345,5 @@ function accountCard(c: HouseholdCtx) {
 }
 
 export function householdView(c: HouseholdCtx): Node[] {
-  return [householdCard(c), childrenCard(c), youCard(c), languageCard(c), trackingCard(c), proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
+  return [householdCard(c), childrenCard(c), youCard(c), languageCard(c), trackingCard(c), remindersCard(c), proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
 }
