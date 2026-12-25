@@ -57,6 +57,15 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     /** This keyboard owns the microphone now. */
     var listening by mutableStateOf(false)
     var finishing by mutableStateOf(false)
+    /** Split keys (wide screens only, KeyboardUi): the person's choice, kept across fields and restarts. */
+    var split by mutableStateOf(false)
+
+    private val prefs by lazy { createDeviceProtectedStorageContext().getSharedPreferences("keyboard", MODE_PRIVATE) }
+
+    fun toggleSplit() {
+        split = !split
+        prefs.edit().putBoolean("split", split).apply()
+    }
 
     private var lastShiftTap = 0L
     private var lastWasSpace = false
@@ -68,6 +77,7 @@ class OrigamiKeyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         super.onCreate()
         saved.performRestore(null)
         registry.currentState = Lifecycle.State.RESUMED
+        split = prefs.getBoolean("split", false)
     }
 
     override fun onCreateInputView(): View {

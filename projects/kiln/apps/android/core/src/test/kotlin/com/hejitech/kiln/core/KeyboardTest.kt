@@ -24,6 +24,24 @@ class KeyboardTest {
         assertEquals(26, letters.toSet().size)
     }
 
+    @Test fun splitHalves() {
+        fun names(keys: List<Key>) = keys.joinToString(" ") { k ->
+            when (k) { is Key.Char -> k.text; is Key.Shift -> "⇧"; is Key.Backspace -> "⌫"; is Key.Space -> "␣${k.width}"; is Key.Enter -> "⏎"; is Key.ToLayer -> k.label }
+        }
+        val rows = Layouts.rows(Layer.Letters).map { Layouts.split(it) }.map { (l, r) -> names(l) + " | " + names(r) }
+        assertEquals(
+            listOf("q w e r t | y u i o p", "a s d f g | h j k l", "⇧ z x c v | b n m ⌫", "?123 , ␣2.5 | ␣2.5 . ⏎"),
+            rows,
+        )
+        // Every layer: nothing lost or doubled except the space bar, shared by both halves.
+        for (layer in Layer.entries) for (row in Layouts.rows(layer)) {
+            val (l, r) = Layouts.split(row)
+            assertTrue(l.isNotEmpty() && r.isNotEmpty())
+            assertEquals(row.filter { it !is Key.Space }, (l + r).filter { it !is Key.Space })
+            assertEquals(row.sumOf { it.width.toDouble() }, (l + r).sumOf { it.width.toDouble() }, 1e-6)
+        }
+    }
+
     @Test fun shift() {
         var s = ShiftState.Off
         s = Typing.tapShift(s, doubleTap = false); assertEquals(ShiftState.Once, s)

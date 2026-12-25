@@ -59,7 +59,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
                         core/…/voice/Spoken: a reply as it should sound), OrigamiVoice + Kokoro: the
                         system's speech engine (#59; core/…/voice/G2p: words → phonemes)
   app/…/keyboard        Origami Keyboard (#54; the image's only keyboard, #55): the input method
-                        (OrigamiKeyboard), its panel (KeyboardUi), KeyboardSetup; core/…/keyboard: layouts, typing rules
+                        (OrigamiKeyboard), its panel (KeyboardUi; split halves on wide screens, #149), KeyboardSetup;
+                        core/…/keyboard: layouts, typing rules
   app/…/wake            "Hey Ori": Wake (settings, the hand-off), WakeService (the listener), WakeModel
                         (ONNX Runtime); core/…/wake: WakeStream, WakeGate, WakePhrase (decision #44)
   app/…/lock            Lock (sources, the on-phone composer, triggers) and LockActivity (decision #38)

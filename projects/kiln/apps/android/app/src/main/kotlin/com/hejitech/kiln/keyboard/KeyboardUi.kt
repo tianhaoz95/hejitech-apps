@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,21 +79,40 @@ fun KeyboardUi(kb: OrigamiKeyboard) {
         }
         BoxWithConstraints(Modifier.fillMaxWidth().background(K.bg).navigationBarsPadding().testTag("origami-keyboard")) {
             val wide = maxWidth > 700.dp
-            // A tablet's full width makes keys too wide to reach; keep a phone-like span, centred.
-            Column(
-                Modifier.align(Alignment.TopCenter).widthIn(max = if (wide) 880.dp else maxWidth).fillMaxWidth()
-                    .padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 6.dp),
-            ) {
-                Strip(kb, app)
-                Layouts.rows(kb.layer).forEach { row -> KeyRow(kb, row, if (wide) 54.dp else 46.dp) }
+            if (wide && kb.split) {
+                // Split (#149): the halves at the screen's edges, for two thumbs; the middle stays clear.
+                val half = (maxWidth * 0.36f).coerceAtMost(420.dp)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp, bottom = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Strip(kb, app, wide = true)
+                    Layouts.rows(kb.layer).forEach { row ->
+                        val (left, right) = Layouts.split(row)
+                        Row(Modifier.fillMaxWidth()) {
+                            KeyRow(kb, left, 54.dp, Modifier.width(half), units = 5.5f, side = Side.Left)
+                            Spacer(Modifier.weight(1f))
+                            KeyRow(kb, right, 54.dp, Modifier.width(half), units = 5.5f, side = Side.Right)
+                        }
+                    }
+                }
+            } else {
+                // A tablet's full width makes keys too wide to reach; keep a phone-like span, centred.
+                Column(
+                    Modifier.align(Alignment.TopCenter).widthIn(max = if (wide) 880.dp else maxWidth).fillMaxWidth()
+                        .padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 6.dp),
+                ) {
+                    Strip(kb, app, wide)
+                    Layouts.rows(kb.layer).forEach { row -> KeyRow(kb, row, if (wide) 54.dp else 46.dp) }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Strip(kb: OrigamiKeyboard, app: KilnApp) {
+private fun Strip(kb: OrigamiKeyboard, app: KilnApp, wide: Boolean) {
     Box(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
         if (kb.listening && app.ready) {
             val state by app.kiln.dictation.state.collectAsState()
@@ -113,6 +133,15 @@ private fun Strip(kb: OrigamiKeyboard, app: KilnApp) {
                 }
             }
             Spacer(Modifier.weight(1f))
+            if (wide) {
+                // Split the keys to the screen's edges, or join them again (#149).
+                Text(
+                    if (kb.split) "Join" else "Split", color = K.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(CircleShape).clickable(onClick = kb::toggleSplit)
+                        .semantics { contentDescription = if (kb.split) "Join the keyboard" else "Split the keyboard" }
+                        .padding(horizontal = 12.dp, vertical = 8.dp).testTag("keyboard-split"),
+                )
+            }
             Icon(
                 Icons.Outlined.KeyboardArrowDown, "Hide keyboard", tint = K.dim,
                 modifier = Modifier.clip(CircleShape).clickable(onClick = kb::hide).padding(8.dp).size(22.dp),
@@ -121,14 +150,29 @@ private fun Strip(kb: OrigamiKeyboard, app: KilnApp) {
     }
 }
 
+/** Where a short row's spare room goes: both sides (the whole keyboard), or toward the middle (a split half). */
+private enum class Side { Whole, Left, Right }
+
 @Composable
-private fun KeyRow(kb: OrigamiKeyboard, row: List<Key>, height: androidx.compose.ui.unit.Dp) {
+private fun KeyRow(
+    kb: OrigamiKeyboard, row: List<Key>, height: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier.fillMaxWidth(), units: Float = 10f, side: Side = Side.Whole,
+) {
     val total = row.sumOf { it.width.toDouble() }.toFloat()
-    Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        // A short row (asdf…) sits in the middle, as on any keyboard.
-        if (total < 10f) Spacer(Modifier.weight((10f - total) / 2))
+    val spare = (units - total).coerceAtLeast(0f)
+    Row(modifier.height(height), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        // A short row (asdf…) sits in the middle, as on any keyboard; a split half keeps to its edge.
+        when (side) {
+            Side.Whole -> if (spare > 0) Spacer(Modifier.weight(spare / 2))
+            Side.Right -> if (spare > 0) Spacer(Modifier.weight(spare))
+            Side.Left -> {}
+        }
         row.forEach { key -> KeyCap(kb, key, Modifier.weight(key.width).fillMaxHeight()) }
-        if (total < 10f) Spacer(Modifier.weight((10f - total) / 2))
+        when (side) {
+            Side.Whole -> if (spare > 0) Spacer(Modifier.weight(spare / 2))
+            Side.Left -> if (spare > 0) Spacer(Modifier.weight(spare))
+            Side.Right -> {}
+        }
     }
 }
 

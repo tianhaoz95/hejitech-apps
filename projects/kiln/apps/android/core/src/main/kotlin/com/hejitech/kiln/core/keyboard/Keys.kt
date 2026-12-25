@@ -41,6 +41,28 @@ object Layouts {
         )
     }
 
+    /**
+     * The split keyboard (a wide screen held in both hands): each row cut into a left and a right
+     * half. The space bar is on both sides, half as wide; any other row is cut where the halves come
+     * closest to even, the left taking the extra key on a tie (q w e r t | y u i o p,
+     * a s d f g | h j k l, ⇧ z x c v | b n m ⌫).
+     */
+    fun split(row: List<Key>): Pair<List<Key>, List<Key>> {
+        val space = row.indexOfFirst { it is Key.Space }
+        if (space >= 0) {
+            val half = Key.Space(row[space].width / 2)
+            return (row.subList(0, space) + half) to (listOf(half) + row.subList(space + 1, row.size))
+        }
+        val total = row.sumOf { it.width.toDouble() }
+        var best = 0; var bestGap = Double.MAX_VALUE; var run = 0.0
+        row.forEachIndexed { i, k ->
+            run += k.width
+            val gap = kotlin.math.abs(run - total / 2)
+            if (gap <= bestGap + 1e-9) { bestGap = gap; best = i + 1 }
+        }
+        return row.subList(0, best) to row.subList(best, row.size)
+    }
+
     /** Long-press alternatives for a letter (accents), shown above the key. */
     fun alternatives(c: String): List<String> = when (c.lowercase()) {
         "a" -> listOf("á", "à", "â", "ä", "ã", "å", "æ")

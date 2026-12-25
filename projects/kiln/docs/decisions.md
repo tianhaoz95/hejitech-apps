@@ -1683,3 +1683,19 @@ phone) and phase 2 (an AOSP build) autonomously.*
       editing and saving, Ctrl-C from the key bar, `/dev/pts/0`, resize following the keyboard
       (21 → 40 rows), hidden input (`stty -echo; read`), OpenSSH 10.6 installed and running, the
       shell living on while the plugin was closed. An ssh login to another machine wasn't tried.
+
+149. **Origami Keyboard: a split keyboard on wide screens, and a real Delete key on empty fields.**
+    - **Split.** On a screen wider than 700 dp (the tablet, a foldable's inner screen, a phone held
+      sideways) the strip above the keys has **Split** / **Join**. Split puts the two halves at the
+      screen's edges, each about a third of the width, and leaves the middle clear, for typing with
+      two thumbs while holding it. `Layouts.split` (core, tested) cuts each row where the halves come
+      closest to even, the left taking the extra key on a tie (q w e r t | y u i o p,
+      a s d f g | h j k l, ⇧ z x c v | b n m ⌫), and puts half a space bar on each side; every layer
+      splits by the same rule. A half's short rows keep to its outer edge. The choice is kept in the
+      keyboard's device-protected prefs (`split`), so it holds before the first unlock too; narrow
+      screens always show the whole keyboard.
+    - **Delete with nothing before the cursor** sends a real Delete key (as other keyboards do)
+      instead of `deleteSurroundingText`, which does nothing there. The Terminal plugin's xterm.js
+      (#148) keeps no text in its field, so backspace did nothing in it with the Origami Keyboard.
+    - Checked on the emulator (landscape): Split and Join, typing across both halves, the symbols
+      layer split. On the tablet with image 31.
