@@ -1,0 +1,8 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "description": "Origami's browser: search or go to an address, and the tabs you and the agent share. Comes with Origami; ask Origami to change how it looks or works.",
+  "icon": "🌐",
+  "entry": "index.html",
+  "capabilities": ["browser.tabs"]
+}

@@ -45,6 +45,7 @@ object Policy {
         val cap = Capabilities.of(grant) ?: return Decision.DENY
         return when (caller) {
             is Caller.Agent -> when {
+                cap.onlyFor != null -> Decision.DENY
                 cap.risk == Risk.LOW -> Decision.ALLOW
                 mode == PermissionMode.FULL -> Decision.ALLOW
                 cap.risk == Risk.MEDIUM && (grant in sessionAllowed || cap.id in sessionAllowed) -> Decision.ALLOW
@@ -52,7 +53,7 @@ object Policy {
                 else -> Decision.ASK
             }
             is Caller.Plugin -> when {
-                cap.agentOnly || grant !in caller.grants -> Decision.DENY
+                cap.agentOnly || (cap.onlyFor != null && cap.onlyFor != caller.id) || grant !in caller.grants -> Decision.DENY
                 cap.risk == Risk.HIGH -> Decision.ASK
                 else -> Decision.ALLOW
             }

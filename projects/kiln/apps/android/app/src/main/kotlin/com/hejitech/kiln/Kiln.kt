@@ -67,7 +67,8 @@ class Kiln(val app: Context) {
     /** Origami's browser (decision #100): tabs the agent and the person share. */
     val browser = com.hejitech.kiln.browser.Browser(app, File(files, "workspace/attachments"))
     val broker = Broker(PhoneActions(app, permissions, data, mediaDir, calendar) { powers.now.value }.all() + com.hejitech.kiln.broker.ClockActions(app).all() +
-        com.hejitech.kiln.broker.BrowserActions(app, browser, File(files, "workspace")).all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()),
+        com.hejitech.kiln.broker.BrowserActions(app, browser, File(files, "workspace")).all() +
+        com.hejitech.kiln.broker.OwnPluginActions(app, browser, { terminal }, { settings.load().terminal && terminal.installed }).all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()),
         approvals, audit, permissionModes, reviewer) { powers.now.value.unavailable(it) }
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)

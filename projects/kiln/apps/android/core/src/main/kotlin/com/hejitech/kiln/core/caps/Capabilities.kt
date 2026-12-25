@@ -20,6 +20,12 @@ data class Capability(
     val scoped: Boolean = false,
     /** Only the agent the person is talking to may use it: no plugin can ask for it (call audio, #91). */
     val agentOnly: Boolean = false,
+    /**
+     * Only Origami's own plugin with this id may hold it, and not the agent, which has its own tools
+     * for the same thing (the Terminal and Browser plugins, #147). The terminal reaches any host on
+     * the internet: no plugin the agent writes should be able to ask for that.
+     */
+    val onlyFor: String? = null,
 )
 
 object Capabilities {
@@ -36,6 +42,8 @@ object Capabilities {
         Capability("alarm", "Alarms", Risk.MEDIUM, "See, set, change and stop your alarm clocks"),
         Capability("browser", "Browser", Risk.MEDIUM, "Open and read web pages in Origami's browser, where you can watch", agentOnly = true),
         Capability("browser.act", "Use web pages", Risk.MEDIUM, "Click and type on web pages for you (never passwords, cards or sending a sign-in or payment)", agentOnly = true),
+        Capability("terminal", "Terminal", Risk.MEDIUM, "Run commands in your Linux terminal (its own sandbox, which can reach the internet)", onlyFor = "terminal"),
+        Capability("browser.tabs", "Browser tabs", Risk.MEDIUM, "See your browser's open tabs, and open and close pages on the browser screen", onlyFor = "browser"),
         Capability("reminders", "Reminders", Risk.MEDIUM, "Read your reminders"),
         Capability("reminders.write", "Edit reminders", Risk.MEDIUM, "Add, change, tick off and remove your reminders"),
         Capability("location", "Location", Risk.MEDIUM, "See where the phone is"),

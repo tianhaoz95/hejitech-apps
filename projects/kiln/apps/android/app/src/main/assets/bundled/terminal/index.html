@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="terminal.css">
+</head>
+<body>
+<main class="term">
+  <div class="o-row head">
+    <h1 class="o-grow">Terminal</h1>
+    <span class="o-chip cwd o-mono" id="cwd">/workspace</span>
+    <button class="o-btn small quiet" id="clear">Clear</button>
+  </div>
+  <div class="o-empty" id="off" hidden></div>
+  <div class="log" id="log" aria-live="polite"></div>
+  <div class="starts" id="starts"></div>
+  <form class="bar" id="bar" autocomplete="off">
+    <span class="prompt o-mono" id="prompt">$</span>
+    <input id="cmd" class="o-grow o-mono" placeholder="Type a command" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    <button type="button" class="o-btn quiet up" id="up" aria-label="Previous command">↑</button>
+    <button type="submit" class="o-btn primary" id="run">Run</button>
+  </form>
+</main>
+<script src="terminal.js"></script>
+</body>
+</html>

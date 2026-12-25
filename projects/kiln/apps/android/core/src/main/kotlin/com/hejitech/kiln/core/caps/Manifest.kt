@@ -49,6 +49,7 @@ object Manifests {
             m.capabilities.forEach {
                 val cap = Capabilities.of(it)
                 if (cap == null) add("unknown capability: $it") else if (cap.agentOnly) add("$it is only for the agent, not plugins")
+                else if (cap.onlyFor != null && cap.onlyFor != m.id) add("$it is only for Origami's own ${cap.onlyFor} plugin")
             }
             if (m.capabilities.size != m.capabilities.toSet().size) add("capabilities are listed twice")
         }

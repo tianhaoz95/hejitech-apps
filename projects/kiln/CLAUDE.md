@@ -90,7 +90,7 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/connectors      Connectors: the person's MCP servers (encrypted list, check, OAuth sign-in)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md),
                         kit/origami.css (the plugin kit, served at kit.kiln.local, decision #45),
-                        bundled/<id>/ (plugins that come with Origami: calendar, alarms, reminders; installed and on Home
+                        bundled/<id>/ (plugins that come with Origami: calendar, alarms, reminders, browser, terminal (#147); installed and on Home
                         at first start, Kiln.preinstallBundled, #109)
   terminal/             Origami Terminal (com.hejitech.kiln.terminal): a second app, targetSdk 28,
                         only INTERNET; TerminalService runs commands in Alpine under proot
@@ -296,6 +296,10 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   thinking: AgentRuntime nudges it, up to twice, whenever the turn ends in a thought (`Timeline.endedInThought`, #64).
 - Live replies (decision #60): stock dsh-acp streams nothing; `patch-acp-stream.mjs` sends `_kiln/stream`
   (AcpUpdate.Live → `AgentRuntime.live`). The live row is not part of the timeline: don't save it.
+- Terminal and Browser plugins (#147): their capabilities (`terminal`, `browser.tabs`) are `onlyFor` their own
+  plugin id and never the agent's, and their actions (`OwnPluginActions`) are kept out of the agent's phone tools.
+  Broker action names share one map: a new action named like an existing one (`browser.tabs` was the agent's)
+  silently replaces it. An install's test run shares the plugin's origin; kiln.js keeps its storage in memory.
 - Plugin WebViews (#97): CSS `vh` is 0 and height media queries see a 0 px page on full-screen
   plugins (`innerHeight` is right): size with %/flex, and gate small-card rules on `data-surface`.
   A bundled plugin nobody changed is updated from a new app build at start (#110); one the agent or

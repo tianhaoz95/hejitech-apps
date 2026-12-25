@@ -1,0 +1,19 @@
+/* The browser plugin's layout; every colour is the kit's (decision #45). */
+[hidden] { display: none !important; }
+.web { gap: 12px; }
+.head h1 { margin: 0; }
+.go input { min-width: 0; }
+.tab { cursor: pointer; }
+.tab .dot { flex: none; width: 34px; height: 34px; border-radius: 17px; display: flex; align-items: center; justify-content: center;
+  background: var(--o-accent-soft); color: var(--o-accent); font-weight: 600; font-size: 15px; text-transform: uppercase; }
+.tab .what { min-width: 0; flex: 1; }
+.tab .what > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab .host { font-size: 13px; color: var(--o-dim); }
+.tab.current .dot { background: var(--o-accent); color: var(--o-on-accent); }
+.tab .x { flex: none; width: 40px; height: 40px; padding: 0; font-size: 18px; }
+.note { margin-top: 4px; }
+/* Home's card: the search box and the first few tabs. */
+[data-surface=card] .web { padding: 12px; gap: 8px; min-height: 0; }
+[data-surface=card] .head h1 { font-size: 20px; }
+[data-surface=card] .note, [data-surface=card] .tab .x, [data-surface=card] #tabsLabel, [data-surface=card] #openBrowser { display: none !important; }
+[data-surface=card] .o-list > .o-item { min-height: 48px; padding: 6px 0; }

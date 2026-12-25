@@ -245,7 +245,10 @@ class KilnTools(
         )
     }
 
-    private fun phoneTools() = broker.available().map { a ->
+    // Not the Terminal and Browser plugins' own actions (#147): the agent has terminal_* and phone_browser_* for those.
+    private fun phoneTools() = broker.available().filter { a ->
+        runCatching { com.hejitech.kiln.core.caps.Capabilities.of(a.grant(JsonObject(emptyMap())))?.onlyFor }.getOrNull() == null
+    }.map { a ->
         McpTool("phone_" + a.name.replace('.', '_'), a.doc, a.schema) { args ->
             val r = broker.invoke(Caller.Agent(host.currentSessionId()), a.name, args)
             ToolResult.ok(r.toString())

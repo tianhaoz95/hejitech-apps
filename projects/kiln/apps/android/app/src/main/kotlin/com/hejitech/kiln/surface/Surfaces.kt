@@ -246,6 +246,7 @@ class Surfaces(
         fun info(): String = buildJsonObject {
             val p = caller as Caller.Plugin
             put("id", p.id); put("name", p.name); put("version", p.version)
+            if ((target as? SurfaceTarget.Plugin)?.testMode == true) put("test", true)
             putJsonArray("capabilities") { p.grants.forEach { add(JsonPrimitive(it)) } }
         }.toString()
 
@@ -345,6 +346,11 @@ class Surfaces(
             "location.get" to """{"latitude":0,"longitude":0,"accuracyMeters":10,"at":"2026-01-01T09:00:00Z"}""",
             "camera.photo" to """{"path":"","url":"","bytes":0}""",
             "net.fetch" to """{"status":200,"contentType":"application/json","body":"{}"}""",
+            "terminal.status" to """{"available":true}""",
+            "terminal.run" to """{"exit":0,"output":"","cwd":"/workspace"}""",
+            "browser.list" to """[{"tab":1,"url":"https://example.com/","title":"Example Domain","host":"example.com","current":true,"loading":false}]""",
+            "browser.show" to "true",
+            "browser.closeTab" to "true",
             "sensors.read" to """{"sensor":"light","values":[0]}""",
             "alarm.set" to """{"id":2,"ringsAt":"2026-01-02T07:00","alarm":{"id":2,"time":"07:00","label":"","days":[],"repeat":"Once","date":null,"enabled":true,"next":"2026-01-02T07:00","nextSpoken":"7:00 AM tomorrow","snoozed":false,"by":"person"},"say":"Alarm set."}""",
             "notify" to """{"id":1}""",

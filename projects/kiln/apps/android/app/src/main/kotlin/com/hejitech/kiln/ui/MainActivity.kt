@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Origami's own views that are plugins it brings (#97, #99), opened by `screen` like the shell's screens. */
-val BUNDLED_VIEWS = listOf("calendar", "reminders", "alarms")
+val BUNDLED_VIEWS = listOf("calendar", "reminders", "alarms", "browser", "terminal")
 
 @Composable
 fun Shell(
@@ -234,7 +234,8 @@ fun Shell(
     // Origami's own views that are plugins (#97, #99): `screen` names them too (notifications, Android's clock intents).
     LaunchedEffect(Unit) { initialView?.let { if (it in BUNDLED_VIEWS) openBundled(it) } }
     // Calendar, Alarms and Reminders come installed and on Home (#109).
-    LaunchedEffect(Unit) { kiln.preinstallBundled(BUNDLED_VIEWS) }
+    // The Terminal plugin (#147) only where Origami Terminal is (the OS edition); a later install brings it.
+    LaunchedEffect(Unit) { kiln.preinstallBundled(BUNDLED_VIEWS.filter { it != "terminal" || kiln.terminal.installed }) }
 
     // The Home button (or a `screen` extra) while Kiln is in front.
     LaunchedEffect(Unit) {

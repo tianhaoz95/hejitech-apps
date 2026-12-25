@@ -1628,3 +1628,23 @@ phone) and phase 2 (an AOSP build) autonomously.*
     Results, same steps: OnePlus, the old debug build 15.2% late, p90 36 ms, p99 105 ms (4 of 4 Backs
     rebuilt Origami); release before these changes 9.1%, 36 ms, 73 ms; after 2.6%, 8 ms, 38 ms. Yoga
     Tab (Back fix only, image 26): 26.6% late, p99 350 ms → 3.8%, 65 ms.
+
+147. **Terminal and Browser plugins: the person's way into the agent's terminal and browser.**
+    Both come with Origami (`assets/bundled/terminal`, `assets/bundled/browser`) and share the
+    agent's: the same Alpine sandbox, `/workspace` and `apk` installs, and the same browser tabs.
+    - **Terminal**: a command line with scrollback, history (↑) and exit codes. Origami Terminal runs
+      one command at a time (`sh -c`), so `terminal.run` wraps each one to report the directory it
+      ended in (`TerminalScript`), and `cd` carries over; programs that take over the screen (vim,
+      top) can't run. Only preinstalled where Origami Terminal is (the OS edition).
+    - **Browser**: a plugin page has no network of its own, so it doesn't show pages: it searches or
+      goes to an address, and lists, switches and closes the shared tabs, opening Origami's own
+      browser screen (#100) to read them. Its card on Home is the search box and the first tabs.
+    - **Capabilities only those plugins hold.** `terminal` and `browser.tabs` are `onlyFor` their
+      plugin id: no other plugin may ask for them (the terminal reaches any host, a way around
+      `net:<host>` grants), and the agent is denied them and doesn't get them as phone tools, since
+      it has `terminal_*` and `phone_browser_*`. The bridge is `kiln.terminal` and `kiln.browser`.
+    - Found while testing: an install's test run (`kilnSelfTest`) uses the plugin's real origin, so
+      what it clicked through was saved in `localStorage` and showed up in the real plugin. During a
+      test run kiln.js now keeps `localStorage`/`sessionStorage` in memory. And a new action named
+      `browser.tabs` had replaced the agent's own `browser.tabs` and `browser.close` (one map): the
+      plugin's are `browser.list`, `browser.show` and `browser.closeTab`.

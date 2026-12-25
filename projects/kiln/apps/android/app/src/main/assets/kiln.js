@@ -18,6 +18,18 @@
     KilnNative.call(id, String(action), JSON.stringify(args || {}));
   });
   const info = JSON.parse(KilnNative.info());
+  // An install's test run (kilnSelfTest) shares the plugin's origin: its storage is kept in memory and
+  // dropped afterwards, so what the test clicks through doesn't show up in the real plugin (#147).
+  if (info.test) {
+    const mem = () => {
+      const m = new Map();
+      return {
+        getItem: (k) => (m.has(String(k)) ? m.get(String(k)) : null), setItem: (k, v) => { m.set(String(k), String(v)); },
+        removeItem: (k) => { m.delete(String(k)); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; },
+      };
+    };
+    try { Object.defineProperty(window, 'localStorage', { value: mem() }); Object.defineProperty(window, 'sessionStorage', { value: mem() }); } catch (e) { /* storage stays as it is */ }
+  }
   // Origami's theme: <html data-theme="light|dark">, set before the page draws and changed in place
   // when the person switches (no reload). Listen with kiln.onTheme(fn) for canvas or chart colours.
   const themed = new Set();
@@ -94,6 +106,18 @@
       clearDone: (list) => call('reminders.clearDone', list ? { list } : {}),
     },
     fetch: (url, options) => call('net.fetch', Object.assign({ url }, options || {})),
+    // Origami's own Terminal and Browser plugins only (#147: capabilities "terminal", "browser.tabs").
+    // kiln.terminal.status() → {available, reason}; .run(command, {cwd, timeoutSeconds}) → {exit, output, cwd}.
+    terminal: {
+      status: () => call('terminal.status', {}),
+      run: (command, opts) => call('terminal.run', Object.assign({ command }, opts || {})),
+    },
+    // kiln.browser.tabs() → [{tab, url, title, host, current}]; .show({url, newTab} | {tab} | {}); .close(tab).
+    browser: {
+      tabs: () => call('browser.list', {}),
+      show: (opts) => call('browser.show', opts || {}),
+      close: (tab) => call('browser.closeTab', { tab }),
+    },
   });
   window.addEventListener('error', (e) => KilnNative.log('error', `${e.message} (${e.filename}:${e.lineno})`));
   window.addEventListener('unhandledrejection', (e) => KilnNative.log('error', `unhandled rejection: ${(e.reason && e.reason.message) || e.reason}`));

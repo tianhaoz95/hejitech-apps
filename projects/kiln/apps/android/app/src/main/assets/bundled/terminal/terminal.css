@@ -1,0 +1,26 @@
+/* The terminal's layout; every colour is the kit's (decision #45). */
+[hidden] { display: none !important; }
+.term { max-width: 900px; margin: 0 auto; padding: 16px 16px 92px; display: flex; flex-direction: column; gap: 10px; }
+.head h1 { margin: 0; }
+.cwd { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 34px; }
+.log { display: flex; flex-direction: column; gap: 10px; }
+.entry { background: var(--o-paper); border-radius: var(--o-radius); box-shadow: var(--o-shadow); padding: 10px 12px; min-width: 0; }
+.entry .cmd { font-family: var(--o-mono); font-size: 13px; color: var(--o-dim); white-space: pre-wrap; word-break: break-word; }
+.entry .cmd b { color: var(--o-text); font-weight: 600; }
+.entry pre { margin: 6px 0 0; font-family: var(--o-mono); font-size: 13px; line-height: 1.45; color: var(--o-text); white-space: pre-wrap; word-break: break-word; max-height: 520px; overflow: auto; }
+.entry pre:empty { display: none; }
+.entry .exit { margin-top: 6px; font-size: 12px; color: var(--o-bad); }
+.entry.running .cmd::after { content: '  running…'; color: var(--o-faint); }
+.starts { display: flex; flex-wrap: wrap; gap: 8px; }
+.starts .o-chip { font-family: var(--o-mono); font-size: 13px; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; max-width: 900px; margin: 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--o-bg); border-top: 1px solid var(--o-line); }
+.bar input { min-width: 0; }
+.prompt { color: var(--o-accent); font-weight: 600; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up { width: 44px; padding: 0; }
+/* Home's card: the last command and its output's tail; running happens in the full view. */
+[data-surface=card] .bar, [data-surface=card] .starts, [data-surface=card] #clear { display: none !important; }
+[data-surface=card] .term { padding: 12px; gap: 8px; }
+[data-surface=card] .head h1 { font-size: 20px; }
+[data-surface=card] .entry { box-shadow: none; background: var(--o-paper-2); }
+[data-surface=card] .entry pre { max-height: none; }
