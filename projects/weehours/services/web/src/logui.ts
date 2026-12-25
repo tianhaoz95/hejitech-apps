@@ -76,7 +76,7 @@ export interface TileOpts {
 
 /** A Now tile like the app's: tinted, icon on top, a title and a line under it. */
 export function tile(o: TileOpts) {
-  const inner = [icon(o.ic, "ic tile-ic"), el("span", { class: "t" }, o.title), o.sub ? el("span", { class: "s" }, o.live ? el("span", { class: "dot" }) : null, o.sub) : null];
+  const inner = [icon(o.ic, "ic tile-ic"), el("span", { class: "tile-txt" }, el("span", { class: "t" }, o.title), o.sub ? el("span", { class: "s" }, o.live ? el("span", { class: "dot" }) : null, o.sub) : null)];
   const hit = o.onclick
     ? el("button", { type: "button", class: "tile-hit", onclick: o.onclick, ...(o.label ? { "aria-label": o.label } : {}) }, ...inner)
     : el("div", { class: "tile-hit static" }, ...inner);

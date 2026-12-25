@@ -8,7 +8,7 @@
 // write them, and a Realtime `changed` ping on weehours:<household> makes open phones sync at once
 // (Presence.swift). The rules are in logmodel.ts.
 import { t, dur, statusText, locale, sideText } from "./logi18n.ts";
-import { derive, duration, status, statusLine, type Derived, type FieldValue, type LogEvent } from "@weehours/core";
+import { derive, duration, status, statusLine, type Derived, type Status, type FieldValue, type LogEvent } from "@weehours/core";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { currentSession, signInView, spinner, supabase } from "./supabase.ts";
 import {
@@ -503,9 +503,11 @@ function shiftSheet(s: State, dAll: Derived) {
 function statusCard(s: State, dAll: Derived) {
   const onDuty = dAll.duty?.caregiver ?? null;
   const many = targets(s).length > 1;
-  const lines = targets(s).map((c) => el("div", { class: "status-line", "data-child": c.id },
-    many ? el("span", { class: "who" }, `${c.name} `) : null,
-    el("span", {}, statusText(status(derive(s.events, c.id)), Date.now()))));
+  const one = targets(s)[0];
+  const lines = !many && one && !isExpected(one) ? [statStrip(status(derive(s.events, one.id)), Date.now(), one.id)]
+    : targets(s).map((c) => el("div", { class: "status-line", "data-child": c.id },
+      many ? el("span", { class: "who" }, `${c.name} `) : null,
+      el("span", {}, statusText(status(derive(s.events, c.id)), Date.now()))));
   const dutyText = onDuty === s.me ? t("You're on duty since {time}", { time: timeText(new Date(dAll.duty!.since).toISOString()) })
     : onDuty ? t("{name} is on duty", { name: nameOf(s, onDuty)! }) : t("Nobody on duty");
   const note = latestShiftNote(dAll);
@@ -521,6 +523,21 @@ function statusCard(s: State, dAll: Derived) {
       el("span", { class: "muted small" }, `${t("Shift note")} · ${nameOf(s, note.logged_by)} · ${timeText(note.occurred_at)}`),
       el("span", {}, String(note.fields.transcript ?? ""))) : null);
 }
+
+/** One child's status as four glanceable figures (the same facts as statusText, which stays the screen reader's text). */
+function statStrip(st: Status, now: number, childId: string): Node {
+  const ago = (at?: number) => (at ? (now - at < 60_000 ? t("just now") : t("{d} ago", { d: dur(now - at) })) : "–");
+  const stat = (kind: string, ic: string, label: string, value: string, live = false) =>
+    el("div", { class: `stat ${kind}${live ? " live" : ""}` }, el("div", { class: "stat-l" }, icon(ic), label), el("div", { class: "stat-v" }, value));
+  const feeding = st.open_feed_since !== undefined;
+  const sleeping = st.sleeping_since !== undefined;
+  return el("div", { class: "stats", "data-child": childId, role: "group", "aria-label": statusText(st, now) },
+    stat("feed", feeding ? "timer" : "bottle", feeding ? t("Feeding") : t("Last feed"), feeding ? dur(now - st.open_feed_since!) : ago(st.last_feed_at), feeding),
+    stat("feed", "heart", t("Next side"), st.next_side ? cap(sideText(st.next_side)) : "–"),
+    stat("diaper", "drop", t("Last diaper"), ago(st.last_diaper_at)),
+    stat("sleep", sleeping ? "moon" : "sun", sleeping ? t("Asleep") : st.last_wake_at ? t("Awake") : t("Sleep"), sleeping ? dur(now - st.sleeping_since!) : st.last_wake_at ? dur(now - st.last_wake_at) : "–", sleeping));
+}
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
 /** Entries waiting on something: a tilt-logged entry without its details, possible duplicates. */
 function reviewCards(s: State, d: Derived): Node[] {
@@ -558,7 +575,9 @@ function nowView(s: State, dAll: Derived): (Node | string)[] {
       groups.push(el("h2", { class: "tilehead" }, t(names[g] ?? "More")), tiles(types.filter((x) => x.group === g).map((x) => extraTile(s, x, d, dAll))));
     }
   }
-  return [statusCard(s, dAll), ...reviewCards(s, d), el("div", { class: "logbar" }, whenChip(s)), ...groups];
+  const [main, ...rest] = groups;
+  return [statusCard(s, dAll), ...reviewCards(s, d), el("div", { class: "logbar" }, el("h2", {}, t("Log")), whenChip(s)), main ?? "",
+    ...rest.map((g) => (g instanceof HTMLElement && g.classList.contains("tilegrid") ? (g.classList.add("compact"), g) : g))];
 }
 
 // ------------------------------------------------------------------ Timeline
