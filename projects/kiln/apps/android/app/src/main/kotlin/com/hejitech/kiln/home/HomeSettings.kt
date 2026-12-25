@@ -9,9 +9,9 @@ import org.json.JSONObject
 /** The phone widgets Kiln draws itself at the top of Home, in Home's order. */
 enum class Fixed(val label: String, val note: String) {
     Event("Next event", "From your calendar"),
-    Weather("Weather", "Your rough location, one request an hour to open-meteo.com"),
+    Weather("Weather", "Hourly, from your rough location"),
     Messages("Messages", "Unread texts"),
-    Battery("Battery", ""),
+    Battery("Battery", "Charge and whether it's charging"),
 }
 
 /** What the person chose in Edit Home: which phone widgets, which plugins, and when each plugin was last opened. */
