@@ -218,6 +218,13 @@ iframe.promo { cursor: auto; }
 .apphead-title { min-width: 0; }
 .titlebtn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--fg); padding: 0; cursor: pointer; font: inherit; text-align: left; }
 .titlebtn .chev { width: 24px; height: 24px; color: var(--accent); margin-top: 6px; }
+.apphead.inline { align-items: center; }
+.apphead.inline .apphead-title { flex: 1 1 0; min-width: 0; }
+.apphead.inline h1 { font-size: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agetext { font-size: 14px; font-weight: 600; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+.segs.head-segs { flex: none; margin: 0; }
+.segs.head-segs .seg { padding: 7px 12px; font-size: 14px; white-space: nowrap; flex: none; }
+@media (max-width: 380px) { .segs.head-segs .seg { padding: 6px 9px; font-size: 13px; min-height: 34px; } .apphead.inline h1 { font-size: 26px; } }
 .agepill { flex: none; font-size: 15px; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--sep); border-radius: 999px; padding: 6px 14px; margin-top: 4px; }
 .segs { display: flex; gap: 4px; padding: 4px; background: var(--status); border-radius: 14px; margin-bottom: 16px; overflow-x: auto; }
 .seg { flex: 1 0 auto; font: inherit; font-size: 15px; font-weight: 600; border: 0; background: transparent; color: var(--muted); border-radius: 10px; min-height: 38px; padding: 0 14px; cursor: pointer; }

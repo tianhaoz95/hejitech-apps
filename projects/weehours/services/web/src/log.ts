@@ -234,8 +234,16 @@ function appHead(s: State) {
   const child = primary(s);
   const title = s.tab === "timeline" ? t("Timeline") : s.tab === "household" ? t("Settings") : s.target === EVERYONE ? t("Everyone") : child.name;
   const age = s.tab === "now" && s.target !== EVERYONE ? ageText(child) : null;
-  const chips = !!childChips(s);
-  const titleNode = many && s.tab !== "household" && (s.tab === "now" || !chips)
+  const chipsNode = childChips(s);
+  const chips = !!chipsNode;
+  // Now: the switcher sits on the title's row (the age moves under the name), so the chevron goes.
+  if (s.tab === "now" && chipsNode) {
+    chipsNode.classList.add("head-segs");
+    return el("header", { class: "apphead inline" },
+      el("div", { class: "apphead-title" }, el("h1", {}, title), age ? el("div", { class: "agetext" }, age) : null),
+      chipsNode);
+  }
+  const titleNode = many && s.tab !== "household" && !chips
     ? el("button", { type: "button", class: "titlebtn", onclick: () => childPicker(s), "aria-label": t("{name}: choose a child", { name: title }) },
         el("h1", {}, title), icon("chevron", "ic chev"))
     : el("h1", {}, title);
@@ -942,7 +950,7 @@ function draw() {
   const body = s.tab === "now" ? nowView(s, dAll)
     : s.tab === "timeline" ? timelineView(s, dAll)
     : householdView({ h: s.h, me: s.me, email: s.email, entitlement: s.entitlement, reload: () => refresh(true), signOut });
-  root.replaceChildren(appHead(s), childChips(s) ?? "", el("div", { class: `tabbody ${s.tab}` }, ...body), tabBar(s));
+  root.replaceChildren(appHead(s), s.tab === "now" ? "" : childChips(s) ?? "", el("div", { class: `tabbody ${s.tab}` }, ...body), tabBar(s));
   remind();
 }
 
