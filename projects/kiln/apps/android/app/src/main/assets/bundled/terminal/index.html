@@ -3,26 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<link rel="stylesheet" href="vendor/xterm.css">
 <link rel="stylesheet" href="terminal.css">
 </head>
 <body>
 <main class="win">
   <header class="bar">
     <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-    <span class="title" id="title">you@origami: ~</span>
-    <span class="tools">
-      <button type="button" id="up" aria-label="Previous command">↑</button>
-      <button type="button" id="down" aria-label="Next command">↓</button>
-      <button type="button" id="clear">clear</button>
-    </span>
+    <span class="title" id="title">you@origami</span>
   </header>
-  <div class="screen" id="screen">
-    <div id="log" aria-live="polite"></div>
-    <form class="line" id="line" autocomplete="off">
-      <span class="ps1" id="ps1"></span>
-      <input id="cmd" aria-label="Command" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-    </form>
-  </div>
+  <div class="screen" id="screen"></div>
+  <pre class="peek" id="peek"></pre>
+  <nav class="keys" id="keys" aria-label="Terminal keys">
+    <button data-k="esc">esc</button><button data-k="tab">tab</button>
+    <button data-k="ctrl" class="mod">ctrl</button><button data-k="alt" class="mod">alt</button>
+    <button data-k="left" aria-label="Left">←</button><button data-k="up" aria-label="Up">↑</button>
+    <button data-k="down" aria-label="Down">↓</button><button data-k="right" aria-label="Right">→</button>
+    <button data-k="-">-</button><button data-k="/">/</button><button data-k="|">|</button><button data-k="~">~</button>
+  </nav>
 </main>
 <script src="terminal.js"></script>
 </body>

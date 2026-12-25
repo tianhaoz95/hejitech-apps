@@ -1,51 +1,39 @@
-/* A desktop terminal window. Every colour is the kit's (decision #45): the window is dark in both
-   themes, so light mode inverts the kit's text and page colours, and dark mode uses them as they are. */
+/* A desktop terminal window around xterm.js (decision #148). Every colour is the kit's (decision #45):
+   the window is dark in both themes, so light mode inverts the kit's text and page colours. */
 [hidden] { display: none !important; }
 :root { --t-bg: var(--o-text); --t-fg: var(--o-bg); --t-bar: color-mix(in srgb, var(--o-text) 88%, var(--o-bg)); }
 :root[data-theme=dark] { --t-bg: var(--o-bg); --t-fg: var(--o-text); --t-bar: var(--o-paper); }
 :root {
   --t-dim: color-mix(in srgb, var(--t-fg) 55%, var(--t-bg));
-  --t-user: color-mix(in srgb, var(--o-ok) 70%, var(--t-fg));
-  --t-path: color-mix(in srgb, var(--o-accent) 65%, var(--t-fg));
-  --t-err: color-mix(in srgb, var(--o-bad) 70%, var(--t-fg));
+  --t-key: color-mix(in srgb, var(--t-fg) 10%, var(--t-bg));
+  --t-line: color-mix(in srgb, var(--t-fg) 12%, var(--t-bg));
 }
-/* Plugin WebViews lay pages out with a 0 px viewport (#97: vh and 100% are 0), so terminal.js sets
-   --h from innerHeight, which is right. */
-body { min-height: 0; background: var(--t-bg); }
-.win { height: var(--h, 100vh); display: flex; flex-direction: column; background: var(--t-bg); color: var(--t-fg);
-  font: 400 13.5px/1.5 var(--o-mono); }
-.bar { flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px 0 12px;
-  background: var(--t-bar); border-bottom: 1px solid color-mix(in srgb, var(--t-fg) 12%, var(--t-bg)); }
+/* Plugin WebViews lay pages out with a 0 px viewport (#97: vh and 100% are 0): terminal.js sets --h. */
+body { min-height: 0; background: var(--t-bg); overflow: hidden; }
+.win { height: var(--h, 100vh); display: flex; flex-direction: column; background: var(--t-bg); color: var(--t-fg); font: 400 13px/1.45 var(--o-mono); }
+.bar { flex: none; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px;
+  background: var(--t-bar); border-bottom: 1px solid var(--t-line); }
 .dots { display: flex; gap: 7px; flex: none; }
 .dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--o-bad); }
 .dots i:nth-child(2) { background: var(--o-warn); }
 .dots i:nth-child(3) { background: var(--o-ok); }
-.title { flex: 1; min-width: 0; text-align: center; color: var(--t-dim); font: 500 12.5px/1 var(--o-font);
+.title { flex: 1; min-width: 0; margin-right: 50px; text-align: center; color: var(--t-dim); font: 500 12.5px/1 var(--o-font);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tools { display: flex; gap: 2px; flex: none; }
-.tools button { min-height: 28px; height: 28px; padding: 0 9px; border-radius: 6px; box-shadow: none; background: transparent;
-  color: var(--t-dim); font: 500 13px/1 var(--o-mono); }
-.tools button:active { transform: none; box-shadow: none; background: color-mix(in srgb, var(--t-fg) 12%, var(--t-bg)); }
-.screen { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 14px; cursor: text; -webkit-overflow-scrolling: touch; }
-.motd { color: var(--t-dim); white-space: pre-wrap; margin-bottom: 6px; }
-.entry { margin: 0 0 2px; }
-.ps1 { white-space: pre; }
-.ps1 .u { color: var(--t-user); font-weight: 700; }
-.ps1 .p { color: var(--t-path); font-weight: 700; }
-.cmdtext { white-space: pre-wrap; word-break: break-word; }
-.entry pre { margin: 0; font: inherit; white-space: pre-wrap; word-break: break-word; }
-.entry pre:empty { display: none; }
-.entry .err { color: var(--t-err); }
-.entry.running .cmdtext::after { content: ''; display: inline-block; width: .6em; height: 1.1em; margin-left: .3em;
-  vertical-align: -.2em; background: var(--t-fg); animation: blink 1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-.line { display: flex; align-items: baseline; margin: 0; }
-.line input { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent;
-  color: var(--t-fg); caret-color: var(--t-fg); font: inherit; outline: none; }
-.line.busy { display: none; }
-/* Home's card: a small window with the last command and the end of its output. */
-[data-surface=card] .tools, [data-surface=card] .line, [data-surface=card] .motd { display: none !important; }
+.screen { flex: 1; min-height: 0; padding: 6px 4px 4px 10px; }
+.screen .xterm { height: 100%; }
+.screen .xterm-viewport { background: transparent !important; }
+.note { padding: 14px; color: var(--t-dim); white-space: pre-wrap; }
+.keys { flex: none; display: flex; gap: 4px; padding: 5px 6px calc(5px + env(safe-area-inset-bottom)); overflow-x: auto;
+  background: var(--t-bar); border-top: 1px solid var(--t-line); scrollbar-width: none; }
+.keys::-webkit-scrollbar { display: none; }
+.keys button { flex: 1 0 auto; min-width: 38px; min-height: 36px; height: 36px; padding: 0 8px; border-radius: 7px; box-shadow: none;
+  background: var(--t-key); color: var(--t-fg); font: 500 13px/1 var(--o-mono); }
+.keys button:active { transform: none; box-shadow: none; background: var(--t-line); }
+.keys button.on { background: var(--o-accent); color: var(--o-on-accent); }
+.peek { display: none; }
+/* Home's card: a small window with the last lines the full view saw; no live shell on Home. */
+[data-surface=card] .screen, [data-surface=card] .keys { display: none !important; }
+[data-surface=card] .win { height: auto; min-height: 100%; }
 [data-surface=card] .bar { height: 30px; }
-[data-surface=card] .screen { overflow: hidden; font-size: 12.5px; }
-.entry .code { color: var(--t-dim); }
-[data-surface=card] .win { height: auto; }
+[data-surface=card] .peek { display: block; margin: 0; padding: 10px 12px; font: 400 12.5px/1.45 var(--o-mono);
+  color: var(--t-fg); white-space: pre-wrap; word-break: break-all; overflow: hidden; }

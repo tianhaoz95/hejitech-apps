@@ -74,6 +74,8 @@ class Surfaces(
     private val broker: Broker,
     private val presentDir: File,
     private val mediaDir: File,
+    /** The person's interactive shell, for the Terminal plugin (decision #148). */
+    private val shell: com.hejitech.kiln.term.Shell,
     /** A plugin asked the agent for something (kiln.agent). */
     private val onAgentRequest: (pluginName: String, text: String) -> Unit,
 ) {
@@ -265,11 +267,37 @@ class Surfaces(
                     settle(id, true, TEST_RESULTS[action] ?: "null")
                     return@launch
                 }
+                if (action == "terminal.open") { openShell(id, args); return@launch }
                 runCatching { broker.invoke(caller, action, args) }
                     .onSuccess { settle(id, true, it.toString()) }
                     .onFailure { settle(id, false, JsonPrimitive(it.message ?: "failed").toString()) }
             }
         }
+
+        /**
+         * The Terminal plugin's live shell (decision #148). Opening is a broker call (the `terminal`
+         * capability, only that plugin's; logged once); then the shell's output streams into the page,
+         * batched per frame, and the person's keys come back through [termWrite], neither logged per key.
+         */
+        private var viewer: ShellViewer? = null
+
+        private suspend fun openShell(id: Int, args: JsonObject) {
+            runCatching {
+                broker.invoke(caller, "terminal.open", args)
+                val rows = (args["rows"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 24
+                val cols = (args["cols"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 80
+                val v = viewer ?: ShellViewer(web).also { viewer = it }
+                val recent = kotlinx.coroutines.withContext(Dispatchers.IO) { shell.attach(v, rows, cols) }
+                buildJsonObject { put("recent", android.util.Base64.encodeToString(recent, android.util.Base64.NO_WRAP)) }
+            }.onSuccess { settle(id, true, it.toString()) }
+                .onFailure { settle(id, false, JsonPrimitive(it.message ?: "failed").toString()) }
+        }
+
+        @JavascriptInterface
+        fun termWrite(text: String) { if (viewer != null) shell.write(text.toByteArray()) }
+
+        @JavascriptInterface
+        fun termResize(rows: Int, cols: Int) { if (viewer != null) shell.resize(rows.coerceIn(2, 500), cols.coerceIn(2, 500)) }
 
         private fun settle(id: Int, ok: Boolean, json: String) {
             web.evaluateJavascript("window.__kilnSettle($id, $ok, ${JsonPrimitive(json)})", null)
@@ -318,6 +346,35 @@ class Surfaces(
         }
     }
 
+    /** Streams the shell into one page: output gathered and handed over once a frame (#148). */
+    private inner class ShellViewer(private val web: WebView) : com.hejitech.kiln.term.Shell.Viewer {
+        private val pending = java.io.ByteArrayOutputStream()
+        private var scheduled = false
+        private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+        init {
+            web.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: android.view.View) {}
+                override fun onViewDetachedFromWindow(v: android.view.View) { shell.detach(this@ShellViewer) }
+            })
+        }
+
+        override fun output(bytes: ByteArray) {
+            synchronized(pending) {
+                pending.write(bytes)
+                if (scheduled) return
+                scheduled = true
+            }
+            main.postDelayed({
+                val chunk = synchronized(pending) { scheduled = false; pending.toByteArray().also { pending.reset() } }
+                val b64 = android.util.Base64.encodeToString(chunk, android.util.Base64.NO_WRAP)
+                web.evaluateJavascript("window.__kilnTerm && window.__kilnTerm.output('$b64')", null)
+            }, 12)
+        }
+
+        override fun ended() { main.post { web.evaluateJavascript("window.__kilnTerm && window.__kilnTerm.ended()", null) } }
+    }
+
     companion object {
         /** Plausible empty answers for test runs, so plugin code that reads results doesn't trip on null. */
         val TEST_RESULTS = mapOf(
@@ -348,6 +405,7 @@ class Surfaces(
             "net.fetch" to """{"status":200,"contentType":"application/json","body":"{}"}""",
             "terminal.status" to """{"available":true}""",
             "terminal.run" to """{"exit":0,"output":"","cwd":"/workspace"}""",
+            "terminal.open" to """{"recent":""}""",
             "browser.list" to """[{"tab":1,"url":"https://example.com/","title":"Example Domain","host":"example.com","current":true,"loading":false}]""",
             "browser.show" to "true",
             "browser.closeTab" to "true",

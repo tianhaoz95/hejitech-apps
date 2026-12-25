@@ -79,7 +79,9 @@ class Kiln(val app: Context) {
     val runtime: AgentRuntime = AgentRuntime(app, settings, approvals, { mcpHttp }, { surfaces }, phoneModel, { tools.all() }, { connectors.forSession() },
         { connectors.list.value.filter { it.enabled }.flatMap { listOf(it.name, it.id) } })
 
-    val surfaces = Surfaces(app, store, broker, presentDir, mediaDir) { plugin, text -> runtime.requestFromPlugin(plugin, text) }
+    /** The person's interactive shell, which the Terminal plugin shows (decision #148). */
+    val shell by lazy { com.hejitech.kiln.term.Shell { terminal } }
+    val surfaces = Surfaces(app, store, broker, presentDir, mediaDir, shell) { plugin, text -> runtime.requestFromPlugin(plugin, text) }
     /** Where kiln.expand asked a plugin's full view to open (#110): read once by PluginSurface. */
     val expandTo = java.util.concurrent.ConcurrentHashMap<String, String>()
     init { surfaces.onExpand = { id, hash -> if (hash.isNotEmpty()) expandTo[id] = hash; runtime.openPlugin(id) } }
@@ -167,8 +169,16 @@ class Kiln(val app: Context) {
     }
 
     private fun bundledFiles(id: String): Map<String, ByteArray>? {
-        val names = runCatching { app.assets.list("bundled/$id") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
-        return names.associateWith { n -> app.assets.open("bundled/$id/$n").use { it.readBytes() } }
+        val out = sortedMapOf<String, ByteArray>()
+        // Folders too (the Terminal's vendor/ xterm.js, #148): an asset folder lists its entries, a file none.
+        fun walk(rel: String) {
+            val path = if (rel.isEmpty()) "bundled/$id" else "bundled/$id/$rel"
+            val names = runCatching { app.assets.list(path) }.getOrNull().orEmpty()
+            if (names.isEmpty() && rel.isNotEmpty()) out[rel] = app.assets.open(path).use { it.readBytes() }
+            else names.forEach { walk(if (rel.isEmpty()) it else "$rel/$it") }
+        }
+        walk("")
+        return out.takeIf { it.isNotEmpty() }
     }
 
     val mcpHttp: McpHttpServer = McpHttpServer(

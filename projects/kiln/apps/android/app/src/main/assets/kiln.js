@@ -108,8 +108,21 @@
     fetch: (url, options) => call('net.fetch', Object.assign({ url }, options || {})),
     // Origami's own Terminal and Browser plugins only (#147: capabilities "terminal", "browser.tabs").
     // kiln.terminal.status() → {available, reason}; .run(command, {cwd, timeoutSeconds}) → {exit, output, cwd}.
+    // .open({rows, cols, output(bytes), ended()}) attaches to the person's live shell (#148): resolves with
+    // the bytes it printed recently, then output(Uint8Array) gets the rest; .write(text) types, .resize(rows, cols).
     terminal: {
       status: () => call('terminal.status', {}),
+      open: (opts) => {
+        const o = opts || {};
+        const bytes = (b64) => { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
+        window.__kilnTerm = {
+          output: (b64) => { try { o.output && o.output(bytes(b64)); } catch (e) { console.error(e); } },
+          ended: () => { try { o.ended && o.ended(); } catch (e) { console.error(e); } },
+        };
+        return call('terminal.open', { rows: o.rows || 24, cols: o.cols || 80 }).then((r) => bytes((r && r.recent) || ''));
+      },
+      write: (text) => KilnNative.termWrite(String(text)),
+      resize: (rows, cols) => KilnNative.termResize(rows | 0, cols | 0),
       run: (command, opts) => call('terminal.run', Object.assign({ command }, opts || {})),
     },
     // kiln.browser.tabs() → [{tab, url, title, host, current}]; .show({url, newTab} | {tab} | {}); .close(tab).

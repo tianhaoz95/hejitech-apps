@@ -27,7 +27,7 @@ class OwnPluginActions(
     private val terminal: () -> Terminal,
     private val terminalOn: () -> Boolean,
 ) {
-    fun all(): Map<String, Action> = listOf(terminalStatus(), terminalRun(), browserTabs(), browserShow(), browserClose()).associateBy { it.name }
+    fun all(): Map<String, Action> = listOf(terminalStatus(), terminalOpen(), terminalRun(), browserTabs(), browserShow(), browserClose()).associateBy { it.name }
 
     private fun JsonObject.int(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
     private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull
@@ -48,6 +48,19 @@ class OwnPluginActions(
     ) {
         val why = terminalMissing()
         buildJsonObject { put("available", JsonPrimitive(why == null)); why?.let { put("reason", JsonPrimitive(it)) } }
+    }
+
+    /**
+     * The Terminal plugin's live shell (decision #148). This checks and logs the opening; Surfaces
+     * then attaches the page to [com.hejitech.kiln.term.Shell] and streams it.
+     */
+    private fun terminalOpen() = Action(
+        "terminal.open", "Open the person's interactive shell (a real terminal: vim, top, ssh) at rows x cols.",
+        Schema.obj(props = mapOf("rows" to Schema.int("Rows"), "cols" to Schema.int("Columns"))),
+        { "terminal" }, { "Open your terminal" },
+    ) {
+        terminalMissing()?.let { throw BrokerException(it) }
+        JsonPrimitive(true)
     }
 
     private fun terminalRun() = Action(

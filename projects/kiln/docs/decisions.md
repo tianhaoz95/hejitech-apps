@@ -1652,3 +1652,34 @@ phone) and phase 2 (an AOSP build) autonomously.*
       test run kiln.js now keeps `localStorage`/`sessionStorage` in memory. And a new action named
       `browser.tabs` had replaced the agent's own `browser.tabs` and `browser.close` (one map): the
       plugin's are `browser.list`, `browser.show` and `browser.closeTab`.
+
+148. **A real interactive terminal: a pty in Origami Terminal, xterm.js in the Terminal plugin.**
+    #147's Terminal ran one command at a time (`sh -c`) and returned its output, so nothing that
+    needs a terminal could run: no ssh session, vim, top, password prompt or Ctrl-C.
+    - **The pty is in Origami Terminal**, the app whose Linux user runs the shell (decision #30):
+      `src/main/cpp/pty.c` (posix_openpt, a new session with the pty as controlling terminal, then
+      proot → `sh -l`, or bash once installed) behind binder codes OPEN, RESIZE and HANG_UP. OPEN
+      hands Origami two pipes, keys in and output out, which TerminalService copies to and from the
+      pty: Origami never holds the other app's pty itself. Origami closing its end hangs up.
+    - **One shell that outlives the page** (`term/Shell`): Origami keeps the session and the last
+      256 KB it printed. The plugin attaches when it opens and gets that first, so a reopened
+      Terminal shows the screen it left, with whatever ran meanwhile. `exit` ends it; the next key
+      starts a new one. It ends with Origami's process.
+    - **Its own channel, not the broker per key.** `terminal.open` is a broker call (the
+      `terminal` capability, only the Terminal plugin's, #147; checked and logged once). Then
+      Surfaces streams output into that page (batched per frame, base64) and takes keys back
+      through `KilnNative.termWrite`, so typing doesn't fill the activity log.
+    - **xterm.js 6** (MIT, `bundled/terminal/vendor/`, its CSS recoloured with the kit's variables)
+      in the dark desktop-style window, with a key bar: esc, tab, sticky ctrl and alt, arrows
+      (application cursor mode aware), `- / | ~`. The shell's prompt sets the window title to the
+      folder. Home's card shows the last lines the full view saw; Home runs no shell.
+    - **Android in the way, and how:** /proc/stat, loadavg, uptime, version and vmstat are hidden
+      from apps, so top failed; TerminalService binds stand-ins with the real CPU count, uptime and
+      kernel, as Termux's distributions do (CPU times and load are fixed). Text that arrives without
+      a key press (a hardware keyboard, the keyboard's space) came as keydown 229 plus an input
+      event, and xterm.js sent it twice; terminal.js sends that once and leaves Gboard's word
+      compositions to xterm.js. Built-in plugins may now have folders (`Kiln.bundledFiles` walks).
+    - Checked on the OnePlus: typing with Gboard (with backspace) and injected keys, `top` live, `vi`
+      editing and saving, Ctrl-C from the key bar, `/dev/pts/0`, resize following the keyboard
+      (21 → 40 rows), hidden input (`stty -echo; read`), OpenSSH 10.6 installed and running, the
+      shell living on while the plugin was closed. An ssh login to another machine wasn't tried.

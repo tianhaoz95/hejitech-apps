@@ -86,14 +86,16 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet (+ HistorySheet), Edit Home,
                         SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
                         ask bar and the conversation's text box), ModelPicker (the model in both, #56)
-  app/…/term            Terminal: Origami's client for Origami Terminal (binder, copy in/out)
+  app/…/term            Terminal: Origami's client for Origami Terminal (binder, copy in/out); Shell: the person's
+                        live shell on a pty, which the Terminal plugin (xterm.js) attaches to (#148)
   app/…/connectors      Connectors: the person's MCP servers (encrypted list, check, OAuth sign-in)
   app/src/main/assets   kiln.js (plugin bridge), agents.md (the agent's guide → workspace AGENTS.md),
                         kit/origami.css (the plugin kit, served at kit.kiln.local, decision #45),
                         bundled/<id>/ (plugins that come with Origami: calendar, alarms, reminders, browser, terminal (#147); installed and on Home
                         at first start, Kiln.preinstallBundled, #109)
   terminal/             Origami Terminal (com.hejitech.kiln.terminal): a second app, targetSdk 28,
-                        only INTERNET; TerminalService runs commands in Alpine under proot
+                        only INTERNET; TerminalService runs commands in Alpine under proot, and
+                        interactive shells on a pty (src/main/cpp/pty.c, Pty.kt; #148)
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
 aosp/patches/            Origami's changes to AOSP (series: project, pinned commit, patch, module)
 scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_patch.sh, aosp_emulator.sh, grow_super.py,
@@ -296,6 +298,12 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   thinking: AgentRuntime nudges it, up to twice, whenever the turn ends in a thought (`Timeline.endedInThought`, #64).
 - Live replies (decision #60): stock dsh-acp streams nothing; `patch-acp-stream.mjs` sends `_kiln/stream`
   (AcpUpdate.Live → `AgentRuntime.live`). The live row is not part of the timeline: don't save it.
+- Interactive terminal (#148): the shell's pty lives in Origami Terminal, so a new Origami needs the
+  new Origami Terminal too (an old one answers OPEN with nothing: "too old"). Android hides /proc/stat,
+  loadavg, uptime, version and vmstat from apps; TerminalService binds stand-ins (top needs them). xterm.js
+  on Android: text that arrives without a key press (keydown 229 + input) is sent once by terminal.js, or
+  xterm sends it twice; Gboard's compositions stay with xterm. Drive the live shell in tests with
+  `kiln.terminal.write(...)` over WebView DevTools (adb `input text` garbles quotes and `;`).
 - Terminal and Browser plugins (#147): their capabilities (`terminal`, `browser.tabs`) are `onlyFor` their own
   plugin id and never the agent's, and their actions (`OwnPluginActions`) are kept out of the agent's phone tools.
   Broker action names share one map: a new action named like an existing one (`browser.tabs` was the agent's)

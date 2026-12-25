@@ -21,6 +21,10 @@ import java.util.concurrent.TimeUnit
  * - [PUSH] a pipe carrying a [FileBundle] → ok, message, files written under `/workspace`
  * - [PULL] paths (relative to `/workspace`), a pipe to write a [FileBundle] to → ok, message, files sent
  * - [RESET] wipes the Linux system and `/workspace` and sets it up again
+ * - [OPEN] rows, cols → ok, message, session id, then two pipes: Origami writes the person's keys to
+ *   the first and reads the terminal's output from the second. The shell runs on a real pty
+ *   (decision #148), so vim, top, ssh and Ctrl-C work. The output pipe ends when the shell exits.
+ * - [RESIZE] session id, rows, cols; [HANG_UP] session id
  */
 class TerminalService : Service() {
     private val lib by lazy { runnableLibs() }
@@ -81,6 +85,56 @@ class TerminalService : Service() {
         }
     }
 
+    /** A shell on a pty, and the threads that copy between it and Origami's pipes. */
+    private class Session(val fd: Int, val pid: Int, val master: ParcelFileDescriptor)
+    private val sessions = java.util.concurrent.ConcurrentHashMap<Int, Session>()
+    private val nextId = java.util.concurrent.atomic.AtomicInteger(1)
+
+    private fun open(rows: Int, cols: Int): Triple<Int, ParcelFileDescriptor, ParcelFileDescriptor> {
+        // A login shell: bash once it's installed (apk add bash), else Alpine's own sh.
+        val shell = if (File(rootfs, "bin/bash").exists()) "/bin/bash" else "/bin/sh"
+        File(rootfs, "etc/profile.d").mkdirs()
+        File(rootfs, "etc/profile.d/origami.sh").writeText(PROFILE)
+        val (fd, pid) = Pty.start(
+            (proot(workspaceCwd = true) + listOf(shell, "-l")).toTypedArray(),
+            env(interactive = true).map { (k, v) -> "$k=$v" }.toTypedArray(),
+            workspace.path, rows.coerceIn(2, 500), cols.coerceIn(2, 500),
+        ).let { it[0] to it[1] }
+        val master = ParcelFileDescriptor.adoptFd(fd)
+        val id = nextId.getAndIncrement()
+        val s = Session(fd, pid, master)
+        sessions[id] = s
+        val (keysRead, keysWrite) = ParcelFileDescriptor.createPipe()
+        val (outRead, outWrite) = ParcelFileDescriptor.createPipe()
+        // pty → Origami. Reading the master fails (EIO) once the shell and its children are gone.
+        Thread({
+            val buf = ByteArray(16384)
+            runCatching {
+                java.io.FileInputStream(master.fileDescriptor).let { input ->
+                    ParcelFileDescriptor.AutoCloseOutputStream(outWrite).use { out ->
+                        while (true) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n); out.flush() }
+                    }
+                }
+            }
+            runCatching { outWrite.close() }
+            Pty.waitFor(pid)
+            sessions.remove(id)
+            runCatching { master.close() }
+        }, "pty-$id-out").start()
+        // Origami → pty. Origami closing its end (it quit, or the person closed the session) hangs up.
+        Thread({
+            val buf = ByteArray(4096)
+            runCatching {
+                ParcelFileDescriptor.AutoCloseInputStream(keysRead).use { keys ->
+                    val out = java.io.FileOutputStream(master.fileDescriptor)
+                    while (true) { val n = keys.read(buf); if (n < 0) break; out.write(buf, 0, n) }
+                }
+            }
+            if (sessions.containsKey(id)) Pty.hangUp(pid)
+        }, "pty-$id-in").start()
+        return Triple(id, keysWrite, outRead)
+    }
+
     override fun onBind(intent: Intent?): IBinder = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
             val r = reply ?: return super.onTransact(code, data, reply, flags)
@@ -109,6 +163,25 @@ class TerminalService : Service() {
                         synchronized(setupLock) { rootfs.deleteRecursively(); workspace.deleteRecursively(); workspace.mkdirs() }
                         answer(r, ensureSetup(), state, 0)
                     }
+                    OPEN -> {
+                        val rows = data.readInt(); val cols = data.readInt()
+                        if (!ensureSetup()) return answer(r, false, state, -1)
+                        val (id, keys, out) = open(rows, cols)
+                        answer(r, true, "open", id)
+                        keys.writeToParcel(r, android.os.Parcelable.PARCELABLE_WRITE_RETURN_VALUE)
+                        out.writeToParcel(r, android.os.Parcelable.PARCELABLE_WRITE_RETURN_VALUE)
+                    }
+                    RESIZE -> {
+                        val s = sessions[data.readInt()]
+                        val rows = data.readInt(); val cols = data.readInt()
+                        if (s != null) Pty.resize(s.fd, rows.coerceIn(2, 500), cols.coerceIn(2, 500))
+                        answer(r, s != null, if (s != null) "resized" else "no such session", 0)
+                    }
+                    HANG_UP -> {
+                        val s = sessions[data.readInt()]
+                        s?.let { Pty.hangUp(it.pid) }
+                        answer(r, s != null, "hung up", 0)
+                    }
                     else -> return super.onTransact(code, data, reply, flags)
                 }
             } catch (e: Exception) {
@@ -126,25 +199,8 @@ class TerminalService : Service() {
 
     /** `sh -c command` inside Alpine, in /workspace, as a fake root (so apk works); output capped. */
     private fun run(command: String, timeoutMs: Long): Pair<Int, String> {
-        val pb = ProcessBuilder(
-            "$lib/libproot.so", "--kill-on-exit", "--link2symlink", "-0",
-            "-r", rootfs.path,
-            "-b", "/dev", "-b", "/proc", "-b", "/sys",
-            "-b", "${workspace.path}:/workspace",
-            "-w", "/workspace",
-            "/bin/sh", "-c", command,
-        ).redirectErrorStream(true)
-        pb.environment().apply {
-            clear()
-            put("PROOT_LOADER", "$lib/libproot-loader.so")
-            put("PROOT_TMP_DIR", tmp.path)
-            put("LD_LIBRARY_PATH", lib)
-            put("HOME", "/root")
-            put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-            put("TERM", "dumb")
-            put("LANG", "C.UTF-8")
-            put("TMPDIR", "/tmp")
-        }
+        val pb = ProcessBuilder(proot(workspaceCwd = true) + listOf("/bin/sh", "-c", command)).redirectErrorStream(true)
+        pb.environment().apply { clear(); putAll(env(interactive = false)) }
         val p = pb.start()
         p.outputStream.close()
         val buf = StringBuilder()
@@ -167,7 +223,63 @@ class TerminalService : Service() {
         return (if (done) p.exitValue() else 124) to text
     }
 
+    /** proot into Alpine as a fake root (so apk works), with /workspace and the device files. */
+    private fun proot(workspaceCwd: Boolean) = listOf(
+        "$lib/libproot.so", "--kill-on-exit", "--link2symlink", "-0",
+        "-r", rootfs.path,
+        "-b", "/dev", "-b", "/proc", "-b", "/sys",
+        "-b", "${workspace.path}:/workspace",
+    ) + standIns().flatMap { (name, file) -> listOf("-b", "${file.path}:/proc/$name") } +
+        (if (workspaceCwd) listOf("-w", "/workspace") else emptyList())
+
+    /**
+     * Android hides some of /proc from apps (stat, loadavg, uptime, version, vmstat), and top, ps -o
+     * and uptime then fail. Like Termux's Linux distributions, these stand in for the hidden ones:
+     * the real CPU count, uptime and kernel version, fixed CPU times and load (decision #148).
+     */
+    private fun standIns(): List<Pair<String, File>> {
+        val dir = File(filesDir, "proc").apply { mkdirs() }
+        val up = android.os.SystemClock.elapsedRealtime() / 1000.0
+        val cpus = Runtime.getRuntime().availableProcessors()
+        val boot = System.currentTimeMillis() / 1000 - up.toLong()
+        val texts = mapOf(
+            "stat" to buildString {
+                append("cpu  ${cpus * 1957} 0 ${cpus * 2877} ${cpus * 93280} 262 342 254 87 0 0\n")
+                repeat(cpus) { append("cpu$it 1957 0 2877 93280 262 342 254 87 0 0\n") }
+                append("intr 0\nctxt 0\nbtime $boot\nprocesses 1\nprocs_running 1\nprocs_blocked 0\nsoftirq 0\n")
+            },
+            "loadavg" to "0.12 0.07 0.02 2/165 765\n",
+            "uptime" to String.format(java.util.Locale.ROOT, "%.2f %.2f\n", up, up * cpus * 0.8),
+            "version" to "Linux version ${System.getProperty("os.version")} (origami) #1 SMP PREEMPT\n",
+            "vmstat" to "nr_free_pages 100000\npgpgin 0\npgpgout 0\npswpin 0\npswpout 0\n",
+        )
+        return texts.mapNotNull { (name, text) ->
+            if (runCatching { File("/proc/$name").readBytes(); true }.getOrDefault(false)) return@mapNotNull null
+            name to File(dir, name).apply { writeText(text) }
+        }
+    }
+
+    private fun env(interactive: Boolean) = linkedMapOf(
+        "PROOT_LOADER" to "$lib/libproot-loader.so",
+        "PROOT_TMP_DIR" to tmp.path,
+        "LD_LIBRARY_PATH" to lib,
+        "HOME" to "/root",
+        "PATH" to "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "TERM" to if (interactive) "xterm-256color" else "dumb",
+        "LANG" to "C.UTF-8",
+        "TMPDIR" to "/tmp",
+    ).apply { if (interactive) { put("COLORTERM", "truecolor"); put("SHELL", "/bin/sh") } }
+
     companion object {
+        /** The person's shell: a prompt like a desktop terminal's, colours in ls. */
+        private const val PROFILE = """# Written by Origami Terminal at each new session (decision #148).
+PS1='\[\e]0;\w\a\]\[\e[1;32m\]you@origami\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
+alias ls='ls --color=auto'
+alias ll='ls -la --color=auto'
+"""
+        const val OPEN = IBinder.FIRST_CALL_TRANSACTION + 5
+        const val RESIZE = IBinder.FIRST_CALL_TRANSACTION + 6
+        const val HANG_UP = IBinder.FIRST_CALL_TRANSACTION + 7
         const val TAG = "OrigamiTerminal"
         const val STATUS = IBinder.FIRST_CALL_TRANSACTION
         const val RUN = IBinder.FIRST_CALL_TRANSACTION + 1

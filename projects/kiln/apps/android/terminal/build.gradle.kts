@@ -35,6 +35,9 @@ android {
         }
     }
 
+    // The pty calls (src/main/cpp, decision #148).
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+
     // proot and its loader are executables: extracted to nativeLibraryDir like Origami's node.
     packaging { jniLibs { useLegacyPackaging = true } }
     lint { disable += "ExpiredTargetSdkVersion" }

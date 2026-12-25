@@ -64,6 +64,28 @@ class Terminal(private val context: Context) {
 
     suspend fun reset() = call(RESET) {}
 
+    /** A shell on a pty in the terminal (decision #148): write keys to [keys], read output from [output]. */
+    class Pipes(val id: Int, val keys: ParcelFileDescriptor, val output: ParcelFileDescriptor)
+
+    /** Starts an interactive shell of [rows] x [cols]. Throws when this Origami Terminal is too old for it. */
+    suspend fun open(rows: Int, cols: Int): Pipes = withContext(Dispatchers.IO) {
+        val b = bind()
+        val data = Parcel.obtain(); val reply = Parcel.obtain()
+        try {
+            data.writeInt(rows); data.writeInt(cols)
+            if (!b.transact(OPEN, data, reply, 0) || reply.dataSize() == 0) {
+                throw IllegalStateException("this Origami Terminal is too old for an interactive shell: update it")
+            }
+            val ok = reply.readInt() == 1; val text = reply.readString() ?: ""; val id = reply.readInt(); reply.readString()
+            if (!ok) throw IllegalStateException(text)
+            Pipes(id, ParcelFileDescriptor.CREATOR.createFromParcel(reply), ParcelFileDescriptor.CREATOR.createFromParcel(reply))
+        } finally { data.recycle(); reply.recycle() }
+    }
+
+    suspend fun resize(id: Int, rows: Int, cols: Int) = call(RESIZE) { it.writeInt(id); it.writeInt(rows); it.writeInt(cols) }
+
+    suspend fun hangUp(id: Int) = call(HANG_UP) { it.writeInt(id) }
+
     /** Copies [paths] (relative to [base]) into the terminal's `/workspace`, keeping their paths. */
     suspend fun copyIn(base: File, paths: List<String>): Reply = withContext(Dispatchers.IO) {
         val (read, write) = ParcelFileDescriptor.createPipe()
@@ -97,5 +119,8 @@ class Terminal(private val context: Context) {
         private const val PUSH = IBinder.FIRST_CALL_TRANSACTION + 2
         private const val PULL = IBinder.FIRST_CALL_TRANSACTION + 3
         private const val RESET = IBinder.FIRST_CALL_TRANSACTION + 4
+        private const val OPEN = IBinder.FIRST_CALL_TRANSACTION + 5
+        private const val RESIZE = IBinder.FIRST_CALL_TRANSACTION + 6
+        private const val HANG_UP = IBinder.FIRST_CALL_TRANSACTION + 7
     }
 }

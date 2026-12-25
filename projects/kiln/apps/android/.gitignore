@@ -12,6 +12,8 @@ app/src/main/assets/voice-model/
 app/src/main/assets/tts/
 # Built by runtime/scripts/build_terminal.sh
 terminal/src/main/jniLibs/
+# The pty library's native build (decision #148)
+terminal/.cxx/
 terminal/src/main/assets/alpine.tar.gz
 terminal/src/main/assets/alpine.version
 app/src/main/assets/wake/
