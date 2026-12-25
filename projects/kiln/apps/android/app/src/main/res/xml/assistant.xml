@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami as the digital assistant (decision #98). -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.hejitech.kiln.assist.OrigamiAssistSessionService"
+    android:recognitionService="com.hejitech.kiln.assist.OrigamiRecognition"
+    android:settingsActivity="com.hejitech.kiln.ui.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true"
+    android:supportsLocalInteraction="false" />

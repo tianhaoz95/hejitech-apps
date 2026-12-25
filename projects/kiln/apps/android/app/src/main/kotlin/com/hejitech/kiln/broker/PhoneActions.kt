@@ -107,13 +107,15 @@ class PhoneActions(
     private val data: DataStore,
     private val mediaDir: File,
     private val cal: com.hejitech.kiln.calendar.OrigamiCalendar,
+    /** What this phone lets Origami do (decision #98). */
+    private val powers: () -> com.hejitech.kiln.core.platform.Powers = { com.hejitech.kiln.core.platform.Powers() },
 ) {
     private val io = Dispatchers.IO
 
     fun all(): Map<String, Action> = listOf(
         device(), vibrate(), torch(), volume(), brightness(), wifi(), calendar(), calendarAdd(), calendarChange(), calendarRemove(), calendarList(), calendarDefault(), speak(), sensors(), clipboardWrite(), clipboardRead(), notify(),
         alarmSet(), alarmList(), alarmCancel(), location(), camera(), contacts(), smsSend(), smsRead(),
-        call(), dataGet(), dataList(), dataPut(), dataDelete(), netFetch(),
+        call(), callsRecent(), callsBlock(), dataGet(), dataList(), dataPut(), dataDelete(), netFetch(),
     ).associateBy { it.name }
 
     // --- low risk ---
@@ -143,6 +145,7 @@ class PhoneActions(
             "timeZone" to ZoneId.systemDefault().id,
             "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
             "android" to Build.VERSION.RELEASE,
+            "origami" to buildJsonArray { powers().summary().forEach { add(JsonPrimitive(it)) } },
         )
     }
 
@@ -694,10 +697,8 @@ class PhoneActions(
         { "sms.send" }, { a -> "Text ${a.str("to")}: \"${a.str("text")?.take(160)}\"" },
     ) { a ->
         if (!perms.ensure(Manifest.permission.SEND_SMS)) throw BrokerException("SMS permission is off for Origami")
-        val sms = context.getSystemService(SmsManager::class.java)
-        val parts = sms.divideMessage(a.need("text"))
-        sms.sendMultipartTextMessage(a.need("to"), null, parts, null, null)
-        obj("sent" to true, "parts" to parts.size)
+        // As the default messages app Origami also keeps it in the Sent box (decision #98).
+        obj("sent" to true, "parts" to com.hejitech.kiln.messages.Sms.send(context, a.need("to"), a.need("text")))
     }
 
     private fun smsRead() = Action(
@@ -731,8 +732,59 @@ class PhoneActions(
         val number = a.need("number")
         if (!Regex("^[+0-9 ()*#.-]{2,32}$").matches(number)) throw BrokerException("not a phone number")
         if (!perms.ensure(Manifest.permission.CALL_PHONE)) throw BrokerException("phone permission is off for Origami")
-        context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // Through Android's calling system: Origami's own call screen when it's the default phone app (decision #98).
+        context.getSystemService(android.telecom.TelecomManager::class.java).placeCall(Uri.fromParts("tel", number, null), null)
         obj("calling" to number)
+    }
+
+    private fun callsRecent() = Action(
+        "calls.recent", "Recent calls, newest first: who called, whom the person called, missed calls.",
+        Schema.obj(props = mapOf("limit" to Schema.int("At most this many (default 10)"), "missed" to Schema.bool("Only missed calls"))),
+        { "calls.recent" }, { a -> "Read your ${a.int("limit") ?: 10} latest ${if (a.bool("missed") == true) "missed calls" else "calls"}" },
+    ) { a ->
+        if (!perms.ensure(Manifest.permission.READ_CALL_LOG)) throw BrokerException("call history permission is off for Origami")
+        val limit = (a.int("limit") ?: 10).coerceIn(1, 50)
+        val missed = a.bool("missed") == true
+        withContext(io) {
+            buildJsonArray {
+                context.contentResolver.query(
+                    android.provider.CallLog.Calls.CONTENT_URI,
+                    arrayOf(android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.CACHED_NAME, android.provider.CallLog.Calls.TYPE,
+                        android.provider.CallLog.Calls.DATE, android.provider.CallLog.Calls.DURATION),
+                    if (missed) "${android.provider.CallLog.Calls.TYPE} = ${android.provider.CallLog.Calls.MISSED_TYPE}" else null, null,
+                    "${android.provider.CallLog.Calls.DATE} DESC",
+                )?.use { c ->
+                    var n = 0
+                    while (c.moveToNext() && n++ < limit) {
+                        val type = when (c.getInt(2)) {
+                            android.provider.CallLog.Calls.INCOMING_TYPE -> "incoming"; android.provider.CallLog.Calls.OUTGOING_TYPE -> "outgoing"
+                            android.provider.CallLog.Calls.MISSED_TYPE -> "missed"; android.provider.CallLog.Calls.REJECTED_TYPE -> "declined"
+                            android.provider.CallLog.Calls.BLOCKED_TYPE -> "blocked"; else -> "other"
+                        }
+                        add(obj("number" to c.getString(0), "name" to c.getString(1), "type" to type,
+                            "at" to Instant.ofEpochMilli(c.getLong(3)).toString(), "seconds" to c.getLong(4)))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun callsBlock() = Action(
+        "calls.block", "Block a number from calling and texting the person (or unblock it with block: false).",
+        Schema.obj(listOf("number"), mapOf("number" to Schema.str("Phone number"), "block" to Schema.bool("false to unblock (default true)"))),
+        { "calls.block" }, { a -> (if (a.bool("block") == false) "Unblock " else "Block ") + a.str("number") },
+    ) { a ->
+        val number = a.need("number")
+        val r = context.contentResolver
+        if (a.bool("block") == false) {
+            val n = r.delete(android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI,
+                "${android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER} = ?", arrayOf(number))
+            obj("unblocked" to (n > 0), "number" to number)
+        } else {
+            r.insert(android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI,
+                android.content.ContentValues().apply { put(android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, number) })
+            obj("blocked" to true, "number" to number)
+        }
     }
 
     // --- the person's data ---

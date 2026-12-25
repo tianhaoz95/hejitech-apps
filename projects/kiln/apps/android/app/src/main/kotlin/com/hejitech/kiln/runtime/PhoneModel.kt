@@ -55,7 +55,7 @@ class PhoneModel(private val context: Context) {
         private set
 
     val libDir: String get() = context.applicationInfo.nativeLibraryDir
-    val modelFile get() = File(libDir, MODEL)
+    val modelFile get() = ModelFiles.file(context, MODEL)
     val bundled get() = modelFile.exists() && serverBinary() != null
 
     private fun serverBinary(): File? =

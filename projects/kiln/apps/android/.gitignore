@@ -15,3 +15,6 @@ terminal/src/main/jniLibs/
 terminal/src/main/assets/alpine.tar.gz
 terminal/src/main/assets/alpine.version
 app/src/main/assets/wake/
+# Linked in from app/src/main/jniLibs at build time (models.gradle)
+phonemodel/src/
+voicemodels/src/

@@ -10,7 +10,11 @@
 PRODUCT_PACKAGES += \
     Kiln \
     privapp-permissions-com.hejitech.kiln.xml \
-    default-permissions-com.hejitech.kiln.xml
+    default-permissions-com.hejitech.kiln.xml \
+    KilnSettingsOverlay \
+    KilnLauncherOverlay \
+    KilnFrameworkOverlay \
+    KilnTelecomOverlay
 
 # A bundled (system) app's native libraries are not extracted by the package manager, so Kiln's
 # (its own JNI libraries, and the ones Node needs) are installed next to the APK, at

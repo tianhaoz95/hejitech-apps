@@ -39,14 +39,20 @@ class Broker(
     /** The agent's permission mode per conversation (decision #94); null: always Ask. */
     private val modes: PermissionModes? = null,
     private val reviewer: AutoReviewer? = null,
+    /** Why an action can't run on this phone (a role Origami doesn't hold, a grant only its image gives), or null (decision #98). */
+    private val unavailable: (String) -> String? = { null },
 ) {
     /** Per agent session: medium-risk grants the person allowed for the whole conversation. */
     private val sessionAllowed = ConcurrentHashMap<String, MutableSet<String>>()
 
     fun actions(): Collection<Action> = actions.values
 
+    /** The actions this phone allows now: the agent's phone_* tools (decision #98). */
+    fun available(): Collection<Action> = actions.values.filter { unavailable(it.name) == null }
+
     suspend fun invoke(caller: Caller, name: String, args: JsonObject): JsonElement {
         val action = actions[name] ?: throw BrokerException("no such action: $name")
+        unavailable(name)?.let { throw BrokerException(it) }
         val grant = runCatching { action.grant(args) }.getOrElse { throw BrokerException(it.message ?: "bad arguments") }
         val cap = Capabilities.of(grant) ?: throw BrokerException("bad arguments: $grant")
         val summary = runCatching { action.describe(args) }.getOrDefault(action.doc)

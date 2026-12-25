@@ -526,6 +526,22 @@ private fun Composer(kiln: Kiln, busy: Boolean, enabled: Boolean, onSend: (Strin
             if (docs.size < uris.size.coerceAtMost(10)) kiln.runtime.notice("Some files couldn't be attached (at most ${com.hejitech.kiln.runtime.Attachments.MAX_BYTES / 1048576} MB each).")
         }
     }
+    // The assistant was invoked over another app (decision #98): what was on screen goes with the next message.
+    LaunchedEffect(Unit) {
+        kiln.assistHandoff.collect { h ->
+            if (h == null) return@collect
+            kiln.assistHandoff.value = null
+            h.text?.let { t ->
+                val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    java.io.File(com.hejitech.kiln.runtime.Attachments.dir(workspace), "screen-${System.currentTimeMillis()}.txt").apply {
+                        writeText((h.app?.let { "On screen in $it when the person asked:\n\n" } ?: "On screen when the person asked:\n\n") + t)
+                    }
+                }
+                attached.add(com.hejitech.kiln.runtime.Attachment.Doc(f, "attachments/${f.name}", "Screen${h.app?.let { " · $it" } ?: ""}", "text/plain", f.length()))
+            }
+            h.screenshot?.let { addPhotos(listOf(android.net.Uri.fromFile(it)), delete = it) }
+        }
+    }
     val asked by AttachRequest.open.collectAsState()
     LaunchedEffect(asked, enabled) { if (asked && enabled) { AttachRequest.open.value = false; sheet = true } }
     if (sheet) AttachSheet(

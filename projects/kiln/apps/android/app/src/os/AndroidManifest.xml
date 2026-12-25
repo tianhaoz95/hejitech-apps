@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The os edition (decision #98): what only Origami's own image grants. Sideloaded on a stock phone
+     these are requested and simply not granted; the code checks each at run time (Powers). Each
+     privileged one is also in aosp/device/heji/kiln/permissions/privapp-permissions-com.hejitech.kiln.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Origami is the setup: it marks the device set up on first boot (decision #43). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <!-- The approval sheet over any app, and the lock screen before the first unlock (decision #46). -->
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" tools:ignore="ProtectedPermissions" />
+    <!-- "Hey Ori" on Android's hotword source: no mic indicator, gives way to others (decision #44). -->
+    <uses-permission android:name="android.permission.CAPTURE_AUDIO_HOTWORD" tools:ignore="ProtectedPermissions" />
+    <!-- Origami's Light/Dark and colours on the whole OS (decision #49). -->
+    <uses-permission android:name="android.permission.MODIFY_DAY_NIGHT_MODE" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" tools:ignore="ProtectedPermissions" />
+    <!-- Hear and speak on cellular calls (decision #91). -->
+    <uses-permission android:name="android.permission.CAPTURE_AUDIO_OUTPUT" tools:ignore="ProtectedPermissions" />
+
+    <!-- Origami Terminal (the terminal module, image only: Play doesn't take its target SDK). -->
+    <uses-permission android:name="com.hejitech.kiln.permission.TERMINAL" />
+    <queries>
+        <package android:name="com.hejitech.kiln.terminal" />
+    </queries>
+
+    <application android:persistent="true" />
+</manifest>

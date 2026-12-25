@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami's call screens are the system's (decision #98). With Origami as the image's phone app
+     (KilnFrameworkOverlay) Telecom binds the system dialer's in-call service by a fixed class name,
+     the stock InCallUI's: this names Origami's instead, or calls ring with no screen. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hejitech.kiln.overlay.telecom">
+    <application android:hasCode="false" />
+    <overlay android:targetPackage="com.android.server.telecom" android:isStatic="true" android:priority="1" />
+</manifest>

@@ -39,6 +39,8 @@ android_app_import {
         "Music",
         "QuickSearchBox",
         "messaging",
+        // Origami is the phone app on its image (decision #98): its own call screens and dial pad.
+        "Dialer",
         "Browser2",
         "Email",
         "ExactCalculator",
@@ -117,6 +119,22 @@ runtime_resource_overlay {
     resource_dirs: ["overlay/launcher/res"],
     // Keep the night colour that equals the default: it overrides Launcher3's own (decision #87).
     aaptflags: ["--no-resource-deduping"],
+}
+
+// Origami as the default phone, messages and assistant app (decision #98): the roles' first holders.
+runtime_resource_overlay {
+    name: "KilnFrameworkOverlay",
+    product_specific: true,
+    manifest: "overlay/framework/AndroidManifest.xml",
+    resource_dirs: ["overlay/framework/res"],
+}
+
+// Telecom binds the system phone app's in-call service by class name: Origami's (decision #98).
+runtime_resource_overlay {
+    name: "KilnTelecomOverlay",
+    product_specific: true,
+    manifest: "overlay/telecom/AndroidManifest.xml",
+    resource_dirs: ["overlay/telecom/res"],
 }
 
 // Origami Terminal (decision #30): Alpine in proot, as its own app with only INTERNET. Presigned

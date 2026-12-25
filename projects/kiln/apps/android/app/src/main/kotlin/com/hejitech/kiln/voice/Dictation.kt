@@ -374,7 +374,7 @@ class Dictation(
 class SpeechModel(private val context: Context) {
     private var loaded: Transcriber? = null
 
-    private fun lib(name: String) = File(context.applicationInfo.nativeLibraryDir, "libkilnstt-${name.replace('.', '_')}.so")
+    private fun lib(name: String) = com.hejitech.kiln.runtime.ModelFiles.file(context, "libkilnstt-${name.replace('.', '_')}.so")
 
     val bundled get() = FILES.all { lib(it).exists() }
 

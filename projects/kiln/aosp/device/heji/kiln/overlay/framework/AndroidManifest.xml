@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami is the default phone, messages and assistant app on its own image (decision #98), as a
+     Play install becomes when the person picks it: the same role code paths either way. Android's
+     role controller reads these when a user's roles are first set up (every flash wipes). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hejitech.kiln.overlay.framework">
+    <application android:hasCode="false" />
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="1" />
+</manifest>

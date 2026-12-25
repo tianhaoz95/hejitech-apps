@@ -13,6 +13,7 @@ moonshineVoice = "0.1.6"
 onnxruntime = "1.23.2"
 
 [libraries]
+play-asset-delivery = { group = "com.google.android.play", name = "asset-delivery-ktx", version = "2.3.0" }
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
 lifecycle-process = { group = "androidx.lifecycle", name = "lifecycle-process", version.ref = "lifecycle" }
@@ -38,6 +39,7 @@ moonshine-voice = { group = "ai.moonshine", name = "moonshine-voice", version.re
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]
+android-asset-pack = { id = "com.android.asset-pack", version.ref = "agp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

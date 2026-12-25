@@ -88,6 +88,13 @@ install() {
   adb -s "$S" shell mkdir -p /system/etc/default-permissions
   adb -s "$S" push aosp/device/heji/kiln/permissions/default-permissions-com.hejitech.kiln.xml /system/etc/default-permissions/ >/dev/null
   adb -s "$S" shell chmod -R a+rX /system/priv-app/Kiln
+  # The image's static overlays (settings defaults, taskbar, default-app roles: decisions #37, #47, #98).
+  for f in $PRE/overlay/*.apk; do
+    o=$(basename "$f" .apk)
+    adb -s "$S" shell mkdir -p /product/overlay/$o
+    adb -s "$S" push "$f" /product/overlay/$o/$o.apk >/dev/null
+    adb -s "$S" shell chmod -R a+rX /product/overlay/$o
+  done
   # What the Kiln module's `overrides` removes (wherever this image keeps them).
   for app in $(sed -n '/overrides: \[/,/\]/p' aosp/device/heji/kiln/Android.bp | grep -o '"[A-Za-z0-9]*"' | tr -d '"'); do
     for part in system system_ext product; do
@@ -119,7 +126,16 @@ verify() {
   for perm in POST_NOTIFICATIONS CAMERA ACCESS_FINE_LOCATION READ_CONTACTS SEND_SMS CALL_PHONE; do
     grep -Eq "android.permission.$perm: granted=true, flags=\[ GRANTED_BY_DEFAULT" <<<"$PU" && ok "$perm granted by default (new user $NU)" || bad "$perm not granted by default"
   done
+  # Origami as the default phone, messages and assistant app (decision #98, KilnFrameworkOverlay).
+  # A user's roles are worked out when it first starts.
+  adb -s "$S" shell am start-user -w "$NU" >/dev/null; sleep 5
+  for role in DIALER SMS ASSISTANT; do
+    h=$(adb -s "$S" shell cmd role get-role-holders --user "$NU" android.app.role.$role | tr -d '\r')
+    [[ "$h" == com.hejitech.kiln ]] && ok "default $role app is Origami (new user $NU)" || bad "default $role app is '$h'"
+  done
   adb -s "$S" shell pm remove-user "$NU" >/dev/null
+  ic=$(adb -s "$S" shell cmd overlay lookup com.android.server.telecom com.android.server.telecom:string/incall_default_class | tr -d '\r')
+  [[ "$ic" == com.hejitech.kiln.phone.OrigamiInCallService ]] && ok "Telecom binds Origami's call screens" || bad "Telecom's in-call class is '$ic'"
   home=$(adb -s "$S" shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1 | tr -d '\r')
   [[ "$home" == com.hejitech.kiln/* ]] && ok "HOME is $home" || bad "HOME is $home"
   left=$(adb -s "$S" shell pm list packages | tr -d '\r' | grep -E "launcher3|com.android.(calendar|camera2|contacts|deskclock|gallery3d|music|messaging|quicksearchbox)$" || true)

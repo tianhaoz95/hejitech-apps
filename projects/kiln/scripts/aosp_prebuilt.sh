@@ -11,8 +11,9 @@ OUT=aosp/device/heji/kiln/prebuilt
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
 [[ -f apps/android/app/src/main/assets/runtime.zip ]] || runtime/scripts/build_runtime.sh
 cap="$(tr '[:lower:]' '[:upper:]' <<<"${VARIANT:0:1}")${VARIANT:1}"
-(cd apps/android && ./gradlew ":app:assemble$cap" ":terminal:assemble$cap" -PkilnSystem -q)
-APK=$(ls apps/android/app/build/outputs/apk/"$VARIANT"/*.apk | head -1)
+# The os edition (decision #98): the image's privileged permissions are in its manifest.
+(cd apps/android && ./gradlew ":app:assembleOs$cap" ":terminal:assemble$cap" -PkilnSystem -q)
+APK=$(ls apps/android/app/build/outputs/apk/os/"$VARIANT"/*.apk | head -1)
 rm -rf "$OUT/lib" "$OUT/Kiln.apk"
 mkdir -p "$OUT/lib/arm64"
 cp "$APK" "$OUT/Kiln.apk"
@@ -34,7 +35,7 @@ BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
 PLATFORM=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)
 # Also the launcher overlay: the taskbar without Android's "All apps" button (decision #47).
 mkdir -p "$OUT/overlay"
-for OVN in settings:KilnSettingsOverlay launcher:KilnLauncherOverlay; do
+for OVN in settings:KilnSettingsOverlay launcher:KilnLauncherOverlay framework:KilnFrameworkOverlay telecom:KilnTelecomOverlay; do
   OV=aosp/device/heji/kiln/overlay/${OVN%%:*}
   TMPO=$(mktemp -d)
   "$BT/aapt2" compile --dir "$OV/res" -o "$TMPO/res.zip"

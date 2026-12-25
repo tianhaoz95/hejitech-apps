@@ -245,7 +245,7 @@ class KilnTools(
         )
     }
 
-    private fun phoneTools() = broker.actions().map { a ->
+    private fun phoneTools() = broker.available().map { a ->
         McpTool("phone_" + a.name.replace('.', '_'), a.doc, a.schema) { args ->
             val r = broker.invoke(Caller.Agent(host.currentSessionId()), a.name, args)
             ToolResult.ok(r.toString())

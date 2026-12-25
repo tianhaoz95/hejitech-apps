@@ -7,6 +7,9 @@ The shell is an agent console (conversation, tool calls, approvals), not a brows
 only presents what the agent made. Decisions and why: `docs/decisions.md`.
 
 - **Phase 1** (`apps/android`): Kiln is a launcher app (default HOME) on a stock Android phone.
+- **One codebase, two variants** (decision #98): `os` (the image and sideloaded APKs) and `play` (the Play Store
+  app: no privileged permissions, models in asset packs). Features follow `Powers` at run time: the
+  default-app roles Origami holds (Home, phone, messages, assistant) and the image's grants.
 - **Phase 2** (`aosp/`): Kiln as the system: an AOSP product (Cuttlefish arm64, and a GSI for real
   Treble devices) where it's a persistent privileged system app with pre-granted permissions, and
   the launcher and stock apps are gone. Checked on the AOSP emulator image
@@ -63,6 +66,14 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
   core/…/lock           LockLayouts: the ranked stack's grammar, validation, fallback
   app/…/calendar        OrigamiCalendar: Origami's own local calendar in Android's calendar store, read/add/change/remove (#96);
                         core/…/calendar/EventTime: times as the agent writes them. Its view is a plugin (#97)
+  core/…/platform        Powers: what this phone lets Origami do (roles, phone line, the image's grants), #98
+  app/…/platform        PhonePowers: reads Powers; the role requests
+  app/…/phone           the default phone app: OrigamiInCallService, InCallActivity, DialActivity (#98)
+  app/…/messages        the default messages app: Sms (Android's SMS store), receivers, MessagesActivity (#98)
+  app/…/assist          the digital assistant: OrigamiAssistService (screen attached), OrigamiRecognition (#98)
+  app/…/calls           SipTelecom: SIP calls as a self-managed phone account (#98)
+  app/src/os, src/play  the variants: os manifest (privileged permissions, Terminal); EditionModels per variant
+  phonemodel/, voicemodels/  the play variant's model asset packs (models.gradle links the jniLibs in)
   app/…/home            Home's fixed widgets (PhoneFacts: calendar, weather, texts, battery) and choices
   app/…/ui              the shell (Compose): HomeScreen (carousel), the conversation sheet (+ HistorySheet), Edit Home,
                         SettingsScreen (Home's paper look), VoiceInput (the recorder inside the
@@ -88,9 +99,10 @@ runtime/scripts/build_runtime.sh                 # once, and after node.lock / d
 runtime/scripts/build_terminal.sh                # once, and after terminal.lock changes
 runtime/scripts/build_wake_model.sh              # once, and after wake-model.lock or a new hey_ori.onnx
 ml/wake/train.sh --mac                           # train "hey Ori" on this Mac (or without --mac: the Spark)
-cd apps/android && ./gradlew :core:test :app:assembleDebug :terminal:assembleDebug
+cd apps/android && ./gradlew :core:test :app:assembleOsDebug :terminal:assembleDebug
 adb install -r terminal/build/outputs/apk/debug/terminal-debug.apk   # first: it defines the permission
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/os/debug/app-os-debug.apk
+./gradlew :app:assemblePlayDebug        # the Play variant, no models (~180 MB); :app:bundlePlayRelease with the packs
 node scripts/test-terminal.mjs                   # 13 checks: Alpine, apk add, copy in/out, isolation
 node scripts/test-device.mjs                     # 22 checks on the attached phone, no model needed
 scripts/test-quick-lane.sh                       # 12 everyday requests on the on-phone model (declines every sheet)
@@ -279,7 +291,11 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   plugins (`innerHeight` is right): size with %/flex, and gate small-card rules on `data-surface`.
   A bundled plugin already installed isn't replaced by a new app build: `plugin_reset` it.
 - Gradle's incremental packager can leave a removed 1 GB model's space inside the APK: after
-  switching to `-PkilnSystem`, delete `app/build/intermediates/apk/debug` before building.
+  switching to `-PkilnSystem`, delete `app/build/intermediates/apk/osDebug` before building.
+- Roles (#98): test phone and messages on an emulator with a modem (`adb emu sms send`, `adb emu gsm call`);
+  `cmd role add-role-holder android.app.role.SMS com.hejitech.kiln 0` stands in for the person's choice. Use
+  `RoleManager.isRoleHeld`, not `Telephony.Sms.getDefaultSmsPackage` (null right after a role change).
+  A role's first holder from `KilnFrameworkOverlay` applies only when a user is first set up (a flash).
 
 ## Releasing
 

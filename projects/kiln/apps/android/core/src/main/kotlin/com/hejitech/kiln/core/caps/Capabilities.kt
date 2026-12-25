@@ -47,6 +47,8 @@ object Capabilities {
         Capability("sms.read", "Read texts", Risk.HIGH, "Read your text messages, including codes (you confirm each time)"),
         Capability("phone.call", "Phone calls", Risk.HIGH, "Place phone calls (you confirm each one)"),
         Capability("call.audio", "Call audio", Risk.HIGH, "Hear the call in progress and write down what's said (you confirm each call)", agentOnly = true),
+        Capability("calls.recent", "Call history", Risk.MEDIUM, "See who called you and whom you called"),
+        Capability("calls.block", "Block numbers", Risk.MEDIUM, "Block a number from calling and texting you"),
         Capability("call.talk", "Calls by Origami", Risk.HIGH, "Call over the internet and talk with whoever answers, for you (you confirm each call)", agentOnly = true),
     )
 

@@ -1060,3 +1060,54 @@ phone) and phase 2 (an AOSP build) autonomously.*
     (`max-height: 420px`) hid `.o-hide-small` on every full-screen page; they now apply only off
     `data-surface="page"`. The install test taps buttons, so a hidden form's `required` field
     failed it ("invalid form control … not focusable"): the calendar validates in script.
+
+98. **One Origami for the Play Store and for its own image.** The app can hold Android's default-app
+    roles (phone, messages, assistant) just as the image does, so both are one codebase that
+    differs only where Android itself does:
+
+    - **Features follow what the phone allows, read at run time, never the build.** `core/…/platform/Powers`
+      (filled by `platform/PhonePowers`, re-read whenever Origami comes to the front) says which roles
+      Origami holds, whether there is a phone line, and which of the image's privileged grants it has.
+      The broker refuses an action the phone doesn't allow, with the reason (`Powers.unavailable`),
+      and the agent's `phone_*` tools list only the ones it does: no `phone_call_audio` off the
+      image, no `phone_sms_*` on a Play install until Origami is the messages app. `phone_device_status`
+      says what Origami is on this phone.
+    - **Two build variants, `os` and `play`, of the same app module.** `os` (the image, and sideloaded APKs) adds
+      the privileged permissions and Origami Terminal (`src/os/AndroidManifest.xml`); `play` has
+      neither and leaves the on-phone models to two fast-follow asset packs (`:phonemodel`,
+      `:voicemodels`, hard links to the jniLibs made at build time). `runtime/ModelFiles` finds a
+      model in the library folder, else in the packs (`EditionModels`, one file per variant).
+    - **The roles are the same code on both.** The image names Origami the first holder of each
+      (`KilnFrameworkOverlay`: `config_defaultDialer`, `config_defaultSms`, `config_defaultAssistant`);
+      a Play install asks (Settings → This phone: Phone, Messages, Digital assistant).
+      - Phone: `phone/OrigamiInCallService` (Android rings; the call's notification answers, declines
+        and hangs up), `InCallActivity` (mute, speaker, keypad, hold, end; over the lock screen),
+        `DialActivity` (tel: links). New actions `calls.recent` and `calls.block`.
+      - Messages: texts are kept in Android's SMS store, received ones by `SmsDeliverReceiver` and
+        sent ones by `messages/Sms` (only the default may write it), with a reply action on the
+        notification and `MessagesActivity` for sms: links. Picture messages (MMS) aren't
+        downloaded yet: the person is told one arrived.
+      - Assistant: `assist/OrigamiAssistService`. Long-press Home or Power opens the conversation,
+        listening, with the screen's text and a screenshot attached. `OrigamiRecognition` makes
+        Origami's speech model the phone's recognizer too (an assistant must offer one).
+    - **Calls Origami holds over SIP are told to Android's calling system** (`calls/SipTelecom`, a
+      self-managed phone account), so a cellular call meanwhile is a second call and the system's
+      controls can end it. Devices without Android's calling system skip it.
+
+    Messages and the call screens are native, not plugins: texts hold sign-in codes, so a plugin
+    would have to ask every time, and answering a call must not depend on a plugin working. What
+    stays image-only: hearing cellular calls, "hey Ori" without the microphone indicator, system-wide
+    colours, the approval sheet over other apps, Origami Terminal.
+
+    Checked on an Android 16 emulator with the Play variant: the three roles taken, a text received
+    (stored, notified, counted on Home) and answered from the messages screen (kept in Sent), a call
+    answered and ended on Origami's screens (in the call log), a tel: link dialed, the assist gesture
+    over Settings attaching "Screen · Settings" and a screenshot, and the agent's tools following
+    the roles (dropping the messages role removes `phone_sms_*`). `Telephony.Sms.getDefaultSmsPackage`
+    answered null right after the role changed, so Origami asks RoleManager.
+
+    On the image (`scripts/aosp_emulator.sh`, which now checks the three roles for a new user): the
+    stock Dialer is removed (`overrides`), and with Origami as the system's phone app Telecom bound
+    the in-call service by the stock InCallUI's fixed class name, so calls rang with no screen.
+    `KilnTelecomOverlay` names `OrigamiInCallService` (`incall_default_class`); the call then showed
+    Origami's incoming-call notification.

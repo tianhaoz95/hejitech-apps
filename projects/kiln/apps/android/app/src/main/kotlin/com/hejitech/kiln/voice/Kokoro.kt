@@ -57,10 +57,9 @@ class Kokoro private constructor(
         const val RATE = 24_000
         private const val STYLE = 256
 
-        fun available(context: Context) = File(context.applicationInfo.nativeLibraryDir, "libkilntts-model.so").exists()
+        fun available(context: Context) = com.hejitech.kiln.runtime.ModelFiles.file(context, "libkilntts-model.so").exists()
 
         fun load(context: Context): Kokoro {
-            val lib = context.applicationInfo.nativeLibraryDir
             val env = OrtEnvironment.getEnvironment()
             val opts = OrtSession.SessionOptions().apply {
                 setIntraOpNumThreads(4)
@@ -68,9 +67,9 @@ class Kokoro private constructor(
             }
             // Debug builds: files/debug-tts-model.onnx (another export of the same model) replaces it, to compare speed.
             val debug = File(context.filesDir, "debug-tts-model.onnx").takeIf { com.hejitech.kiln.BuildConfig.DEBUG && it.exists() }
-            val session = env.createSession(debug?.path ?: "$lib/libkilntts-model.so", opts)
+            val session = env.createSession(debug?.path ?: com.hejitech.kiln.runtime.ModelFiles.file(context, "libkilntts-model.so").path, opts)
             android.util.Log.i("OrigamiVoice", "model ${debug?.name ?: "bundled"}, ${Runtime.getRuntime().availableProcessors()} cores")
-            val raw = File(lib, "libkilntts-voice.so").readBytes()
+            val raw = com.hejitech.kiln.runtime.ModelFiles.file(context, "libkilntts-voice.so").readBytes()
             val styles = FloatArray(raw.size / 4).also { ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it) }
             val lexicon = context.assets.open("tts/lexicon.tsv").bufferedReader().useLines { G2p.parse(it) }
             val vocab = Json.parseToJsonElement(context.assets.open("tts/vocab.json").bufferedReader().readText()).jsonObject

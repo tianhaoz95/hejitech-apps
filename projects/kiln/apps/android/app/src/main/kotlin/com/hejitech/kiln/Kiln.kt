@@ -60,8 +60,12 @@ class Kiln(val app: Context) {
     private val reviewer = com.hejitech.kiln.broker.AutoReviewer({ settings.load() }, { phoneModel.baseUrl }) { sid ->
         if (sid == runtime.currentSessionId()) runtime.timeline.value.items.filterIsInstance<com.hejitech.kiln.core.timeline.Item.User>().map { it.text } else emptyList()
     }
-    val broker = Broker(PhoneActions(app, permissions, data, mediaDir, calendar).all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()),
-        approvals, audit, permissionModes, reviewer)
+    /** What this phone lets Origami do: its default-app roles and the image's grants (decision #98). */
+    val powers = com.hejitech.kiln.platform.PhonePowers(app)
+    /** What was on screen when the assistant was invoked, for the conversation's next message (decision #98). */
+    val assistHandoff = kotlinx.coroutines.flow.MutableStateFlow<com.hejitech.kiln.assist.AssistHandoff?>(null)
+    val broker = Broker(PhoneActions(app, permissions, data, mediaDir, calendar) { powers.now.value }.all() + ("call.audio" to callAudio.action()) + ("call.dial" to calls.action()),
+        approvals, audit, permissionModes, reviewer) { powers.now.value.unavailable(it) }
 
     val phoneModel = com.hejitech.kiln.runtime.PhoneModel(app)
     val readAloud = com.hejitech.kiln.voice.ReadAloud(app)

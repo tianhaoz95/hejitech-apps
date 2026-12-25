@@ -80,6 +80,8 @@ class SipPhone(
     phoneModelUrl: () -> String = { "" },
 ) {
     private val model = CallModel({ settings.load() }, phoneModelUrl)
+    /** Each call is told to Android's calling system too (decision #98). */
+    private val telecom = com.hejitech.kiln.calls.SipTelecom(context)
 
     /** Each sentence the call worker says, for the audit log (set by Kiln). */
     var onSaid: (String) -> Unit = {}
@@ -290,6 +292,15 @@ class SipPhone(
         if (!Regex("^[+0-9 ()*#.-]{2,32}$").matches(number)) throw BrokerException("not a phone number")
         val call = SipCall(acct.sip()) { Log.d(TAG, it) }
         notice("Calling $number…")
+        // Android's calling system learns of the call; ending it from the system's controls hangs up.
+        val system = telecom.start(number)
+        system?.onSystemHangUp = { scope.launch { runCatching { call.hangUp() } } }
+        scope.launch {
+            val end = call.state.first { it == CallState.Answered || it is CallState.Ended }
+            if (end == CallState.Answered) system?.answered()
+            val over = call.state.first { it is CallState.Ended } as CallState.Ended
+            system?.ended(remote = over.reason == "they hung up", reason = over.reason)
+        }
         // Make the voice and the set phrases while it rings (the first load takes a few seconds).
         warmUp()
         val ready = scope.async {
@@ -299,7 +310,7 @@ class SipPhone(
             Ready(d, phrase(FILLER).await(), phrase(CHECKING).await(), phrase(STILL).await())
         }
         val state = runCatching { call.dial(number.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }, ringFor = 45_000) }
-            .getOrElse { e -> notice(null); throw BrokerException("couldn't reach the calling service: ${e.message ?: e.javaClass.simpleName}") }
+            .getOrElse { e -> notice(null); system?.ended(remote = false, "couldn't reach the calling service"); throw BrokerException("couldn't reach the calling service: ${e.message ?: e.javaClass.simpleName}") }
         if (state != CallState.Answered) {
             notice(null)
             return buildJsonObject { put("answered", false); put("ended", (state as? CallState.Ended)?.reason ?: "no answer") }

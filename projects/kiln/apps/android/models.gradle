@@ -1,0 +1,14 @@
+// Fills an asset pack's src/main/assets with hard links to the model files the runtime scripts put
+// in app/src/main/jniLibs (no 1.4 GB copy). The pack's build.gradle.kts sets extra["modelFiles"].
+def linkModels = tasks.register("linkModels") {
+    doLast {
+        def from = rootProject.file("app/src/main/jniLibs/arm64-v8a")
+        def to = project.file("src/main/assets")
+        to.deleteDir(); to.mkdirs()
+        def patterns = project.ext.modelFiles
+        def found = from.listFiles().findAll { f -> patterns.any { p -> java.nio.file.FileSystems.default.getPathMatcher("glob:" + p).matches(java.nio.file.Paths.get(f.name)) } }
+        if (found.isEmpty()) throw new GradleException("No model files in $from: run projects/kiln/runtime/scripts/build_runtime.sh first")
+        found.each { f -> java.nio.file.Files.createLink(new File(to, f.name).toPath(), f.toPath()) }
+    }
+}
+tasks.matching { it.name == "generateAssetPackManifest" || it.name.toLowerCase().contains("assetpack") }.configureEach { dependsOn(linkModels) }

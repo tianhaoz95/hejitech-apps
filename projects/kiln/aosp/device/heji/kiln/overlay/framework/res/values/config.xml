@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The default-app roles' first holders (frameworks/base/core/res/res/values/config.xml). -->
+    <string name="config_defaultDialer" translatable="false">com.hejitech.kiln</string>
+    <string name="config_defaultSms" translatable="false">com.hejitech.kiln</string>
+    <string name="config_defaultAssistant" translatable="false">com.hejitech.kiln</string>
+</resources>

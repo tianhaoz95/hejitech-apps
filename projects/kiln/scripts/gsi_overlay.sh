@@ -29,8 +29,9 @@ install -m 644 "$PRE/Kiln.apk" "$S/priv-app/Kiln/Kiln.apk"
 install -m 644 "$PRE"/lib/arm64/*.so "$S/priv-app/Kiln/lib/arm64/"
 install -m 755 "$PRE/lib/arm64/libnode.so" "$S/bin/kiln-node"
 # Origami's Settings defaults (auto-rotate on, decision #37), a static overlay on the product partition.
-# And the taskbar without Android's "All apps" button (decision #47).
-for o in KilnSettingsOverlay KilnLauncherOverlay; do
+# And the taskbar without Android's "All apps" button (decision #47), and Origami as the default
+# phone, messages and assistant app (decision #98).
+for o in KilnSettingsOverlay KilnLauncherOverlay KilnFrameworkOverlay KilnTelecomOverlay; do
   if [[ -f $PRE/overlay/$o.apk ]]; then
     install -d -m 755 "$S/product/overlay/$o"
     install -m 644 "$PRE/overlay/$o.apk" "$S/product/overlay/$o/$o.apk"
@@ -72,7 +73,7 @@ grep -q '^persist.sys.usb.config=' "$S/build.prop" || printf '\n# Origami test i
 # Everything belongs to root (fakeroot lets us say so; new files would otherwise be ours).
 chown -R 0:0 "$S/priv-app/Kiln" "$S/bin/kiln-node" "$S/bin/kiln-llama-server" "$S/etc/default-permissions" \
   "$S/etc/permissions/privapp-permissions-com.hejitech.kiln.xml" "$MNT/adb_keys" "$S/build.prop"
-for o in KilnSettingsOverlay KilnLauncherOverlay; do [[ -d $S/product/overlay/$o ]] && chown -R 0:0 "$S/product/overlay/$o"; done
+for o in KilnSettingsOverlay KilnLauncherOverlay KilnFrameworkOverlay KilnTelecomOverlay; do [[ -d $S/product/overlay/$o ]] && chown -R 0:0 "$S/product/overlay/$o"; done
 [[ -d $T ]] && chown -R 0:0 "$T"
 fusermount3 -u "$MNT"
 
@@ -88,7 +89,7 @@ printf '%s\0' "$LABEL" > "$MNT.lbl"; printf '%s\0' 'u:object_r:rootfs:s0' > "$MN
            /system/etc/permissions/privapp-permissions-com.hejitech.kiln.xml; do lbl "$p" "$MNT.lbl"; done
   for f in "$PRE"/lib/arm64/*.so; do lbl "/system/priv-app/Kiln/lib/arm64/$(basename "$f")" "$MNT.lbl"; done
   # Every overlay folder and APK: an unlabeled one is skipped by idmap2 (STATE_NO_IDMAP), silently.
-  for o in KilnSettingsOverlay KilnLauncherOverlay; do
+  for o in KilnSettingsOverlay KilnLauncherOverlay KilnFrameworkOverlay KilnTelecomOverlay; do
     if [[ -f $PRE/overlay/$o.apk ]]; then
       for p in /system/product/overlay/$o /system/product/overlay/$o/$o.apk; do lbl "$p" "$MNT.lbl"; done
     fi

@@ -12,8 +12,10 @@ val kilnVersion: String = Regex(""""version"\s*:\s*"([^"]+)"""")
     .find(rootProject.file("../../package.json").readText())?.groupValues?.get(1)
     ?: error("version not found in projects/kiln/package.json")
 
-// Phase 2 (aosp/): the system image build signs Kiln with the platform key; this switch makes a
-// sideloadable build that requests the same privileged permissions (they are simply not granted).
+// One codebase, two editions (decision #98). `os`: Origami's own image (phase 2, signed with the
+// platform key there) and sideloaded APKs: the privileged permissions are requested and granted
+// only on the image. `play`: the Play Store app, without them, its models in asset packs. The code
+// is the same: features follow what the phone allows at run time (core/…/platform/Powers).
 android {
     namespace = "com.hejitech.kiln"
     compileSdk = 36
@@ -27,6 +29,15 @@ android {
         // Termux's Node build is aarch64 only.
         ndk { abiFilters += "arm64-v8a" }
     }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("os") { dimension = "edition"; buildConfigField("String", "EDITION", "\"os\"") }
+        create("play") { dimension = "edition"; buildConfigField("String", "EDITION", "\"play\"") }
+    }
+    // Only the Play bundle uses them: the os APK carries the models as jniLibs, a play APK (for
+    // testing) has none (bundletool --local-testing serves the packs).
+    assetPacks += listOf(":phonemodel", ":voicemodels")
 
     buildTypes {
         release {
@@ -65,6 +76,13 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// The Play edition's models come in asset packs (:phonemodel, :voicemodels), not inside the app.
+androidComponents {
+    onVariants(selector().withFlavor("edition" to "play")) { v ->
+        v.packaging.jniLibs.excludes.addAll(listOf("**/libkilnmodel.so", "**/libkilnstt-*.so", "**/libkilntts-*.so"))
     }
 }
 
@@ -113,5 +131,7 @@ dependencies {
     // "Hey Ori" (decision #44): the wake word's three small ONNX models. Same version as the ONNX
     // Runtime inside Moonshine's library, so the two share one libonnxruntime.so (pickFirsts).
     implementation(libs.onnxruntime.android)
+    // The Play edition's models (decision #98): Play Asset Delivery.
+    "playImplementation"(libs.play.asset.delivery)
     testImplementation(libs.junit)
 }

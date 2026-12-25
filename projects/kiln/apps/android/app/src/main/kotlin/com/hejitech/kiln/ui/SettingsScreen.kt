@@ -192,6 +192,7 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                 } else Text("Make Origami home", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             Divider()
+            RoleRows(kiln, resumes)
             ListRow(Icons.Outlined.GridView, "Edit Home", onEditHome) { Chevron() }
             Divider()
             // The lock screen (decision #38): the ranked stack over Android's own lock.
@@ -299,6 +300,40 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                 )
             }
         }
+    }
+}
+
+/**
+ * The other default-app roles (decision #98): phone, messages, assistant. Each row shows whether
+ * Origami holds it and, if not, asks Android to make it the default (the assistant: Android's own
+ * settings, it has no request sheet). Only roles this device offers (a Wi-Fi tablet has no phone).
+ */
+@Composable
+private fun RoleRows(kiln: Kiln, resumes: Int) {
+    val context = LocalContext.current
+    val powers by kiln.powers.now.collectAsState()
+    LaunchedEffect(resumes) { kiln.powers.refresh() }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { kiln.powers.refresh() }
+    val rows = listOf(
+        Triple(com.hejitech.kiln.core.platform.Role.DIALER, Icons.Outlined.Call, "Phone"),
+        Triple(com.hejitech.kiln.core.platform.Role.SMS, Icons.Outlined.ChatBubbleOutline, "Messages"),
+        Triple(com.hejitech.kiln.core.platform.Role.ASSISTANT, Icons.Outlined.AutoAwesome, "Digital assistant"),
+    ).filter { it.first in powers.offered }
+    rows.forEach { (role, icon, title) ->
+        val held = powers.holds(role)
+        // Held: the row opens what Origami does there (texts; the dial pad).
+        val open: (() -> Unit)? = when {
+            !held -> ({ com.hejitech.kiln.platform.PhonePowers.request(context, role)?.let { launcher.launch(it) } })
+            role == com.hejitech.kiln.core.platform.Role.SMS -> ({ context.startActivity(android.content.Intent(context, com.hejitech.kiln.messages.MessagesActivity::class.java)) })
+            role == com.hejitech.kiln.core.platform.Role.DIALER -> ({ context.startActivity(android.content.Intent(context, com.hejitech.kiln.phone.DialActivity::class.java)) })
+            else -> null
+        }
+        ListRow(icon, title, open) {
+            if (held) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Origami ", color = K.dim, fontSize = 13.sp); Icon(Icons.Outlined.Check, null, tint = K.ok, modifier = Modifier.size(15.dp))
+            } else Text("Use Origami", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Divider()
     }
 }
 
