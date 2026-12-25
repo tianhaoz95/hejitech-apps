@@ -760,7 +760,8 @@ function daySummary(d: Derived, items: LogEvent[], iso: string): Node | null {
   return chips.length ? el("div", { class: "tl-sums" }, ...chips) : null;
 }
 
-const viewSwitch = (s: State) => el("div", { class: "segs tl-views", role: "group", "aria-label": t("Timeline view") },
+/** List | Days, with the List's range as a dropdown on the same row (`extra`). */
+const viewSwitch = (s: State, extra?: Node) => el("div", { class: "tl-bar" }, el("div", { class: "segs tl-views", role: "group", "aria-label": t("Timeline view") },
   ...([["list", "List"], ["days", "Days"]] as const).map(([v, lbl]) => el("button", {
     type: "button", class: "seg", "aria-pressed": String((s.tlView ?? "list") === v), onclick: async () => {
       s.tlView = v;
@@ -772,7 +773,7 @@ const viewSwitch = (s: State) => el("div", { class: "segs tl-views", role: "grou
       }
       draw();
     },
-  }, t(lbl))));
+  }, t(lbl)))), extra ?? null);
 
 /**
  * Timeline → Days: one 24-hour row per day, newest at the top, aligned by clock time so the days line
@@ -909,21 +910,21 @@ function timelineView(s: State, dAll: Derived): (Node | string)[] {
             dup ? el("span", { class: "flag" }, t(" · duplicate?")) : null, needs ? el("span", { class: "flag" }, t(" · needs details")) : null))),
       thumbs(photos(e), openPhoto)));
   }
-  const ranges = el("div", { class: "segs", role: "group", "aria-label": t("How far back") },
-    ...([[1, "Day"], [3, "3 days"], [7, "Week"], [30, "Month"]] as const).map(([v, lbl]) => el("button", {
-      type: "button", class: "seg", "aria-pressed": String(v === s.days), onclick: async () => {
-        s.days = v;
-        if (s.days > s.loadedDays) {
-          root.append(spinner());
-          s.events = await fetchEvents(s.h.id, s.days);
-          s.loadedDays = s.days;
-        }
-        draw();
-      },
-    }, t(lbl))));
+  const ranges = el("select", {
+    class: "tl-range", "aria-label": t("How far back"),
+    onchange: async (ev: Event) => {
+      s.days = Number((ev.target as HTMLSelectElement).value);
+      if (s.days > s.loadedDays) {
+        root.append(spinner());
+        s.events = await fetchEvents(s.h.id, s.days);
+        s.loadedDays = s.days;
+      }
+      draw();
+    },
+  }, ...([[1, "Day"], [3, "3 days"], [7, "Week"], [30, "Month"]] as const).map(([v, lbl]) =>
+    el("option", { value: String(v), selected: v === s.days }, t(lbl))));
   return [
-    viewSwitch(s),
-    ranges,
+    viewSwitch(s, ranges),
     days.length ? el("div", {}, ...days) : el("div", { class: "empty" }, icon("list"), el("p", {}, t("Nothing logged in this time."))),
     items.length ? el("p", { class: "muted small hint" }, t("Tap an entry to edit it, add a photo or undo it.")) : "",
   ];
