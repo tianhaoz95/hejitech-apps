@@ -24,7 +24,7 @@ case "$(uname -s)" in Darwin) HOST=darwin-x86_64 ;; *) HOST=linux-x86_64 ;; esac
 CC=$NDK/toolchains/llvm/prebuilt/$HOST/bin/clang
 [[ -x "$CC" ]] || { echo "!! Android NDK not found (set ANDROID_NDK_HOME)" >&2; exit 1; }
 
-source "$(dirname "${BASH_SOURCE[0]}")/termux_fetch.sh"
+source "$RT/scripts/termux_fetch.sh"
 echo "== Node for Android (Termux packages, checked against node.lock)"
 grep -v '^#' node.lock | while read -r name file sha; do
   [[ -z "$name" ]] && continue

@@ -12,7 +12,7 @@ T=$RT/../apps/android/terminal/src/main
 CACHE=$RT/.cache
 mkdir -p "$CACHE/terminal" "$T/jniLibs/arm64-v8a" "$T/assets"
 
-source "$(dirname "${BASH_SOURCE[0]}")/termux_fetch.sh"
+source "$RT/scripts/termux_fetch.sh"
 fetch() { # url out sha
   [[ -f "$2" ]] || curl -sfL --retry 3 -o "$2" "$1"
   echo "$3  $2" | shasum -a 256 -c - >/dev/null || { echo "!! checksum mismatch: $2" >&2; rm -f "$2"; exit 1; }
