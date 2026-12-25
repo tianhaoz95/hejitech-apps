@@ -407,17 +407,13 @@ private fun PluginBoard(kiln: Kiln, shown: List<HomePlugin>, now: Long, height: 
 @Composable
 private fun LiveCard(kiln: Kiln, p: HomePlugin, onOpenPlugin: (String) -> Unit, onMenu: (String) -> Unit) {
     val v = p.state.currentVersion!!
-    Column(Modifier.fillMaxSize().paper(16.dp, K.panel)) {
-        SurfaceView(kiln, "https://${p.id}.p.kiln.local/v${v.version}/${v.manifest.entry}?surface=card", Modifier.fillMaxWidth().weight(1f))
-        Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(p.manifest.icon, fontSize = 16.sp)
-            Text(p.manifest.name, color = K.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // "Live" as a small tag, then where a tap goes.
-            Row(Modifier.clip(CircleShape).background(K.ember.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(K.ember))
-                Text(" Live", color = K.ember, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Text("  Open ↗", color = K.dim, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    // The page gets the whole card (no name bar under it); a small corner button opens the plugin
+    // full screen, and a long press on it brings up the menu.
+    Box(Modifier.fillMaxSize().paper(16.dp, K.panel)) {
+        SurfaceView(kiln, "https://${p.id}.p.kiln.local/v${v.version}/${v.manifest.entry}?surface=card", Modifier.fillMaxSize())
+        Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(30.dp).clip(CircleShape).background(K.bg.copy(alpha = 0.72f))
+            .combinedClickable(onLongClick = { onMenu(p.id) }) { onOpenPlugin(p.id) }, contentAlignment = Alignment.Center) {
+            Text("↗", color = K.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
