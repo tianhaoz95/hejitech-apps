@@ -313,6 +313,10 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   `cmd role add-role-holder android.app.role.SMS com.hejitech.kiln 0` stands in for the person's choice. Use
   `RoleManager.isRoleHeld`, not `Telephony.Sms.getDefaultSmsPackage` (null right after a role change).
   A role's first holder from `KilnFrameworkOverlay` applies only when a user is first set up (a flash).
+- GSI images (#107): Google's GSI declares no `android.software.credentials`, so Credential Manager doesn't run
+  until the image adds it; its WebView (113) has no WebAuthn. Copy `scripts/gsi_*.sh` from the repo to the Linux
+  host before each image: an old copy there left the Framework and Telecom overlays out of image 11 (no default
+  phone or assistant). The tablet has no network time, and its clock goes back at every reboot.
 - MMS (#103): the emulator can't deliver a WAP push and its carrier config has MMS off (result 7):
   `cmd phone cc set-value -p enabledMMS true` as root, force-stop `com.android.mms.service`, then the
   debug extra `mmsNotify` (base64 notification PDU) and `files/debug-mmsc.txt` (a test MMS centre for sends).

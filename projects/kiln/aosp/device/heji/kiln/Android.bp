@@ -14,6 +14,7 @@ android_app_import {
         "kiln-rg",
         "privapp-permissions-com.hejitech.kiln.xml",
         "default-permissions-com.hejitech.kiln.xml",
+        "com.hejitech.kiln.credentials.xml",
         "KilnSettingsOverlay",
         "KilnLauncherOverlay",
         "OrigamiTerminal",
@@ -147,4 +148,11 @@ android_app_import {
     dex_preopt: {
         enabled: false,
     },
+}
+
+// Credential Manager's feature (decision #104): Android starts the service only when it's declared.
+prebuilt_etc {
+    name: "com.hejitech.kiln.credentials.xml",
+    src: "permissions/com.hejitech.kiln.credentials.xml",
+    sub_dir: "permissions",
 }

@@ -45,6 +45,8 @@ if [[ -f $PRE/Launcher3QuickStep.apk && -d $Q ]]; then
 fi
 install -m 755 "$PRE/lib/arm64/libllama-server.so" "$S/bin/kiln-llama-server"
 install -m 644 "$KILN/permissions/privapp-permissions-com.hejitech.kiln.xml" "$S/etc/permissions/"
+# Credential Manager's feature (decision #104): without it Android never starts the service.
+install -m 644 "$KILN/permissions/com.hejitech.kiln.credentials.xml" "$S/etc/permissions/"
 install -d -m 755 "$S/etc/default-permissions"
 install -m 644 "$KILN/permissions/default-permissions-com.hejitech.kiln.xml" "$S/etc/default-permissions/"
 
@@ -72,7 +74,7 @@ install -m 644 "$HOME/.android/adbkey.pub" "$MNT/adb_keys"
 grep -q '^persist.sys.usb.config=' "$S/build.prop" || printf '\n# Origami test image: USB debugging on by default\npersist.sys.usb.config=adb\n' >> "$S/build.prop"
 # Everything belongs to root (fakeroot lets us say so; new files would otherwise be ours).
 chown -R 0:0 "$S/priv-app/Kiln" "$S/bin/kiln-node" "$S/bin/kiln-llama-server" "$S/etc/default-permissions" \
-  "$S/etc/permissions/privapp-permissions-com.hejitech.kiln.xml" "$MNT/adb_keys" "$S/build.prop"
+  "$S/etc/permissions/privapp-permissions-com.hejitech.kiln.xml" "$S/etc/permissions/com.hejitech.kiln.credentials.xml" "$MNT/adb_keys" "$S/build.prop"
 for o in KilnSettingsOverlay KilnLauncherOverlay KilnFrameworkOverlay KilnTelecomOverlay; do [[ -d $S/product/overlay/$o ]] && chown -R 0:0 "$S/product/overlay/$o"; done
 [[ -d $T ]] && chown -R 0:0 "$T"
 fusermount3 -u "$MNT"
@@ -86,7 +88,8 @@ printf '%s\0' "$LABEL" > "$MNT.lbl"; printf '%s\0' 'u:object_r:rootfs:s0' > "$MN
   for p in /system/priv-app/Kiln /system/priv-app/Kiln/lib /system/priv-app/Kiln/lib/arm64 /system/priv-app/Kiln/Kiln.apk \
            /system/bin/kiln-node /system/bin/kiln-llama-server /system/etc/default-permissions \
            /system/etc/default-permissions/default-permissions-com.hejitech.kiln.xml \
-           /system/etc/permissions/privapp-permissions-com.hejitech.kiln.xml; do lbl "$p" "$MNT.lbl"; done
+           /system/etc/permissions/privapp-permissions-com.hejitech.kiln.xml \
+           /system/etc/permissions/com.hejitech.kiln.credentials.xml; do lbl "$p" "$MNT.lbl"; done
   for f in "$PRE"/lib/arm64/*.so; do lbl "/system/priv-app/Kiln/lib/arm64/$(basename "$f")" "$MNT.lbl"; done
   # Every overlay folder and APK: an unlabeled one is skipped by idmap2 (STATE_NO_IDMAP), silently.
   for o in KilnSettingsOverlay KilnLauncherOverlay KilnFrameworkOverlay KilnTelecomOverlay; do

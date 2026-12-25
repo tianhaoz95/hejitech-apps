@@ -11,6 +11,7 @@ PRODUCT_PACKAGES += \
     Kiln \
     privapp-permissions-com.hejitech.kiln.xml \
     default-permissions-com.hejitech.kiln.xml \
+    com.hejitech.kiln.credentials.xml \
     KilnSettingsOverlay \
     KilnLauncherOverlay \
     KilnFrameworkOverlay \

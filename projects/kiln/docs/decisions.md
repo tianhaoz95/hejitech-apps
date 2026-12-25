@@ -1297,3 +1297,19 @@ phone) and phase 2 (an AOSP build) autonomously.*
     zoom (their layout is the plugin's own). Origami Keyboard keeps its size: key size is about
     fingers, not content. Kept in device-protected storage so the lock screen reads it before the
     first unlock (#46). Separate from Android's own display and font size, which still apply under it.
+
+107. **The image declares Credential Manager.** Android 14 starts its Credential Manager service only
+    on a device that declares `android.software.credentials`, and Google's GSI doesn't: on the Yoga
+    Tab no app could reach Origami's passkey provider (androidx: "no provider dependencies found").
+    The image adds the feature (`permissions/com.hejitech.kiln.credentials.xml`). Checked on image 13:
+    the system sheet, Origami's Save screen, a passkey made for webauthn.io. Web pages still can't ask
+    for one: the GSI's WebView is 113, which has no `PublicKeyCredential` at all (Origami's browser
+    already turns WebView's WebAuthn on, #101). That needs a newer WebView in the image.
+
+108. **Home's top sticks when scrolled (phone).** Once the clock and the phone's widgets scroll off,
+    a compact copy stays at the top: a small clock and date, the widgets that have something to say
+    as mini chips (empty ones are left out), and the next alarm. Its ground is Home's own sky, solid
+    behind the chips and fading at its foot, so cards scrolling under it dissolve instead of meeting
+    a hard edge. It is a fade, not a live blur: Compose can't blur what's behind a view without
+    drawing the content twice, and the plugin cards are WebViews. A tap goes back to the top. Phone
+    only: wide layouts keep the widgets in one short row.

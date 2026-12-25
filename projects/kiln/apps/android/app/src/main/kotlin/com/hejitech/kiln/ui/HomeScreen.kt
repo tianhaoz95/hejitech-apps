@@ -81,6 +81,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 
 /** Home's background: a sky, pale by day and navy by night (the Origami paper boat's ground). */
 val homeBrush: Brush
@@ -202,8 +212,16 @@ fun HomeScreen(
         }
         return@BoxWithConstraints
     }
+    val scroll = rememberScrollState()
+    // The clock and widgets' height: once they've scrolled out, a compact copy sticks to the top.
+    var topHeight by remember { mutableIntStateOf(0) }
+    val compactAt = with(LocalDensity.current) { 64.dp.roundToPx() }
+    val compact = !wide && topHeight > 0 && scroll.value > topHeight - compactAt
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.weight(1f).widthIn(max = 1040.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 28.dp else 16.dp)) {
+      Box(Modifier.weight(1f).widthIn(max = 1040.dp).fillMaxWidth()) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (wide) 28.dp else 16.dp)) {
+          Column(Modifier.onSizeChanged { topHeight = it.height }) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).clickable(onClickLabel = "Alarms", onClick = onAlarms)) {
                     Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 60.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp, lineHeight = 62.sp)
@@ -224,6 +242,7 @@ fun HomeScreen(
             LiveUse(kiln, Modifier.padding(start = 4.dp, top = 6.dp))
             Spacer(Modifier.height(14.dp))
             FixedWidgets(kiln, facts, choices.fixed, wide, onCalendar = onCalendar)
+          }
 
             SectionHeader(onEdit, Modifier.padding(top = 20.dp))
             if (shown.isEmpty()) NothingMade(status, onAsk)
@@ -232,10 +251,56 @@ fun HomeScreen(
             if (plugins.isNotEmpty()) Dock(plugins.take(if (wide) 8 else 4), onOpenPlugin, onAll, onPluginMenu)
             Spacer(Modifier.height(16.dp))
         }
+        androidx.compose.animation.AnimatedVisibility(compact, Modifier.align(Alignment.TopCenter), enter = fadeIn() + slideInVertically { -it / 3 }, exit = fadeOut() + slideOutVertically { -it / 3 }) {
+            CompactTop(now.longValue, facts, choices.fixed) { scope.launch { scroll.animateScrollTo(0) } }
+        }
+      }
         Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = if (wide) 12.dp else 0.dp)) {
             AskBar(kiln, status, onAsk, onSend, onAskBounds, onSettings)
         }
     }
+    }
+}
+
+/**
+ * The phone's Home scrolled past its clock and widgets: a small clock and the widgets as mini chips,
+ * stuck to the top. Its ground is Home's own sky and fades out at the foot, so cards scrolling under
+ * it dissolve instead of meeting a hard edge. A tap goes back to the top.
+ */
+@Composable
+private fun CompactTop(now: Long, facts: com.hejitech.kiln.home.Facts, on: Set<Fixed>, onTap: () -> Unit) {
+    val sky = if (K.palette.dark) Color(0xFF1D2D50) else Color(0xFFD6E7F6)
+    val chips = listOfNotNull(
+        facts.event?.takeIf { Fixed.Event in on }?.let { it to Icons.Outlined.Event },
+        facts.weather?.takeIf { Fixed.Weather in on }?.let { it to Icons.Outlined.WbCloudy },
+        facts.messages?.takeIf { Fixed.Messages in on }?.let { it to Icons.Outlined.ChatBubbleOutline },
+        facts.battery?.takeIf { Fixed.Battery in on }?.let { it to Icons.Outlined.BatteryStd },
+    ).mapNotNull { (f, icon) -> (f as? Fact.Shown)?.let { it.value to icon } }
+    Box(
+        Modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to sky, 0.66f to sky, 0.8f to sky.copy(alpha = 0.85f), 1f to sky.copy(alpha = 0f)))
+            .clickable(onClickLabel = "Back to the top", onClick = onTap)
+            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now)).substringBefore(' '), color = K.text, fontSize = 24.sp, fontWeight = FontWeight.Light, lineHeight = 26.sp)
+                Text(java.text.SimpleDateFormat("EEE, MMM d", java.util.Locale.getDefault()).format(Date(now)), color = K.dim, fontSize = 11.sp, lineHeight = 13.sp)
+            }
+            Spacer(Modifier.width(14.dp))
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                chips.forEach { (value, icon) ->
+                    Row(Modifier.paper(Dp.Infinity).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, tint = K.dim, modifier = Modifier.size(13.dp))
+                        Text(" $value", color = K.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp))
+                    }
+                }
+            }
+            facts.alarm?.let {
+                Icon(Icons.Outlined.Alarm, null, tint = K.dim, modifier = Modifier.padding(start = 8.dp).size(13.dp))
+                Text(" $it", color = K.dim, fontSize = 11.sp)
+            }
+        }
     }
 }
 
