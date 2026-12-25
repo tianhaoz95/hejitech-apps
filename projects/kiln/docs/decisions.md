@@ -1498,3 +1498,7 @@ phone) and phase 2 (an AOSP build) autonomously.*
     plugin doesn't read ("Uses contacts, can edit calendar"), and an edit-only plugin reads "Can edit
     calendar". Reminders' empty note in its list was a bare line inside the list's padded panel,
     squashed against its edges; it is a list row now.
+
+132. **A model that isn't there can't look on.** On a build without the on-phone model (the Play
+    edition before its models arrive, a debug Play build) Settings showed Quick actions' switch on
+    beside "not in this build". It now shows off and dimmed there, and tapping it does nothing.
