@@ -1454,3 +1454,7 @@ phone) and phase 2 (an AOSP build) autonomously.*
     reminders and alarms each time they refresh, interleaved so the adjacent-repeat merge never
     caught them. Routine entries (allowed, low risk) are now one row per day with their count;
     anything that asked or was refused keeps its own row in time.
+
+125. **Plugins' title lines up with its cards.** On a tablet the Plugins screen's back arrow and
+    title sat at 1160 dp while its grid caps itself at 960 dp, so the title stood left of the
+    cards. Both use 960 dp now.

@@ -283,7 +283,7 @@ fun Shell(
             }
         } else {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-                val width = if (screen == Screen.Plugins) 1160.dp else 760.dp
+                val width = if (screen == Screen.Plugins) 960.dp else 760.dp // Plugins: its grid's own cap, so the title lines up (#125)
                 SystemStrip(kiln, screen.title, onBack = { screen = Screen.Home }, width = width)
                 Box(Modifier.readable(width).weight(1f)) {
                     when (screen) {
