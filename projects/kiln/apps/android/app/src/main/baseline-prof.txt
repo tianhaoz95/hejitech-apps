@@ -1,0 +1,18 @@
+# Origami's baseline profile (decision #145): what ART compiles ahead of time instead of
+# interpreting first. Compose, Material and the other AndroidX libraries add their own profiles at
+# build time. These rules cover Origami's own code on its hot paths: the shell (Home, the
+# conversation sheet, Settings, Plugins), the agent runtime and timeline, Home's facts, the plugin
+# store and its surfaces, voice input and the keyboard.
+HSPLcom/hejitech/kiln/ui/**->**(**)**
+Lcom/hejitech/kiln/ui/**;
+HSPLcom/hejitech/kiln/home/**->**(**)**
+Lcom/hejitech/kiln/home/**;
+HSPLcom/hejitech/kiln/Kiln**->**(**)**
+HSPLcom/hejitech/kiln/runtime/**->**(**)**
+Lcom/hejitech/kiln/runtime/**;
+HSPLcom/hejitech/kiln/surface/**->**(**)**
+HSPLcom/hejitech/kiln/voice/**->**(**)**
+HSPLcom/hejitech/kiln/keyboard/**->**(**)**
+HSPLcom/hejitech/kiln/lock/**->**(**)**
+HSPLcom/hejitech/kiln/core/**->**(**)**
+Lcom/hejitech/kiln/core/**;

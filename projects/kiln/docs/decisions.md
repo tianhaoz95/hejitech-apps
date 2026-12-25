@@ -1583,3 +1583,27 @@ phone) and phase 2 (an AOSP build) autonomously.*
     intent, and Origami, already in front, takes it as `onNewIntent` and goes to Home, closing the
     conversation (as pressing Home did). Quickstep is the recents provider, so it may start an
     activity from the background. From any other app a swipe up still goes through Quickstep as before.
+
+145. **Smoother: a release build on the image, compiled ahead of time, less work per frame.**
+    Measured on the Yoga Tab (image 22, a minute of opening the conversation, scrolling, opening
+    Plugins): 37% of frames late, median 24 ms, 90th percentile 150 ms; the GPU took 8–12 ms, so
+    the time went on the UI thread. `cmd package compile -m speed` alone took the median to 16 ms
+    and late frames to 27%. Four changes:
+    - The image carries the **release** build again (`aosp_prebuilt.sh` without `debug`): R8, and
+      not debuggable, which keeps ART from optimising. The debug launch extras are gone from the
+      image with it; the model is set in Settings, as a person would.
+    - A **baseline profile** (`app/src/main/baseline-prof.txt`, Origami's own packages; Compose and
+      AndroidX add theirs) with `androidx.profileinstaller`. On the image it ships as dex metadata
+      (`Kiln.dm` next to the APK: `aosp_prebuilt.sh` copies AGP's own `.dm` for API 31+; the APK's
+      `assets/dexopt/baseline.prof` is the old P format that only profileinstaller transcodes, and
+      first boot ignored it), and `gsi_overlay.sh` turns the GSI's `pm.dexopt.first-boot=verify`
+      into `speed-profile`, so first boot compiles the hot code (`pm art dump`: speed-profile,
+      first-boot) instead of only verifying it. (The source build's `Android.bp` still has preopt off.)
+    - **Home stops recomposing every second.** Its clock ticked each second and passed the time
+      into every plugin card; it now changes on the minute and only while Home is resumed, and only
+      a card counting down ticks each second, on its own.
+    - **Plugin files are read off the UI thread.** Home and Plugins read every plugin's state and
+      glance (JSON files) on each store change; `rememberRead` reads once at first composition and
+      later in the background, keeping the last value meanwhile.
+    After (image 25, same steps, two runs): 16–21% of frames late, median 20 ms, 90th percentile
+    53–61 ms, 99th 105–117 ms (from 300). What's left is mostly opening the conversation sheet.

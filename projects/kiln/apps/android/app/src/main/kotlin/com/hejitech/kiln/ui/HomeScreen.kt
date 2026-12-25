@@ -51,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -158,10 +159,18 @@ fun HomeScreen(
     val choices by kiln.home.choices.collectAsState()
     val changes by kiln.store.changes.collectAsState()
     val status by kiln.runtime.status.collectAsState()
+    // The clock changes once a minute, and only while Home is in front (#145): ticking every second
+    // recomposed all of Home, plugin cards included. A card counting down ticks on its own.
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) { val t = System.currentTimeMillis(); now.longValue = t; delay(60_000 - t % 60_000 + 20) }
+        }
+    }
     LaunchedEffect(choices.fixed) { while (true) { kiln.facts.refresh(); delay(60_000) } }
-    LaunchedEffect(Unit) { while (true) { delay(1000); now.longValue = System.currentTimeMillis() } }
-    val plugins = remember(changes, choices) { homePlugins(kiln, choices.opened) }
+    // Plugins' states and glances are files: read them off the UI thread (#145).
+    val plugins = rememberRead(changes, choices) { homePlugins(kiln, choices.opened) }
     val shown = plugins.filter { it.id !in choices.hidden }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(homeBrush)) {
@@ -501,9 +510,13 @@ private fun LiveCard(kiln: Kiln, p: HomePlugin, onOpenPlugin: (String) -> Unit, 
 
 /** A plugin's glance, drawn by Kiln: plain text under the plugin's own icon and name. */
 @Composable
-fun GlanceCard(p: HomePlugin, now: Long, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun GlanceCard(p: HomePlugin, minute: Long, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val tint = pluginTint(p.id)
     val g = p.glance
+    // Only a countdown needs seconds; it ticks here, not across all of Home.
+    var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    if (g?.until != null) LaunchedEffect(Unit) { while (true) { tick = System.currentTimeMillis(); delay(1000) } }
+    val now = if (g?.until != null) tick else minute
     Column(modifier.paper(16.dp).combinedClickable(onLongClick = onLongClick, onClick = onClick).padding(16.dp)) {
         // The plugin's icon on a wash of its colour, then its name: the same at every size.
         Row(verticalAlignment = Alignment.CenterVertically) {

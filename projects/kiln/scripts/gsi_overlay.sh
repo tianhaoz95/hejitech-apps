@@ -26,6 +26,8 @@ S=$MNT/system
 rm -rf "$S/priv-app/Kiln"
 install -d -m 755 "$S/priv-app/Kiln/lib/arm64"
 install -m 644 "$PRE/Kiln.apk" "$S/priv-app/Kiln/Kiln.apk"
+# Its baseline profile (#145), from a release prebuilt: compiled at first boot (see build.prop below).
+[[ -f $PRE/Kiln.dm ]] && install -m 644 "$PRE/Kiln.dm" "$S/priv-app/Kiln/Kiln.dm"
 install -m 644 "$PRE"/lib/arm64/*.so "$S/priv-app/Kiln/lib/arm64/"
 install -m 755 "$PRE/lib/arm64/libnode.so" "$S/bin/kiln-node"
 # Origami's Settings defaults (auto-rotate on, decision #37), a static overlay on the product partition.
@@ -72,6 +74,10 @@ done
 # adb without a tap on the screen: this host's key, and USB debugging on by default.
 install -m 644 "$HOME/.android/adbkey.pub" "$MNT/adb_keys"
 grep -q '^persist.sys.usb.config=' "$S/build.prop" || printf '\n# Origami test image: USB debugging on by default\npersist.sys.usb.config=adb\n' >> "$S/build.prop"
+# First boot compiles system apps from their profiles (Origami's Kiln.dm, #145) instead of only verifying them.
+# Google's GSI sets it to verify: replace that value rather than adding a second line.
+if grep -q '^pm.dexopt.first-boot=' "$S/build.prop"; then sed -i 's/^pm.dexopt.first-boot=.*/pm.dexopt.first-boot=speed-profile/' "$S/build.prop"
+else printf '\n# Origami: compile from profiles at first boot\npm.dexopt.first-boot=speed-profile\n' >> "$S/build.prop"; fi
 # Gesture navigation by default (#143): Android turns this overlay on when a user is first set up.
 grep -q '^ro.boot.vendor.overlay.theme=' "$S/build.prop" || printf '\n# Origami: gesture navigation by default\nro.boot.vendor.overlay.theme=com.android.internal.systemui.navbar.gestural\n' >> "$S/build.prop"
 # Everything belongs to root (fakeroot lets us say so; new files would otherwise be ours).
@@ -93,6 +99,7 @@ printf '%s\0' "$LABEL" > "$MNT.lbl"; printf '%s\0' 'u:object_r:rootfs:s0' > "$MN
            /system/etc/permissions/privapp-permissions-com.hejitech.kiln.xml \
            /system/etc/permissions/com.hejitech.kiln.credentials.xml; do lbl "$p" "$MNT.lbl"; done
   for f in "$PRE"/lib/arm64/*.so; do lbl "/system/priv-app/Kiln/lib/arm64/$(basename "$f")" "$MNT.lbl"; done
+  [[ -f $PRE/Kiln.dm ]] && lbl /system/priv-app/Kiln/Kiln.dm "$MNT.lbl"
   # Every overlay folder and APK: an unlabeled one is skipped by idmap2 (STATE_NO_IDMAP), silently.
   for o in KilnSettingsOverlay KilnLauncherOverlay KilnFrameworkOverlay KilnTelecomOverlay; do
     if [[ -f $PRE/overlay/$o.apk ]]; then

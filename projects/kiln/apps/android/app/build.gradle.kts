@@ -119,6 +119,8 @@ dependencies {
     implementation(libs.webkit)
     implementation(libs.credentials)
     implementation(libs.lifecycle.runtime.ktx)
+    // Installs the baseline profile (src/main/baseline-prof.txt + the libraries' own) on Play installs (#145).
+    implementation(libs.profileinstaller)
     implementation(libs.lifecycle.process)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.activity.compose)

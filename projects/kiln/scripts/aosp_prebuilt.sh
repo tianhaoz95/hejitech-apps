@@ -14,9 +14,17 @@ cap="$(tr '[:lower:]' '[:upper:]' <<<"${VARIANT:0:1}")${VARIANT:1}"
 # The os edition (decision #98): the image's privileged permissions are in its manifest.
 (cd apps/android && ./gradlew ":app:assembleOs$cap" ":terminal:assemble$cap" -PkilnSystem -q)
 APK=$(ls apps/android/app/build/outputs/apk/os/"$VARIANT"/*.apk | head -1)
-rm -rf "$OUT/lib" "$OUT/Kiln.apk"
+rm -rf "$OUT/lib" "$OUT/Kiln.apk" "$OUT/Kiln.dm"
 mkdir -p "$OUT/lib/arm64"
 cp "$APK" "$OUT/Kiln.apk"
+# The baseline profile (decision #145) as dex metadata next to the APK: ART compiles the hot code
+# from it at first boot (gsi_overlay.sh sets pm.dexopt.first-boot=speed-profile). Release builds only.
+# AGP writes one per Android version; the APK's own assets/dexopt copy is in the old (P) format, which
+# only profileinstaller can transcode, and first boot ignores it. Take the one for Android 12+ (API 31).
+DM=apps/android/app/build/intermediates/dex_metadata_directory/os$cap/compileOs${cap}ArtProfile
+if [[ -f $DM/dex-metadata-map.properties ]]; then
+  d=$(sed -n 's/^31=//p' "$DM/dex-metadata-map.properties"); [[ -n $d && -f $DM/$d ]] && cp "$DM/$d" "$OUT/Kiln.dm"
+fi
 unzip -q -o -j "$APK" 'lib/arm64-v8a/*' -d "$OUT/lib/arm64"
 MODEL=apps/android/app/src/main/jniLibs/arm64-v8a/libkilnmodel.so
 cp -c "$MODEL" "$OUT/lib/arm64/" 2>/dev/null || cp "$MODEL" "$OUT/lib/arm64/"

@@ -335,3 +335,17 @@ internal fun Modifier.fadeBottom(under: androidx.compose.ui.unit.Dp = 0.dp, fade
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
             )
         }
+
+/**
+ * A value read from storage, kept off the UI thread (#145): the first composition reads it at once
+ * (so nothing flashes empty), and every later change of [keys] re-reads it in the background,
+ * showing the last value meanwhile.
+ */
+@Composable
+internal fun <T> rememberRead(vararg keys: Any?, read: () -> T): T {
+    val first = remember { read() }
+    val state = androidx.compose.runtime.produceState(first, *keys) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { read() }
+    }
+    return state.value
+}

@@ -89,10 +89,13 @@ import java.util.Date
 @Composable
 fun PluginsScreen(kiln: Kiln, onOpen: (String) -> Unit, onMenu: (String) -> Unit, onNew: () -> Unit = {}) {
     val changes by kiln.store.changes.collectAsState()
-    val plugins = remember(changes) {
-        kiln.store.list().filter { it.currentVersion != null }.sortedBy { it.currentVersion!!.manifest.name.lowercase() }
+    // Files: read off the UI thread (#145).
+    val read = rememberRead(changes) {
+        val ps = kiln.store.list().filter { it.currentVersion != null }.sortedBy { it.currentVersion!!.manifest.name.lowercase() }
+        ps to ps.associate { it.id to kiln.store.glance(it.id) }
     }
-    val glances = remember(changes) { plugins.associate { it.id to kiln.store.glance(it.id) } }
+    val plugins = read.first
+    val glances = read.second
     if (plugins.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Nothing built yet", color = K.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
@@ -330,7 +333,7 @@ fun ActivityScreen(kiln: Kiln) {
         return
     }
     val changes by kiln.store.changes.collectAsState()
-    val names = remember(changes) { kiln.store.list().mapNotNull { s -> s.currentVersion?.manifest?.let { s.id to it } }.toMap() }
+    val names = rememberRead(changes) { kiln.store.list().mapNotNull { s -> s.currentVersion?.manifest?.let { s.id to it } }.toMap() }
     val items = remember(entries) { activityItems(entries.take(500), System.currentTimeMillis()) }
     val fmt = remember { DateFormat.getTimeInstance(DateFormat.SHORT) }
     LazyColumn(Modifier.readable(760.dp).testTag("activity-list"), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 24.dp)) {
