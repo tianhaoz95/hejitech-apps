@@ -1502,3 +1502,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
 132. **A model that isn't there can't look on.** On a build without the on-phone model (the Play
     edition before its models arrive, a debug Play build) Settings showed Quick actions' switch on
     beside "not in this build". It now shows off and dimmed there, and tapping it does nothing.
+
+133. **Knowledge questions go to the main model.** "Explain in one sentence what a GSI is" matched
+    none of the router's main-model rules, so the on-phone 2B model answered from memory, wrongly
+    ("a German standard for mechanical fasteners"), with the main model idle. Requests that explain,
+    define, describe, compare or summarise, and what/who/why/how/when/where questions, go to the
+    main model, unless they're about the phone or the person ("my", "I", battery, alarms, time,
+    texts, storage…) or a sum ("what's 17 times 23?"). With no main model they still stay on the phone.

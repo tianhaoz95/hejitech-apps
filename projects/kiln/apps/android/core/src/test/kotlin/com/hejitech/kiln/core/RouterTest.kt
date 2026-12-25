@@ -56,4 +56,14 @@ class RouterTest {
         assertEquals(Lane.Phone, Router.lane("turn on the flashlight", true, true, afterBuild = true))
         assertEquals(Lane.Phone, Router.lane("set an alarm for 7", true, true, afterBuild = true))
     }
+
+    @Test fun knowledgeQuestionsGoToTheMainModel() {
+        for (t in listOf("Explain in one sentence what a GSI is, then what Treble is.", "What is a GSI?", "Who was Ada Lovelace?",
+            "Why is the sky blue?", "How does a heat pump work?", "What's the difference between a latte and a flat white?",
+            "Tell me about the Roman empire", "Define entropy", "When was the Eiffel Tower built?"))
+            assertEquals(t, Lane.Main, lane(t))
+        for (t in listOf("What's my battery at?", "What time is it?", "What's 17 times 23?", "What alarms do I have?",
+            "What's on my calendar tomorrow?", "Who texted me?", "Why is my phone so slow?", "How much storage do I have?"))
+            assertEquals(t, Lane.Phone, lane(t))
+    }
 }

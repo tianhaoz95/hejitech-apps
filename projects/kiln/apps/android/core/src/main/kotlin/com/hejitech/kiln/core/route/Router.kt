@@ -40,6 +40,23 @@ object Router {
         RegexOption.IGNORE_CASE,
     )
 
+    /**
+     * Knowledge: explaining, defining, comparing, and what/who/why/how questions about the world
+     * (#133). The phone's 2B model answers them from memory and makes things up ("a GSI is a
+     * German standard for mechanical fasteners"). Questions about the phone itself stay quick:
+     * [ABOUT_PHONE] and sums ("what's 17 times 23?").
+     */
+    private val KNOWLEDGE = Regex(
+        """^\s*(please\s+|can you\s+|could you\s+)?(explain|define|describe|summari[sz]e|compare|tell me (about|what|who|why|how)|what('s| is| are| was| were| does| do)|who('s| is| are| was| were)|why|how (does|do|did|is|are|was|were|can|could|would)|when (was|were|did|is)|where (is|are|was|were|did|do)|which)\b""" +
+            """|\b(difference between|meaning of|history of|in one sentence|in simple terms)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ABOUT_PHONE = Regex(
+        """\b(my|i|mine|battery|charg\w*|alarms?|timers?|torch|flashlight|wi-?fi|bluetooth|volume|brightness|time|date|today|tonight|tomorrow|calendar|reminders?|storage|screen|phone|device|ringer|silent|text(s|ed)?|messages?|calls?|missed)\b""" +
+            """|\d+\s*(times|plus|minus|divided|over|x|\*|\+|-|/|%|percent)\s*\d""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** "open my tea timer", "show the habit tracker": the phone's model opens a plugin by itself. */
     private val OPEN = Regex("""^\s*(please\s+)?(open|show|launch|start)\b""", RegexOption.IGNORE_CASE)
 
@@ -65,6 +82,7 @@ object Router {
             afterBuild && FOLLOW_UP.containsMatchIn(t) -> Lane.Main
             WEB.containsMatchIn(t) -> Lane.Main
             CONNECTOR.containsMatchIn(t) -> Lane.Main
+            KNOWLEDGE.containsMatchIn(t) && !ABOUT_PHONE.containsMatchIn(t) -> Lane.Main
             connectors.any { n -> n.isNotBlank() && Regex("""\b${Regex.escape(n)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(t) } -> Lane.Main
             MENTIONS_PLUGIN.containsMatchIn(t) && !OPEN.containsMatchIn(t) -> Lane.Main
             !OPEN.containsMatchIn(t) && plugins.any { names(it).any { n -> Regex("""\b${Regex.escape(n)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(t) } } -> Lane.Main
