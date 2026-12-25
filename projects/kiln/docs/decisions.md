@@ -1196,13 +1196,12 @@ phone) and phase 2 (an AOSP build) autonomously.*
     - **Limits.** Credential providers only answer browsers on their allowlist of privileged
       apps (Android 14+): Google Password Manager needs Google to approve Origami (a request form),
       Bitwarden and 1Password keep their own lists. Until then a passkey request finds no
-      authenticator. On the image, Origami could also be its own passkey provider. Session
-      cookies (no expiry) last only while Origami runs: WebView doesn't keep them, so a site that signs
-      in with one asks again after a restart. Google may refuse to sign in inside a WebView; Origami
+      authenticator. On the image, Origami could also be its own passkey provider. Google may refuse to sign in inside a WebView; Origami
       doesn't hide that it is one.
 
-    Checked on the Android 16 emulator (Play variant): a cookie with a day's Max-Age and its tab
-    were back after a force-stop (httpbin.org/cookies showed it). WebView reported support level 2
+    Checked on the Android 16 emulator (Play variant): a cookie with a day's Max-Age, a session
+    cookie (no expiry, Secure, HttpOnly) and their tab were all back after a force-stop
+    (httpbin.org/cookies showed both): WebView writes session cookies to disk too. WebView reported support level 2
     (for any site); webauthn.io's Register then reached WebView's authenticator lookup, which found
     none: the emulator's image has no Google services and no credential provider at all. A passkey
     made end to end still needs a phone with a provider that allows Origami.
