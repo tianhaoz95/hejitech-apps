@@ -1255,3 +1255,36 @@ phone) and phase 2 (an AOSP build) autonomously.*
       Mac, and sends go to it through `files/debug-mmsc.txt`. The emulator's carrier config has MMS
       off: `cmd phone cc set-value -p enabledMMS true` (root), then `am force-stop
       com.android.mms.service`. Not yet tried with a real carrier and SIM.
+
+104. **Origami keeps passkeys itself.** Passkeys in Origami's browser (#101) needed a credential
+    provider that trusts Origami as a browser, and Google Password Manager does that only for apps
+    Google has approved. Origami is now its own passkey provider: on the image it is enabled and
+    primary from the first boot (`config_enabledCredentialProviderService` /
+    `config_primaryCredentialProviderService` in the framework overlay); on Play the person turns it
+    on in Settings → Passwords, passkeys & accounts.
+    - Each passkey is a P-256 key made in the Android Keystore that never leaves the phone. With a
+      screen lock it needs the lock (or a strong biometric) within 30 s of each use, which is
+      WebAuthn's "user verification"; without one the passkey works on a tap and says so. What is
+      kept beside it (site, account name, user handle) is in `files/passkeys.json`.
+      Device-bound: not backed up or synced (BE/BS flags off), attestation "none".
+    - It answers only Origami's own browser. Credential Manager gives a provider the page's origin
+      only for callers on the provider's allowlist; Origami builds that list from its own signing
+      certificates at run time, so debug, upload-key and Play-signed builds all work. Other apps'
+      requests get no entries (that would need their Digital Asset Links checked).
+    - `core/…/passkey/WebAuthn` builds the authenticator side (CBOR, authenticator data, the
+      attestation object, assertions, Credential Manager's JSON), unit-tested by verifying an
+      assertion the way a site does. `passkeys/OrigamiPasskeys` is the service,
+      `PasskeyActivity` the confirm screen (site and account, then the screen lock).
+    - The capability is `androidx.credentials.TYPE_PUBLIC_KEY_CREDENTIAL` (Jetpack's type name):
+      with `android.credentials.…` the system skips the provider ("does not have the required
+      capabilities").
+    - Checked on the SDK emulator through Android's Credential Manager (debug extra `passkeyTest`
+      create|get, which asks the way a browser does, with webauthn.io's origin): the system sheet
+      offers Origami, the passkey is saved, and signing in with it returns a signed assertion.
+      Not yet working inside the browser there: that emulator's WebView (AOSP's own
+      `com.android.webview` 133) answers `navigator.credentials.create` with "NotSupportedError: Not
+      implemented" before it reaches Credential Manager, even as the default browser. Chromium's
+      WebView sends passkeys to Credential Manager on Android 14+ without Play services, so this
+      is likely that WebView build. To check on the Yoga Tab's image.
+    - Asking Google to allowlist Origami in Google Password Manager is still open: it's a form
+      sent to Google, the owner's call.

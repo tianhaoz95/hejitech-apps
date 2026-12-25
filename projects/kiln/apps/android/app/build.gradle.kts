@@ -117,6 +117,7 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.core.ktx)
     implementation(libs.webkit)
+    implementation(libs.credentials)
     implementation(libs.lifecycle.runtime.ktx)
     implementation(libs.lifecycle.process)
     implementation(libs.lifecycle.viewmodel.compose)

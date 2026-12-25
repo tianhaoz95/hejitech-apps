@@ -68,6 +68,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
                         core/…/calendar/EventTime: times as the agent writes them. Its view is a plugin (#97)
   app/…/clock           Alarms (alarm clocks: setAlarmClock, the ringing service and screen, Android's clock
                         intents) and Reminders (due notifications), #99; core/…/clock: the rules. Views: plugins
+  app/…/passkeys        Origami's passkey provider (#104): Passkeys (Keystore), OrigamiPasskeys, PasskeyActivity;
+                        core/…/passkey/WebAuthn
   app/…/browser         Origami's browser (#100): Browser (tabs the agent and the person share, WebView behind
                         open/read/act/picture), BrowserActivity (the screen, take over, hand-off);
                         assets/browser/page.js (what the agent reads, refs, the sign-in/payment guard)
@@ -301,7 +303,12 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - Browser (#100): touch a WebView only on the main thread (tab url/title are cached from its
   callbacks). The agent's refs come from the last `browser_read`; it must read again after acting.
   Passkeys (#101) need a credential provider that allowlists Origami as a browser (Google Password
-  Manager by Google's approval); the plain SDK emulator has no provider. Log tag KilnBrowser.
+  Manager by Google's approval, or Origami's own provider, #104). Log tag KilnBrowser.
+- Passkey provider (#104): the capability name is `androidx.credentials.TYPE_PUBLIC_KEY_CREDENTIAL`. Enable it on an
+  emulator with `settings put secure credential_service` and `credential_service_primary` =
+  `com.hejitech.kiln/com.hejitech.kiln.passkeys.OrigamiPasskeys`; debug extra `passkeyTest` (create|get) asks
+  Credential Manager as a browser would. AOSP's own WebView 133 says "Not implemented" to WebAuthn. Debug builds
+  turn on WebView debugging (`adb forward tcp:9229 localabstract:webview_devtools_remote_<pid>`). Log tag KilnPasskeys.
 - Roles (#98): test phone and messages on an emulator with a modem (`adb emu sms send`, `adb emu gsm call`);
   `cmd role add-role-holder android.app.role.SMS com.hejitech.kiln 0` stands in for the person's choice. Use
   `RoleManager.isRoleHeld`, not `Telephony.Sms.getDefaultSmsPackage` (null right after a role change).

@@ -12,10 +12,12 @@ junit = "4.13.2"
 moonshineVoice = "0.1.6"
 onnxruntime = "1.23.2"
 webkit = "1.14.0"
+credentials = "1.5.0"
 
 [libraries]
 play-asset-delivery = { group = "com.google.android.play", name = "asset-delivery-ktx", version = "2.3.0" }
 webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
 lifecycle-process = { group = "androidx.lifecycle", name = "lifecycle-process", version.ref = "lifecycle" }

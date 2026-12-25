@@ -67,6 +67,8 @@ class Browser(private val app: Context, private val shots: File) {
             settings.useWideViewPort = true
             // Like Chrome: cookies kept (sign-ins last), third-party ones too (sign-in buttons and
             // single sign-on that live in another site's frame need them).
+            // Debug builds: pages can be inspected over adb (chrome://inspect, DevTools protocol).
+            if (com.hejitech.kiln.BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             // Passkeys (#101): WebView takes WebAuthn to Credential Manager as a browser would, for any site.
