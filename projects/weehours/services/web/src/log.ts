@@ -8,7 +8,7 @@
 // write them, and a Realtime `changed` ping on weehours:<household> makes open phones sync at once
 // (Presence.swift). The rules are in logmodel.ts.
 import { t, dur, statusText, locale, sideText } from "./logi18n.ts";
-import { derive, duration, status, statusLine, type Derived, type Status, type FieldValue, type LogEvent } from "@weehours/core";
+import { derive, duration, status, statusLine, type Derived, type Session, type Status, type FieldValue, type LogEvent } from "@weehours/core";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { currentSession, signInView, spinner, supabase } from "./supabase.ts";
 import {
@@ -593,6 +593,32 @@ function entrySheet(s: State, dAll: Derived, e: LogEvent) {
   ], [detail, when].filter(Boolean).join(" · "));
 }
 
+/** An entry's time for the rail's column: the clock, and AM/PM (or 上午/下午) apart so the column lines up. */
+function railTime(iso: string): [string, string] {
+  const parts = new Intl.DateTimeFormat(locale(), { hour: "numeric", minute: "2-digit" }).formatToParts(new Date(iso));
+  const period = parts.filter((p) => p.type === "dayPeriod").map((p) => p.value).join("");
+  const clock = parts.filter((p) => p.type !== "dayPeriod").map((p) => p.value).join("").trim();
+  return [clock, period];
+}
+
+/** One day at a glance under its heading: feeds (and ml), diapers, sleep. */
+function daySummary(d: Derived, items: LogEvent[], iso: string): Node | null {
+  const from = new Date(iso); from.setHours(0, 0, 0, 0);
+  const a = from.getTime(), b = a + DAY, now = Date.now();
+  const inDay = (x?: number) => x !== undefined && x >= a && x < b;
+  const feeds = d.sessions.filter((x) => x.kind !== "sleep" && !x.abandoned && inDay(x.end ?? x.start));
+  const ml = feeds.reduce((n, x) => n + (x.consumedMl ?? 0), 0);
+  const diapers = items.filter((e) => e.type === "diaper" && inDay(Date.parse(e.occurred_at))).length;
+  const slept = d.sessions.filter((x) => x.kind === "sleep" && x.start !== undefined)
+    .reduce((n, x) => n + Math.max(0, Math.min(x.end ?? now, b, now) - Math.max(x.start!, a)), 0);
+  const chips = [
+    feeds.length ? el("span", { class: "tl-sum feed" }, icon("bottle"), feeds.length === 1 ? t("1 feed") : t("{n} feeds", { n: feeds.length }), ml ? ` · ${ml} ml` : "") : null,
+    diapers ? el("span", { class: "tl-sum diaper" }, icon("drop"), diapers === 1 ? t("1 diaper") : t("{n} diapers", { n: diapers })) : null,
+    slept >= 60_000 ? el("span", { class: "tl-sum sleep" }, icon("moon"), t("{d} sleep", { d: dur(slept) })) : null,
+  ].filter((x): x is HTMLSpanElement => !!x);
+  return chips.length ? el("div", { class: "tl-sums" }, ...chips) : null;
+}
+
 function timelineView(s: State, dAll: Derived): (Node | string)[] {
   const child = primary(s);
   const d = derive(s.events, child.id);
@@ -605,14 +631,23 @@ function timelineView(s: State, dAll: Derived): (Node | string)[] {
     if (k === new Date(Date.now() - DAY).toDateString()) return t("Yesterday");
     return new Date(iso).toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric" });
   };
+  // Sessions join their start and finish rows on the rail, and the finish row shows how long it took.
+  const byEnd = new Map<string, Session>(), byStart = new Map<string, Session>();
+  for (const x of d.sessions) {
+    if (x.endEvent) byEnd.set(x.endEvent, x);
+    if (x.startEvent && x.endEvent && x.startEvent !== x.endEvent) byStart.set(x.startEvent, x);
+  }
   const days: Node[] = [];
   let list: HTMLElement | null = null;
   let lastDay = "";
+  let open: Session | null = null; // a session whose finish is above and start is still to come (newest first)
   for (const e of items) {
     if (dayKey(e.occurred_at) !== lastDay) {
       lastDay = dayKey(e.occurred_at);
       list = el("div", { class: "tl-card" });
-      days.push(el("h2", { class: "tl-day" }, dayLabel(e.occurred_at)), list);
+      open = null;
+      days.push(el("div", { class: "tl-dayblock" },
+        el("div", { class: "tl-dayhead" }, el("h2", { class: "tl-day" }, dayLabel(e.occurred_at)), daySummary(d, items, e.occurred_at)), list));
     }
     const { title, detail } = describe(e, s.units);
     const who = e.logged_by === s.me ? t("You") : nameOf(s, e.logged_by);
@@ -620,12 +655,21 @@ function timelineView(s: State, dAll: Derived): (Node | string)[] {
     const needs = e.fields.needs_details === true;
     const caller = (e.provenance as { caller?: string; surface?: string; input?: string } | undefined);
     const via = caller?.caller === "web" ? "web" : caller?.input === "voice" ? "voice" : caller?.surface === "watch" ? "watch" : caller?.surface === "glasses" ? "glasses" : caller?.input === "agent" ? "agent" : null;
-    list!.append(el("div", { class: "tl-row" },
-      el("button", { type: "button", class: "tl-hit", onclick: () => entrySheet(s, dAll, e), "aria-label": `${title}${detail ? `, ${detail}` : ""}, ${timeText(e.occurred_at)}. ${t("Edit, add a photo or undo")}` },
-        el("span", { class: `tl-ic ${tint(e.type)}` }, icon(typeIcon(e.type))),
+    const ended = byEnd.get(e.id);
+    const took = ended?.start !== undefined && ended.end !== undefined && ended.end > ended.start ? dur(ended.end - ended.start) : null;
+    // rail: tinted below the finish, through rows in between, and above the start
+    const up = open ? tint(open.kind === "sleep" ? "sleep.start" : "feed.x") : null;
+    if (!open && ended && byStart.has(ended.startEvent ?? "")) open = ended;
+    else if (open && byStart.get(e.id) === open) open = null;
+    const down = open ? tint(open.kind === "sleep" ? "sleep.start" : "feed.x") : null;
+    const [time, ampm] = railTime(e.occurred_at);
+    list!.append(el("div", { class: `tl-row${up ? ` up-${up}` : ""}${down ? ` down-${down}` : ""}` },
+      el("button", { type: "button", class: "tl-hit", onclick: () => entrySheet(s, dAll, e), "aria-label": `${title}${detail ? `, ${detail}` : ""}${took ? `, ${took}` : ""}, ${timeText(e.occurred_at)}. ${t("Edit, add a photo or undo")}` },
+        el("span", { class: "tl-time" }, time, ampm ? el("small", {}, ampm) : null),
+        el("span", { class: "tl-node" }, el("span", { class: `tl-ic ${tint(e.type)}` }, icon(typeIcon(e.type)))),
         el("span", { class: "tl-main" },
-          el("span", { class: "tl-t" }, title, detail ? el("span", { class: "tl-d" }, ` · ${detail}`) : null),
-          el("span", { class: "tl-m" }, [timeText(e.occurred_at), who, via && t(via)].filter(Boolean).join(" · "),
+          el("span", { class: "tl-t" }, title, detail ? el("span", { class: "tl-d" }, ` · ${detail}`) : null, took ? el("span", { class: `tl-took ${tint(e.type)}` }, took) : null),
+          el("span", { class: "tl-m" }, [who, via && t(via)].filter(Boolean).join(" · "),
             dup ? el("span", { class: "flag" }, t(" · duplicate?")) : null, needs ? el("span", { class: "flag" }, t(" · needs details")) : null))),
       thumbs(photos(e), openPhoto)));
   }
