@@ -1,0 +1,17 @@
+{
+  "name": "Wee Hours",
+  "short_name": "Wee Hours",
+  "description": "The newborn log for both parents: feeds, diapers, sleep and growth.",
+  "id": "/",
+  "start_url": "/?source=homescreen",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f0d1f",
+  "theme_color": "#0f0d1f",
+  "icons": [
+    { "src": "/app-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/app-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

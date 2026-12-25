@@ -2,6 +2,18 @@
 <html lang="en">
   <head>
     <!-- @head -->
+    <script>
+      // Signed in here (a Supabase session in this browser) or opened from the Home Screen: show the
+      // app instead of the landing page, decided before anything draws (src/home.ts, src/log.ts).
+      (function () {
+        try {
+          var standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+          var signedIn = Object.keys(localStorage).some(function (k) { return /^sb-.+-auth-token$/.test(k); });
+          if (standalone || signedIn) document.documentElement.classList.add("app-mode");
+          if (standalone) document.documentElement.classList.add("standalone");
+        } catch (e) {}
+      })();
+    </script>
     <title>Wee Hours: Hands-Free Baby Log</title>
     <meta name="description" content="Log feeds, diapers and sleep by voice, tap, Apple Watch or smart glasses. Shared instantly with your partner, processed on your phone, and readable by your own AI assistant." />
     <meta property="og:title" content="Wee Hours: Hands-Free Baby Log" />
@@ -10,7 +22,7 @@
   </head>
   <body>
     <!-- @header -->
-    <main>
+    <main class="landing">
       <section class="hero">
         <div class="wrap">
           <div>
@@ -229,7 +241,11 @@
         </div>
       </section>
     </main>
+    <main class="app-page app-shell" id="app-shell">
+      <div class="wrap narrow" id="app"></div>
+    </main>
     <!-- @footer -->
     <script type="module" src="/src/promo.ts"></script>
+    <script type="module" src="/src/home.ts"></script>
   </body>
 </html>

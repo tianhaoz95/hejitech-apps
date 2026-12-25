@@ -7,6 +7,7 @@ const pages = {
   index: "index.html",
   agents: "agents/index.html",
   account: "account/index.html",
+  log: "log/index.html",
   consent: "oauth/consent/index.html",
   privacy: "privacy/index.html",
   terms: "terms/index.html",

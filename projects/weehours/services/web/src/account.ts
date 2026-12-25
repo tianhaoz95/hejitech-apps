@@ -98,7 +98,7 @@ function householdPanel(h: Household, lines: { child: Child; line: string }[]) {
           el("div", { style: "margin-top: 14px" },
             el("div", { class: "small" }, el("b", {}, child.name), el("span", { class: "muted" }, ageText(child.birth_date) ? ` · ${ageText(child.birth_date)}` : "")),
             el("div", { class: "status-line", style: "margin-top: 4px" }, line)))),
-    el("p", { class: "muted small", style: "margin: 12px 0 0" }, "Logging happens in the app."),
+    el("p", { class: "muted small", style: "margin: 12px 0 0" }, "Log in the app, or ", el("a", { href: "/log/" }, "on the web"), "."),
   );
 }
 
