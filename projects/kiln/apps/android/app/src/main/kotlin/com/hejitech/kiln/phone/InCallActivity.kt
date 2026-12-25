@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hejitech.kiln.Kiln
@@ -160,13 +161,21 @@ private fun Toggle(icon: ImageVector, label: String, on: Boolean, onClick: () ->
 /** The phone keypad, shared with the dialer. */
 @Composable
 internal fun Keypad(onKey: (Char) -> Unit) {
+    // Letters under the digits as on any phone, and a long press on 0 for "+" (#138).
+    val letters = mapOf('2' to "ABC", '3' to "DEF", '4' to "GHI", '5' to "JKL", '6' to "MNO", '7' to "PQRS", '8' to "TUV", '9' to "WXYZ", '0' to "+")
     val rows = listOf("123", "456", "789", "*0#")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rows.forEach { r ->
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 r.forEach { k ->
-                    Box(Modifier.size(64.dp).clip(CircleShape).background(K.panel).clickable { onKey(k) }, contentAlignment = Alignment.Center) {
-                        Text("$k", color = K.text, fontSize = 26.sp)
+                    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+                    Column(
+                        Modifier.size(64.dp).clip(CircleShape).background(K.panel)
+                            .combinedClickable(onLongClick = if (k == '0') ({ onKey('+') }) else null) { onKey(k) },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text("$k", color = K.text, fontSize = 26.sp, lineHeight = 28.sp)
+                        letters[k]?.let { Text(it, color = K.faint, fontSize = 9.sp, lineHeight = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium) }
                     }
                 }
             }

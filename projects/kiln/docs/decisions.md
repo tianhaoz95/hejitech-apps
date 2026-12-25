@@ -1534,3 +1534,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     text box, a "Today" / "Yesterday" / date heading marks each day, and bubbles carry only the
     time. A new thread says "No texts with 555-0199 yet." where the first text will appear; that
     note, and the list's "No texts yet.", wait until the texts have been read, so they never flash.
+
+138. **A dialer like a phone's.** The dial pad was digits on an empty screen. Keys now carry their
+    letters (ABC … WXYZ) and a long press on 0 types "+"; the number is formatted as it's typed
+    (`Sms.pretty`); and while nothing is typed the space above the keypad lists the last eight
+    numbers called or calling (the call log, which the phone role may read), missed ones in red,
+    with who and when. A tap puts the number in, ready to call: it doesn't dial.
