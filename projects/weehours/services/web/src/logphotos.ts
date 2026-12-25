@@ -3,6 +3,7 @@
 // the `weehours` bucket (`<household>/photos/<id>.jpg`), and a `photo` entry names the entry it was
 // added to. The file goes up first, so a phone that sees the entry can already fetch it. Removing a
 // photo undoes its entry and deletes the file, like the app. Adding needs Pro (or the trial).
+import { t } from "./logi18n.ts";
 import type { LogEvent } from "@weehours/core";
 import { supabase } from "./supabase.ts";
 import { photoEntry, type Household, type Photo, type Writer } from "./logmodel.ts";
@@ -97,8 +98,8 @@ export function thumbs(photos: Photo[], open: (p: Photo) => void): HTMLElement |
   if (!photos.length) return null;
   const row = el("div", { class: "thumbs" });
   const imgs = photos.map((p) => {
-    const img = el("img", { alt: "Photo", loading: "lazy", width: "64", height: "64" });
-    row.append(el("button", { type: "button", class: "thumb", onclick: () => open(p), "aria-label": "Open photo" }, img));
+    const img = el("img", { alt: t("Photo"), loading: "lazy", width: "64", height: "64" });
+    row.append(el("button", { type: "button", class: "thumb", onclick: () => open(p), "aria-label": t("Open photo") }, img));
     return img;
   });
   void signedUrls(photos.map((p) => p.key)).then((m) => photos.forEach((p, i) => { const u = m.get(p.key); if (u) imgs[i].src = u; }));

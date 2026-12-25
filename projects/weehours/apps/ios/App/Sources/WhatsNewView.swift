@@ -54,7 +54,7 @@ struct WhatsNewView: View {
                     icon: "globe",
                     tint: Theme.accent,
                     title: "Log from any browser",
-                    description: "Sign in on the Wee Hours website with the same account and it opens your household's log: tap to log feeds, diapers and sleep, edit entries, add photos, hand over duty, invite a partner and change settings. Everything syncs with this app at once. Add it to a computer's or tablet's home screen to use it like an app.",
+                    description: "Sign in on the Wee Hours website with the same account and it opens your household's log: tap to log feeds, diapers and sleep, edit entries, add photos, hand over duty, invite a partner and change settings. Everything syncs with this app at once. Add it to a computer's or tablet's home screen to use it like an app. The web version speaks English, Spanish and Chinese.",
                     kind: .feature
                 ),
             ],

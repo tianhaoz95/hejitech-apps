@@ -1,6 +1,7 @@
 // Small UI pieces shared by the web log's files (log.ts, logedit.ts, logphotos.ts, loghousehold.ts).
 import { el } from "./supabase.ts";
 import { icon } from "./logicons.ts";
+import { locale, t } from "./logi18n.ts";
 
 export { el };
 
@@ -44,7 +45,7 @@ export function sheet(title: string, body: (close: () => void) => Node[], sub?: 
     d.append(
       el("div", { class: "sheet-head" },
         el("div", {}, el("h2", {}, title), sub ? el("div", { class: "muted small" }, sub) : null),
-        el("button", { class: "iconbtn", type: "button", onclick: close, "aria-label": "Close" }, icon("close"))),
+        el("button", { class: "iconbtn", type: "button", onclick: close, "aria-label": t("Close") }, icon("close"))),
       ...body(close));
     d.addEventListener("close", () => { d.remove(); done(); });
     d.addEventListener("click", (ev) => { if (ev.target === d) close(); });
@@ -102,4 +103,4 @@ export const localInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 
 /** A date (YYYY-MM-DD) in local time. */
 export const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-export const timeText = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+export const timeText = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" });

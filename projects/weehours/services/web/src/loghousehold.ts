@@ -3,6 +3,7 @@
 // Everything goes through the same RPCs as the phones (Sync.swift): update_household with the whole
 // settings object, save_babies / delete_baby for children, create_invite / join_household,
 // set_display_name.
+import { t, getLang, setLang, LANGS } from "./logi18n.ts";
 import { registry } from "@weehours/core";
 import { supabase } from "./supabase.ts";
 import {
@@ -49,27 +50,27 @@ function dateInput(value: string | null | undefined, attrs: Record<string, strin
 // ------------------------------------------------------------------ first run
 
 export function setupView(opts: { me: string; email: string; reload: () => Promise<void> }) {
-  const myName = textInput("", { placeholder: "Your name", required: true, autocomplete: "given-name" });
-  const baby = textInput("", { placeholder: "Baby's name", required: true });
+  const myName = textInput("", { placeholder: t("Your name"), required: true, autocomplete: "given-name" });
+  const baby = textInput("", { placeholder: t("Baby's name"), required: true });
   const born = el("input", { type: "checkbox", checked: true });
   const date = dateInput(null, { max: localDay(new Date()) });
-  const dateLabel = el("span", {}, "Birth date");
+  const dateLabel = el("span", {}, t("Birth date"));
   born.addEventListener("change", () => {
-    dateLabel.textContent = born.checked ? "Birth date" : "Due date";
+    dateLabel.textContent = born.checked ? t("Birth date") : t("Due date");
     date.max = born.checked ? localDay(new Date()) : "";
     date.min = born.checked ? "" : localDay(new Date());
   });
   const create = el("form", { class: "editform" },
-    field("Your name", myName, "How your household sees you."),
-    field("Baby's name", baby),
-    el("label", { class: "check" }, born, "Already born"),
+    field(t("Your name"), myName, t("How your household sees you.")),
+    field(t("Baby's name"), baby),
+    el("label", { class: "check" }, born, t("Already born")),
     el("label", { class: "field" }, dateLabel, date),
-    el("button", { class: "btn primary", type: "submit" }, "Create household"));
+    el("button", { class: "btn primary", type: "submit" }, t("Create household")));
   create.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const id = crypto.randomUUID(), babyId = crypto.randomUUID();
-    const name = `${baby.value.trim()}'s family`;
-    await run("Household created", async () => {
+    const name = t("{name}'s family", { name: baby.value.trim() });
+    await run(t("Household created"), async () => {
       await rpc("create_household", {
         p_id: id, p_name: name, p_baby_id: babyId, p_baby_name: baby.value.trim(),
         p_birth_date: born.checked && date.value ? date.value : null,
@@ -85,22 +86,22 @@ export function setupView(opts: { me: string; email: string; reload: () => Promi
     }, opts.reload);
   });
 
-  const code = textInput("", { placeholder: "Invite code", required: true, autocapitalize: "characters", maxlength: "12" });
-  const joinName = textInput("", { placeholder: "Your name", required: true, autocomplete: "given-name" });
+  const code = textInput("", { placeholder: t("Invite code"), required: true, autocapitalize: "characters", maxlength: "12" });
+  const joinName = textInput("", { placeholder: t("Your name"), required: true, autocomplete: "given-name" });
   const join = el("form", { class: "editform" },
-    field("Invite code", code, "Your partner makes one in Settings → Household → Invite, in the app or here."),
-    field("Your name", joinName),
-    el("button", { class: "btn primary", type: "submit" }, "Join household"));
+    field(t("Invite code"), code, t("Your partner makes one in Settings → Household → Invite, in the app or here.")),
+    field(t("Your name"), joinName),
+    el("button", { class: "btn primary", type: "submit" }, t("Join household")));
   join.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    await run("You joined the household", () => rpc("join_household", { p_code: code.value.trim(), p_display_name: joinName.value.trim() }), opts.reload);
+    await run(t("You joined the household"), () => rpc("join_household", { p_code: code.value.trim(), p_display_name: joinName.value.trim() }), opts.reload);
   });
 
   return [
-    el("header", { class: "apphead" }, el("div", { class: "apphead-title" }, el("h1", {}, "Welcome"), el("div", { class: "muted small" }, opts.email))),
+    el("header", { class: "apphead" }, el("div", { class: "apphead-title" }, el("h1", {}, t("Welcome")), el("div", { class: "muted small" }, opts.email))),
     el("div", { class: "tabbody" },
-      section("Start a household", el("p", { class: "muted small" }, "For you and your baby. You can invite a partner or caregiver afterwards."), create),
-      section("Or join one", el("p", { class: "muted small" }, "Someone already logs for your baby? Join them with their invite code."), join)),
+      section(t("Start a household"), el("p", { class: "muted small" }, t("For you and your baby. You can invite a partner or caregiver afterwards.")), create),
+      section(t("Or join one"), el("p", { class: "muted small" }, t("Someone already logs for your baby? Join them with their invite code.")), join)),
   ];
 }
 
@@ -117,77 +118,77 @@ export interface HouseholdCtx {
 
 function youCard(c: HouseholdCtx) {
   const mine = c.h.caregivers.find((x) => x.id === c.me);
-  const name = textInput(mine?.name ?? "", { "aria-label": "Your name", required: true });
-  const role = textInput(mine?.role ?? "", { "aria-label": "Your role", placeholder: "Mom, Dad, Nanny… (optional)" });
-  const form = el("form", { class: "editform" }, field("Your name", name), field("Role", role, "Shown next to your name."),
-    el("button", { class: "btn secondary small", type: "submit" }, "Save"));
+  const name = textInput(mine?.name ?? "", { "aria-label": t("Your name"), required: true });
+  const role = textInput(mine?.role ?? "", { "aria-label": t("Your role"), placeholder: t("Mom, Dad, Nanny… (optional)") });
+  const form = el("form", { class: "editform" }, field(t("Your name"), name), field(t("Role"), role, t("Shown next to your name.")),
+    el("button", { class: "btn secondary small", type: "submit" }, t("Save")));
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    await run("Saved", async () => {
+    await run(t("Saved"), async () => {
       await rpc("set_display_name", { p_name: name.value.trim() });
       await rpc("update_household", updateHouseholdArgs(c.h, { caregivers: withRole(c.h, c.me, name.value.trim(), role.value) }));
     }, c.reload);
   });
-  return section("You", form);
+  return section(t("You"), form);
 }
 
 function householdCard(c: HouseholdCtx) {
-  const name = textInput(c.h.name, { "aria-label": "Household name", required: true });
+  const name = textInput(c.h.name, { "aria-label": t("Household name"), required: true });
   const people = el("div", { class: "list" }, ...c.h.caregivers.map((x) =>
-    el("div", { class: "item" }, el("span", {}, x.name, x.role ? el("span", { class: "muted" }, ` (${x.role})`) : null, x.id === c.me ? el("span", { class: "muted" }, " · you") : null))));
+    el("div", { class: "item" }, el("span", {}, x.name, x.role ? el("span", { class: "muted" }, ` (${x.role})`) : null, x.id === c.me ? el("span", { class: "muted" }, t(" · you")) : null))));
   const result = el("div", { class: "secret", hidden: true });
-  const invite = btn("Create invite code", async () => {
+  const invite = btn(t("Create invite code"), async () => {
     try {
       const code = await rpc<string>("create_invite");
       result.replaceChildren(
         el("div", { class: "copybox" }, el("code", { id: "invite-code" }, code), el("button", { class: "btn secondary small", "data-copy": "#invite-code", type: "button",
-          onclick: () => navigator.clipboard?.writeText(code).then(() => toast("Copied")) }, "Copy")),
-        el("p", { class: "muted small", style: "margin: 8px 0 0" }, "They enter it in the app (Join a household) or at the top of this page after signing in. It works for 7 days."));
+          onclick: () => navigator.clipboard?.writeText(code).then(() => toast(t("Copied"))) }, t("Copy"))),
+        el("p", { class: "muted small", style: "margin: 8px 0 0" }, t("They enter it in the app (Join a household) or at the top of this page after signing in. It works for 7 days.")));
       result.hidden = false;
     } catch (e) {
       toast((e as Error).message);
     }
   });
-  const rename = inline("Rename", [name], () => run("Renamed", () => rpc("update_household", updateHouseholdArgs(c.h, { name: name.value.trim() })), c.reload));
+  const rename = inline(t("Rename"), [name], () => run(t("Renamed"), () => rpc("update_household", updateHouseholdArgs(c.h, { name: name.value.trim() })), c.reload));
 
-  const code = textInput("", { placeholder: "Invite code", "aria-label": "Invite code", maxlength: "12" });
-  const leave = el("details", {}, el("summary", {}, "Join a different household"),
-    el("p", { class: "muted small" }, "You'll leave this household. Its log stays with the others in it."),
-    inline("Join", [code], async () => {
+  const code = textInput("", { placeholder: t("Invite code"), "aria-label": t("Invite code"), maxlength: "12" });
+  const leave = el("details", {}, el("summary", {}, t("Join a different household")),
+    el("p", { class: "muted small" }, t("You'll leave this household. Its log stays with the others in it.")),
+    inline(t("Join"), [code], async () => {
       if (!code.value.trim()) return false;
-      if (!confirm(`Leave ${c.h.name} and join the household with code ${code.value.trim().toUpperCase()}?`)) return false;
-      const me = c.h.caregivers.find((x) => x.id === c.me)?.name ?? "Me";
-      return run("You joined the household", () => rpc("join_household", { p_code: code.value.trim(), p_display_name: me }), c.reload);
+      if (!confirm(t("Leave {household} and join the household with code {code}?", { household: c.h.name, code: code.value.trim().toUpperCase() }))) return false;
+      const me = c.h.caregivers.find((x) => x.id === c.me)?.name ?? t("Me");
+      return run(t("You joined the household"), () => rpc("join_household", { p_code: code.value.trim(), p_display_name: me }), c.reload);
     }));
-  return section("Household", rename, el("div", { class: "gsub" }, "Caregivers"), people,
+  return section(t("Household"), rename, el("div", { class: "gsub" }, t("Caregivers")), people,
     el("div", { class: "gsplit" }, invite), result, leave);
 }
 
 function childEditor(c: HouseholdCtx, child: Child & { position?: number }, all: Child[]) {
-  const name = textInput(child.name, { "aria-label": "Name", required: true });
+  const name = textInput(child.name, { "aria-label": t("Name"), required: true });
   const expecting = isExpected(child);
   const born = el("input", { type: "checkbox", checked: !expecting });
-  const birth = dateInput(child.birth_date, { "aria-label": "Birth date", max: localDay(new Date()) });
-  const due = dateInput(child.due_date, { "aria-label": "Due date" });
-  const birthRow = field("Birth date", birth), dueRow = field("Due date", due);
+  const birth = dateInput(child.birth_date, { "aria-label": t("Birth date"), max: localDay(new Date()) });
+  const due = dateInput(child.due_date, { "aria-label": t("Due date") });
+  const birthRow = field(t("Birth date"), birth), dueRow = field(t("Due date"), due);
   const sync = () => { birthRow.hidden = !born.checked; dueRow.hidden = born.checked; };
   born.addEventListener("change", sync);
   sync();
-  const ml = numberInput(String(c.h.bottle_ml ?? 120), { "aria-label": "Bottle size (ml)", step: "5" });
+  const ml = numberInput(String(c.h.bottle_ml ?? 120), { "aria-label": t("Bottle size (ml)"), step: "5" });
   if (child.bottle_ml) ml.value = String(child.bottle_ml);
   const active = all.filter((x) => !x.archived);
-  const save = el("button", { class: "btn secondary small", type: "submit" }, "Save");
+  const save = el("button", { class: "btn secondary small", type: "submit" }, t("Save"));
   const form = el("form", { class: "editform" },
-    field("Name", name), el("label", { class: "check" }, born, "Born"), birthRow, dueRow,
-    field("Bottle size (ml)", ml, "Leave empty to use the household's."),
+    field(t("Name"), name), el("label", { class: "check" }, born, t("Born")), birthRow, dueRow,
+    field(t("Bottle size (ml)"), ml, t("Leave empty to use the household's.")),
     el("div", { class: "row" }, save,
       child.archived
-        ? btn("Unarchive", () => void run("Unarchived", () => rpc("save_babies", { p_babies: [babyRow({ ...child, archived: false })] }), c.reload), "secondary small")
-        : active.length > 1 ? btn("Archive", () => void run("Archived: the log stays", () => rpc("save_babies", { p_babies: [babyRow({ ...child, archived: true })] }), c.reload), "secondary small") : null,
-      active.length > 1 || child.archived ? btn("Delete…", () => {
-        const typed = prompt(`This deletes ${child.name} and every entry logged for them, for everyone in the household. It can't be undone. Type ${child.name} to delete.`);
+        ? btn(t("Unarchive"), () => void run(t("Unarchived"), () => rpc("save_babies", { p_babies: [babyRow({ ...child, archived: false })] }), c.reload), "secondary small")
+        : active.length > 1 ? btn(t("Archive"), () => void run(t("Archived: the log stays"), () => rpc("save_babies", { p_babies: [babyRow({ ...child, archived: true })] }), c.reload), "secondary small") : null,
+      active.length > 1 || child.archived ? btn(t("Delete…"), () => {
+        const typed = prompt(t("This deletes {name} and every entry logged for them, for everyone in the household. It can't be undone. Type {name} to delete.", { name: child.name }));
         if (typed?.trim() !== child.name) return;
-        void run(`${child.name} deleted`, () => rpc("delete_baby", { p_id: child.id }), c.reload);
+        void run(t("{name} deleted", { name: child.name }), () => rpc("delete_baby", { p_id: child.id }), c.reload);
       }, "danger small") : null));
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -197,7 +198,7 @@ function childEditor(c: HouseholdCtx, child: Child & { position?: number }, all:
       due_date: born.checked ? null : due.value || null,
       bottle_ml: ml.valueAsNumber > 0 ? ml.valueAsNumber : undefined,
     });
-    await run("Saved", async () => {
+    await run(t("Saved"), async () => {
       await rpc("save_babies", { p_babies: [row] });
       // expecting a child tracks their movements (trackMovementsIfExpecting)
       if (!born.checked && due.value && !(c.h.categories ?? []).includes("movement")) {
@@ -206,24 +207,24 @@ function childEditor(c: HouseholdCtx, child: Child & { position?: number }, all:
     }, c.reload);
   });
   return el("details", { class: "child", open: all.length === 1 },
-    el("summary", {}, el("span", {}, child.name, el("span", { class: "muted small" }, child.archived ? " · archived" : expecting ? ` · due ${child.due_date}` : child.birth_date ? ` · born ${child.birth_date}` : ""))),
+    el("summary", {}, el("span", {}, child.name, el("span", { class: "muted small" }, child.archived ? t(" · archived") : expecting ? t(" · due {date}", { date: child.due_date ?? "" }) : child.birth_date ? t(" · born {date}", { date: child.birth_date }) : ""))),
     form);
 }
 
 function childrenCard(c: HouseholdCtx) {
   const all = c.h.babies?.length ? c.h.babies : children(c.h);
-  const name = textInput("", { placeholder: "Name", "aria-label": "New child's name" });
-  const add = inline("Add child", [name], async () => {
+  const name = textInput("", { placeholder: t("Name"), "aria-label": t("New child's name") });
+  const add = inline(t("Add child"), [name], async () => {
     if (!name.value.trim()) return false;
-    return run(`${name.value.trim()} added: set their birth or due date below`, () =>
+    return run(t("{name} added: set their birth or due date below", { name: name.value.trim() }), () =>
       rpc("save_babies", { p_babies: [babyRow({ id: crypto.randomUUID(), name: name.value.trim(), birth_date: null, position: all.length })] }), c.reload);
   });
-  return section("Children", ...all.map((x) => childEditor(c, x, all)), el("div", { class: "gsplit" }, add));
+  return section(t("Children"), ...all.map((x) => childEditor(c, x, all)), el("div", { class: "gsplit" }, add));
 }
 
 function trackingCard(c: HouseholdCtx) {
   const on = new Set(c.h.categories ?? registry.categories.filter((x) => (x as { defaultEnabled?: boolean }).defaultEnabled).map((x) => x.id));
-  const groups: [string, string][] = [["", "Feeding, diapers, sleep and growth"], ["care", "Care"], ["health", "Health"], ["activity", "Activities"], ["pregnancy", "Before birth"]];
+  const groups: [string, string][] = [["", t("Feeding, diapers, sleep and growth")], ["care", t("Care")], ["health", t("Health")], ["activity", t("Activities")], ["pregnancy", t("Before birth")]];
   const boxes = new Map<string, HTMLInputElement>();
   const groupOf = (x: { id: string; group?: string }) => (x.id === "movement" ? "pregnancy" : x.group ?? "");
   const sections = groups.map(([g, title]) => {
@@ -233,51 +234,60 @@ function trackingCard(c: HouseholdCtx) {
       el("div", { class: "checks-grid" }, ...cats.map((x) => {
         const box = el("input", { type: "checkbox", checked: on.has(x.id) });
         boxes.set(x.id, box);
-        return el("label", { class: "check" }, box, x.label);
+        return el("label", { class: "check" }, box, t(x.label));
       })));
   });
   const stash = el("input", { type: "checkbox", checked: !!(c.h as unknown as Record<string, unknown>).track_milk_stash });
-  const bottle = numberInput(String(c.h.bottle_ml ?? 120), { "aria-label": "Bottle size (ml)", step: "5" });
+  const bottle = numberInput(String(c.h.bottle_ml ?? 120), { "aria-label": t("Bottle size (ml)"), step: "5" });
   bottle.value = String(c.h.bottle_ml ?? 120);
-  const save = btn("Save tracking", () => {
+  const save = btn(t("Save tracking"), () => {
     const categories = registry.categories.map((x) => x.id).filter((id) => boxes.get(id)?.checked);
-    void run("Tracking saved", () => rpc("update_household", updateHouseholdArgs(c.h, {
+    void run(t("Tracking saved"), () => rpc("update_household", updateHouseholdArgs(c.h, {
       categories, track_milk_stash: stash.checked || undefined, bottle_ml: bottle.valueAsNumber > 0 ? bottle.valueAsNumber : c.h.bottle_ml ?? 120,
     })), c.reload);
   }, "primary small");
-  return section("Tracking",
-    el("p", { class: "muted small" }, "What the household logs. It's the same list in every app."),
+  return section(t("Tracking"),
+    el("p", { class: "muted small" }, t("What the household logs. It's the same list in every app.")),
     ...sections,
-    el("div", { class: "group" }, el("div", { class: "gsub" }, "Bottles"),
-      field("Usual bottle size (ml)", bottle),
-      el("label", { class: "check" }, stash, "Track the milk stash (fridge and freezer)")),
+    el("div", { class: "group" }, el("div", { class: "gsub" }, t("Bottles")),
+      field(t("Usual bottle size (ml)"), bottle),
+      el("label", { class: "check" }, stash, t("Track the milk stash (fridge and freezer)"))),
     el("div", { class: "gsplit" }, save));
 }
 
 function proCard(c: HouseholdCtx) {
   const a = access(c.entitlement);
-  return section("Wee Hours Pro",
+  return section(t("Wee Hours Pro"),
     el("div", { class: "prorow" }, icon("sparkle"), el("b", {}, a.label)),
     el("p", { class: "muted small", style: "margin: 8px 0 0" },
-      a.pro ? "Photos, voice, agents and the rest of Pro work for everyone in the household." : "Logging always works. Photos and the other Pro features need Wee Hours Pro, which you can buy in the iPhone app for the whole household."));
+      a.pro ? t("Photos, voice, agents and the rest of Pro work for everyone in the household.") : t("Logging always works. Photos and the other Pro features need Wee Hours Pro, which you can buy in the iPhone app for the whole household.")));
 }
 
 function homeScreenCard() {
   if (document.documentElement.classList.contains("standalone")) return null;
-  return section("On your Home Screen",
+  return section(t("On your Home Screen"),
     el("p", { class: "muted small", style: "margin: 0" },
-      "Open this site on your phone and add it to the Home Screen: on iPhone, tap Share, then Add to Home Screen; on Android, open Chrome's menu, then Add to Home screen. It opens straight into the log, full screen, like an app."));
+      t("Open this site on your phone and add it to the Home Screen: on iPhone, tap Share, then Add to Home Screen; on Android, open Chrome's menu, then Add to Home screen. It opens straight into the log, full screen, like an app.")));
+}
+
+/** Settings → Language: this browser's choice (the phones follow their own). */
+function languageCard(c: HouseholdCtx) {
+  return section(t("Language"),
+    el("div", { class: "segs", role: "group", "aria-label": t("Language") },
+      ...LANGS.map(([l, name]) => el("button", { type: "button", class: "seg", lang: l === "zh" ? "zh-Hans" : l, "aria-pressed": String(getLang() === l),
+        onclick: () => { setLang(l); void c.reload(); } }, name))),
+    el("p", { class: "muted small", style: "margin: 4px 0 0" }, t("For this browser. Entries look the same to everyone; each person sees them in their own language.")));
 }
 
 function accountCard(c: HouseholdCtx) {
-  return section("Account",
+  return section(t("Account"),
     el("div", { class: "list" },
-      el("div", { class: "item" }, el("span", {}, "Signed in as"), el("span", { class: "muted" }, c.email)),
-      el("a", { class: "item link", href: "/account/" }, el("span", {}, "Account, AI agents and data"), icon("chevron", "ic chev-r")),
-      el("a", { class: "item link", href: "/support/" }, el("span", {}, "Help and support"), icon("chevron", "ic chev-r"))),
-    el("div", { class: "gsplit" }, btn("Sign out", () => void c.signOut(), "secondary small")));
+      el("div", { class: "item" }, el("span", {}, t("Signed in as")), el("span", { class: "muted" }, c.email)),
+      el("a", { class: "item link", href: "/account/" }, el("span", {}, t("Account, AI agents and data")), icon("chevron", "ic chev-r")),
+      el("a", { class: "item link", href: "/support/" }, el("span", {}, t("Help and support")), icon("chevron", "ic chev-r"))),
+    el("div", { class: "gsplit" }, btn(t("Sign out"), () => void c.signOut(), "secondary small")));
 }
 
 export function householdView(c: HouseholdCtx): Node[] {
-  return [householdCard(c), childrenCard(c), youCard(c), trackingCard(c), proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
+  return [householdCard(c), childrenCard(c), youCard(c), languageCard(c), trackingCard(c), proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
 }

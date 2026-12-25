@@ -5,6 +5,7 @@
 // Provenance: the installed iPhone and Android apps only decode the surfaces they know (Model.swift
 // fails on an unknown one), so a web entry is `surface: "phone", input: "tap"` with `caller: "web"`.
 // A "web" surface can come once every app in use decodes it.
+import { sideText, t } from "./logi18n.ts";
 import { eventTypes, fieldSpecs, SYSTEM_TYPES, registry, typeSpec, validate, type Derived, type FieldValue, type LogEvent, type Session } from "@weehours/core";
 
 export const WEB_PROVENANCE = { surface: "phone", input: "tap", caller: "web" } as const;
@@ -195,15 +196,15 @@ export const TRIAL_DAYS = 14;
 
 /** Entitlement.access: lifetime, an unexpired subscription or the household's trial; logging never locks. */
 export function access(e: Entitlement | null, now = Date.now()): { pro: boolean; label: string } {
-  if (!e) return { pro: false, label: "No Wee Hours Pro" };
-  if (e.plan === "lifetime") return { pro: true, label: "Wee Hours Pro (lifetime)" };
-  if (e.plan && e.expires_at && Date.parse(e.expires_at) > now) return { pro: true, label: `Wee Hours Pro (${e.plan})` };
+  if (!e) return { pro: false, label: t("No Wee Hours Pro") };
+  if (e.plan === "lifetime") return { pro: true, label: t("Wee Hours Pro (lifetime)") };
+  if (e.plan && e.expires_at && Date.parse(e.expires_at) > now) return { pro: true, label: t("Wee Hours Pro ({plan})", { plan: t(e.plan) }) };
   const end = Date.parse(e.trial_started_at) + TRIAL_DAYS * 86_400_000;
   if (end > now) {
     const days = Math.ceil((end - now) / 86_400_000);
-    return { pro: true, label: `Free trial: ${days} day${days === 1 ? "" : "s"} left` };
+    return { pro: true, label: days === 1 ? t("Free trial: 1 day left") : t("Free trial: {n} days left", { n: days }) };
   }
-  return { pro: false, label: "Trial ended" };
+  return { pro: false, label: t("Trial ended") };
 }
 
 // ------------------------------------------------------------------ settings
@@ -315,9 +316,9 @@ export function extraTypes(h: Household): ExtraType[] {
 
 // ------------------------------------------------------------------ timeline
 
-const SIDE: Record<string, string> = { left: "left", right: "right", both: "both sides" };
-const CONTENTS: Record<string, string> = { formula: "formula", breast_milk: "breast milk" };
-const FRACTION = (f: number) => (f >= 0.99 ? "all" : f >= 0.74 ? "¾" : f >= 0.49 ? "half" : f >= 0.24 ? "¼" : `${Math.round(f * 100)}%`);
+const SIDE = (s: string): string | undefined => (s === "left" || s === "right" || s === "both" ? sideText(s) : undefined);
+const CONTENTS = (c: string): string | undefined => (c === "formula" ? t("formula") : c === "breast_milk" ? t("breast milk") : undefined);
+const FRACTION = (f: number) => (f >= 0.99 ? t("all") : f >= 0.74 ? "¾" : f >= 0.49 ? t("half") : f >= 0.24 ? "¼" : `${Math.round(f * 100)}%`);
 const num = (v: FieldValue | undefined) => (typeof v === "number" ? v : undefined);
 const trim = (n: number, digits = 1) => String(Number(n.toFixed(digits)));
 
@@ -337,45 +338,45 @@ export function describe(e: LogEvent, units: Units = { weight: "kg", length: "cm
   const bits: string[] = [];
   const ml = num(f.consumed_ml) ?? num(f.amount_ml);
   const add = (s: string | false | undefined) => s && bits.push(s);
-  let title = typeSpec(e.type)?.label ?? e.type;
+  let title = t(typeSpec(e.type)?.label ?? e.type);
   switch (e.type) {
     case "feed.bottle.start":
-      title = "Bottle started";
-      add(CONTENTS[String(f.contents)]);
+      title = t("Bottle started");
+      add(CONTENTS(String(f.contents)));
       break;
     case "feed.bottle.finish":
     case "feed.bottle.single":
-      title = e.type === "feed.bottle.finish" ? "Bottle finished" : "Bottle";
+      title = e.type === "feed.bottle.finish" ? t("Bottle finished") : t("Bottle");
       add(ml !== undefined && `${Math.round(ml)} ml`);
-      add(num(f.consumed_fraction) !== undefined && `drank ${FRACTION(num(f.consumed_fraction)!)}`);
-      add(CONTENTS[String(f.contents)]);
+      add(num(f.consumed_fraction) !== undefined && t("drank {x}", { x: FRACTION(num(f.consumed_fraction)!) }));
+      add(CONTENTS(String(f.contents)));
       break;
     case "feed.breast.start":
-      title = "Nursing started";
-      add(SIDE[String(f.side)]);
+      title = t("Nursing started");
+      add(SIDE(String(f.side)));
       break;
     case "feed.breast.switch":
-      title = `Switched to ${SIDE[String(f.side)] ?? "the other side"}`;
+      title = t("Switched to {side}", { side: SIDE(String(f.side)) ?? t("the other side") });
       break;
     case "feed.breast.finish":
-      title = "Nursing finished";
+      title = t("Nursing finished");
       break;
     case "feed.solids":
       add(typeof f.food === "string" && f.food);
-      add(typeof f.amount === "string" && f.amount);
-      add(typeof f.reaction === "string" && f.reaction !== "none" && `reaction: ${f.reaction.replace("_", " ")}`);
+      add(typeof f.amount === "string" && t(f.amount));
+      add(typeof f.reaction === "string" && f.reaction !== "none" && t("reaction: {r}", { r: t(f.reaction.replace("_", " ")) }));
       break;
     case "diaper":
-      title = f.kind === "both" ? "Diaper · wet and dirty" : typeof f.kind === "string" ? `Diaper · ${f.kind}` : "Diaper";
-      add(f.needs_details === true && "needs details");
-      add(typeof f.stool_color === "string" && f.stool_color);
-      add(f.rash === "yes" && "rash");
-      add(f.blowout === "yes" && "blowout");
+      title = f.kind === "both" ? t("Diaper · wet and dirty") : typeof f.kind === "string" ? t("Diaper · {kind}", { kind: t(f.kind) }) : t("Diaper");
+      add(f.needs_details === true && t("needs details"));
+      add(typeof f.stool_color === "string" && t(f.stool_color));
+      add(f.rash === "yes" && t("rash"));
+      add(f.blowout === "yes" && t("blowout"));
       break;
     case "pump":
-      title = "Pumped";
+      title = t("Pumped");
       add(ml !== undefined && `${Math.round(ml)} ml`);
-      add(typeof f.storage === "string" && f.storage !== "fed" && `to the ${f.storage}`);
+      add(typeof f.storage === "string" && f.storage !== "fed" && t(f.storage === "freezer" ? "to the freezer" : "to the fridge"));
       break;
     case "weight":
       add(num(f.grams) !== undefined && weightText(num(f.grams)!, units));
@@ -385,18 +386,18 @@ export function describe(e: LogEvent, units: Units = { weight: "kg", length: "cm
       add(num(f.height_cm ?? f.head_cm) !== undefined && lengthText(num(f.height_cm ?? f.head_cm)!, units));
       break;
     case "note":
-      title = f.shift_note === true ? "Shift note" : "Note";
+      title = f.shift_note === true ? t("Shift note") : t("Note");
       add(typeof f.transcript === "string" && f.transcript);
       break;
     default:
       for (const s of fieldSpecs(e.type)) {
         const v = f[s.key];
         if (v === undefined) continue;
-        if (s.kind === "choice") add(s.options?.find((o) => o.key === v)?.label ?? String(v));
-        else if (s.kind === "number") add(s.unit === "minutes" ? `${v} min` : s.unit === "celsius" ? `${v} °C` : String(v));
+        if (s.kind === "choice") add(t(s.options?.find((o) => o.key === v)?.label ?? String(v)));
+        else if (s.kind === "number") add(s.unit === "minutes" ? t("{n} min", { n: String(v) }) : s.unit === "celsius" ? `${v} °C` : String(v));
         else add(String(v));
       }
-      add(f.ongoing === true && "in progress");
+      add(f.ongoing === true && t("in progress"));
   }
   if (e.type !== "note") add(typeof f.note === "string" && f.note);
   return { title, detail: bits.join(" · ") };
