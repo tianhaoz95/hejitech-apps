@@ -133,6 +133,20 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
     val agent: @Composable () -> Unit = {
         SectionLabel("Agent")
         Glass {
+            // What the agent knows about the person and the skills it has come first (#116).
+            ListRow(Icons.Outlined.Person, "About you", { sheet = "about" }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (kiln.runtime.aboutYou().isBlank()) "Add" else "Set", color = K.dim, fontSize = 13.sp); Chevron()
+                }
+            }
+            Divider()
+            val skillCount = remember(sheet) { com.hejitech.kiln.core.skills.Skills.list(kiln.runtime.skillRoots()).size }
+            ListRow(Icons.Outlined.School, "Skills", { sheet = "skills" }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (skillCount == 0) "None yet" else "$skillCount", color = K.dim, fontSize = 13.sp); Chevron()
+                }
+            }
+            Divider()
             val permDefault by kiln.permissionModes.default.collectAsState()
             ListRow(permDefault.icon(), "Permissions", { sheet = "permissions" }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +200,8 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
         }
     }
     val phone: @Composable () -> Unit = {
-        SectionLabel("This phone")
+        // Which of Android's default apps Origami is, then Origami's own phone line (#116).
+        SectionLabel("Default apps")
         Glass {
             ListRow(Icons.Outlined.Home, "Home screen", if (isHome) null else requestHomeRole) {
                 if (isHome) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -195,17 +210,6 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
             }
             Divider()
             RoleRows(kiln, resumes)
-            ListRow(Icons.Outlined.GridView, "Edit Home", onEditHome) { Chevron() }
-            Divider()
-            // The lock screen (decision #38): the ranked stack over Android's own lock.
-            val lockOn by kiln.lock.enabled.collectAsState()
-            val titles by kiln.lock.eventTitles.collectAsState()
-            ListRow(Icons.Outlined.Lock, "Lock screen", { kiln.lock.setEnabled(!lockOn) }) { Switch(lockOn) }
-            if (lockOn) {
-                Divider()
-                ListRow(Icons.Outlined.Event, "Show event titles while locked", { kiln.lock.setEventTitles(!titles) }) { Switch(titles) }
-            }
-            Divider()
             val kbOn = remember(resumes) { com.hejitech.kiln.keyboard.KeyboardSetup.isDefault(context) }
             // On the image Origami Keyboard is the only keyboard (decision #55): nothing to choose.
             if (!com.hejitech.kiln.keyboard.KeyboardSetup.onlyKeyboard(context)) {
@@ -222,18 +226,18 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
                     Text(if (calling.ready) calling.user else "Set up", color = K.dim, fontSize = 13.sp); Chevron()
                 }
             }
+        }
+        SectionLabel("Home and lock screen")
+        Glass {
+            ListRow(Icons.Outlined.GridView, "Edit Home", onEditHome) { Chevron() }
             Divider()
-            ListRow(Icons.Outlined.Person, "About you", { sheet = "about" }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (kiln.runtime.aboutYou().isBlank()) "Add" else "Set", color = K.dim, fontSize = 13.sp); Chevron()
-                }
-            }
-            Divider()
-            val skillCount = remember(sheet) { com.hejitech.kiln.core.skills.Skills.list(kiln.runtime.skillRoots()).size }
-            ListRow(Icons.Outlined.School, "Skills", { sheet = "skills" }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (skillCount == 0) "None yet" else "$skillCount", color = K.dim, fontSize = 13.sp); Chevron()
-                }
+            // The lock screen (decision #38): the ranked stack over Android's own lock.
+            val lockOn by kiln.lock.enabled.collectAsState()
+            val titles by kiln.lock.eventTitles.collectAsState()
+            ListRow(Icons.Outlined.Lock, "Lock screen", { kiln.lock.setEnabled(!lockOn) }) { Switch(lockOn) }
+            if (lockOn) {
+                Divider()
+                ListRow(Icons.Outlined.Event, "Show event titles while locked", { kiln.lock.setEventTitles(!titles) }) { Switch(titles) }
             }
         }
         SectionLabel("Agent runtime")

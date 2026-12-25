@@ -1389,3 +1389,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
     run live too, as their cards (#110): the next alarms with their switches, today's events. Smaller
     slots (three, or a short window) keep the glances. Three WebViews on a tablet is cheap; a phone's
     carousel still runs one.
+
+116. **Settings in groups that say what they hold.** "This phone" had grown into a list of eleven
+    unrelated rows: Android's default apps, Edit Home, the lock screen, the keyboard, the calling
+    account, About you and Skills. Now "Default apps" (Home screen, Phone, Messages, Digital
+    assistant, Keyboard, and Origami's own calling account), "Home and lock screen" (Edit Home, the
+    lock screen and its event titles), and About you and Skills open the Agent group, since they are
+    what the agent knows and can do.
