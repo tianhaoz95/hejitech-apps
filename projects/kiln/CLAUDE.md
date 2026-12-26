@@ -273,6 +273,10 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - Lock screen (decision #38): a phone whose screen lock is "None" has no keyguard, so LockActivity
   closes at once (use the `lockPreview` extra). Composing it on the on-phone model evicts the quick
   lane's cached prompt (one slot); the lane is re-warmed after each compose.
+  A swipe up from the bottom edge is the system's Home gesture: Quickstep steals the touch and sends Home,
+  which can't show over the keyguard, so Android's own lock screen came up. MainActivity sends it back to
+  LockActivity (`EXTRA_UNLOCK`), which asks for the unlock itself: asked by the hidden Home, Android often ignores it.
+  Test swipes at finger speed (`input swipe … 600`): the swipe counts its whole distance, once.
 - Animated sheets (decision #39): springs overshoot; clamp anything that can't go negative (corners,
   padding) or the launcher crashes, and Android then asks which Home app to use.
 - Voice tidy (decision #40): fence the transcript as data and turn thinking off, or a local model

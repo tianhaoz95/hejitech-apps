@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
         kiln.permissions.launcher = { perms, done -> pendingPermission = done; permissionLauncher.launch(perms) }
         if (savedInstanceState == null) handleDebugExtras(intent)
         if (savedInstanceState == null) handleVoice(intent)
+        if (savedInstanceState == null && intent.hasCategory(Intent.CATEGORY_HOME)) unlockFromHomeGesture()
         val screen = intent.getStringExtra("screen")
         setContent {
             val mode by kiln.settings.theme.collectAsState()
@@ -125,6 +126,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Swiping up from the bottom edge on Origami's lock screen is the system's Home gesture: it takes
+     * the touch from LockActivity and sends Home here. Home can't show over the keyguard, so Android
+     * would put its own lock screen up. Bring Origami's lock screen back and let it ask for the unlock
+     * (it is the window in front of the keyguard; asked from here, hidden behind it, Android often ignores it).
+     */
+    private fun unlockFromHomeGesture() {
+        val kiln = Kiln.get(this)
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        if (!kiln.lock.enabled.value || !km.isKeyguardLocked) return
+        kiln.lock.show("home gesture", unlock = true)
+    }
+
     /** True while a wake shows Origami over the lock screen, before the unlock: the conversation stays hidden. */
     private val covered = androidx.compose.runtime.mutableStateOf(false)
 
@@ -132,6 +146,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handleDebugExtras(intent)
         handleVoice(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) unlockFromHomeGesture()
         // A launcher goes back to Home when Home is pressed while it's in front; `screen` picks another.
         val target = intent.getStringExtra("screen") ?: if (intent.hasCategory(Intent.CATEGORY_HOME)) "home" else null
         target?.let { navRequests.tryEmit(it) }

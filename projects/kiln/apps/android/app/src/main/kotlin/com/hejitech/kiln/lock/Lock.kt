@@ -182,9 +182,10 @@ class Lock(
         }
     }
 
-    fun show(why: String) {
+    /** Puts Origami's lock screen up; with [unlock] it asks Android to unlock as soon as it's in front. */
+    fun show(why: String, unlock: Boolean = false) {
         runCatching {
-            context.startActivity(Intent(context, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            context.startActivity(Intent(context, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION).putExtra(LockActivity.EXTRA_UNLOCK, unlock))
         }.onFailure { Log.w(TAG, "show ($why): ${it.message}") }
     }
 

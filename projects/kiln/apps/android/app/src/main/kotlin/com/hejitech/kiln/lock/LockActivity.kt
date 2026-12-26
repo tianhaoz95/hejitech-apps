@@ -83,8 +83,22 @@ import java.util.Locale
  * tapping the ask bar asks Android to unlock (requestDismissKeyguard) and then goes on into Origami.
  */
 class LockActivity : ComponentActivity() {
+    companion object {
+        /** Ask for the unlock as soon as this is in front (the Home gesture on this screen, see MainActivity). */
+        const val EXTRA_UNLOCK = "unlock"
+    }
+
+    private var unlockWhenResumed = false
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_UNLOCK, false)) unlockWhenResumed = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_UNLOCK, false)) unlockWhenResumed = true
         setShowWhenLocked(true)
         setTurnScreenOn(false)
         val app = application as com.hejitech.kiln.KilnApp
@@ -112,7 +126,8 @@ class LockActivity : ComponentActivity() {
         // Nothing to cover: the person already unlocked (or there is no keyguard at all).
         // Debug builds: `--ez preview true` keeps it up anyway, to look at it on a phone with no lock.
         val preview = com.hejitech.kiln.BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
-        if (!preview && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) finish()
+        if (!preview && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) { finish(); return }
+        if (unlockWhenResumed) { unlockWhenResumed = false; unlock(null) }
     }
 
     private fun applyPalette(p: Palette) {
@@ -125,7 +140,12 @@ class LockActivity : ComponentActivity() {
     }
 
     /** Asks Android to unlock (PIN, face, swipe as the person set it), then opens Origami. */
+    private var unlocking = false
+
     private fun unlock(screen: String?) {
+        // A second request while the first is open cancels the first, and Android then shows its own lock screen.
+        if (unlocking) return
+        unlocking = true
         val km = getSystemService(KeyguardManager::class.java)
         val go = {
             // Right after the first unlock the person's storage may still be opening: Home comes up anyway.
@@ -134,7 +154,9 @@ class LockActivity : ComponentActivity() {
         }
         if (!km.isKeyguardLocked) { go(); return }
         km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() { go() }
+            override fun onDismissSucceeded() { unlocking = false; go() }
+            override fun onDismissCancelled() { unlocking = false }
+            override fun onDismissError() { unlocking = false }
         })
     }
 
@@ -180,7 +202,16 @@ private fun LockLayout(nowMs: Long, layout: com.hejitech.kiln.core.lock.LockLayo
     val now = remember { mutableLongStateOf(nowMs) }.also { it.longValue = nowMs }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(homeBrush).testTag("lock-screen")
-            .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -18f) onUnlock() } },
+            // The whole swipe counts, not each movement event: a slow swipe moves a few pixels per
+            // event and never unlocked. Once per swipe, so Android gets one unlock request.
+            .pointerInput(Unit) {
+                var total = 0f
+                var fired = false
+                detectVerticalDragGestures(onDragStart = { total = 0f; fired = false }) { _, drag ->
+                    total += drag
+                    if (!fired && total < -40.dp.toPx()) { fired = true; onUnlock() }
+                }
+            },
     ) {
         val wide = maxWidth > 600.dp
         // A wide screen lying down (a tablet in landscape, a phone on its side): the clock on the
