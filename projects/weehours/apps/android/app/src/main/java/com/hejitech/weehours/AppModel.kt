@@ -114,7 +114,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private val _nightHudOverride = MutableStateFlow<Boolean?>(null)
     val nightHudOverride: StateFlow<Boolean?> = _nightHudOverride.asStateFlow()
 
-    private val _thumbZone = MutableStateFlow(prefs.getBoolean("thumb_zone", true))
+    private val _thumbZone = MutableStateFlow(prefs.getBoolean("thumb_zone", false))
     val thumbZone: StateFlow<Boolean> = _thumbZone.asStateFlow()
 
     private val _useFluidOz = MutableStateFlow(prefs.getBoolean("use_fl_oz", false))
@@ -532,6 +532,51 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         showToast("Logged $kind diaper", e)
         bumpRevision(e)
     }
+
+    /**
+     * One entry per child, grouped when there are several (Now's buttons act on every child being
+     * logged for, as on iPhone). [at] backdates it ("10 min ago" on a long press).
+     */
+    fun logEach(type: String, babies: List<UUID>, fields: Map<String, FieldValue> = emptyMap(), at: Date = Date()) {
+        if (babies.isEmpty()) return
+        val events = try {
+            service.forEach(babies) { s, baby, group ->
+                s.log(type = type, fields = fields + group, occurredAt = at,
+                      provenance = Provenance(surface = Surface.PHONE, input = InputKind.TAP), baby = baby)
+            }
+        } catch (e: Exception) {
+            showToast(e.localizedMessage ?: "Couldn't log that"); return
+        }
+        val last = events.lastOrNull() ?: return
+        voice.hapticConfirm()
+        showToast(service.describe(last) + if (babies.size > 1) " · ${Household.names(babies.mapNotNull { household.baby(it) })}" else "", last)
+        bumpRevision(last)
+    }
+
+    /** Start nursing for each child, each on the side that's next for them. */
+    fun startNursingEach(babies: List<UUID>, at: Date = Date()) {
+        if (babies.isEmpty()) return
+        val events = service.forEach(babies) { s, baby, group ->
+            val side = s.status(baby = baby, now = at).nextSide ?: "left"
+            s.log(type = "feed.breast.start", fields = mapOf("side" to FieldValue.Str(side)) + group, occurredAt = at,
+                  provenance = Provenance(surface = Surface.PHONE, input = InputKind.TAP), baby = baby)
+        }
+        val last = events.lastOrNull() ?: return
+        voice.hapticConfirm()
+        showToast(service.describe(last), last)
+        bumpRevision(last)
+    }
+
+    fun switchSideEach(babies: List<UUID>) {
+        val events = service.forEach(babies) { s, baby, group -> s.switchSide(baby = baby, surface = Surface.PHONE, fields = group) }
+        val last = events.lastOrNull() ?: return
+        voice.hapticConfirm()
+        showToast(service.describe(last), last)
+        bumpRevision(last)
+    }
+
+    /** Whoever this phone signed in as: "I've got it" puts them on duty. */
+    val me: UUID get() = service.me
 
     fun toggleSleep(babyId: UUID = primaryBaby.id) {
         val e = service.toggleSleep(baby = babyId, surface = Surface.PHONE)

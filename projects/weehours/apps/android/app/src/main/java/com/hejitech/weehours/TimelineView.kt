@@ -30,6 +30,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.ViewDay
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -119,8 +127,12 @@ fun TimelineView(model: AppModel) {
         start to end
     }
 
-    val baby = remember(revision) { model.primaryBaby }
-    val derived = remember(revision, baby) { model.derived(baby.id) }
+    val babies = remember(revision) { model.activeBabies }
+    val several = babies.size > 1
+    /** The child shown, or every child (null): picked beside the title, as on iPhone and the web. */
+    var child by remember { mutableStateOf<UUID?>(null) }
+    val baby = remember(revision, child) { child?.let { model.household.baby(it) } ?: babies.firstOrNull() ?: model.primaryBaby }
+    val derived = remember(revision, child, several) { model.derived(if (several) child else baby.id) }
     val dayFmt = remember { SimpleDateFormat("EEE, MMM d", Locale.US) }
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
 
@@ -128,7 +140,7 @@ fun TimelineView(model: AppModel) {
         val (start, end) = selectedDayStartEnd
         val base = if (density == TimelineDensity.AUDIT) derived.all else derived.counted
         base.filter { e ->
-            val inDay = !e.occurredAt.before(start) && e.occurredAt.before(end)
+            val inDay = searchQuery.isNotBlank() || (!e.occurredAt.before(start) && e.occurredAt.before(end))
             val catOk = when (categoryFilter) {
                 "all" -> true
                 "feed" -> e.type.startsWith("feed.")
@@ -155,41 +167,85 @@ fun TimelineView(model: AppModel) {
         verticalArrangement = Arrangement.spacedBy(if (density == TimelineDensity.DAYS) 0.dp else 12.dp)
     ) {
         // Header + Density Switcher
+        // As on iPhone: the filter and view menus at the top right, search, then the title with the
+        // child switcher beside it.
         item(key = "header") {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = if (density == TimelineDensity.DAYS) 12.dp else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth().padding(bottom = if (density == TimelineDensity.DAYS) 8.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // One row each, as in the web app: the title with the child switcher, then the view and
-                // (for the day views) what to show as dropdowns side by side.
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    var filterMenu by remember { mutableStateOf(false) }
+                    var viewMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { filterMenu = true }) {
+                            Icon(if (categoryFilter == "all") Icons.Outlined.FilterAlt else Icons.Default.FilterAlt,
+                                 contentDescription = if (categoryFilter == "all") "Filter" else "Filter, on", tint = TileColors.Accent)
+                        }
+                        DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
+                            categories.forEach { (k, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    trailingIcon = { if (categoryFilter == k) Icon(Icons.Default.Check, contentDescription = null) },
+                                    onClick = { categoryFilter = k; filterMenu = false }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { viewMenu = true }) {
+                            Icon(Icons.Default.ViewDay, contentDescription = "View: ${density.label}", tint = TileColors.Accent)
+                        }
+                        DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
+                            TimelineDensity.entries.forEach { d ->
+                                DropdownMenuItem(
+                                    text = { Text(d.label) },
+                                    trailingIcon = { if (density == d) Icon(Icons.Default.Check, contentDescription = null) },
+                                    onClick = { model.setTimelineDensity(d); viewMenu = false }
+                                )
+                            }
+                        }
+                    }
+                }
+                TextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search medicines, notes, foods…") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear") }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(50),
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (model.activeBabies.size > 1) "Timeline" else "Timeline · ${baby.name}",
-                        style = MaterialTheme.typography.headlineSmall,
+                        text = "Timeline",
+                        style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
-                    ChildSwitch(model, allowAll = false)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CompactDropdown(
-                        label = density.label,
-                        options = TimelineDensity.entries.map { it to it.label },
-                        onSelect = { model.setTimelineDensity(it) }
-                    )
-                    if (density != TimelineDensity.DAYS) {
-                        CompactDropdown(
-                            label = categories.first { it.first == categoryFilter }.second,
-                            options = categories,
-                            onSelect = { categoryFilter = it }
+                    if (several) {
+                        PillSwitch(
+                            babies.map { b -> PillChoice(b.name, WeeColors.childColor(b.color), true, child == b.id) { child = b.id; daysShown = 21 } } +
+                                PillChoice(if (babies.size == 2) "Both" else "All", TileColors.Accent, false, child == null) { child = null; daysShown = 21 }
                         )
                     }
                 }
             }
         }
 
-        if (density == TimelineDensity.DAYS) {
-            val birth = baby.birthDate
+        if (density == TimelineDensity.DAYS && searchQuery.isBlank()) {
+            val birth = if (several && child == null) babies.mapNotNull { it.birthDate }.minOrNull() else baby.birthDate
             val limit = DaysTimeline.limit(birth, now)
             val shown = minOf(daysShown, limit)
             item(key = "days_head") { DaysTimeline.Header(now) }
@@ -304,27 +360,6 @@ fun TimelineView(model: AppModel) {
                         Text("23:59", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            }
-        }
-
-        // Category Filter Chips & Search
-        item(key = "filters") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search notes, transcripts, foods, meds…") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear")
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
             }
         }
 

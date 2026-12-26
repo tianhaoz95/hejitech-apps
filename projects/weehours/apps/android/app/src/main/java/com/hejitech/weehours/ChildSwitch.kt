@@ -55,24 +55,26 @@ fun ChildSwitch(model: AppModel, allowAll: Boolean = true, modifier: Modifier = 
     ) {
         babies.forEach { b ->
             val on = if (allowAll) !all && b.id in selected else b.id == shownId
-            SwitchPill(b.name, on) { model.selectOnlyBaby(b.id) }
+            SwitchPill(b.name, on, WeeColors.childColor(b.color), dot = true) { model.selectOnlyBaby(b.id) }
         }
         if (allowAll) {
-            SwitchPill(if (babies.size == 2) "Both" else "All", all) { model.selectAllBabies() }
+            SwitchPill(if (babies.size == 2) "Both" else "All", all, TileColors.Accent, dot = false) { model.selectAllBabies() }
         }
     }
 }
 
 @Composable
-private fun SwitchPill(label: String, on: Boolean, onClick: () -> Unit) {
-    Box(
+private fun SwitchPill(label: String, on: Boolean, color: Color, dot: Boolean, onClick: () -> Unit) {
+    Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (on) WeeColors.Amber else Color.Transparent)
+            .background(if (on) color else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        if (dot) Box(Modifier.size(7.dp).clip(CircleShape).background(if (on) Color.White else color))
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
@@ -106,5 +108,23 @@ fun <T> CompactDropdown(
                 DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(value) })
             }
         }
+    }
+}
+
+/** One choice in a [PillSwitch]. */
+data class PillChoice(val label: String, val color: Color, val dot: Boolean, val on: Boolean, val pick: () -> Unit)
+
+/** The switcher's look for any set of choices (Timeline's children plus Both). */
+@Composable
+fun PillSwitch(choices: List<PillChoice>, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        choices.forEach { c -> SwitchPill(c.label, c.on, c.color, c.dot, c.pick) }
     }
 }

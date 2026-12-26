@@ -122,19 +122,24 @@ enum class NowSection(val id: String, val title: String, val subtitle: String) {
     @SerialName("photos") PHOTOS("photos", "Recent Photos", "Photos attached to today's logged moments");
 
     companion object {
+        /** The iPhone app's order: the day at a glance, the children, then the log buttons. Growth and
+         *  care are log buttons now (in TILES), as on iPhone; their cards can still be added. */
         val defaultOrder: List<NowSection> = listOf(
-            STATUS,
-            PARTNER,
-            DETAILS,
-            TILES,
-            NOTE,
             RHYTHM,
+            NOTE,
+            STATUS,
+            DETAILS,
             PREGNANCY,
-            CARE,
-            STASH,
-            GROWTH,
+            TILES,
+            PARTNER,
             PHOTOS,
-            DIGEST
+            DIGEST,
+            STASH
+        )
+
+        /** Before 1.2.10: phones that never rearranged Now stored this; they move to the new order. */
+        val previousDefault: List<NowSection> = listOf(
+            STATUS, PARTNER, DETAILS, TILES, NOTE, RHYTHM, PREGNANCY, CARE, STASH, GROWTH, PHOTOS, DIGEST
         )
 
         fun fromId(id: String): NowSection? = entries.firstOrNull { it.id == id }
@@ -184,7 +189,9 @@ data class NowLayout(
         fun decode(raw: String?): NowLayout {
             if (raw.isNullOrBlank()) return NowLayout()
             return try {
-                LogCoding.json.decodeFromString(serializer(), raw)
+                LogCoding.json.decodeFromString(serializer(), raw).let {
+                    if (it.active == NowSection.previousDefault) NowLayout() else it
+                }
             } catch (_: Exception) {
                 NowLayout()
             }

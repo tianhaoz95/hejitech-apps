@@ -127,90 +127,18 @@ fun HomeView(model: AppModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header Row: Household title + Quick Actions (Night HUD, Doctor Visit Pack, Customize Layout, Sync)
+        // Names with the child switcher beside them, age and actions above: as on iPhone and the web.
         item(key = "header") {
-          val several = model.activeBabies.size > 1
-            val ageOrDue = primaryBaby.dueDate?.let { due ->
-                val daysLeft = max(0L, (due.time - now.time) / 86_400_000L)
-                "Expecting · ${daysLeft}d to due date"
-            } ?: primaryBaby.birthDate?.let { bd ->
-                val daysOld = max(0L, (now.time - bd.time) / 86_400_000L)
-                val weeks = daysOld / 7
-                if (weeks >= 2) "${weeks}w ${daysOld % 7}d old" else "${daysOld}d old"
-            } ?: "Ready to log"
-          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = model.household.name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (!several) {
-                        Text(
-                            text = "${primaryBaby.name} · $ageOrDue",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    IconButton(onClick = { showDoctorVisitSheet = true }) {
-                        Icon(Icons.Default.Description, contentDescription = "Doctor Visit Summary")
-                    }
-                    IconButton(onClick = { model.toggleNightHud() }) {
-                        Icon(Icons.Default.NightlightRound, contentDescription = "Night HUD")
-                    }
-                    IconButton(onClick = { showCustomizeSheet = true }) {
-                        Icon(Icons.Default.DashboardCustomize, contentDescription = "Customize Now Screen")
-                    }
-                    if (model.supabase.isAuthenticated) {
-                        IconButton(onClick = { model.syncNow() }, enabled = !syncing) {
-                            Icon(Icons.Default.Sync, contentDescription = "Sync")
-                        }
-                    }
-                }
-            }
-            // Several children: the switcher shares the line with the child's name and age, as in
-            // the web app's header, instead of a row of chips inside the status card.
-            if (several) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (model.shownBabies.size > 1) model.shownBabies.joinToString(" & ") { it.name } else "${primaryBaby.name} · $ageOrDue",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ChildSwitch(model)
-                }
-            }
-          }
+            NowHeader(model, onCustomize = { showCustomizeSheet = true }, onDoctorVisit = { showDoctorVisitSheet = true })
         }
 
         items(layout.active, key = { it.id }) { section ->
             when (section) {
-                NowSection.STATUS -> StatusAndDutyCard(
-                    model = model,
-                    onAttachPhoto = {
-                        if (latestEventId != null) {
-                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                    }
-                )
+                NowSection.STATUS -> NowStatus(model)
                 NowSection.PARTNER -> PartnerPulseBanner(model = model)
                 NowSection.DETAILS -> NeedsDetailsAndReviewSection(model = model)
-                NowSection.TILES -> QuickTilesSection(model = model)
-                NowSection.NOTE -> ShiftNoteCard(model = model)
+                NowSection.TILES -> NowTiles(model, onOpenCare = { cat -> showCareSheetCategory = cat })
+                NowSection.NOTE -> if (!model.derived(null).shiftNote.isNullOrBlank()) ShiftNoteCard(model = model)
                 NowSection.RHYTHM -> RhythmCompareCard(model = model)
                 NowSection.PREGNANCY -> {
                     if (primaryBaby.isExpected || "movement" in model.household.enabled) {
@@ -262,148 +190,6 @@ fun HomeView(model: AppModel) {
             initialCategory = cat,
             onDismiss = { showCareSheetCategory = null }
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun StatusAndDutyCard(
-    model: AppModel,
-    onAttachPhoto: () -> Unit
-) {
-    val revision by model.revision.collectAsState()
-    val now by model.nowTick.collectAsState()
-    val selectedIds by model.selectedBabyIds.collectAsState()
-    val babies = remember(revision) { model.activeBabies }
-    val primary = remember(revision, selectedIds) { model.primaryBaby }
-    val derived = remember(revision, primary) { model.derived(primary.id) }
-    val duty = remember(revision) { derived.duty }
-    val openTimed = remember(revision, primary) { model.service.openTimedActivities(primary.id) }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Per-child status rows
-            model.shownBabies.forEach { b ->
-                val line = model.statusLine(b.id, now)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                        .clickable { model.selectOnlyBaby(b.id) }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(WeeColors.childColor(b.color))
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = b.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = { model.voice.speak("${b.name}. $line") }) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = "Read Status Aloud",
-                            tint = WeeColors.Amber
-                        )
-                    }
-                }
-            }
-
-            // Open timed activities (Tummy time, skin-to-skin, crying)
-            openTimed.forEach { (cat, startEv) ->
-                val elapsedMin = max(0L, (now.time - startEv.occurredAt.time) / 60_000L)
-                val elapsedSec = max(0L, ((now.time - startEv.occurredAt.time) / 1_000L) % 60L)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(WeeColors.CareCoral.copy(alpha = 0.15f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${cat.replace('_', ' ').replaceFirstChar { it.uppercase() }} in progress · ${elapsedMin}m ${elapsedSec}s",
-                        fontWeight = FontWeight.SemiBold,
-                        color = WeeColors.CareCoral,
-                        modifier = Modifier.weight(1f)
-                    )
-                    LiveCameraButton(model, listOf(startEv.id), WeeColors.CareCoral)
-                    Button(
-                        onClick = { model.stopTimedActivity(cat, babyId = primary.id) },
-                        colors = ButtonDefaults.buttonColors(containerColor = WeeColors.CareCoral)
-                    ) {
-                        Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Finish")
-                    }
-                }
-            }
-
-            // On-duty caregiver handoff row + Attach Photo to last entry
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val caregivers = model.household.caregivers
-                val onDutyName = model.household.caregiverName(duty?.caregiver)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.clickable {
-                        val nextCg = if (caregivers.isEmpty()) {
-                            null
-                        } else {
-                            val idx = caregivers.indexOfFirst { it.id == duty?.caregiver }
-                            caregivers.getOrNull((idx + 1) % caregivers.size)?.id
-                        }
-                        model.toggleDuty(nextCg)
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = WeeColors.Amber,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "On duty: $onDutyName (tap to switch)",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-
-                if (derived.counted.isNotEmpty()) {
-                    TextButton(onClick = onAttachPhoto) {
-                        Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add Photo")
-                    }
-                }
-            }
-        }
     }
 }
 
