@@ -1104,7 +1104,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun beginGoogleOAuth(): Uri {
-        val (url, verifier) = supabase.oauthStart(provider = "google", redirect = "weehours://auth")
+        val (url, verifier) = supabase.oauthStart(provider = "google", redirect = "weehours://login-callback")  // must be in the shared Supabase project's redirect allow list, or sign-in lands on its site_url (Waypack)
         prefs.edit().putString("pkce_verifier", verifier).apply()
         return Uri.parse(url)
     }
@@ -1118,7 +1118,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             "now" -> {
                 _currentTab.value = MainTab.NOW
             }
-            "auth" -> {
+            "login-callback", "auth" -> {
                 val oauthError = uri.getQueryParameter("error_description")
                     ?: uri.getQueryParameter("error")
                 if (!oauthError.isNullOrBlank()) {
