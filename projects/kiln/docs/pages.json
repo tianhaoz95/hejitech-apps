@@ -10,7 +10,7 @@
         },
         {
           "text": "Origami site ↗",
-          "link": "site/index.html",
+          "link": "https://origami.hejitech.workers.dev/",
           "target": "_blank"
         },
         {
@@ -19,8 +19,5 @@
         }
       ]
     }
-  ],
-  "static": {
-    "site": "../site"
-  }
+  ]
 }

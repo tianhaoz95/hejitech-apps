@@ -1726,7 +1726,9 @@ phone) and phase 2 (an AOSP build) autonomously.*
     - **Why.** People will install Origami themselves from a browser, so the product needs one place that
       says what it is, documents it, and installs it. Of the looks reviewed, the owner picked "Folding
       instructions" (line art, dashed folds, coral only for the active fold) and asked for the folds to move.
-    - **What.** `site/` (published by GitHub Pages through `docs/pages.json`, at `/hejitech-apps/kiln/site/`):
+    - **What.** `site/`, served by its own Worker, `origami` (https://origami.hejitech.workers.dev; static
+      assets only, `site/wrangler.jsonc`, deployed by Cloudflare Workers Builds on push). GitHub Pages keeps
+      only Kiln's project page and internal docs, like the other projects. The site:
       `index.html`, `docs/*.html` (14 pages) and `install/`, all written by `site/build.mjs` so the header,
       docs nav and pager stay in step. `js/fold.js` folds a sheet into Origami's boat in five real folds (each
       flap turns about its crease and shows the paper's back past halfway), then the boat fills in colour; the

@@ -100,7 +100,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
                         interactive shells on a pty (src/main/cpp/pty.c, Pty.kt; #148)
 aosp/device/heji/kiln/   phase 2 product tree (drop into an AOSP checkout at device/heji/kiln)
 aosp/patches/            Origami's changes to AOSP (series: project, pinned commit, patch, module)
-site/                    Origami's site (#151): landing, docs, web installer; `node site/build.mjs` writes the pages,
+site/                    Origami's site (#151), the Worker `origami` (origami.hejitech.workers.dev, Workers Builds on push):
+                         landing, docs, web installer; `node site/build.mjs` writes the pages,
                          js/fold.js the folding boat; site/releases.json lists the Pixel builds the installer accepts
 scripts/                 ask.sh, test-device.mjs, aosp_prebuilt.sh, aosp_patch.sh, aosp_emulator.sh, grow_super.py,
                          gsi_debug.sh, gsi_overlay.sh, flash_gsi.sh (Origami as a GSI on a real device)

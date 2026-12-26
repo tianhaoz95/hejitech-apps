@@ -1,0 +1,5 @@
+build.mjs
+wrangler.jsonc
+.assetsignore
+node_modules
+.wrangler

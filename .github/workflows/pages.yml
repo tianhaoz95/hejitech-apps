@@ -16,7 +16,6 @@ on:
       - "projects/tinytouch/site/**"
       - "projects/meowtrix/website/**"
       - "projects/meowtrix/public/**"
-      - "projects/kiln/site/**"
       - "scripts/pages_sync.mjs"
       - "scripts/status/targets.json"   # both status pages list these surfaces
       # The status page lists every workflow and release line (pages/status.data.ts).

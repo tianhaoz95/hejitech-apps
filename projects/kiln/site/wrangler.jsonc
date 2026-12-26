@@ -1,0 +1,15 @@
+// Origami's site (decision #151): static pages only, served by the Worker "origami" at
+// https://origami.hejitech.workers.dev. Cloudflare Workers Builds deploys it on push (root directory
+// projects/kiln/site, deploy command `npx wrangler deploy`, watch path projects/kiln/site/*).
+// Local: `npx wrangler dev` (or any static server). The pages are written by `node build.mjs`.
+{
+  "name": "origami",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": ".",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

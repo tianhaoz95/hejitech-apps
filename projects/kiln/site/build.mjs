@@ -1,7 +1,7 @@
 // Writes Origami's site: index.html (landing), install/index.html and docs/*.html, from the pages below,
 // so the header, the docs nav and the pager stay in step. Run after editing: node projects/kiln/site/build.mjs
-// The look is "Folding instructions" (reports/2026-12-25-origami-site, candidate 10). Published by GitHub
-// Pages from projects/kiln/docs/pages.json at /hejitech-apps/kiln/site/. Every link is relative.
+// The look is "Folding instructions" (reports/2026-12-25-origami-site, candidate 10). Served by the Worker
+// "origami" (wrangler.jsonc) at https://origami.hejitech.workers.dev. Every link is relative.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -216,7 +216,7 @@ const landing = page({
 // ---- docs ----
 function docPage(i) {
   const d = flat[i], prev = flat[i - 1], next = flat[i + 1];
-  const nav = DOCS.map(([g, pages]) => `<div class="grp"><b>${g}</b>${pages.map(([s, t]) => `<a class="${s === d.slug ? "on" : ""}" href="${s}.html">${t}</a>`).join("")}</div>`).join("") + `<div class="grp"><b>More</b><a href="../../decisions.html">Decisions</a></div>`;
+  const nav = DOCS.map(([g, pages]) => `<div class="grp"><b>${g}</b>${pages.map(([s, t]) => `<a class="${s === d.slug ? "on" : ""}" href="${s}.html">${t}</a>`).join("")}</div>`).join("") + `<div class="grp"><b>More</b><a href="https://tianhaoz95.github.io/hejitech-apps/kiln/decisions">Decisions</a></div>`;
   const toc = [...d.body.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)].map((m) => `<a href="#${m[1]}">${m[2]}</a>`).join("");
   return page({
     title: `${d.title} · Origami docs`, depth: 1, active: "docs", desc: d.lead.replace(/"/g, "&quot;"),
@@ -240,6 +240,7 @@ const install = page({
 
 const out = (rel, html) => { const f = join(here, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, html); };
 out("index.html", landing);
+out("404.html", page({ title: "Not found · Origami", depth: 0, active: "", desc: "Page not found.", body: `<section class="hero"><div class="wrap"><div><div class="mono">Fig. 404</div><h1>This sheet is blank.</h1><p class="lead">There's no page here. Try the <a href="/">home page</a> or <a href="/docs/">the docs</a>.</p></div><div class="stage"><svg class="fold-art" id="hero-fold" aria-hidden="true"></svg><div class="fig"><b id="fold-n"></b><span id="fold-say"></span></div><div class="dots" id="fold-dots"><i></i><i></i><i></i><i></i><i></i></div></div></div></section>` }).replace(/(href|src)="(?!https?:|\/|#)/g, '$1="/'));
 out("install/index.html", install);
 flat.forEach((_, i) => out(`docs/${flat[i].slug}.html`, docPage(i)));
 console.log(`site: index, install, ${flat.length} docs pages`);
