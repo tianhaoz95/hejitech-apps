@@ -4,7 +4,6 @@ import SwiftUI
 
 struct MainView: View {
     @EnvironmentObject var model: AppModel
-    @AppStorage(VoiceButtonPlacement.key) private var savedPlacement = VoiceButtonPlacement.right
     @AppStorage(ThumbDock.key) private var dock = ThumbDock.off
     @AppStorage(NightMode.key) private var nightMode = NightMode.off
     @AppStorage(NightMode.fromKey) private var nightFrom = NightMode.defaultFrom
@@ -15,43 +14,57 @@ struct MainView: View {
     @State private var clock = Date()
     private let minute = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
-    /// The thumb dock puts the mic in its corner.
-    private var placement: VoiceButtonPlacement { dock == .off ? savedPlacement : dock.placement }
     private var nightOn: Bool { NightMode.isActive(nightMode, from: nightFrom, to: nightTo, now: clock) }
     private var showingHUD: Bool { nightMode != .off && (model.nightOpened || (nightOn && !model.nightDismissed)) }
 
+    static let speak = "speak"
+
+    /// The tab bar's selection, except that the mic item starts listening instead of being selected.
+    private var tabSelection: Binding<String> {
+        Binding(get: { model.screen }, set: { new in
+            if new == Self.speak { if !model.thinking { model.startVoice() } } else { model.screen = new }
+        })
+    }
+
     var body: some View {
-        TabView(selection: $model.screen) {
-            HomeView().fabClearance().tabItem { Label("Now", systemImage: "moon.stars.fill") }.tag("home")
-            TimelineView().fabClearance().tabItem { Label("Timeline", systemImage: "list.bullet.rectangle") }.tag("timeline")
-            SettingsView().fabClearance().tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag("settings")
+        TabView(selection: tabSelection) {
+            Tab("Now", systemImage: "moon.stars.fill", value: "home") { HomeView().fabClearance(dock != .off) }
+            Tab("Timeline", systemImage: "list.bullet.rectangle", value: "timeline") { TimelineView() }
+            Tab("Settings", systemImage: "gearshape.fill", value: "settings") { SettingsView() }
             if ["paywall", "agents", "watch", "glasses", "acknowledgements"].contains(model.screen) {
-                NavigationStack {
-                    switch model.screen {
-                    case "paywall": PaywallView()
-                    case "watch": WatchSettingsView()
-                    case "glasses": GlassesSettingsView()
-                    case "acknowledgements": AcknowledgementsView()
-                    default: AgentsView()
+                Tab("More", systemImage: "ellipsis", value: model.screen) {
+                    NavigationStack {
+                        switch model.screen {
+                        case "paywall": PaywallView()
+                        case "watch": WatchSettingsView()
+                        case "glasses": GlassesSettingsView()
+                        case "acknowledgements": AcknowledgementsView()
+                        default: AgentsView()
+                        }
                     }
                 }
-                    .tabItem { Label("More", systemImage: "ellipsis") }.tag(model.screen)
             }
+            // The mic lives in the tab bar, its last item (the search role keeps it at the end). It never
+            // becomes the selected tab: picking it starts listening and leaves you where you were
+            // (tabSelection).
+            Tab(value: Self.speak, role: .search) { Color.clear } label: { Label("Speak", systemImage: "mic.fill") }
+                .accessibilityIdentifier("voiceButton")
         }
+        .tint(Theme.accent)
         .sheet(item: $model.reviewing) { capture in
             ReviewSheet(capture: capture).presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
         .sheet(item: $model.photoTarget) { AddPhotosSheet(entry: $0) }
         .overlay { if showingHUD { NightHUD(tint: nightTint) { withAnimation(.snappy) { model.closeNightScreen() } }.transition(.opacity) } }
-        .overlay(alignment: placement.alignment) {
-            if !model.recording, !showingHUD {
-                // the one-handed dock: the same mic, with feed, diaper and sleep behind a press and hold
-                Group { if dock != .off, model.screen == "home" { ThumbDockView(side: dock) } else { VoiceButton() } }
-                    .padding(.horizontal, 20).padding(.bottom, 64)
+        .overlay(alignment: dock == .left ? .bottomLeading : .bottomTrailing) {
+            // the one-handed dock (Settings, off by default): a mic on Now with feed, diaper and sleep
+            // behind a press and hold; the tab bar's mic is there either way
+            if !model.recording, !showingHUD, dock != .off, model.screen == "home" {
+                ThumbDockView(side: dock).padding(.horizontal, 20).padding(.bottom, 64)
             }
         }
-        .overlay(alignment: .bottom) { ToastView().padding(placement.toastClearance).padding(.bottom, 64) }
+        .overlay(alignment: .bottom) { ToastView().padding(dock != .off && model.screen == "home" ? dock.toastClearance : EdgeInsets()).padding(.bottom, 64) }
         .overlay { if model.recording { ListeningView().transition(.opacity) } }
         .animation(.easeInOut(duration: 0.25), value: model.recording)
         .preferredColorScheme(nightOn || showingHUD ? .dark : nil)
@@ -796,30 +809,11 @@ struct SolidsSheet: View {
 }
 
 extension View {
-    /// Keeps the last rows of a tab's scroll content clear of the floating voice button.
-    func fabClearance() -> some View { contentMargins(.bottom, VoiceButton.size + 16, for: .scrollContent) }
+    /// Keeps the last rows of Now clear of the one-handed dock's mic, when it's on.
+    func fabClearance(_ on: Bool) -> some View { contentMargins(.bottom, on ? VoiceButton.size + 16 : 0, for: .scrollContent) }
 }
 
-/// Where the floating voice button sits, chosen per phone in Settings.
-enum VoiceButtonPlacement: String, CaseIterable, Identifiable {
-    case left, middle, right
-    static let key = "voiceButtonPlacement"
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
-    var alignment: Alignment { [.left: .bottomLeading, .middle: .bottom, .right: .bottomTrailing][self]! }
-
-    /// Keeps the toast beside the button, or above it when the button is in the middle.
-    var toastClearance: EdgeInsets {
-        let side = VoiceButton.size + 20
-        switch self {
-        case .left: return EdgeInsets(top: 0, leading: side, bottom: 0, trailing: 0)
-        case .middle: return EdgeInsets(top: 0, leading: 0, bottom: VoiceButton.size + 12, trailing: 0)
-        case .right: return EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: side)
-        }
-    }
-}
-
-/// Floating mic button, on every tab: one tap opens ListeningView. The models start loading the
+/// The round mic (the one-handed dock's, and the night screen's): one tap opens ListeningView. The models start loading the
 /// moment it's tapped.
 /// Settings → Voice → Quick capture (this phone only, off by default): log the top guess instead
 /// of asking (LogService.processVoice `quickCapture`).

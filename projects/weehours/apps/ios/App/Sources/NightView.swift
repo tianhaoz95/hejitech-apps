@@ -230,7 +230,11 @@ enum ThumbDock: String, CaseIterable, Identifiable {
     static let key = "thumbDock"
     var id: String { rawValue }
     var title: String { [.off: "Off", .right: "Right hand", .left: "Left hand"][self]! }
-    var placement: VoiceButtonPlacement { self == .left ? .left : .right }
+    /// Keeps the toast beside the dock's mic.
+    var toastClearance: EdgeInsets {
+        let side = VoiceButton.size + 20
+        return self == .left ? EdgeInsets(top: 0, leading: side, bottom: 0, trailing: 0) : EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: side)
+    }
 }
 
 /// The mic with four actions behind it, where the thumb rests while the other arm holds the baby.

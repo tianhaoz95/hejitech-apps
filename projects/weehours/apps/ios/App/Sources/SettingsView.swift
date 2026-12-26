@@ -14,7 +14,6 @@ struct SettingsView: View {
     @State private var loaded = false
     @State private var showingWhatsNew = false
     @AppStorage(Feedback.key) private var shakeToReport = true
-    @AppStorage(VoiceButtonPlacement.key) private var voicePlacement = VoiceButtonPlacement.right
     @AppStorage(QuickCapture.key) private var quickCapture = false
     @AppStorage(VoiceLanguage.key) private var voiceLanguage = VoiceLanguage.english
     @State private var translationRequest: TranslationSession.Configuration?
@@ -184,7 +183,7 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("thumbDock")
                 } header: { Text("Night & one-handed") } footer: {
-                    Text("The night screen is true black with big amber or red buttons, so it won't light up the nursery. It comes up by itself (always, or between the hours you set), and the moon at the top of Now opens it any time. Swipe down on it for the full app. With the one-handed dock, press and hold the mic on Now: feed, diaper and sleep fan out around it within reach of your thumb, and you slide onto one and let go to log it. A tap still listens. Both are for this iPhone only.")
+                    Text("The night screen is true black with big amber or red buttons, so it won't light up the nursery. It comes up by itself (always, or between the hours you set), and Night screen in the ⋯ menu at the top of Now opens it any time. Swipe down on it for the full app. The one-handed dock adds a mic on Now near your thumb: press and hold it and feed, diaper and sleep fan out around it within reach of your thumb, and you slide onto one and let go to log it. A tap still listens. Both are for this iPhone only.")
                 }
                 Section {
                     NavigationLink { WatchSettingsView() } label: { Label("Apple Watch", systemImage: "applewatch") }
@@ -193,12 +192,6 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings-glasses")
                 }
                 Section {
-                    if thumbDock == .off {
-                        Picker("Mic button", selection: $voicePlacement) {
-                            ForEach(VoiceButtonPlacement.allCases) { Text($0.title).tag($0) }
-                        }
-                        .accessibilityIdentifier("voicePlacement")
-                    }
                     Picker("Language", selection: $voiceLanguage) {
                         ForEach(VoiceLanguage.allCases) { Text($0.title).tag($0) }
                     }

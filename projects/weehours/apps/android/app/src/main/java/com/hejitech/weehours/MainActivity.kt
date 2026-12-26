@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -189,6 +190,20 @@ fun WeeHoursRoot(model: AppModel, previewWelcome: Boolean = false) {
                         icon = { Icon(Icons.Default.History, contentDescription = "Timeline") },
                         label = { Text("Timeline") }
                     )
+                    // The mic, in the middle of the bar instead of floating over Now's buttons: a filled
+                    // circle so it reads as an action, not a tab. It starts listening; the tab stays.
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = { model.startVoiceCapture() },
+                        icon = {
+                            Box(
+                                modifier = Modifier.size(width = 56.dp, height = 40.dp).clip(RoundedCornerShape(20.dp)).background(WeeColors.Amber),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Default.Mic, contentDescription = "Speak a log entry", tint = Color.White) }
+                        },
+                        label = { Text("Speak") },
+                        colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent)
+                    )
                     NavigationBarItem(
                         selected = currentTab == MainTab.SETTINGS,
                         onClick = { model.selectTab(MainTab.SETTINGS) },
@@ -198,18 +213,6 @@ fun WeeHoursRoot(model: AppModel, previewWelcome: Boolean = false) {
                 }
             }
         },
-        floatingActionButton = {
-            if (!thumbZone || currentTab != MainTab.NOW) {
-                FloatingActionButton(
-                    onClick = { model.startVoiceCapture() },
-                    containerColor = WeeColors.Amber,
-                    contentColor = Color.White,
-                    shape = CircleShape
-                ) {
-                    Icon(Icons.Default.Mic, contentDescription = "Speak Log Entry")
-                }
-            }
-        }
     ) { innerPadding ->
         Box(
             modifier = Modifier
