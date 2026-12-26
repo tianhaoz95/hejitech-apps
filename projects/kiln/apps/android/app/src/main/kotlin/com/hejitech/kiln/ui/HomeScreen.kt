@@ -186,7 +186,9 @@ fun HomeScreen(
                 // Left: the time, the phone's widgets (scrolling if they must) and the dock held at
                 // the pane's foot, so the column ends where the board does instead of trailing off.
                 Column(Modifier.width(360.dp).fillMaxHeight()) {
-                    Column(Modifier.weight(1f).fadeBottom(fade = 40.dp).verticalScroll(rememberScrollState())) {
+                    // Both panes fade at the top as well as the foot: what scrolls up melts away instead of being cut
+                    // off at a line. The fade sits in the pane's top padding, so nothing is faded at rest.
+                    Column(Modifier.weight(1f).fadeBottom(fade = 40.dp, top = 16.dp).verticalScroll(rememberScrollState())) {
                         Row(Modifier.fillMaxWidth().padding(top = 18.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
                             Column(Modifier.weight(1f).clickable(onClickLabel = "Alarms", onClick = onAlarms)) {
                                 Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now.longValue)).substringBefore(' '), color = K.text, fontSize = 80.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp, lineHeight = 80.sp)
@@ -204,8 +206,8 @@ fun HomeScreen(
                         Spacer(Modifier.height(16.dp))
                     }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight().fadeBottom(fade = 40.dp).verticalScroll(rememberScrollState())) {
-                    SectionHeader(onEdit, onAll.takeIf { plugins.isNotEmpty() }, Modifier.padding(top = 30.dp))
+                Column(Modifier.weight(1f).fillMaxHeight().fadeBottom(fade = 40.dp, top = 36.dp).verticalScroll(rememberScrollState())) {
+                    SectionHeader(onEdit, onAll.takeIf { plugins.isNotEmpty() }, Modifier.padding(top = 38.dp))
                     if (shown.isEmpty()) NothingMade(status, onAsk)
                     else PluginBoard(kiln, shown, now.longValue, (this@BoxWithConstraints.maxHeight - 150.dp).coerceIn(260.dp, 600.dp), onOpenPlugin, onPluginMenu)
                     Spacer(Modifier.height(28.dp))
@@ -228,7 +230,8 @@ fun HomeScreen(
     var askHeight by remember { mutableIntStateOf(0) }
     val askDp = with(LocalDensity.current) { askHeight.toDp() }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-      Box(Modifier.fillMaxSize().widthIn(max = 1040.dp).fadeBottom(under = askDp, fade = 56.dp)) {
+      // Wide screens have no compact top, so their top edge fades too; a phone's compact top covers it.
+      Box(Modifier.fillMaxSize().widthIn(max = 1040.dp).fadeBottom(under = askDp, fade = 56.dp, top = if (wide) 10.dp else 0.dp)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (wide) 28.dp else 16.dp)) {
           Column(Modifier.onSizeChanged { topHeight = it.height }) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Top) {
