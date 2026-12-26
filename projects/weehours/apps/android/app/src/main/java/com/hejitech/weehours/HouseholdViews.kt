@@ -1,6 +1,17 @@
 package com.hejitech.weehours
 
 import android.content.ActivityNotFoundException
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.LocalDrink
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -96,7 +107,8 @@ fun OnboardingScreen(model: AppModel) {
     var bottleMl by rememberSaveable { mutableDoubleStateOf(120.0) }
     var defaultFeed by rememberSaveable { mutableStateOf("bottle") }
 
-    var authMode by rememberSaveable { mutableStateOf("setup") }
+    var authMode by rememberSaveable { mutableStateOf("welcome") }
+    var joinKind by rememberSaveable { mutableStateOf("code") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var isSignUp by rememberSaveable { mutableStateOf(true) }
@@ -104,66 +116,55 @@ fun OnboardingScreen(model: AppModel) {
     var passToken by rememberSaveable { mutableStateOf("") }
     var emailSheet by rememberSaveable { mutableStateOf(false) }
 
+    val startGoogle = {
+        val uri = model.beginGoogleOAuth()
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "No browser app found to complete Google sign-in.", Toast.LENGTH_LONG).show()
+        }
+    }
+    BackHandler(enabled = authMode != "welcome") { authMode = "welcome" }
+    if (authMode == "welcome") {
+        WelcomeScreen(
+            onGoogle = startGoogle,
+            onStart = { authMode = "setup" },
+            onJoin = { authMode = "join" },
+            onEmail = { emailSheet = true },
+            onDevEmail = if (BuildConfig.DEBUG) ({ authMode = "email" }) else null
+        )
+        if (emailSheet) EmailSignInSheet(model) { emailSheet = false }
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .systemBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(WeeColors.Amber),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.NightlightRound,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-            Column {
-                Text(
-                    text = "Wee Hours",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Eyes-half-shut baby & pregnancy log",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        TextButton(onClick = { authMode = "welcome" }) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground)
+            Spacer(Modifier.width(6.dp))
+            Text("Back", color = MaterialTheme.colorScheme.onBackground)
+        }
+        if (authMode == "join") {
+            Text(
+                "Join a household",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = joinKind == "code", onClick = { joinKind = "code" }, label = { Text("Invite code") })
+                FilterChip(selected = joinKind == "pass", onClick = { joinKind = "pass" }, label = { Text("Caregiver pass") })
             }
         }
 
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                "setup" to "New Household",
-                "join" to "Join by Code",
-                "pass" to "Caregiver Pass",
-                "email" to "Cloud Sign-In"
-            ).forEach { (key, title) ->
-                FilterChip(
-                    selected = authMode == key,
-                    onClick = { authMode = key },
-                    label = { Text(title) }
-                )
-            }
-        }
-
-        when (authMode) {
+        when (if (authMode == "join" && joinKind == "pass") "pass" else authMode) {
             "setup" -> {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -370,7 +371,7 @@ fun OnboardingScreen(model: AppModel) {
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Cloud Sync Sign-In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Email account (debug builds)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         // Email sign-in is off in production (as on iPhone): only Debug builds against
                         // the local stack show it; store builds sign in with Google.
                         if (BuildConfig.DEBUG) {
@@ -410,23 +411,6 @@ fun OnboardingScreen(model: AppModel) {
                             Spacer(Modifier.width(8.dp))
                             Text(if (isSignUp) "Sign Up & Sync" else "Sign In & Sync")
                         }
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val uri = model.beginGoogleOAuth()
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                } catch (_: ActivityNotFoundException) {
-                                    Toast.makeText(
-                                        context,
-                                        "No browser app found to complete Google sign-in.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Continue with Google")
                         }
                         // For accounts we hand out (the store reviewers' demo account): never hidden,
                         // never called "review" (skill heji-review-account).
@@ -733,5 +717,112 @@ fun ChildEditorSheet(
                 TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+/** The first screen: who Wee Hours is for, Google sign-in up front, and the quieter ways in. */
+@Composable
+private fun WelcomeScreen(
+    onGoogle: () -> Unit,
+    onStart: () -> Unit,
+    onJoin: () -> Unit,
+    onEmail: () -> Unit,
+    onDevEmail: (() -> Unit)?
+) {
+    val fg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .systemBarsPadding()
+            .padding(horizontal = 28.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier.size(96.dp).clip(RoundedCornerShape(28.dp)).background(WeeColors.Amber),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.NightlightRound, contentDescription = null, tint = Color.White, modifier = Modifier.size(54.dp))
+            }
+            Spacer(Modifier.height(22.dp))
+            Text("Wee Hours", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = fg)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Log feeds, diapers and sleep with a tap or your voice, shared with everyone who looks after your baby.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 320.dp)
+            )
+            Spacer(Modifier.height(28.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                WelcomeFeature(Icons.Default.LocalDrink, "Feeds")
+                WelcomeFeature(Icons.Default.WaterDrop, "Diapers")
+                WelcomeFeature(Icons.Default.Bedtime, "Sleep")
+            }
+        }
+        Button(
+            onClick = onGoogle,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(27.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = WeeColors.Amber, contentColor = Color(0xFF2B1A05))
+        ) {
+            Box(
+                modifier = Modifier.size(24.dp).clip(CircleShape).background(Color.White),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("G", color = Color(0xFF4285F4), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("Continue with Google", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = onStart,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(27.dp),
+            border = BorderStroke(1.dp, muted.copy(alpha = 0.5f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = fg)
+        ) {
+            Text("Start without an account", style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onJoin) { Text("Have an invite code?", color = WeeColors.Amber, fontWeight = FontWeight.Medium) }
+            Text("·", color = muted)
+            // For accounts we hand out (the store reviewers' demo account): never hidden,
+            // never called "review" (skill heji-review-account).
+            TextButton(onClick = onEmail) { Text("Sign in with email", color = WeeColors.Amber, fontWeight = FontWeight.Medium) }
+        }
+        if (onDevEmail != null) {
+            TextButton(onClick = onDevEmail) {
+                Text("Email sign-up (debug builds)", style = MaterialTheme.typography.bodySmall, color = muted)
+            }
+        }
+        Text(
+            "Without an account, your log stays on this phone. Sign in any time to share it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun WelcomeFeature(icon: ImageVector, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(WeeColors.Amber.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = WeeColors.Amber, modifier = Modifier.size(24.dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

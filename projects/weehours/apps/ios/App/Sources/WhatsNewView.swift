@@ -48,7 +48,7 @@ struct WhatsNewView: View {
         ReleaseHistoryItem(
             version: "1.2.8",
             date: "December 2026",
-            tagline: "Android sign-in fix",
+            tagline: "A clearer Android welcome",
             features: [],
             improvementsAndFixes: [
                 WhatsNewItem(
@@ -57,6 +57,13 @@ struct WhatsNewView: View {
                     title: "Google sign-in on Android comes back to Wee Hours",
                     description: "Signing in with Google in the Android app now returns to Wee Hours instead of ending on another web page.",
                     kind: .fix
+                ),
+                WhatsNewItem(
+                    icon: "hand.wave",
+                    tint: Theme.accent,
+                    title: "A clearer welcome on Android",
+                    description: "The Android app's first screen puts Continue with Google up front, with Start without an account and Have an invite code? below it, and reads well in dark mode.",
+                    kind: .improvement
                 ),
             ]
         ),

@@ -67,6 +67,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Debug builds: `adb shell am start -n <package>/com.hejitech.weehours.MainActivity -e screen welcome`
+        // shows the welcome screen over an existing household (screenshots, design checks).
+        val previewWelcome = BuildConfig.DEBUG && intent?.getStringExtra("screen") == "welcome"
         setContent {
             WeeHoursTheme {
                 val permissionLauncher = rememberLauncherForActivityResult(
@@ -81,7 +84,7 @@ class MainActivity : ComponentActivity() {
                     permissionLauncher.launch(perms.toTypedArray())
                 }
 
-                WeeHoursRoot(model = model)
+                WeeHoursRoot(model = model, previewWelcome = previewWelcome)
             }
         }
     }
@@ -97,7 +100,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun WeeHoursRoot(model: AppModel) {
+fun WeeHoursRoot(model: AppModel, previewWelcome: Boolean = false) {
     val phase by model.phase.collectAsState()
     val currentTab by model.currentTab.collectAsState()
     val listeningOpen by model.listeningSheetOpen.collectAsState()
@@ -115,7 +118,7 @@ fun WeeHoursRoot(model: AppModel) {
         }
     }
 
-    if (phase == AppPhase.ONBOARDING) {
+    if (phase == AppPhase.ONBOARDING || previewWelcome) {
         OnboardingScreen(model = model)
         return
     }
