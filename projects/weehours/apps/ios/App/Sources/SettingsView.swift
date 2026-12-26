@@ -334,6 +334,10 @@ struct SettingsView: View {
                             Text("Archived").foregroundStyle(.secondary)
                         } else if model.hidden.contains(b.id) {
                             Text("Hidden here").foregroundStyle(.secondary)
+                        } else if let birth = b.birthDate {
+                            Text(HomeView.age(birth)).foregroundStyle(.secondary)   // the age lives here, not on Now
+                        } else if let g = b.gestation() {
+                            Text("\(g.weeks)w \(g.days)d").foregroundStyle(.secondary)
                         }
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }

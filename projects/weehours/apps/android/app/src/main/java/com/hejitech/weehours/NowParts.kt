@@ -111,15 +111,6 @@ fun NowHeader(
     // The children being logged for, as the web app's header names the one shown.
     val babies = remember(revision, selected) { model.shownBabies }
     val title = if (babies.size > 3) model.household.name else Household.names(babies)
-    val births = babies.mapNotNull { it.birthDate }.map { SimpleDateFormat("yyyyMMdd", Locale.US).format(it) }.toSet()
-    val age = when {
-        births.size == 1 && babies.all { it.birthDate != null } -> ageText(babies.first().birthDate!!, now)
-        babies.size == 1 && babies[0].dueDate != null -> {
-            val left = max(0L, (babies[0].dueDate!!.time - now.time) / 86_400_000L)
-            "${left}d to due date"
-        }
-        else -> null
-    }
     var menu by remember { mutableStateOf(false) }
 
     Column {
@@ -129,19 +120,14 @@ fun NowHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             DutyButtons(model)
-            IconButton(onClick = onCustomize) {
-                Icon(Icons.Default.DashboardCustomize, contentDescription = "Arrange Now", tint = TileColors.Accent)
-            }
-            IconButton(onClick = { model.toggleNightHud() }) {
-                Icon(Icons.Default.NightlightRound, contentDescription = "Night screen")
-            }
-            if (age != null) {
-                Text(age, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                     modifier = Modifier.padding(horizontal = 4.dp))
-            }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    // Arrange and the night screen live here, so the top row keeps room for duty and the note.
+                    DropdownMenuItem(text = { Text("Arrange Now") }, onClick = { menu = false; onCustomize() },
+                                     leadingIcon = { Icon(Icons.Default.DashboardCustomize, contentDescription = null, tint = TileColors.Accent) })
+                    DropdownMenuItem(text = { Text("Night screen") }, onClick = { menu = false; model.toggleNightHud() },
+                                     leadingIcon = { Icon(Icons.Default.NightlightRound, contentDescription = null) })
                     DropdownMenuItem(text = { Text("Doctor visit summary") }, onClick = { menu = false; onDoctorVisit() })
                     if (model.supabase.isAuthenticated) {
                         DropdownMenuItem(text = { Text(if (syncing) "Syncing…" else "Sync now") }, enabled = !syncing,

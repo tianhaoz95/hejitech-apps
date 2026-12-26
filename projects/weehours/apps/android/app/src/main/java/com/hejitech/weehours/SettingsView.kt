@@ -163,7 +163,11 @@ fun SettingsView(model: AppModel) {
                                     Text(baby.name, fontWeight = FontWeight.SemiBold)
                                     val sub = when {
                                         baby.archived -> "Archived"
-                                        baby.isExpected -> "Expecting"
+                                        baby.isExpected -> baby.dueDate?.let { due ->
+                                            "Expecting · ${kotlin.math.max(0L, (due.time - System.currentTimeMillis()) / 86_400_000L)}d to due date"
+                                        } ?: "Expecting"
+                                        // the age lives here, not on Now
+                                        baby.birthDate != null -> "${ageText(baby.birthDate!!)} · ${(baby.bottleMl ?: household.bottleMl).toInt()} ml · ${baby.defaultFeed ?: household.defaultFeed}"
                                         else -> "${(baby.bottleMl ?: household.bottleMl).toInt()} ml · ${baby.defaultFeed ?: household.defaultFeed}"
                                     }
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

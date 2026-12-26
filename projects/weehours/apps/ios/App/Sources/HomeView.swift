@@ -116,13 +116,8 @@ struct HomeView: View {
                             .fontWeight(.semibold)
                             .accessibilityIdentifier("arrangeDone")
                     } else {
-                        Button { withAnimation(.snappy) { arranging = true } } label: { Image(systemName: "arrow.up.arrow.down") }
-                            .accessibilityLabel("Arrange Now")
-                            .accessibilityIdentifier("arrangeNow")
+                        moreMenu
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if !arranging { trailing }
                 }
             }
             .sheet(isPresented: $showingSync) { SyncSheet().presentationDetents([.medium, .large]) }
@@ -188,40 +183,25 @@ struct HomeView: View {
         }
     }
 
-    private var trailing: some View {
-        HStack(spacing: 10) {
+    /// Arrange and the night screen, behind ⋯ so the top row keeps room for duty and the note.
+    private var moreMenu: some View {
+        Menu {
+            Button { withAnimation(.snappy) { arranging = true } } label: { Label("Arrange Now", systemImage: "arrow.up.arrow.down") }
+                .accessibilityIdentifier("arrangeNow")
             // whenever the night screen is on in Settings, here to open it, at any hour
             if nightMode != .off {
-                Button { withAnimation(.snappy) { model.openNightScreen() } } label: { Image(systemName: "moon.fill") }
-                    .accessibilityLabel("Night screen")
+                Button { withAnimation(.snappy) { model.openNightScreen() } } label: { Label("Night screen", systemImage: "moon.fill") }
                     .accessibilityIdentifier("openNightScreen")
             }
-            if let birth {
-                Text(Self.age(birth)).font(.subheadline).foregroundStyle(.secondary)
-            } else if let weeks {
-                Text(weeks).font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
+        } label: { Image(systemName: "ellipsis") }
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("nowMore")
     }
 
     /// The shown children's names; folded, the ones being logged for. Four or more: the household.
     private var title: String {
         let babies = model.shown.count > 1 ? model.targetBabies : model.shown
         return babies.count > 3 ? model.household.name : Household.names(babies)
-    }
-
-    /// The age shown next to the title, when every child in it shares a birthday (one child, twins).
-    private var birth: Date? {
-        let babies = model.shown.count > 1 ? model.targetBabies : model.shown
-        let days = Set(babies.compactMap { $0.birthDate.map { Calendar.current.startOfDay(for: $0) } })
-        return days.count == 1 && babies.allSatisfy { $0.birthDate != nil } ? days.first : nil
-    }
-
-    /// How far along, when the title is one child not born yet ("28w 3d").
-    private var weeks: String? {
-        let babies = model.shown.count > 1 ? model.targetBabies : model.shown
-        guard babies.count == 1, let g = babies[0].gestation() else { return nil }
-        return "\(g.weeks)w \(g.days)d"
     }
 
     static func age(_ birth: Date) -> String {
