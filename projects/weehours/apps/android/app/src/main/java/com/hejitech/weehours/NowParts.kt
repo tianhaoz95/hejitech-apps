@@ -378,8 +378,10 @@ fun NowTiles(model: AppModel, onOpenCare: (String) -> Unit) {
             .forEach { type ->
                 val running = openTimed[type.id]
                 val last = logs[primary]?.effective?.lastOrNull { it.type == type.id && it.fields["ongoing"] != FieldValue.Bool(true) }?.occurredAt
+                val teeth = if (type.id == "teething") Teeth.states(logs[primary]?.effective.orEmpty()).values.count { it is Teeth.State.Erupted } else 0
                 val sub = when {
                     running != null -> "running · ${max(0L, (now.time - running.occurredAt.time) / 60_000L)}m"
+                    teeth > 0 -> "$teeth ${if (teeth == 1) "tooth" else "teeth"}" + (last?.let { " · " + StatusSnapshot.ago((now.time - it.time) / 1000.0) } ?: "")
                     last != null -> StatusSnapshot.ago((now.time - last.time) / 1000.0)
                     else -> "tap to log"
                 }

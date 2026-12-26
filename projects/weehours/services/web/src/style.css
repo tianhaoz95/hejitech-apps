@@ -574,3 +574,22 @@ button.rh-m:hover, button.rh-m:focus-visible { filter: brightness(1.15); outline
 .headacts { display: flex; justify-content: flex-end; gap: 8px; margin: 2px 0 -4px; }
 .headacts .iconbtn.duty.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: color-mix(in srgb, var(--accent) 75%, var(--fg)); }
 .headacts .iconbtn.duty.other { color: var(--accent); }
+
+/* Teething: the tooth chart sheet (logteeth.ts) */
+.teeth { display: grid; gap: 12px; }
+.teethcard { padding: 16px; display: grid; gap: 10px; }
+.teethcard .grow, .toothrow .grow { flex: 1; }
+.teethcard input[type="text"] { width: 100%; }
+.toothchart { width: 250px; max-width: 100%; height: auto; justify-self: center; }
+.toothchart .tooth { cursor: pointer; outline: none; }
+.toothchart .tooth:focus-visible .tooth-sel, .toothchart .tooth:focus-visible rect:nth-child(2) { stroke: var(--accent); }
+.toothchart .tooth-none { stroke: color-mix(in srgb, var(--muted) 70%, transparent); }
+.toothchart .tooth-sel { stroke: var(--accent); }
+.toothchart-l { font-size: 11px; font-weight: 600; fill: var(--muted); }
+.toothsw { width: 14px; height: 14px; border-radius: 4px; flex: none; display: inline-block; }
+.toothrow { display: flex; gap: 10px; align-items: center; background: none; border: 0; padding: 4px 0; text-align: left; color: inherit; font: inherit; cursor: pointer; width: 100%; }
+.toothrow small { display: block; color: var(--muted); }
+.teethcard .legend { display: inline-block; width: 9px; height: 9px; border-radius: 2px; border: 1.5px solid var(--muted); vertical-align: -1px; }
+.teethcard .legend.fill { background: var(--muted); }
+.teethcard .center { text-align: center; }
+.tchip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }

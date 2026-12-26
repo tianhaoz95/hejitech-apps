@@ -20,6 +20,7 @@ import { action, btn, chipBtn, el, iconBtn, localInput, numberInput, sheet, tile
 import { categoryIcon, icon, typeIcon } from "./logicons.ts";
 import { addPhotos, deleteFile, photoButton, signedUrls, thumbs } from "./logphotos.ts";
 import { editSheet } from "./logedit.ts";
+import { teeth, toothAge, toothChart, toothColor, toothStates } from "./logteeth.ts";
 import { householdView, setupView } from "./loghousehold.ts";
 import { checkReminders, planReminders } from "./logreminders.ts";
 import { dayRows, delta, rhythm, rhythmOn, type Mark } from "./logrhythm.ts";
@@ -467,6 +468,12 @@ function extraTile(s: State, x: ExtraType, d: Derived, dAll: Derived): Node {
     return tile({ kind: "other", ic: categoryIcon(x.category)[0], title: t(x.label), sub: t("start timer"), onclick: () => void log(x.id, { ongoing: true }), corner: iconBtn("plus", t("Log a finished {what}", { what: t(x.label).toLowerCase() }), done) });
   }
   if (!x.fields.length) return tile({ kind: "other", ic: categoryIcon(x.category)[0], title: t(x.label), sub: t("tap to log"), onclick: () => void log(x.id, {}) });
+  if (x.id === "teething") {
+    const n = [...toothStates(d.effective).values()].filter((v) => v.stage === "erupted").length;
+    const last = d.effective.filter((e) => e.type === "teething").at(-1);
+    const sub = n ? `${n === 1 ? t("1 tooth") : t("{n} teeth", { n })}${last ? ` · ${t("{d} ago", { d: since(Date.parse(last.occurred_at)) })}` : ""}` : t("tooth chart");
+    return tile({ kind: "other", ic: categoryIcon(x.category)[0], title: t(x.label), sub, onclick: () => teethSheet(s, x) });
+  }
   const single = x.fields.length === 1 && x.fields[0].kind === "choice" ? x.fields[0] : null;
   if (single) {
     const opts = single.options ?? [];
@@ -499,6 +506,76 @@ function extraTile(s: State, x: ExtraType, d: Derived, dAll: Derived): Node {
       if (await log(x.id, fields)) close();
     } }, ...inputs.map((x) => x.node), el("button", { class: "btn primary", type: "submit" }, t("Log {what}", { what: t(x.label).toLowerCase() })))];
   }) });
+}
+
+/** Teething: tap a tooth, say it's coming in or came through (and when); the teeth that came through below. */
+function teethSheet(s: State, x: ExtraType) {
+  const list = teeth(x.fields.find((f) => f.key === "tooth")?.options ?? []);
+  const kids = targets(s).length ? targets(s) : [primary(s)];
+  let child = kids[0];
+  let selected: string | null = null;
+  const box = el("div", { class: "teeth" });
+  const dayText = (ms: number) => new Date(ms).toLocaleDateString(locale(), { dateStyle: "medium" });
+  const render = () => {
+    const events = derive(s.events, child.id).effective.filter((e) => e.type === "teething");
+    const states = toothStates(events);
+    const erupted = list.filter((tt) => states.get(tt.key)?.stage === "erupted").sort((a, b) => states.get(b.key)!.at - states.get(a.key)!.at);
+    const pick = (key: string | null) => { selected = selected === key ? null : key; render(); };
+    const sw = (tt: { kind: string }) => el("span", { class: "toothsw", style: `background:${toothColor(tt.kind)}` });
+    const note = el("input", { type: "text", maxlength: "120", placeholder: selected ? t("Signs or notes (optional)") : t("Sore gums, drooling, chewing… (optional)"), "aria-label": t("Signs or notes") });
+    const add = async (fields: Record<string, FieldValue>, at: Date) => {
+      if (note.value.trim()) fields.note = note.value.trim();
+      try { return await write(entries(s.w, s.h, "teething", fields, [child.id], at)); } catch (e) { toast((e as Error).message); return false; }
+    };
+    const tooth = list.find((tt) => tt.key === selected);
+    let detail: Node;
+    if (tooth) {
+      const st = states.get(tooth.key);
+      const date = el("input", { type: "date", max: new Date().toLocaleDateString("en-CA"), min: child.birth_date ?? "", value: new Date().toLocaleDateString("en-CA"), "aria-label": t("When") });
+      const when = () => {
+        const v = date.value;
+        if (!v || v === new Date().toLocaleDateString("en-CA")) return new Date();
+        return new Date(`${v}T12:00:00`);
+      };
+      const stage = async (k: string) => { if (await add({ tooth: tooth.key, stage: k }, when())) { selected = null; render(); } };
+      const removeAll = async () => {
+        const mine = events.filter((e) => e.fields.tooth === tooth.key);
+        if (mine.length && (await write(mine.map((e) => undo(s.w, s.h, e)), t("Removed"), false))) { selected = null; render(); }
+      };
+      detail = el("div", { class: "card teethcard" },
+        el("div", { class: "row" }, sw(tooth), el("strong", { class: "grow" }, t(tooth.label)), iconBtn("close", t("Close"), () => pick(null))),
+        st ? el("p", { class: "muted small" }, st.stage === "erupted"
+          ? `${t("Came through")} ${dayText(st.at)}${toothAge(st.at, child.birth_date) ? ` · ${toothAge(st.at, child.birth_date)}` : ""}`
+          : `${t("Coming in since")} ${dayText(st.at)}`) : "",
+        st?.stage === "erupted" ? "" : el("label", { class: "field" }, el("span", {}, t("When")), date),
+        st?.stage === "erupted" ? "" : note,
+        st?.stage === "erupted" ? "" : el("div", { class: "row" },
+          st ? "" : btn(t("Coming in"), () => void stage("coming")),
+          btn(t("Came through"), () => void stage("erupted"), "primary")),
+        st ? btn(t("Remove this tooth's entries"), () => void removeAll(), "danger") : "");
+    } else {
+      detail = el("div", { class: "card teethcard" },
+        el("strong", {}, t("Teething signs")),
+        note,
+        btn(t("Log teething now"), async () => { if (await add({}, new Date())) render(); }, "primary"));
+    }
+    box.replaceChildren(
+      kids.length > 1 ? el("div", { class: "row" }, ...kids.map((c) => chipBtn(c.name, () => { child = c; selected = null; render(); }, { "aria-pressed": String(c.id === child.id) }))) : "",
+      el("div", { class: "card teethcard" },
+        el("div", { class: "row" }, el("strong", { class: "grow" }, t("{n} of 20 teeth", { n: erupted.length })),
+          el("span", { class: "muted small" }, el("span", { class: "legend fill" }), ` ${t("Came through")}  `, el("span", { class: "legend" }), ` ${t("Coming")}`)),
+        toothChart(list.map((tt) => ({ ...tt, label: t(tt.label) })), states, selected, pick, { upper: t("Upper"), lower: t("Lower") }),
+        selected ? "" : el("p", { class: "muted small center" }, t("Tap a tooth to log it."))),
+      detail,
+      erupted.length ? el("div", { class: "card teethcard" }, el("strong", {}, t("Came through")),
+        ...erupted.map((tt) => {
+          const at = states.get(tt.key)!.at;
+          return el("button", { type: "button", class: "toothrow", onclick: () => pick(tt.key) },
+            sw(tt), el("span", { class: "grow" }, t(tt.label), el("small", {}, toothAge(at, child.birth_date) ?? "")), el("small", {}, dayText(at)));
+        })) : "");
+  };
+  render();
+  void sheet(t("Teeth"), () => [box], child.name);
 }
 
 function kickSheet() {

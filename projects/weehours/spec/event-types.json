@@ -178,7 +178,11 @@
       "icon": "face.smiling",
       "voice": "the baby is teething, sore gums",
       "questions": [],
-      "fields": []
+      "fields": [
+        {"key": "tooth", "kind": "choice", "label": "Tooth", "options": [{"key": "upper_right_second_molar", "label": "Upper right second molar"}, {"key": "upper_right_first_molar", "label": "Upper right first molar"}, {"key": "upper_right_canine", "label": "Upper right canine"}, {"key": "upper_right_lateral_incisor", "label": "Upper right lateral incisor"}, {"key": "upper_right_central_incisor", "label": "Upper right central incisor"}, {"key": "upper_left_central_incisor", "label": "Upper left central incisor"}, {"key": "upper_left_lateral_incisor", "label": "Upper left lateral incisor"}, {"key": "upper_left_canine", "label": "Upper left canine"}, {"key": "upper_left_first_molar", "label": "Upper left first molar"}, {"key": "upper_left_second_molar", "label": "Upper left second molar"}, {"key": "lower_right_second_molar", "label": "Lower right second molar"}, {"key": "lower_right_first_molar", "label": "Lower right first molar"}, {"key": "lower_right_canine", "label": "Lower right canine"}, {"key": "lower_right_lateral_incisor", "label": "Lower right lateral incisor"}, {"key": "lower_right_central_incisor", "label": "Lower right central incisor"}, {"key": "lower_left_central_incisor", "label": "Lower left central incisor"}, {"key": "lower_left_lateral_incisor", "label": "Lower left lateral incisor"}, {"key": "lower_left_canine", "label": "Lower left canine"}, {"key": "lower_left_first_molar", "label": "Lower left first molar"}, {"key": "lower_left_second_molar", "label": "Lower left second molar"}]},
+        {"key": "stage", "kind": "choice", "label": "Stage", "options": [{"key": "coming", "label": "Coming in"}, {"key": "erupted", "label": "Came through"}]},
+        {"key": "note", "kind": "text", "label": "Signs or notes"}
+      ]
     },
     {
       "id": "medication",

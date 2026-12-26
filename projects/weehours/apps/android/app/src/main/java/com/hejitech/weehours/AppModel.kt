@@ -652,13 +652,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun logCare(
         category: String,
         fields: Map<String, FieldValue> = emptyMap(),
-        babyId: UUID = primaryBaby.id
+        babyId: UUID = primaryBaby.id,
+        at: Date = Date()
     ) {
         val e = service.logCare(
             category = category,
             fields = fields,
             baby = babyId,
-            surface = Surface.PHONE
+            surface = Surface.PHONE,
+            at = at
         )
         voice.hapticConfirm()
         showToast("Logged ${service.describe(e)}", e)

@@ -39,7 +39,7 @@ struct CareTile: View {
     var body: some View {
         let tile = Tile(title: type.label, subtitle: subtitle, icon: type.icon ?? "circle.fill", color: Care.color(type: type))
         Group {
-            if type.id == "doctor_visit" {
+            if type.id == "doctor_visit" || type.id == "teething" {
                 Button { entering = true } label: { tile }
             } else if type.isTimed, !running.isEmpty {
                 // running: one tap stops it (for every child it was started for)
@@ -97,6 +97,8 @@ struct CareTile: View {
         .sheet(isPresented: $entering) {
             if type.id == "doctor_visit" {
                 DoctorVisitSheet().presentationDetents([.large])
+            } else if type.id == "teething" {
+                TeethingSheet().presentationDetents([.large])
             } else {
                 CareSheet(type: type).presentationDetents([.medium, .large])
             }
@@ -143,6 +145,12 @@ struct CareTile: View {
             }
         }
         let last = model.target.compactMap { model.logs[$0]?.effective.last { $0.type == type.id }?.occurredAt }.max()
+        if type.id == "teething" {
+            let teeth = Teeth.states(log.effective).values.filter { if case .erupted = $0 { return true } else { return false } }.count
+            if teeth > 0 {
+                return "\(teeth) \(teeth == 1 ? "tooth" : "teeth")" + (last.map { " · " + StatusSnapshot.duration(Date().timeIntervalSince($0)) + " ago" } ?? "")
+            }
+        }
         guard let last else { return "tap to log" }
         return StatusSnapshot.duration(Date().timeIntervalSince(last)) + " ago"
     }

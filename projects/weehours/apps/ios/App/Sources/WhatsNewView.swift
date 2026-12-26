@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.14"
+    static let currentVersion = "1.2.15"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.15",
+            date: "December 2026",
+            tagline: "A tooth chart for teething",
+            features: [
+                WhatsNewItem(
+                    icon: "mouth",
+                    tint: Theme.accent,
+                    title: "Track each tooth",
+                    description: "Tap Teething on Now for a chart of all 20 baby teeth. Tap a tooth to mark it coming in or came through, on the day it happened, with a note. The teeth that came through are listed with your child's age then, like 7m 12d (week 32). On iPhone, Android and the web.",
+                    kind: .feature
+                ),
+            ],
+            improvementsAndFixes: []
+        ),
         ReleaseHistoryItem(
             version: "1.2.14",
             date: "December 2026",

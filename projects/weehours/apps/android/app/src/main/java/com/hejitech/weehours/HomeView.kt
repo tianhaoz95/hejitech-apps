@@ -185,7 +185,10 @@ fun HomeView(model: AppModel) {
     if (showGrowthSheet) {
         GrowthSheet(model = model, onDismiss = { showGrowthSheet = false })
     }
-    showCareSheetCategory?.let { cat ->
+    showCareSheetCategory?.takeIf { it == "teething" }?.let {
+        TeethingSheet(model = model, onDismiss = { showCareSheetCategory = null })
+    }
+    showCareSheetCategory?.takeIf { it != "teething" }?.let { cat ->
         CareActivitySheet(
             model = model,
             initialCategory = cat,
