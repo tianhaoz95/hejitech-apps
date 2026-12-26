@@ -109,6 +109,7 @@ fun WeeHoursRoot(model: AppModel, previewWelcome: Boolean = false) {
     val showWhatsNew by model.showWhatsNew.collectAsState()
     val nightOverride by model.nightHudOverride.collectAsState()
     val thumbZone by model.thumbZone.collectAsState()
+    val barOrder by model.barOrder.collectAsState()
     val toast by model.toastMessage.collectAsState()
     val lastEvent by model.lastLoggedEvent.collectAsState()
 
@@ -178,38 +179,43 @@ fun WeeHoursRoot(model: AppModel, previewWelcome: Boolean = false) {
                 }
 
                 NavigationBar {
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.NOW,
-                        onClick = { model.selectTab(MainTab.NOW) },
-                        icon = { Icon(Icons.Default.Home, contentDescription = "Now") },
-                        label = { Text("Now") }
-                    )
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.TIMELINE,
-                        onClick = { model.selectTab(MainTab.TIMELINE) },
-                        icon = { Icon(Icons.Default.History, contentDescription = "Timeline") },
-                        label = { Text("Timeline") }
-                    )
-                    // The mic, in the middle of the bar instead of floating over Now's buttons: a filled
-                    // circle so it reads as an action, not a tab. It starts listening; the tab stays.
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = { model.startVoiceCapture() },
-                        icon = {
-                            Box(
-                                modifier = Modifier.size(width = 56.dp, height = 40.dp).clip(RoundedCornerShape(20.dp)).background(WeeColors.Amber),
-                                contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Default.Mic, contentDescription = "Speak a log entry", tint = Color.White) }
-                        },
-                        label = { Text("Speak") },
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent)
-                    )
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.SETTINGS,
-                        onClick = { model.selectTab(MainTab.SETTINGS) },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                        label = { Text("Settings") }
-                    )
+                    // in the order chosen under Settings → Bottom bar order
+                    barOrder.forEach { item ->
+                        when (item) {
+                            BarItem.NOW -> NavigationBarItem(
+                                selected = currentTab == MainTab.NOW,
+                                onClick = { model.selectTab(MainTab.NOW) },
+                                icon = { Icon(Icons.Default.Home, contentDescription = "Now") },
+                                label = { Text("Now") }
+                            )
+                            BarItem.TIMELINE -> NavigationBarItem(
+                                selected = currentTab == MainTab.TIMELINE,
+                                onClick = { model.selectTab(MainTab.TIMELINE) },
+                                icon = { Icon(Icons.Default.History, contentDescription = "Timeline") },
+                                label = { Text("Timeline") }
+                            )
+                            // The mic, in the bar instead of floating over Now's buttons: a filled pill
+                            // so it reads as an action, not a tab. It starts listening; the tab stays.
+                            BarItem.SPEAK -> NavigationBarItem(
+                                selected = false,
+                                onClick = { model.startVoiceCapture() },
+                                icon = {
+                                    Box(
+                                        modifier = Modifier.size(width = 56.dp, height = 40.dp).clip(RoundedCornerShape(20.dp)).background(WeeColors.Amber),
+                                        contentAlignment = Alignment.Center
+                                    ) { Icon(Icons.Default.Mic, contentDescription = "Speak a log entry", tint = Color.White) }
+                                },
+                                label = { Text("Speak") },
+                                colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent)
+                            )
+                            BarItem.SETTINGS -> NavigationBarItem(
+                                selected = currentTab == MainTab.SETTINGS,
+                                onClick = { model.selectTab(MainTab.SETTINGS) },
+                                icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
+                                label = { Text("Settings") }
+                            )
+                        }
+                    }
                 }
             }
         },

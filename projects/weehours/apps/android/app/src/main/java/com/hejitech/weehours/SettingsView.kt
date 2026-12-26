@@ -49,6 +49,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -460,6 +462,8 @@ fun SettingsView(model: AppModel) {
                         }
                         Switch(checked = thumbZone, onCheckedChange = { model.setThumbZone(it) })
                     }
+
+                    BarOrderEditor(model)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -964,6 +968,38 @@ fun WhatsNewSheet(onDismiss: () -> Unit) {
                 Text("Got It")
             }
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+/** Settings → Bottom bar order: move Now, Timeline, Speak and Settings into the order you want. */
+@Composable
+private fun BarOrderEditor(model: AppModel) {
+    val order by model.barOrder.collectAsState()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Bottom bar order", fontWeight = FontWeight.Medium)
+        Text("Put the buttons at the bottom of the screen in the order you want, Speak included. This phone only.",
+             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        order.forEachIndexed { i, item ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${i + 1}. ${item.label}", modifier = Modifier.weight(1f))
+                IconButton(enabled = i > 0, onClick = {
+                    model.setBarOrder(order.toMutableList().also { it.add(i - 1, it.removeAt(i)) })
+                }) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move ${item.label} left") }
+                IconButton(enabled = i < order.size - 1, onClick = {
+                    model.setBarOrder(order.toMutableList().also { it.add(i + 1, it.removeAt(i)) })
+                }) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move ${item.label} right") }
+            }
+        }
+        if (order != BarItem.standard) {
+            TextButton(onClick = { model.setBarOrder(BarItem.standard) }) { Text("Reset to the standard order") }
         }
     }
 }

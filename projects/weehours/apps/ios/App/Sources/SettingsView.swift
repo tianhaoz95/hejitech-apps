@@ -182,6 +182,8 @@ struct SettingsView: View {
                         ForEach(ThumbDock.allCases) { Text($0.title).tag($0) }
                     }
                     .accessibilityIdentifier("thumbDock")
+                    NavigationLink { TabOrderView() } label: { Text("Tab bar order") }
+                        .accessibilityIdentifier("settings-tabOrder")
                 } header: { Text("Night & one-handed") } footer: {
                     Text("The night screen is true black with big amber or red buttons, so it won't light up the nursery. It comes up by itself (always, or between the hours you set), and Night screen in the ⋯ menu at the top of Now opens it any time. Swipe down on it for the full app. The one-handed dock adds a mic on Now near your thumb: press and hold it and feed, diaper and sleep fan out around it within reach of your thumb, and you slide onto one and let go to log it. A tap still listens. Both are for this iPhone only.")
                 }

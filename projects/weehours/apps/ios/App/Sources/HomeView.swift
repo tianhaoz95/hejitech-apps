@@ -5,6 +5,10 @@ import SwiftUI
 struct MainView: View {
     @EnvironmentObject var model: AppModel
     @AppStorage(ThumbDock.key) private var dock = ThumbDock.off
+    @AppStorage(TabOrder.key) private var tabOrder = ""
+    /// The order the tab bar is drawn in. SwiftUI keeps stale icons when tabs are reordered in place,
+    /// so a new order rebuilds the bar (.id) once you leave Settings → Tab bar, not while you drag.
+    @State private var shownOrder: String?
     @AppStorage(NightMode.key) private var nightMode = NightMode.off
     @AppStorage(NightMode.fromKey) private var nightFrom = NightMode.defaultFrom
     @AppStorage(NightMode.toKey) private var nightTo = NightMode.defaultTo
@@ -17,7 +21,18 @@ struct MainView: View {
     private var nightOn: Bool { NightMode.isActive(nightMode, from: nightFrom, to: nightTo, now: clock) }
     private var showingHUD: Bool { nightMode != .off && (model.nightOpened || (nightOn && !model.nightDismissed)) }
 
-    static let speak = "speak"
+    static let speak = BarItem.speak.rawValue
+
+    /// What each item of the tab bar shows. Speak never shows anything: picking it starts listening
+    /// and leaves you where you were (tabSelection).
+    @ViewBuilder private func tabContent(_ item: BarItem) -> some View {
+        switch item {
+        case .home: HomeView().fabClearance(dock != .off)
+        case .timeline: TimelineView()
+        case .speak: Color.clear
+        case .settings: SettingsView()
+        }
+    }
 
     /// The tab bar's selection, except that the mic item starts listening instead of being selected.
     private var tabSelection: Binding<String> {
@@ -28,9 +43,10 @@ struct MainView: View {
 
     var body: some View {
         TabView(selection: tabSelection) {
-            Tab("Now", systemImage: "moon.stars.fill", value: "home") { HomeView().fabClearance(dock != .off) }
-            Tab("Timeline", systemImage: "list.bullet.rectangle", value: "timeline") { TimelineView() }
-            Tab("Settings", systemImage: "gearshape.fill", value: "settings") { SettingsView() }
+            // in the order chosen under Settings → Tab bar (this iPhone only)
+            ForEach(TabOrder.decode(shownOrder ?? tabOrder)) { item in
+                Tab(item.title, systemImage: item.icon, value: item.rawValue) { tabContent(item) }
+            }
             if ["paywall", "agents", "watch", "glasses", "acknowledgements"].contains(model.screen) {
                 Tab("More", systemImage: "ellipsis", value: model.screen) {
                     NavigationStack {
@@ -44,13 +60,12 @@ struct MainView: View {
                     }
                 }
             }
-            // The mic lives in the tab bar, its last item (the search role keeps it at the end). It never
-            // becomes the selected tab: picking it starts listening and leaves you where you were
-            // (tabSelection).
-            Tab(value: Self.speak, role: .search) { Color.clear } label: { Label("Speak", systemImage: "mic.fill") }
-                .accessibilityIdentifier("voiceButton")
         }
+        .id(shownOrder ?? tabOrder)
         .tint(Theme.accent)
+        .onAppear { shownOrder = tabOrder }
+        .onReceive(NotificationCenter.default.publisher(for: TabOrder.changed)) { _ in shownOrder = tabOrder }
+        .onChange(of: model.screen) { if shownOrder != tabOrder { shownOrder = tabOrder } }
         .sheet(item: $model.reviewing) { capture in
             ReviewSheet(capture: capture).presentationDetents([.medium, .large])
         }
@@ -1020,5 +1035,62 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// The tab bar's items. Speak is an action, not a screen: it starts listening.
+enum BarItem: String, CaseIterable, Identifiable {
+    case home, timeline, speak, settings
+    var id: String { rawValue }
+    var title: String { [.home: "Now", .timeline: "Timeline", .speak: "Speak", .settings: "Settings"][self]! }
+    var icon: String { [.home: "moon.stars.fill", .timeline: "list.bullet.rectangle", .speak: "mic.fill", .settings: "gearshape.fill"][self]! }
+}
+
+/// The tab bar's order, chosen per phone under Settings → Tab bar: "home,timeline,speak,settings".
+enum TabOrder {
+    static let key = "tabOrder"
+    /// Posted when Settings → Tab bar closes, so the bar is redrawn in the new order.
+    static let changed = Notification.Name("weehours.tabOrderChanged")
+    static let standard: [BarItem] = [.home, .timeline, .settings, .speak]
+
+    /// The saved order, keeping every item once: unknown names are dropped and missing ones added at the end.
+    static func decode(_ saved: String) -> [BarItem] {
+        var items: [BarItem] = []
+        for name in saved.split(separator: ",") {
+            if let item = BarItem(rawValue: String(name)), !items.contains(item) { items.append(item) }
+        }
+        return items.isEmpty ? standard : items + standard.filter { !items.contains($0) }
+    }
+
+    static func encode(_ items: [BarItem]) -> String { items == standard ? "" : items.map(\.rawValue).joined(separator: ",") }
+}
+
+/// Settings → Tab bar: drag the items into the order you want.
+struct TabOrderView: View {
+    @AppStorage(TabOrder.key) private var tabOrder = ""
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(TabOrder.decode(tabOrder)) { item in
+                    Label(item.title, systemImage: item.icon)
+                        .accessibilityIdentifier("tabOrder-\(item.rawValue)")
+                }
+                .onMove { from, to in
+                    var items = TabOrder.decode(tabOrder)
+                    items.move(fromOffsets: from, toOffset: to)
+                    tabOrder = TabOrder.encode(items)
+                }
+            } footer: {
+                Text("Drag to put the buttons at the bottom of the screen in the order you want, Speak included. This iPhone only.")
+            }
+            if !tabOrder.isEmpty {
+                Section { Button("Reset to the standard order") { tabOrder = "" } }
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .onDisappear { NotificationCenter.default.post(name: TabOrder.changed, object: nil) }
+        .navigationTitle("Tab bar")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

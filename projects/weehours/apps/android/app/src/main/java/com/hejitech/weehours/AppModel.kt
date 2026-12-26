@@ -66,6 +66,23 @@ enum class AppPhase {
     ONBOARDING
 }
 
+/** The bottom bar's items; Speak is an action (it starts listening), the rest are tabs. */
+enum class BarItem(val key: String, val label: String) {
+    NOW("now", "Now"), TIMELINE("timeline", "Timeline"), SPEAK("speak", "Speak"), SETTINGS("settings", "Settings");
+
+    companion object {
+        val standard = listOf(NOW, TIMELINE, SPEAK, SETTINGS)
+
+        /** The saved order, keeping every item once: unknown names dropped, missing ones added at the end. */
+        fun decode(saved: String?): List<BarItem> {
+            val items = saved.orEmpty().split(",").mapNotNull { k -> entries.firstOrNull { it.key == k } }.distinct()
+            return if (items.isEmpty()) standard else items + standard.filter { it !in items }
+        }
+
+        fun encode(items: List<BarItem>): String = if (items == standard) "" else items.joinToString(",") { it.key }
+    }
+}
+
 enum class MainTab {
     NOW,
     TIMELINE,
@@ -113,6 +130,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private val _nightHudOverride = MutableStateFlow<Boolean?>(null)
     val nightHudOverride: StateFlow<Boolean?> = _nightHudOverride.asStateFlow()
+
+    // The bottom bar's order, chosen under Settings (this phone only).
+    private val _barOrder = MutableStateFlow(BarItem.decode(prefs.getString("bar_order", "")))
+    val barOrder: StateFlow<List<BarItem>> = _barOrder.asStateFlow()
+
+    fun setBarOrder(items: List<BarItem>) {
+        prefs.edit().putString("bar_order", BarItem.encode(items)).apply()
+        _barOrder.value = BarItem.decode(BarItem.encode(items))
+    }
 
     private val _thumbZone = MutableStateFlow(prefs.getBoolean("thumb_zone", false))
     val thumbZone: StateFlow<Boolean> = _thumbZone.asStateFlow()

@@ -58,6 +58,13 @@ struct WhatsNewView: View {
                     description: "The mic no longer floats over Now's buttons: tap Speak in the tab bar, on any screen, and say what happened. You stay on the screen you were on. With the one-handed dock on, its mic is still on Now.",
                     kind: .improvement
                 ),
+                WhatsNewItem(
+                    icon: "arrow.up.arrow.down",
+                    tint: Theme.accent,
+                    title: "Your own tab bar order",
+                    description: "Settings → Tab bar order on iPhone (Bottom bar order on Android) puts Now, Timeline, Speak and Settings in the order you want, for example Speak first, under your thumb.",
+                    kind: .improvement
+                ),
             ]
         ),
         ReleaseHistoryItem(
