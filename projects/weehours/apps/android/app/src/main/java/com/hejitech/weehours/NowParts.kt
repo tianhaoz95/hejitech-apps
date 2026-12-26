@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.PanoramaFishEye
+import androidx.compose.material.icons.filled.PersonAddAlt1
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.WaterDrop
@@ -127,6 +128,7 @@ fun NowHeader(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            DutyButtons(model)
             IconButton(onClick = onCustomize) {
                 Icon(Icons.Default.DashboardCustomize, contentDescription = "Arrange Now", tint = TileColors.Accent)
             }
@@ -169,120 +171,61 @@ fun NowHeader(
 }
 
 /**
- * The status card. One child: today's status line and who's on duty. Several: a card per child
- * (tap one to log for it), then who's on duty. Same as the iPhone app.
+ * The status card: the child (or children) picked in the title's switcher, one line each. Who's on
+ * duty and the shift note are icons at the top (DutyButtons). Same as the iPhone app and the web.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun NowStatus(model: AppModel) {
     val revision by model.revision.collectAsState()
     val now by model.nowTick.collectAsState()
     val selected by model.selectedBabyIds.collectAsState()
-    val babies = remember(revision) { model.activeBabies }
-    if (babies.size <= 1) {
-        val b = babies.firstOrNull() ?: model.primaryBaby
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(model.statusLine(b.id, now), style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp), fontWeight = FontWeight.SemiBold)
-            DutyRow(model)
-        }
-    } else {
-        // Several children: the status of the ones being logged for (the switcher is beside the
-        // title; these cards don't switch, so there's one switcher, as on the web).
-        val shown = remember(revision, selected) { model.shownBabies }
-        if (shown.size == 1) {
-            val b = shown[0]
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(model.statusLine(b.id, now), style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp), fontWeight = FontWeight.SemiBold)
-                DutyRow(model)
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                shown.chunked(2).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { b -> ChildCard(model, b, model.statusLine(b.id, now), modifier = Modifier.weight(1f)) }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-                Box(Modifier.padding(horizontal = 4.dp)) { DutyRow(model) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChildCard(model: AppModel, baby: Baby, line: String, modifier: Modifier) {
-    val color = WeeColors.childColor(baby.color)
-    val parts = line.split(" · ")
+    val shown = remember(revision, selected) { model.shownBabies.ifEmpty { listOf(model.primaryBaby) } }
     Column(
-        modifier = modifier
-            .defaultMinSize(minHeight = 96.dp)
+        modifier = Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(9.dp).clip(CircleShape).background(color))
-            Text(baby.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-        Text(parts.first(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2)
-        if (parts.size > 1) {
-            Text(parts.drop(1).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        if (shown.size == 1) {
+            Text(model.statusLine(shown[0].id, now), style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp), fontWeight = FontWeight.SemiBold)
+        } else {
+            shown.forEach { b ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(WeeColors.childColor(b.color)))
+                    Text(b.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(model.statusLine(b.id, now), style = MaterialTheme.typography.bodyMedium,
+                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
 
-/** Who is on duty, a note for the next shift, and "I've got it" / "Hand off". */
+/** Now's top buttons: a note for the next shift, and duty ("I've got it" in one tap, "Hand off" when it's you). */
 @Composable
-fun DutyRow(model: AppModel) {
+fun DutyButtons(model: AppModel) {
     val revision by model.revision.collectAsState()
     val duty = remember(revision) { model.derived(null).duty }
     val onDuty = duty?.caregiver
+    val mine = onDuty != null && onDuty == model.me
     var editingNote by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(if (onDuty == null) Icons.Default.Groups else Icons.Default.HowToReg, contentDescription = null,
-             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-        Text(
-            if (onDuty == null) "Nobody on duty · reminders go to everyone" else "${model.household.caregiverName(onDuty)} is on duty",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
+    IconButton(onClick = { editingNote = true }) {
+        Icon(Icons.Default.EditNote, contentDescription = "Leave a note for the next shift", tint = TileColors.Accent)
+    }
+    IconButton(onClick = { model.toggleDuty(if (mine) null else model.me) }) {
+        Icon(
+            when { mine -> Icons.Default.HowToReg; onDuty == null -> Icons.Default.PersonAddAlt1; else -> Icons.Default.Groups },
+            contentDescription = when {
+                mine -> "You're on duty. Hand off"
+                onDuty == null -> "Nobody on duty. I've got it"
+                else -> "${model.household.caregiverName(onDuty)} is on duty. I've got it"
+            },
+            tint = if (mine) TileColors.Accent else MaterialTheme.colorScheme.onSurface
         )
-        SmallPill(onClick = { editingNote = true }) {
-            Icon(Icons.Default.EditNote, contentDescription = "Leave a note for the next shift", tint = TileColors.Accent, modifier = Modifier.size(18.dp))
-        }
-        SmallPill(onClick = { model.toggleDuty(if (onDuty == model.me) null else model.me) }) {
-            Text(if (onDuty == model.me) "Hand off" else "I've got it", style = MaterialTheme.typography.labelLarge, color = TileColors.Accent)
-        }
     }
     if (editingNote) ShiftNoteDialog(model) { editingNote = false }
-}
-
-@Composable
-private fun SmallPill(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(TileColors.Accent.copy(alpha = 0.15f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
-    ) { content() }
 }
 
 @Composable

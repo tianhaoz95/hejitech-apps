@@ -231,7 +231,30 @@ function childPicker(s: State) {
   ]);
 }
 
+/** Now's top buttons: a note for the next shift, and who is on duty ("I've got it" as one tap). */
+function headActions(s: State) {
+  if (s.tab !== "now") return null;
+  const dAll = derive(s.events);
+  const onDuty = dAll.duty?.caregiver ?? null;
+  const mine = onDuty === s.me;
+  const dutyLabel = mine ? t("You're on duty since {time}", { time: timeText(new Date(dAll.duty!.since).toISOString()) })
+    : onDuty ? t("{name} is on duty", { name: nameOf(s, onDuty)! }) : t("Nobody on duty");
+  return el("div", { class: "headacts" },
+    el("button", { type: "button", class: "iconbtn", title: t("Shift note"), "aria-label": t("Leave shift note"), onclick: () => shiftSheet(s, dAll) }, icon("pencil")),
+    el("button", {
+      type: "button", class: `iconbtn duty${mine ? " on" : onDuty ? " other" : ""}`, title: dutyLabel,
+      "aria-label": mine ? `${dutyLabel} · ${t("Hand over")}` : `${dutyLabel} · ${t("I've got it")}`, "aria-pressed": String(mine),
+      onclick: () => (mine ? shiftSheet(s, dAll) : void write([duty(s.w, s.h, s.me)], t("You're on duty"))),
+    }, icon(mine ? "check" : "people")));
+}
+
 function appHead(s: State) {
+  const acts = headActions(s);
+  const head = appHeadRow(s);
+  return acts ? el("div", { class: "headwrap" }, acts, head) : head;
+}
+
+function appHeadRow(s: State) {
   const list = kids(s);
   const many = list.length > 1;
   const child = primary(s);
@@ -527,17 +550,11 @@ function statusCard(s: State, dAll: Derived) {
     : targets(s).map((c) => el("div", { class: "status-line", "data-child": c.id },
       many ? el("span", { class: "who" }, `${c.name} `) : null,
       el("span", {}, statusText(status(derive(s.events, c.id)), Date.now()))));
-  const dutyText = onDuty === s.me ? t("You're on duty since {time}", { time: timeText(new Date(dAll.duty!.since).toISOString()) })
-    : onDuty ? t("{name} is on duty", { name: nameOf(s, onDuty)! }) : t("Nobody on duty");
+  void onDuty;
   const note = latestShiftNote(dAll);
+  // Duty and the note are icons at the top (headActions), to leave this card the children's status.
   return el("div", { class: "statuscard" },
     ...lines,
-    el("div", { class: "dutyrow" },
-      icon("people"),
-      el("button", { type: "button", class: "dutytext", onclick: () => shiftSheet(s, dAll) }, dutyText),
-      onDuty !== s.me
-        ? el("button", { type: "button", class: "gotit", onclick: () => void write([duty(s.w, s.h, s.me)], t("You're on duty")) }, t("I've got it"))
-        : el("button", { type: "button", class: "gotit", onclick: () => shiftSheet(s, dAll) }, t("Hand over"))),
     note ? el("button", { type: "button", class: "shiftnote", onclick: () => shiftSheet(s, dAll) },
       el("span", { class: "muted small" }, `${t("Shift note")} · ${nameOf(s, note.logged_by)} · ${timeText(note.occurred_at)}`),
       el("span", {}, String(note.fields.transcript ?? ""))) : null);

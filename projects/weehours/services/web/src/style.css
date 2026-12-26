@@ -569,3 +569,8 @@ button.rh-m:hover, button.rh-m:focus-visible { filter: brightness(1.15); outline
 .dv-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dv-row.first { border-top: 2px solid color-mix(in srgb, var(--fg) 14%, transparent); }
 .dv-row.first .dv-date small { color: var(--accent); font-weight: 650; }
+
+/* Now's top buttons: the shift note and duty, as icons (the duty row under the status is gone) */
+.headacts { display: flex; justify-content: flex-end; gap: 8px; margin: 2px 0 -4px; }
+.headacts .iconbtn.duty.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: color-mix(in srgb, var(--accent) 75%, var(--fg)); }
+.headacts .iconbtn.duty.other { color: var(--accent); }

@@ -107,6 +107,9 @@ struct HomeView: View {
                             .accessibilityIdentifier("arrangeReset")
                     }
                 }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !arranging { DutyButtons() }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     if arranging {
                         Button("Done") { withAnimation(.snappy) { arranging = false } }
@@ -164,8 +167,8 @@ struct HomeView: View {
         case .shiftNote:
             if let note = model.shiftNote { ShiftNoteCard(note: note, now: now) }
         case .status:
-            // one shown child: today's single status card; several: the Log-for panel
-            if model.shown.count > 1 { ChildrenPanel(now: now) } else { StatusCard(now: now) }
+            // the status of the child(ren) picked in the title's switcher: no second switcher here
+            StatusCard(now: now)
         case .photos:
             OngoingPhotosCard(now: now)
         case .partner:
@@ -203,20 +206,20 @@ struct HomeView: View {
 
     /// The shown children's names; folded, the ones being logged for. Four or more: the household.
     private var title: String {
-        let babies = model.shown.count > 1 && model.collapsed ? model.targetBabies : model.shown
+        let babies = model.shown.count > 1 ? model.targetBabies : model.shown
         return babies.count > 3 ? model.household.name : Household.names(babies)
     }
 
     /// The age shown next to the title, when every child in it shares a birthday (one child, twins).
     private var birth: Date? {
-        let babies = model.shown.count > 1 && model.collapsed ? model.targetBabies : model.shown
+        let babies = model.shown.count > 1 ? model.targetBabies : model.shown
         let days = Set(babies.compactMap { $0.birthDate.map { Calendar.current.startOfDay(for: $0) } })
         return days.count == 1 && babies.allSatisfy { $0.birthDate != nil } ? days.first : nil
     }
 
     /// How far along, when the title is one child not born yet ("28w 3d").
     private var weeks: String? {
-        let babies = model.shown.count > 1 && model.collapsed ? model.targetBabies : model.shown
+        let babies = model.shown.count > 1 ? model.targetBabies : model.shown
         guard babies.count == 1, let g = babies[0].gestation() else { return nil }
         return "\(g.weeks)w \(g.days)d"
     }
@@ -232,12 +235,25 @@ struct StatusCard: View {
     let now: Date
 
     var body: some View {
+        let picked = model.shown.count > 1 ? model.targetBabies : []
         VStack(alignment: .leading, spacing: 10) {
-            Text(model.status?.line(now: now, expecting: model.shown.first?.isExpected ?? false) ?? "…")
-                .font(.title3.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("statusLine")
-            DutyRow()
+            if picked.count > 1 {
+                ForEach(picked) { b in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Circle().fill(Theme.color(for: b, in: model.household)).frame(width: 9, height: 9)
+                        Text(b.name).font(.subheadline.weight(.semibold))
+                        Text(model.statuses[b.id]?.line(now: now, expecting: b.isExpected) ?? "…")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else {
+                let one = picked.first ?? model.shown.first
+                Text((one.flatMap { model.statuses[$0.id] } ?? model.status)?.line(now: now, expecting: one?.isExpected ?? false) ?? "…")
+                    .font(.title3.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("statusLine")
+            }
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -245,37 +261,30 @@ struct StatusCard: View {
     }
 }
 
-/// Who is on duty (household-wide, for every child), the hand-off button and an optional note for
-/// the next shift.
-struct DutyRow: View {
+/// Now's top buttons: a note for the next shift, the shift summary when there is one, and duty
+/// (household-wide, for every child): "I've got it" in one tap, "Hand off" when it's you.
+struct DutyButtons: View {
     @EnvironmentObject var model: AppModel
     @State private var showingNote = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            let onDuty = model.log.duty?.caregiver
-            Image(systemName: onDuty == nil ? "person.2" : "person.fill.checkmark")
-            Text(onDuty == nil ? "Nobody on duty · reminders go to everyone" : "\(model.household.caregiverName(onDuty)) is on duty")
-            Spacer()
-            Button { showingNote = true } label: { Image(systemName: "square.and.pencil") }
-                .buttonStyle(.bordered).controlSize(.small)
-                .accessibilityLabel("Leave a note for the next shift")
-                .accessibilityIdentifier("shiftNoteButton")
-            if model.log.shiftSummary(household: model.household, includeCurrent: true) != nil {
-                Button {
-                    withAnimation(.snappy) { model.showingShiftDigest.toggle() }
-                } label: {
-                    Image(systemName: "list.clipboard")
-                }
-                .buttonStyle(.bordered).controlSize(.small)
+        let onDuty = model.log.duty?.caregiver
+        let mine = onDuty != nil && onDuty == model.me
+        Button { showingNote = true } label: { Image(systemName: "square.and.pencil") }
+            .accessibilityLabel("Leave a note for the next shift")
+            .accessibilityIdentifier("shiftNoteButton")
+            .sheet(isPresented: $showingNote) { ShiftNoteSheet().presentationDetents([.medium]) }
+        if model.log.shiftSummary(household: model.household, includeCurrent: true) != nil {
+            Button { withAnimation(.snappy) { model.showingShiftDigest.toggle() } } label: { Image(systemName: "list.clipboard") }
                 .accessibilityLabel("Shift summary")
-            }
-            Button(onDuty == model.me ? "Hand off" : "I've got it") { model.setOnDuty(onDuty != model.me) }
-                .buttonStyle(.bordered).controlSize(.small)
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .sheet(isPresented: $showingNote) { ShiftNoteSheet().presentationDetents([.medium]) }
+        Button { model.setOnDuty(!mine) } label: {
+            Image(systemName: mine ? "person.fill.checkmark" : onDuty == nil ? "person.badge.plus" : "person.2.fill")
+                .foregroundStyle(mine ? Theme.accent : .primary)
+        }
+        .accessibilityLabel(mine ? "You're on duty. Hand off"
+            : onDuty == nil ? "Nobody on duty. I've got it" : "\(model.household.caregiverName(onDuty)) is on duty. I've got it")
+        .accessibilityIdentifier("dutyButton")
     }
 }
 
@@ -496,84 +505,6 @@ struct PumpSheet: View {
 
 /// Every shown child's status side by side, and "Log for" choosing who the buttons below log
 /// for. Folds to one line for a long stretch with one child.
-struct ChildrenPanel: View {
-    @EnvironmentObject var model: AppModel
-    let now: Date
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
-
-    var body: some View {
-        if model.collapsed {
-            Button { withAnimation(.snappy) { model.collapsed = false } } label: { folded }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("logForFolded")
-        } else {
-            VStack(alignment: .leading, spacing: 12) {
-                LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(model.shown) { b in
-                        ChildCard(baby: b, status: model.statuses[b.id], selected: model.target.contains(b.id), now: now)
-                            .onTapGesture { withAnimation(.snappy) { model.setTarget([b.id]) } }
-                    }
-                }
-                DutyRow().padding(.horizontal, 4)
-                // The switcher is in the title row (TitleWithSwitcher), as in the web app's header.
-            }
-        }
-    }
-
-    private var folded: some View {
-        let targets = model.targetBabies
-        let line = targets.count == 1
-            ? model.statuses[targets[0].id]?.line(now: now, expecting: targets[0].isExpected) ?? ""
-            : targets.map { "\($0.name): \(model.statuses[$0.id]?.line(now: now, expecting: $0.isExpected).components(separatedBy: " · ").first ?? "")" }.joined(separator: " · ")
-        return HStack(spacing: 12) {
-            HStack(spacing: -4) {
-                ForEach(targets) { b in Circle().fill(Theme.color(for: b, in: model.household)).frame(width: 14, height: 14).overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2)) }
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Logging for \(Household.names(targets))").font(.subheadline.weight(.semibold))
-                Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer()
-            Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
-    }
-}
-
-struct ChildCard: View {
-    @EnvironmentObject var model: AppModel
-    let baby: Baby
-    let status: StatusSnapshot?
-    let selected: Bool
-    let now: Date
-
-    var body: some View {
-        let color = Theme.color(for: baby, in: model.household)
-        let parts = (status?.line(now: now, expecting: baby.isExpected) ?? "…").components(separatedBy: " · ")
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Circle().fill(color).frame(width: 9, height: 9)
-                Text(baby.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            Text(parts[0]).font(.headline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            if parts.count > 1 {
-                Text(parts.dropFirst().joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
-        .background(selected ? color.opacity(0.14) : Theme.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(selected ? color : .clear, lineWidth: 2))
-        .contentShape(RoundedRectangle(cornerRadius: 18))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("child-\(baby.name)")
-    }
-}
-
 /// "Log for  Mia | Leo | Both": any number of children, plus everyone at once.
 struct LogForBar: View {
     @EnvironmentObject var model: AppModel
@@ -597,12 +528,6 @@ struct LogForBar: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) { chips }
             }
-            Button { withAnimation(.snappy) { model.collapsed.toggle() } } label: {
-                Image(systemName: model.collapsed ? "chevron.down" : "chevron.up").font(.footnote.weight(.semibold)).frame(width: inTitle ? 26 : 32, height: 32)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .accessibilityLabel(model.collapsed ? "Unfold" : "Fold")
         }
         .padding(4)
         .background(Theme.card, in: Capsule())

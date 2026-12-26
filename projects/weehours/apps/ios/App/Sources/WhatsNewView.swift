@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.11"
+    static let currentVersion = "1.2.12"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,28 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.12",
+            date: "December 2026",
+            tagline: "Duty and the shift note move to the top of Now",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "person.badge.plus",
+                    tint: Theme.accent,
+                    title: "I've got it, one tap at the top",
+                    description: "Duty and the note for the next shift are icons beside Arrange at the top of Now, on iPhone, Android and the web. Tap the person icon to go on duty; tap it again to hand off.",
+                    kind: .improvement
+                ),
+                WhatsNewItem(
+                    icon: "person.2",
+                    tint: Theme.accent,
+                    title: "One child switcher",
+                    description: "With more than one child, Now shows one status card for the children you picked beside the title, instead of a second row of cards that also switched children.",
+                    kind: .improvement
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.11",
             date: "December 2026",
