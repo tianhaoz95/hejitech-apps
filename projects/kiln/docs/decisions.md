@@ -1739,3 +1739,16 @@ phone) and phase 2 (an AOSP build) autonomously.*
       (`getvar product`, `unlocked`) and must match the file's device. Writing the image is left for the first
       release, so it's tested against a real build. Nothing is uploaded.
     - The site says plainly that there's no Pixel release yet and where Origami runs today.
+
+152. **The site's paper moves: folds driven by scrolling, cards that unfold, page turns, a boat that sails.**
+    - **Why.** The owner wants folding paper to carry the site's motion, so every animation is something paper
+      does: fold, unfold, turn, float.
+    - **What.** The hero's loop ends with the boat sailing off on a dashed wave and a fresh sheet sliding in, and
+      the sheet tilts toward the pointer. "Install in five folds" is a pinned section where scrolling folds one
+      large sheet (`Fold.mount(svg, { mode: "manual" }).at(p)`, p from 0 to 6) and lights each step in turn.
+      Feature cards and table rows unfold from their top edge as they come into view, and headings draw a
+      dashed crease. Moving between pages turns the page (cross-document view transitions, Chrome and Edge),
+      as do the installer's steps and the light/dark switch. A small boat sails along a dashed sea above the
+      footer as you scroll down the page.
+    - With `prefers-reduced-motion` all of it stays still: the folds show their finished state and the pinned
+      section becomes an ordinary list. Animation loops run only while their drawing is on screen.

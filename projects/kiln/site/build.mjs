@@ -10,6 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const REPO = "https://github.com/tianhaoz95/hejitech-apps";
 const RELEASES = `${REPO}/releases?q=kiln-v&expanded=true`;
 
+const boatInner = `<path fill="var(--boat-sail)" stroke="#C9503B" stroke-width="1.6" stroke-linejoin="round" d="M54,23 L54,62.5 L36.9,62.5 Z"/><path fill="#E8735A" d="M54,23 L71.1,62.5 L54,62.5 Z"/><path fill="#C9503B" d="M19.8,62.5 L54,62.5 L54,82.2 L35,82.2 Z"/><path fill="#E8735A" d="M54,62.5 L88.2,62.5 L73,82.2 L54,82.2 Z"/>`;
 const boat = `<svg viewBox="14 18 80 70" aria-hidden="true"><path fill="var(--boat-sail)" stroke="#C9503B" stroke-width="1.6" stroke-linejoin="round" d="M54,23 L54,62.5 L36.9,62.5 Z"/><path fill="#E8735A" d="M54,23 L71.1,62.5 L54,62.5 Z"/><path fill="#C9503B" d="M19.8,62.5 L54,62.5 L54,82.2 L35,82.2 Z"/><path fill="#E8735A" d="M54,62.5 L88.2,62.5 L73,82.2 L54,82.2 Z"/></svg>`;
 const arrow = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
 const moon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
@@ -174,7 +175,8 @@ function page({ title, desc, depth, active, body, script = "" }) {
 <nav><a class="${active === "docs" ? "on" : ""}" href="${up}docs/index.html">Docs</a><a class="hide-s ${active === "install" ? "on" : ""}" href="${up}install/index.html">Install</a><a class="hide-s" href="${RELEASES}">Releases</a><a class="hide-s" href="${REPO}/tree/main/projects/kiln">GitHub</a>
 <button class="theme" title="Light or dark" aria-label="Light or dark">${moon}</button><a class="btn go" href="${up}install/index.html">Install</a></nav></div></header>
 <div class="note"><div class="wrap"><b>Early.</b> There's no Pixel release yet: Origami runs as a test image on a tablet and as an app on Android phones, in testing. The installer is ready for the first release.</div></div>
-${body}
+<div class="page">${body}</div>
+<div class="sea" aria-hidden="true"><svg viewBox="0 0 1200 40" preserveAspectRatio="none"><path class="wave" d="M0 26 ${Array.from({ length: 40 }, () => "q 15 -6 30 0").join(" ")}"/></svg><svg class="sea-boat" viewBox="14 18 80 70">${boatInner}</svg></div>
 <footer class="foot"><div class="wrap"><span>Origami, by HEJI · <span class="mono">Fig. ${depth ? "2" : "1"}</span></span><nav><a href="${up}docs/index.html">Docs</a><a href="${up}install/index.html">Install</a><a href="${RELEASES}">Releases</a><a href="${REPO}/tree/main/projects/kiln">GitHub</a></nav></div></footer>
 <script src="${up}js/fold.js"></script><script src="${up}js/site.js"></script>${script}
 </body></html>
@@ -194,9 +196,12 @@ const landing = page({
   <div class="stage"><svg class="fold-art" id="hero-fold" role="img" aria-label="A sheet of paper folding into Origami's paper boat"></svg>
     <div class="fig"><b id="fold-n">Fold 1</b><span id="fold-say">Fold the sheet in half, bottom edge to top.</span></div><div class="dots" id="fold-dots"><i></i><i></i><i></i><i></i><i></i></div></div>
 </div></section>
-<section class="sec"><div class="wrap"><h2>Install in five folds</h2><p class="sub">From a Pixel and a browser to Origami, in about fifteen minutes. Point at a fold to see it.</p>
-  <div class="folds">${STEPS.map(([h, d], i) => `<div><svg class="fold-art step" data-step="${i}"></svg><span class="mono">0${i + 1}</span><b>${h}</b><small>${d}</small></div>`).join("")}</div></div></section>
-<section class="sec"><div class="wrap"><h2>What it does</h2><p class="sub">One conversation instead of a grid of apps.</p>
+<section class="story" id="story"><div class="story-pin"><div class="wrap">
+  <div class="story-head"><h2 class="crease-in">Install in five folds</h2><p class="sub">From a Pixel and a browser to Origami, in about fifteen minutes. Scroll to fold.</p></div>
+  <div class="story-body"><div class="story-art"><svg class="fold-art" id="story-fold" aria-hidden="true"></svg><div class="story-meter"><i id="story-bar"></i></div></div>
+  <ol class="story-steps">${STEPS.map(([h, d], i) => `<li data-i="${i}"><span class="mono">0${i + 1}</span><div><b>${h}</b><small>${d}</small></div></li>`).join("")}</ol></div>
+</div></div></section>
+<section class="sec"><div class="wrap"><h2 class="crease-in">What it does</h2><p class="sub">One conversation instead of a grid of apps.</p>
   <div class="feats">${[
     ["Ask, don't hunt", "Speak or type. Quick things run on a model inside the phone, offline; bigger jobs go to the model you choose."],
     ["Made for you, on the spot", "A tea timer, a habit tracker, a shopping list: the agent writes a small plugin, tests it off screen, and puts it on Home."],
@@ -204,12 +209,12 @@ const landing = page({
     ["Your services, by MCP", "Connect the services you use as MCP connectors. Where there's no connector yet, the agent uses a browser you can take over."],
     ["Calls, texts, alarms, calendar", "The phone's own things are built in and work without a model, emergency calls included."],
     ["No Google, no account", "No Google services and no sign-up. Bring a DeepSeek key or your own model server; the on-phone model needs neither."],
-  ].map(([h, d], i) => `<div><span class="mono">0${i + 1}</span><b>${h}</b><p>${d}</p></div>`).join("")}</div></div></section>
-<section class="sec"><div class="wrap"><h2>Where it runs today</h2><p class="sub">Origami is early. This is the honest list.</p>
+  ].map(([h, d], i) => `<div class="unfold" style="--i:${i % 3}"><span class="mono">0${i + 1}</span><b>${h}</b><p>${d}</p></div>`).join("")}</div></div></section>
+<section class="sec"><div class="wrap"><h2 class="crease-in">Where it runs today</h2><p class="sub">Origami is early. This is the honest list.</p>
   <table class="ledger"><tr><th>Device</th><th>Status</th><th>Notes</th></tr>
-  <tr><td>Pixel 8 and newer</td><td>In progress</td><td>The target: Origami's own keys, a relocked bootloader, updates over the air.</td></tr>
-  <tr><td>Lenovo Yoga Tab 13</td><td class="ok">Test image</td><td>Origami as the whole system, built as a GSI over the tablet's vendor.</td></tr>
-  <tr><td>Android phones</td><td class="ok">App, in testing</td><td>Origami as Home, phone, messages and assistant on stock Android, through Google Play's testing track.</td></tr></table></div></section>
+  <tr class="unfold" style="--i:0"><td>Pixel 8 and newer</td><td>In progress</td><td>The target: Origami's own keys, a relocked bootloader, updates over the air.</td></tr>
+  <tr class="unfold" style="--i:1"><td>Lenovo Yoga Tab 13</td><td class="ok">Test image</td><td>Origami as the whole system, built as a GSI over the tablet's vendor.</td></tr>
+  <tr class="unfold" style="--i:2"><td>Android phones</td><td class="ok">App, in testing</td><td>Origami as Home, phone, messages and assistant on stock Android, through Google Play's testing track.</td></tr></table></div></section>
 <section class="cta"><div class="wrap"><h2>Fold your own.</h2><div class="acts" style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn go" href="install/index.html">Open the installer ${arrow}</a><a class="btn line" href="docs/install.html">Read the install guide</a></div></div></section>`,
 });
 
@@ -221,7 +226,7 @@ function docPage(i) {
   return page({
     title: `${d.title} · Origami docs`, depth: 1, active: "docs", desc: d.lead.replace(/"/g, "&quot;"),
     body: `<main class="docs"><div class="wrap"><nav class="dnav">${nav}</nav>
-  <article><div class="crumb">${d.g}</div><h1>${d.title}</h1><p class="lead">${d.lead}</p>${d.body}
+  <article><div class="crumb">${d.g}</div><h1 class="crease-in">${d.title}</h1><p class="lead">${d.lead}</p>${d.body}
   <div class="pager">${prev ? `<a href="${prev.slug}.html"><span>Previous</span><b>${prev.title}</b></a>` : ""}${next ? `<a class="next" href="${next.slug}.html"><span>Next</span><b>${next.title}</b></a>` : ""}</div></article>
   <aside class="toc"><b>On this page</b>${toc}</aside></div></main>`,
   });

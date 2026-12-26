@@ -148,3 +148,68 @@ input[type=file] { display: none; }
   .toc { display: none; } article h1 { font-size: 34px; }
   .inst .wrap { grid-template-columns: 1fr; gap: 20px; } .irail { position: static; display: flex; gap: 16px; align-items: center; } .irail svg.fold-art { width: 80px; margin: 0; flex: none; } .isteps small { display: none; }
 }
+
+/* ---- motion (decision #152): paper that folds, unfolds and turns ---- */
+.fold-art .wave { fill: none; stroke: var(--acc); stroke-width: 1.5; stroke-dasharray: 4 3; }
+/* the hero sheet tilts toward the pointer */
+.stage svg.fold-art { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .5s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(var(--sx, 0px) 14px 18px rgba(30,28,25,.10)); will-change: transform; }
+
+/* "Install in five folds": the sheet folds as you scroll */
+.story { position: relative; height: 330vh; border-top: 1px solid var(--line); margin-top: 56px; }
+.story-pin { position: sticky; top: 60px; height: calc(100vh - 60px); display: flex; align-items: center; overflow: hidden; }
+.story-pin > .wrap { width: 100%; }
+.story-head .sub { margin-bottom: 18px; }
+.story-body { display: grid; grid-template-columns: minmax(220px, 380px) minmax(0, 1fr); gap: 64px; align-items: center; }
+.story-art svg { max-height: 54vh; }
+.story-meter { height: 2px; background: var(--line); margin-top: 14px; border-radius: 1px; } .story-meter i { display: block; height: 100%; width: 0; background: var(--acc); }
+.story-steps { list-style: none; margin: 0; padding: 0; }
+.story-steps li { display: grid; grid-template-columns: 40px 1fr; padding: 14px 0; border-top: 1px solid var(--line); opacity: .35; transition: opacity .35s, transform .45s cubic-bezier(.2,.8,.2,1); }
+.story-steps li:last-child { border-bottom: 1px solid var(--line); }
+.story-steps li b { display: block; font: 700 20px var(--head); letter-spacing: -.01em; }
+.story-steps li small { display: block; color: var(--dim); font-size: 14.5px; line-height: 1.45; max-height: 0; overflow: hidden; transition: max-height .45s; }
+.story-steps li.on { opacity: 1; transform: translateX(8px); } .story-steps li.on .mono { color: var(--acc); } .story-steps li.on small { max-height: 90px; margin-top: 4px; }
+.story-steps li.done { opacity: .62; } .story-steps li.done .mono { color: var(--ok); }
+
+/* cards and rows unfold from their top edge, like a flap opening */
+.unfold { position: relative; transform-origin: 50% 0; transform: perspective(900px) rotateX(-86deg); opacity: 0;
+  transition: transform 1s cubic-bezier(.2,.85,.25,1) calc(var(--i, 0) * 110ms), opacity .35s calc(var(--i, 0) * 110ms); }
+.unfold::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--paper-back), transparent 85%); opacity: .95; pointer-events: none; transition: opacity 1s calc(var(--i, 0) * 110ms); }
+.unfold.in { transform: none; opacity: 1; } .unfold.in::after { opacity: 0; }
+/* headings draw their crease */
+.crease-in::after { content: ""; display: block; width: 0; border-top: 1.5px dashed var(--acc); margin-top: 12px; transition: width 1.1s cubic-bezier(.2,.8,.2,1) .15s; }
+.crease-in.in::after { width: 72px; }
+
+/* the sea above the footer: the boat sails along as you scroll */
+.sea { position: relative; height: 64px; margin-top: 72px; overflow: hidden; }
+.sea > svg:first-child { position: absolute; left: 0; bottom: 10px; width: 100%; height: 24px; }
+.sea .wave { fill: none; stroke: var(--acc); stroke-width: 1.5; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; animation: drift 2.6s linear infinite; }
+@keyframes drift { to { stroke-dashoffset: -22; } }
+.sea-boat { position: absolute; left: 0; bottom: 16px; width: 46px; height: 40px; transform: translate(var(--x, 0px), var(--y, 0px)) rotate(var(--r, 0deg)); transform-origin: 50% 90%; }
+.sea + .foot { margin-top: 0; }
+
+/* page turns between pages (cross-document view transitions; Chrome and Edge) */
+@view-transition { navigation: auto; }
+.page { view-transition-name: page; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-old(page) { animation: fold-away .42s cubic-bezier(.5,0,.75,.3) both; transform-origin: 0 50%; }
+::view-transition-new(page) { animation: unfold-in .55s cubic-bezier(.2,.75,.2,1) .06s both; transform-origin: 100% 50%; }
+@keyframes fold-away { to { transform: perspective(2000px) rotateY(-32deg) translateX(-4%); opacity: 0; } }
+@keyframes unfold-in { from { transform: perspective(2000px) rotateY(26deg) translateX(5%); opacity: 0; } }
+
+@media (max-width: 900px) {
+  .story { height: 300vh; }
+  .story-body { grid-template-columns: 1fr; gap: 18px; }
+  .story-art { max-width: 190px; margin: 0 auto; width: 100%; } .story-art svg { max-height: 30vh; }
+  .story-steps li { padding: 9px 0; } .story-steps li b { font-size: 16.5px; }
+  .story-head h2 { font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story { height: auto; } .story-pin { position: static; height: auto; padding: 48px 0; }
+  .story-steps li { opacity: 1; } .story-steps li small { max-height: none; }
+  .unfold, .unfold::after, .crease-in::after { transition: none; } .unfold { transform: none; opacity: 1; } .unfold::after { opacity: 0; } .crease-in::after { width: 72px; }
+  .sea .wave { animation: none; } .stage svg.fold-art { transform: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+/* the water and the sailing boat stay inside the drawing's frame: the boat sails out of it */
+.story-art { overflow: hidden; padding: 6px; }
+.stage { overflow: hidden; padding: 12px; margin: -12px; }

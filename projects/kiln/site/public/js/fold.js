@@ -2,7 +2,8 @@
 // Each fold turns a flap about its crease (drawn dashed first): a point p moves to
 // proj + (p - proj)·cos(πt), its projection onto the crease line staying put, so the flap narrows to
 // the crease and opens on the other side, showing the paper's back past the middle.
-// Fold.mount(svg, { mode: "loop" })          the hero: fold, colour, rest, again
+// Fold.mount(svg, { mode: "loop" })          the hero: fold, colour, rest, sail off, a new sheet, again
+// Fold.mount(svg, { mode: "manual" })        returns { at(p) }: p 0–6, for folds driven by scrolling
 // Fold.mount(svg, { mode: "step", step: n }) a still of the paper after n folds (one fold animating if animate)
 (() => {
   const NS = "http://www.w3.org/2000/svg";
@@ -53,7 +54,9 @@
     svg.setAttribute("viewBox", opts.viewBox || "0 14 108 140");
     svg.innerHTML = "";
     const paper = el("g", { class: "paper" }), crease = el("line", { class: "crease" }), flap = el("polygon", { class: "flap" }), boat = el("g", { class: "boat" });
-    svg.append(paper, flap, crease, boat);
+    // the water the finished boat sails off on (dashed, like a fold line)
+    const wave = el("path", { class: "wave", d: "M-30 97 q 9 -4 18 0 t 18 0 t 18 0 t 18 0 t 18 0 t 18 0 t 18 0 t 18 0 t 18 0 t 18 0", opacity: 0 });
+    svg.append(wave, paper, flap, crease, boat);
     BOAT.forEach((s) => boat.append(el("polygon", { points: pts(s.p), fill: s.c })));
     const caption = opts.caption;
 
@@ -72,12 +75,21 @@
         crease.style.opacity = creaseOn * (1 - Math.max(0, t - 0.8) * 5);
       } else { flap.style.display = "none"; crease.style.opacity = 0; }
       paper.style.opacity = 1 - boatOn; boat.style.opacity = boatOn;
+      paper.removeAttribute("transform"); boat.removeAttribute("transform"); wave.setAttribute("opacity", boatOn * 0.9);
+    };
+    // p from 0 to 6: folds 1–5 (each: its crease draws, then the flap turns), then the colour comes in.
+    const at = (p) => {
+      p = Math.max(0, Math.min(6, p));
+      if (p >= 5) return draw(5, 0, 0, ease(p - 5));
+      const n = Math.floor(p), u = p - n;
+      draw(n, u < 0.25 ? 0 : ease((u - 0.25) / 0.75), Math.min(1, u / 0.25));
     };
 
     // a still: the paper after n folds, with fold n's crease dashed if opts.crease
     const still = () => { const n = Math.min(opts.step ?? FOLDS.length, FOLDS.length); draw(n, 0, opts.crease && n < FOLDS.length ? 1 : 0, n === FOLDS.length && opts.colour !== false ? 1 : 0); };
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (mode === "step" && !opts.animate) { still(); return { set(n) { opts.step = n; still(); }, stop() {} }; }
+    if (mode === "manual") { at(0); return { at, stop() {} }; }
     if (reduced) { opts.step = mode === "step" ? opts.step : FOLDS.length; still(); return { stop() {} }; }
 
     // A timeline of phases: crease in, fold, settle; then colour, rest, fade, again.
@@ -85,7 +97,7 @@
     const plan = [];
     const only = mode === "step" ? [opts.step] : FOLDS.map((_, i) => i);
     for (const i of only) plan.push({ n: i, kind: "crease", d: CREASE }, { n: i, kind: "fold", d: FOLD }, { n: i + 1, kind: "settle", d: SETTLE });
-    if (mode === "loop") plan.push({ n: FOLDS.length, kind: "colour", d: COLOUR }, { n: FOLDS.length, kind: "rest", d: REST }, { n: FOLDS.length, kind: "fade", d: 600 });
+    if (mode === "loop") plan.push({ n: FOLDS.length, kind: "colour", d: COLOUR }, { n: FOLDS.length, kind: "rest", d: REST }, { n: FOLDS.length, kind: "sail", d: 2200 }, { n: 0, kind: "enter", d: 700 });
     else plan.push({ n: opts.step + 1, kind: "rest", d: 1400 });
     const total = plan.reduce((s, p) => s + p.d, 0);
     let start = null, raf = 0, said = -1;
@@ -101,10 +113,23 @@
         else if (p.kind === "settle" || p.kind === "rest" && p.n < FOLDS.length) draw(p.n);
         else if (p.kind === "colour") draw(p.n, 0, 0, ease(t));
         else if (p.kind === "rest") draw(p.n, 0, 0, 1);
-        else if (p.kind === "fade") { draw(p.n, 0, 0, 1); svg.style.opacity = 1 - ease(t); }
+        else if (p.kind === "sail") {
+          // the boat sails off to the right, bobbing, and the water goes with it
+          draw(p.n, 0, 0, 1);
+          const k = t * t, x = k * 150, y = Math.sin(t * Math.PI * 4) * 1.6, r = Math.sin(t * Math.PI * 4 + 0.8) * 3;
+          boat.setAttribute("transform", `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${r.toFixed(2)} 54 80)`);
+          boat.style.opacity = 1 - Math.max(0, (t - 0.55) / 0.45);
+          wave.setAttribute("transform", `translate(${(-t * 36).toFixed(2)} 0)`); wave.setAttribute("opacity", 0.9 * (1 - t));
+        } else if (p.kind === "enter") {
+          // a fresh sheet slides in from the left, turning flat
+          draw(0);
+          const e = ease(t);
+          paper.setAttribute("transform", `translate(${(-60 * (1 - e)).toFixed(2)} ${(-8 * (1 - e)).toFixed(2)}) rotate(${(-12 * (1 - e)).toFixed(2)} 54 90)`);
+          paper.style.opacity = e;
+        }
         if (caption && (p.kind === "crease" || p.kind === "fold") && said !== p.n) { said = p.n; caption(p.n, FOLDS[p.n].say); }
         if (caption && p.kind === "colour" && said !== 99) { said = 99; caption(5, "Origami."); }
-        if (p.kind === "fade" && t > .95) said = -1;
+        if (p.kind === "enter") said = -1;
         break;
       }
       raf = requestAnimationFrame(frame);
@@ -115,5 +140,5 @@
     return { stop() { cancelAnimationFrame(raf); io.disconnect(); } };
   }
 
-  window.Fold = { mount, FOLDS, steps: FOLDS.length };
+  window.Fold = { mount, FOLDS, steps: FOLDS.length, ease };
 })();

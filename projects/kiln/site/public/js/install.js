@@ -18,7 +18,17 @@
 
   const match = () => S.hash && S.releases?.find((b) => b.sha256 === S.hash);
 
-  function go(i) { S.step = i; render(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  // Going to another step turns the panel like a page: forward from its right edge, back from its left.
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function go(i) {
+    const fwd = i > S.step;
+    S.step = i; render(); window.scrollTo({ top: 0, behavior: "smooth" });
+    if (still) return;
+    panel.animate([
+      { transform: `perspective(1600px) rotateY(${fwd ? 38 : -38}deg) translateX(${fwd ? 4 : -4}%)`, opacity: 0, transformOrigin: fwd ? "100% 50%" : "0 50%" },
+      { transform: "none", opacity: 1, transformOrigin: fwd ? "100% 50%" : "0 50%" },
+    ], { duration: 520, easing: "cubic-bezier(.2,.75,.2,1)" });
+  }
 
   function render() {
     rail.forEach((li, i) => { li.className = i < S.step ? "done" : i === S.step ? "now" : ""; li.querySelector(".n").textContent = i < S.step ? "✓" : "0" + (i + 1); });
