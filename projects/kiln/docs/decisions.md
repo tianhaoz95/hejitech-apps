@@ -915,7 +915,7 @@ phone) and phase 2 (an AOSP build) autonomously.*
       the person approves each call on the sheet, no plugin can place one) dials with the account
       in Settings → Calls by Origami (server, user, password typed by the person, encrypted like
       the DeepSeek key; the name Origami says it calls for). It waits for the greeting, then
-      always says "Hi, this is Origami, an AI assistant calling for <name>" before the agent's
+      always says "Hi, this is Origami, an AI assistant calling for &lt;name&gt;" before the agent's
       own first sentence: the disclosure isn't the model's choice.
     - The rest of the call: `call_say` speaks with Kokoro (#59) and returns the reply once they
       pause (`CallAudio.nextTurn`: a turn often comes in several pieces), `call_keys` for phone
