@@ -139,10 +139,11 @@ fun HomeView(model: AppModel) {
                 NowSection.DETAILS -> NeedsDetailsAndReviewSection(model = model)
                 NowSection.TILES -> NowTiles(model, onOpenCare = { cat -> showCareSheetCategory = cat })
                 NowSection.NOTE -> if (!model.derived(null).shiftNote.isNullOrBlank()) ShiftNoteCard(model = model)
-                NowSection.RHYTHM -> RhythmCompareCard(model = model)
+                NowSection.RHYTHM -> if (!primaryBaby.isExpected) RhythmCompareCard(model = model)  // no feeds or sleep before birth
                 NowSection.PREGNANCY -> {
-                    if (primaryBaby.isExpected || "movement" in model.household.enabled) {
-                        PregnancySectionCard(model = model)
+                    // Only for a child not born yet that's being logged for (not for a born sibling).
+                    model.shownBabies.firstOrNull { it.isExpected }?.let { expected ->
+                        PregnancySectionCard(model = model, baby = expected)
                     }
                 }
                 NowSection.CARE -> CareActivitiesSectionCard(
@@ -382,8 +383,7 @@ private fun ShiftNoteCard(model: AppModel) {
 
 
 @Composable
-private fun PregnancySectionCard(model: AppModel) {
-    val baby = model.primaryBaby
+private fun PregnancySectionCard(model: AppModel, baby: com.hejitech.weehours.core.Baby) {
     val now by model.nowTick.collectAsState()
     var kickTimerStart by remember { mutableStateOf<Date?>(null) }
     var kickCount by remember { mutableIntStateOf(0) }
@@ -806,6 +806,8 @@ private fun ShiftDigestSectionCard(model: AppModel) {
     val revision by model.revision.collectAsState()
     val now by model.nowTick.collectAsState()
     val summary = remember(revision, now) { model.shiftSummary(now) }
+    // Only once there's a shift to sum up, as on iPhone: an empty card said nothing.
+    if (summary == null) return
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

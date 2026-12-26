@@ -2,7 +2,6 @@ package com.hejitech.weehours
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -106,8 +105,10 @@ fun NowHeader(
     val revision by model.revision.collectAsState()
     val now by model.nowTick.collectAsState()
     val syncing by model.syncInProgress.collectAsState()
-    val babies = remember(revision) { model.activeBabies }
-    val several = babies.size > 1
+    val selected by model.selectedBabyIds.collectAsState()
+    val several = remember(revision) { model.activeBabies.size > 1 }
+    // The children being logged for, as the web app's header names the one shown.
+    val babies = remember(revision, selected) { model.shownBabies }
     val title = if (babies.size > 3) model.household.name else Household.names(babies)
     val births = babies.mapNotNull { it.birthDate }.map { SimpleDateFormat("yyyyMMdd", Locale.US).format(it) }.toSet()
     val age = when {
@@ -150,7 +151,13 @@ fun NowHeader(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineLarge,
+                style = when {
+                    // beside the switcher: smaller as the names get longer, so they still fit
+                    !several || title.length <= 7 -> MaterialTheme.typography.headlineLarge
+                    title.length <= 9 -> MaterialTheme.typography.headlineMedium
+                    title.length <= 13 -> MaterialTheme.typography.headlineSmall
+                    else -> MaterialTheme.typography.titleLarge
+                },
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -186,33 +193,45 @@ fun NowStatus(model: AppModel) {
             DutyRow(model)
         }
     } else {
-        val shownIds = model.shownBabies.map { it.id }.toSet()
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            babies.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { b ->
-                        ChildCard(model, b, model.statusLine(b.id, now), selected = b.id in shownIds && selected.isNotEmpty(),
-                                  modifier = Modifier.weight(1f)) { model.selectOnlyBaby(b.id) }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
+        // Several children: the status of the ones being logged for (the switcher is beside the
+        // title; these cards don't switch, so there's one switcher, as on the web).
+        val shown = remember(revision, selected) { model.shownBabies }
+        if (shown.size == 1) {
+            val b = shown[0]
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(model.statusLine(b.id, now), style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp), fontWeight = FontWeight.SemiBold)
+                DutyRow(model)
             }
-            Box(Modifier.padding(horizontal = 4.dp)) { DutyRow(model) }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                shown.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { b -> ChildCard(model, b, model.statusLine(b.id, now), modifier = Modifier.weight(1f)) }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Box(Modifier.padding(horizontal = 4.dp)) { DutyRow(model) }
+            }
         }
     }
 }
 
 @Composable
-private fun ChildCard(model: AppModel, baby: Baby, line: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ChildCard(model: AppModel, baby: Baby, line: String, modifier: Modifier) {
     val color = WeeColors.childColor(baby.color)
     val parts = line.split(" · ")
     Column(
         modifier = modifier
             .defaultMinSize(minHeight = 96.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) color.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface)
-            .border(2.dp, if (selected) color else Color.Transparent, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
+            .background(MaterialTheme.colorScheme.surface)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

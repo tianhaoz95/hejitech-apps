@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.10"
+    static let currentVersion = "1.2.11"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,35 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.11",
+            date: "December 2026",
+            tagline: "Android fixes for families with more than one child",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "person.2",
+                    tint: Theme.accent,
+                    title: "One child switcher on Android",
+                    description: "On Android, Now shows the status of the child you picked next to the title, instead of a second row of cards that also switched children.",
+                    kind: .fix
+                ),
+                WhatsNewItem(
+                    icon: "heart.text.square",
+                    tint: Theme.accent,
+                    title: "The kick counter only for a baby on the way",
+                    description: "On Android, Pregnancy & Kick Counter shows only while a child not born yet is picked, and logs kicks for that child.",
+                    kind: .fix
+                ),
+                WhatsNewItem(
+                    icon: "arrow.triangle.2.circlepath",
+                    tint: Theme.accent,
+                    title: "Picking a child updates everything at once",
+                    description: "On Android, the log buttons, Today vs yesterday and the timeline now switch to the child you picked right away.",
+                    kind: .fix
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.10",
             date: "December 2026",

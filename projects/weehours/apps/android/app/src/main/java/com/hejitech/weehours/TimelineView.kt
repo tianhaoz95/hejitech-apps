@@ -136,7 +136,7 @@ fun TimelineView(model: AppModel) {
     val dayFmt = remember { SimpleDateFormat("EEE, MMM d", Locale.US) }
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
 
-    val dayEvents = remember(revision, selectedDayStartEnd, categoryFilter, searchQuery, density) {
+    val dayEvents = remember(revision, derived, selectedDayStartEnd, categoryFilter, searchQuery, density) {
         val (start, end) = selectedDayStartEnd
         val base = if (density == TimelineDensity.AUDIT) derived.all else derived.counted
         base.filter { e ->

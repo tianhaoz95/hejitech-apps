@@ -43,7 +43,10 @@ fun ChildSwitch(model: AppModel, allowAll: Boolean = true, modifier: Modifier = 
     val selected by model.selectedBabyIds.collectAsState()
     val babies = remember(revision) { model.activeBabies }
     if (babies.size < 2) return
-    val all = selected.size >= babies.size && babies.all { it.id in selected }
+    // What's shown, not the raw selection: before any pick the selection is empty and the first
+    // child is shown, so that one is lit.
+    val shownIds = remember(revision, selected) { model.shownBabies.map { it.id }.toSet() }
+    val all = babies.all { it.id in shownIds }
     val shownId = model.primaryBaby.id
     Row(
         modifier = modifier
@@ -54,7 +57,7 @@ fun ChildSwitch(model: AppModel, allowAll: Boolean = true, modifier: Modifier = 
         verticalAlignment = Alignment.CenterVertically
     ) {
         babies.forEach { b ->
-            val on = if (allowAll) !all && b.id in selected else b.id == shownId
+            val on = if (allowAll) !all && b.id in shownIds else b.id == shownId
             SwitchPill(b.name, on, WeeColors.childColor(b.color), dot = true) { model.selectOnlyBaby(b.id) }
         }
         if (allowAll) {

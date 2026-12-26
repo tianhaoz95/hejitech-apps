@@ -352,16 +352,18 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
 
     val primaryBaby: Baby
-        get() = shownBabies.firstOrNull() ?: household.firstBaby
+        // A born child first when both kinds are shown ("Both" with one on the way): the log
+        // sheets (growth, solids, pumping) act on this one, and an unborn child has no feeds.
+        get() = shownBabies.firstOrNull { !it.isExpected } ?: shownBabies.firstOrNull() ?: household.firstBaby
 
     fun selectOnlyBaby(babyId: UUID) {
         _selectedBabyIds.value = setOf(babyId)
-        refreshAllSurfaces()
+        bumpRevision()   // screens key what they show on the revision: redraw for this child
     }
 
     fun selectAllBabies() {
         _selectedBabyIds.value = activeBabies.map { it.id }.toSet()
-        refreshAllSurfaces()
+        bumpRevision()
     }
 
     fun toggleBabySelection(babyId: UUID) {
@@ -372,7 +374,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             current.add(babyId)
         }
         _selectedBabyIds.value = current
-        refreshAllSurfaces()
+        bumpRevision()
     }
 
     // ---- Derived state helpers ----
