@@ -129,6 +129,16 @@ fun HomeView(model: AppModel) {
     ) {
         // Header Row: Household title + Quick Actions (Night HUD, Doctor Visit Pack, Customize Layout, Sync)
         item(key = "header") {
+          val several = model.activeBabies.size > 1
+            val ageOrDue = primaryBaby.dueDate?.let { due ->
+                val daysLeft = max(0L, (due.time - now.time) / 86_400_000L)
+                "Expecting · ${daysLeft}d to due date"
+            } ?: primaryBaby.birthDate?.let { bd ->
+                val daysOld = max(0L, (now.time - bd.time) / 86_400_000L)
+                val weeks = daysOld / 7
+                if (weeks >= 2) "${weeks}w ${daysOld % 7}d old" else "${daysOld}d old"
+            } ?: "Ready to log"
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -140,19 +150,13 @@ fun HomeView(model: AppModel) {
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    val ageOrDue = primaryBaby.dueDate?.let { due ->
-                        val daysLeft = max(0L, (due.time - now.time) / 86_400_000L)
-                        "Expecting · ${daysLeft}d to due date"
-                    } ?: primaryBaby.birthDate?.let { bd ->
-                        val daysOld = max(0L, (now.time - bd.time) / 86_400_000L)
-                        val weeks = daysOld / 7
-                        if (weeks >= 2) "${weeks}w ${daysOld % 7}d old" else "${daysOld}d old"
-                    } ?: "Ready to log"
-                    Text(
-                        text = "${primaryBaby.name} · $ageOrDue",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (!several) {
+                        Text(
+                            text = "${primaryBaby.name} · $ageOrDue",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -172,6 +176,25 @@ fun HomeView(model: AppModel) {
                     }
                 }
             }
+            // Several children: the switcher shares the line with the child's name and age, as in
+            // the web app's header, instead of a row of chips inside the status card.
+            if (several) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (model.shownBabies.size > 1) model.shownBabies.joinToString(" & ") { it.name } else "${primaryBaby.name} · $ageOrDue",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ChildSwitch(model)
+                }
+            }
+          }
         }
 
         items(layout.active, key = { it.id }) { section ->
@@ -266,29 +289,6 @@ private fun StatusAndDutyCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Multi-child selector bar
-            if (babies.size > 1) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val allSelected = selectedIds.size == babies.size
-                    FilterChip(
-                        selected = allSelected,
-                        onClick = { model.selectAllBabies() },
-                        label = { Text("Everyone") }
-                    )
-                    babies.forEach { b ->
-                        val isSel = b.id in selectedIds && !allSelected
-                        FilterChip(
-                            selected = isSel,
-                            onClick = { model.selectOnlyBaby(b.id) },
-                            label = { Text(b.name) }
-                        )
-                    }
-                }
-            }
-
             // Per-child status rows
             model.shownBabies.forEach { b ->
                 val line = model.statusLine(b.id, now)

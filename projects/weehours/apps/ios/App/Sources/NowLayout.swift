@@ -237,6 +237,8 @@ struct NowCards<Card: View>: View {
     let shown: [NowItem]
     let arranging: Bool
     let save: ([NowItem]) -> Void
+    /// A full-width row above the cards (the title with the child switcher, several children).
+    var header: AnyView? = nil
     @ViewBuilder let card: (NowItem) -> Card
 
     private struct Lift {
@@ -260,6 +262,7 @@ struct NowCards<Card: View>: View {
         let order = lift?.order ?? shown
         ScrollView {
             NowFlow {
+                if let header, !arranging { header.frame(maxWidth: .infinity) }
                 if arranging {
                     Label("Hold a card or button, then drag it into place", systemImage: "hand.draw")
                         .font(.footnote).foregroundStyle(.secondary)

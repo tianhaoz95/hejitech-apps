@@ -87,6 +87,9 @@ fun TimelineView(model: AppModel) {
     val density by model.timelineDensity.collectAsState()
     var dayOffset by remember { mutableIntStateOf(0) } // 0 = today, -1 = yesterday, etc.
     var categoryFilter by remember { mutableStateOf("all") }
+    val categories = remember {
+        listOf("all" to "Everything", "feed" to "Feeds", "sleep" to "Sleep", "diaper" to "Diapers", "care" to "Care & Health")
+    }
     var searchQuery by remember { mutableStateOf("") }
     var editingEvent by remember { mutableStateOf<LogEvent?>(null) }
     val now by model.nowTick.collectAsState()
@@ -157,17 +160,28 @@ fun TimelineView(model: AppModel) {
                 modifier = Modifier.fillMaxWidth().padding(bottom = if (density == TimelineDensity.DAYS) 12.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "Timeline · ${baby.name}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TimelineDensity.entries.forEach { d ->
-                        FilterChip(
-                            selected = density == d,
-                            onClick = { model.setTimelineDensity(d) },
-                            label = { Text(d.label) }
+                // One row each, as in the web app: the title with the child switcher, then the view and
+                // (for the day views) what to show as dropdowns side by side.
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (model.activeBabies.size > 1) "Timeline" else "Timeline · ${baby.name}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ChildSwitch(model, allowAll = false)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactDropdown(
+                        label = density.label,
+                        options = TimelineDensity.entries.map { it to it.label },
+                        onSelect = { model.setTimelineDensity(it) }
+                    )
+                    if (density != TimelineDensity.DAYS) {
+                        CompactDropdown(
+                            label = categories.first { it.first == categoryFilter }.second,
+                            options = categories,
+                            onSelect = { categoryFilter = it }
                         )
                     }
                 }
@@ -296,22 +310,6 @@ fun TimelineView(model: AppModel) {
         // Category Filter Chips & Search
         item(key = "filters") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "all" to "All",
-                        "feed" to "Feeds",
-                        "sleep" to "Sleep",
-                        "diaper" to "Diapers",
-                        "care" to "Care & Health"
-                    ).forEach { (k, label) ->
-                        FilterChip(
-                            selected = categoryFilter == k,
-                            onClick = { categoryFilter = k },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },

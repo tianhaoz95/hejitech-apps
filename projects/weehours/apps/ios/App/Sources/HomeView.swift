@@ -91,9 +91,12 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             let tiles = QuickTiles.available(model.household)
+            let inTitle = model.shown.count > 1 && !model.collapsed && !arranging
             NowCards(order: NowLayout.order(layout, tiles: tiles), shown: items(tiles), arranging: arranging,
-                     save: { layout = NowLayout.encode($0, tiles: tiles) }) { card($0) }
+                     save: { layout = NowLayout.encode($0, tiles: tiles) },
+                     header: inTitle ? AnyView(TitleWithSwitcher(title: title)) : nil) { card($0) }
             .navigationTitle(arranging ? "Arrange Now" : title)
+            .switcherInTitle(inTitle)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if !arranging {
@@ -512,7 +515,7 @@ struct ChildrenPanel: View {
                     }
                 }
                 DutyRow().padding(.horizontal, 4)
-                LogForBar()
+                // The switcher is in the title row (TitleWithSwitcher), as in the web app's header.
             }
         }
     }
@@ -574,21 +577,28 @@ struct ChildCard: View {
 /// "Log for  Mia | Leo | Both": any number of children, plus everyone at once.
 struct LogForBar: View {
     @EnvironmentObject var model: AppModel
+    /// In the title row: no "Log for" label, and the chips don't scroll.
+    var inTitle = false
 
     var body: some View {
         let all = model.shown.map(\.id)
-        HStack(spacing: 8) {
-            Text("Log for").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 6)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(model.shown) { b in
-                        chip(b.name, color: Theme.color(for: b, in: model.household), on: model.target == [b.id]) { model.setTarget([b.id]) }
-                    }
-                    chip(all.count == 2 ? "Both" : "All", color: Theme.accent, on: Set(model.target) == Set(all) && all.count > 1) { model.setTarget(all) }
+        HStack(spacing: inTitle ? 2 : 8) {
+            if !inTitle {
+                Text("Log for").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 6)
+            }
+            let chips = HStack(spacing: inTitle ? 0 : 4) {
+                ForEach(model.shown) { b in
+                    chip(b.name, color: Theme.color(for: b, in: model.household), on: model.target == [b.id]) { model.setTarget([b.id]) }
                 }
+                chip(all.count == 2 ? "Both" : "All", color: Theme.accent, on: Set(model.target) == Set(all) && all.count > 1) { model.setTarget(all) }
+            }
+            if inTitle {
+                chips
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) { chips }
             }
             Button { withAnimation(.snappy) { model.collapsed = true } } label: {
-                Image(systemName: "chevron.up").font(.footnote.weight(.semibold)).frame(width: 32, height: 32)
+                Image(systemName: "chevron.up").font(.footnote.weight(.semibold)).frame(width: inTitle ? 26 : 32, height: 32)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
@@ -604,7 +614,7 @@ struct LogForBar: View {
                 if title != "Both" && title != "All" { Circle().fill(on ? .white : color).frame(width: 7, height: 7) }
                 Text(title).font(.subheadline.weight(.semibold))
             }
-            .padding(.horizontal, 12).padding(.vertical, 7)
+            .padding(.horizontal, inTitle ? 10 : 12).padding(.vertical, 7)
             .foregroundStyle(on ? .white : .primary)
             .background(on ? color : .clear, in: Capsule())
         }
@@ -1023,6 +1033,40 @@ struct ReviewSheet: View {
             }
             .navigationTitle("Check this entry")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+/// Several children: the names and the Log-for switcher share one row, as the web app's header
+/// does, instead of the switcher taking a row of its own below the cards. It is the first row of
+/// Now's scroll view, standing in for the large title (switcherInTitle hides that one), because
+/// a control in the navigation bar's large title area can't be tapped.
+struct TitleWithSwitcher: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.largeTitle.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            LogForBar(inTitle: true).fixedSize()
+        }
+        .padding(.top, -6)
+    }
+}
+
+extension View {
+    /// With TitleWithSwitcher in the content, the bar keeps its buttons and shows no title of its own.
+    @ViewBuilder
+    func switcherInTitle(_ on: Bool) -> some View {
+        if on {
+            toolbarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) } }
+        } else {
+            self
         }
     }
 }

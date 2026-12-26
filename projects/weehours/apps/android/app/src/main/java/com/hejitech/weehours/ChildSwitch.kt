@@ -1,0 +1,110 @@
+package com.hejitech.weehours
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+/**
+ * The child switcher that sits on a title row (Now, Timeline), as in the web app's header: one
+ * pill per child, plus Both/All when [allowAll]. Shown only with more than one child.
+ */
+@Composable
+fun ChildSwitch(model: AppModel, allowAll: Boolean = true, modifier: Modifier = Modifier) {
+    val revision by model.revision.collectAsState()
+    val selected by model.selectedBabyIds.collectAsState()
+    val babies = remember(revision) { model.activeBabies }
+    if (babies.size < 2) return
+    val all = selected.size >= babies.size && babies.all { it.id in selected }
+    val shownId = model.primaryBaby.id
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        babies.forEach { b ->
+            val on = if (allowAll) !all && b.id in selected else b.id == shownId
+            SwitchPill(b.name, on) { model.selectOnlyBaby(b.id) }
+        }
+        if (allowAll) {
+            SwitchPill(if (babies.size == 2) "Both" else "All", all) { model.selectAllBabies() }
+        }
+    }
+}
+
+@Composable
+private fun SwitchPill(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (on) WeeColors.Amber else Color.Transparent)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = if (on) Color.White else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+/** A small "label ▾" button that opens a menu of choices: for rows that used to be chips. */
+@Composable
+fun <T> CompactDropdown(
+    label: String,
+    options: List<Pair<T, String>>,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedButton(
+            onClick = { open = true },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 8.dp)
+        ) {
+            Text(label, maxLines = 1)
+            Spacer(Modifier.width(2.dp))
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (value, text) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(value) })
+            }
+        }
+    }
+}
