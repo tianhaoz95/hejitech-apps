@@ -1,6 +1,6 @@
 {
   "name": "kiln",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Kiln's version: the one version of the Android app, its agent runtime and the AOSP product (scripts/cut_release.sh kiln bumps it). Not an npm workspace."
 }
