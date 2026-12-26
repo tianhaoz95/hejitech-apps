@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.7"
+    static let currentVersion = "1.2.8"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.8",
+            date: "December 2026",
+            tagline: "Android sign-in fix",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "person.badge.key",
+                    tint: Theme.accent,
+                    title: "Google sign-in on Android comes back to Wee Hours",
+                    description: "Signing in with Google in the Android app now returns to Wee Hours instead of ending on another web page.",
+                    kind: .fix
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.7",
             date: "December 2026",
