@@ -4,9 +4,23 @@
     {
       "text": "Kiln",
       "items": [
-        { "text": "Overview", "link": "" },
-        { "text": "Decisions", "link": "decisions" }
+        {
+          "text": "Overview",
+          "link": ""
+        },
+        {
+          "text": "Origami site ↗",
+          "link": "site/index.html",
+          "target": "_blank"
+        },
+        {
+          "text": "Decisions",
+          "link": "decisions"
+        }
       ]
     }
-  ]
+  ],
+  "static": {
+    "site": "../site"
+  }
 }

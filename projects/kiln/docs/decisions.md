@@ -1721,3 +1721,19 @@ phone) and phase 2 (an AOSP build) autonomously.*
       the Play edition keeps its asset pack (`EditionModels.DOWNLOADS` is false there).
     - Checked on the emulator with a `-PkilnSystem` debug build: the first request started the download,
       the status line counted up, the file was checked and the quick lane then answered on the phone.
+
+151. **Origami's site: a landing page, docs and the web installer, drawn as folding instructions.**
+    - **Why.** People will install Origami themselves from a browser, so the product needs one place that
+      says what it is, documents it, and installs it. Of the looks reviewed, the owner picked "Folding
+      instructions" (line art, dashed folds, coral only for the active fold) and asked for the folds to move.
+    - **What.** `site/` (published by GitHub Pages through `docs/pages.json`, at `/hejitech-apps/kiln/site/`):
+      `index.html`, `docs/*.html` (14 pages) and `install/`, all written by `site/build.mjs` so the header,
+      docs nav and pager stay in step. `js/fold.js` folds a sheet into Origami's boat in five real folds (each
+      flap turns about its crease and shows the paper's back past halfway), then the boat fills in colour; the
+      install steps are the same five folds. It stills for `prefers-reduced-motion` and only runs on screen.
+    - **The installer.** Reads `site/releases.json` (empty until the first Pixel build: the page says so and
+      lists the phones as planned). The picked file is hashed in a worker (`sha256-worker.js`, streamed in 8 MB
+      slices, about 50 MB/s) and matched to a release; the phone is read over WebUSB in fastboot
+      (`getvar product`, `unlocked`) and must match the file's device. Writing the image is left for the first
+      release, so it's tested against a real build. Nothing is uploaded.
+    - The site says plainly that there's no Pixel release yet and where Origami runs today.
