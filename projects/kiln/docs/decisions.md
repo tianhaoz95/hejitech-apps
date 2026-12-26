@@ -1752,3 +1752,10 @@ phone) and phase 2 (an AOSP build) autonomously.*
       footer as you scroll down the page.
     - With `prefers-reduced-motion` all of it stays still: the folds show their finished state and the pinned
       section becomes an ordinary list. Animation loops run only while their drawing is on screen.
+
+153. **No taskbar tutorial on Origami's images.**
+    - **Why.** After the first unlock, Launcher3's taskbar tutorial ("swipe up for the taskbar", then "drag
+      apps to split the screen") came up over Origami's Home. It explains a dock that Origami doesn't use.
+    - **What.** `aosp/patches/launcher3-no-taskbar-edu.patch` turns the tutorial off in
+      `TaskbarEduTooltipController` (`isTooltipEnabled` is always false). Launcher3QuickStep stays for
+      navigation (#42). Checked on the Yoga Tab with the tutorial's step reset to its first-start value.

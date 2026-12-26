@@ -1,0 +1,16 @@
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarEduTooltipController.kt b/quickstep/src/com/android/launcher3/taskbar/TaskbarEduTooltipController.kt
+index e99fa50..195d3ee 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarEduTooltipController.kt
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarEduTooltipController.kt
+@@ -56,8 +56,10 @@ annotation class TaskbarEduTooltipStep
+ class TaskbarEduTooltipController(val activityContext: TaskbarActivityContext) :
+     LoggableTaskbarController {
+ 
++    // Origami: Home is Origami, not Launcher3, so the taskbar's tutorial (swipe up for the taskbar,
++    // drag apps to split) explained a dock Origami doesn't use, over Home after the first unlock.
+     private val isTooltipEnabled: Boolean
+-        get() = !Utilities.isRunningInTestHarness()
++        get() = false
+     private val isOpen: Boolean
+         get() = tooltip?.isOpen ?: false
+     val isBeforeTooltipFeaturesStep: Boolean

@@ -258,6 +258,8 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
 - Navigation (decision #42): never remove Launcher3QuickStep from an image. It draws the taskbar
   (a large screen's only nav buttons) and handles gesture navigation's swipe up; SystemUI binds it
   only as a system app. Origami's HOME filter priority keeps Origami the Home app.
+  Its taskbar tutorial is patched off (#153); Launcher3's step is `launcher.taskbar_edu_tooltip_step` in its
+  prefs, and `dumpsys activity service TouchInteractionService` shows `isTooltipEnabled`.
 - Origami Keyboard (#54): UI Automator can't see an input method's window; test it by tapping
   positions from a screenshot. Its first-boot default is a device-protected flag (`keyboard`
   prefs): clear Origami's data, or wipe, to see it again. `adb root` on the Yoga Tab makes files

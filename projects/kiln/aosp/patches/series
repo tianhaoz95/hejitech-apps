@@ -3,3 +3,4 @@
 # <project path>  <upstream commit it applies to>  <patch file>  <module to build>
 packages/apps/Launcher3  0f4fdfd  launcher3-home-gesture.patch  Launcher3QuickStep
 packages/apps/Launcher3  0f4fdfd  launcher3-taskbar-clear.patch  Launcher3QuickStep
+packages/apps/Launcher3  0f4fdfd  launcher3-no-taskbar-edu.patch  Launcher3QuickStep
