@@ -206,11 +206,16 @@ fun HomeScreen(
                         Spacer(Modifier.height(16.dp))
                     }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight().fadeBottom(fade = 40.dp, top = 36.dp).verticalScroll(rememberScrollState())) {
-                    SectionHeader(onEdit, onAll.takeIf { plugins.isNotEmpty() }, Modifier.padding(top = 38.dp))
-                    if (shown.isEmpty()) NothingMade(status, onAsk)
-                    else PluginBoard(kiln, shown, now.longValue, (this@BoxWithConstraints.maxHeight - 150.dp).coerceIn(260.dp, 600.dp), onOpenPlugin, onPluginMenu)
-                    Spacer(Modifier.height(28.dp))
+                // Right: "Made by Origami" stays pinned; only the board under it scrolls, fading out
+                // beneath the row (the fade sits in the board's own top gap, so nothing fades at rest).
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    SectionHeader(onEdit, onAll.takeIf { plugins.isNotEmpty() }, Modifier.padding(top = 30.dp), bottom = 2.dp)
+                    Column(Modifier.weight(1f).fadeBottom(fade = 40.dp, top = 12.dp).verticalScroll(rememberScrollState())) {
+                        Spacer(Modifier.height(12.dp))
+                        if (shown.isEmpty()) NothingMade(status, onAsk)
+                        else PluginBoard(kiln, shown, now.longValue, (this@BoxWithConstraints.maxHeight - 150.dp).coerceIn(260.dp, 600.dp), onOpenPlugin, onPluginMenu)
+                        Spacer(Modifier.height(28.dp))
+                    }
                 }
             }
             Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = 12.dp)) {
@@ -314,8 +319,8 @@ private fun CompactTop(now: Long, facts: com.hejitech.kiln.home.Facts, on: Set<F
  * replaced the row of plugin icons under the cards (#142): the cards already open them.
  */
 @Composable
-private fun SectionHeader(onEdit: () -> Unit, onAll: (() -> Unit)?, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(start = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SectionHeader(onEdit: () -> Unit, onAll: (() -> Unit)?, modifier: Modifier = Modifier, bottom: androidx.compose.ui.unit.Dp = 10.dp) {
+    Row(modifier.fillMaxWidth().padding(start = 4.dp, bottom = bottom), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.AutoAwesome, null, tint = K.ember, modifier = Modifier.size(15.dp))
         Text(" Made by Origami", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp, modifier = Modifier.weight(1f))
         if (onAll != null) Row(
