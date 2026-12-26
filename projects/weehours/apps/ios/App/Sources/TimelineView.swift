@@ -47,7 +47,8 @@ struct TimelineView: View {
                                                     to: Calendar.current.startOfDay(for: Date())) ?? Date()
 
     private var several: Bool { model.household.babies.count > 1 }
-    private var filtering: Bool { child != nil || categoryFilter != "all" }
+    /// The category menu narrowed the list (the child is picked in the title row, in plain sight).
+    private var filtering: Bool { categoryFilter != "all" }
 
     static let categories: [(key: String, label: String)] = [
         ("all", "All"),
@@ -135,10 +136,9 @@ struct TimelineView: View {
 
     /// What the filter menu narrowed to, with one tap to clear it.
     private var filterChip: some View {
-        let parts = [child.flatMap { id in model.household.baby(id)?.name },
-                     categoryFilter == "all" ? nil : Self.categories.first { $0.key == categoryFilter }?.label].compactMap { $0 }
+        let parts = [categoryFilter == "all" ? nil : Self.categories.first { $0.key == categoryFilter }?.label].compactMap { $0 }
         return Button {
-            withAnimation(.snappy) { child = nil; categoryFilter = "all" }
+            withAnimation(.snappy) { categoryFilter = "all" }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "line.3.horizontal.decrease")
@@ -154,9 +154,25 @@ struct TimelineView: View {
         .accessibilityLabel("Clear filter: \(parts.joined(separator: ", "))")
     }
 
+    private var childSwitch: some View {
+        SwitchPills(choices: model.shown.map { b in
+            .init(id: b.id.uuidString, label: b.name, color: Theme.color(for: b, in: model.household), dot: true,
+                  on: child == b.id, pick: { child = b.id })
+        } + [.init(id: "all", label: model.shown.count == 2 ? "Both" : "All", color: Theme.accent, dot: false,
+                   on: child == nil, pick: { child = nil })])
+    }
+
     var body: some View {
         NavigationStack {
             List {
+                if several {
+                    // The child switcher sits at the right of the title, as in the web app.
+                    Section {
+                        TitleRow(title: "Timeline") { childSwitch }
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    }
+                }
                 if density == .days && !searching {
                     if filtering { Section { filterChip }.listRowBackground(Color.clear) }
                     DaysRhythmSection(log: model.log, child: child, household: model.household, count: $daysShown) { editing = $0 }
@@ -255,17 +271,11 @@ struct TimelineView: View {
             }
             .searchable(text: $search, prompt: "Search medicines, notes, foods…")
             .navigationTitle("Timeline")
+            .switcherInTitle(several)
             .toolbar {
                 // Child, category and view live up here: as rows above the day they crowded it.
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
-                        if several {
-                            Picker("Child", selection: $child) {
-                                Text("Every child").tag(UUID?.none)
-                                ForEach(model.shown) { Text($0.name).tag(UUID?.some($0.id)) }
-                            }
-                            .pickerStyle(.inline)
-                        }
                         Picker("Show", selection: $categoryFilter) {
                             ForEach(Self.categories, id: \.key) { Text($0.key == "all" ? "Everything" : $0.label).tag($0.key) }
                         }

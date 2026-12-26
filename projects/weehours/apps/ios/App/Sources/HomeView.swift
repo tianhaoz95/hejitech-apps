@@ -91,7 +91,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             let tiles = QuickTiles.available(model.household)
-            let inTitle = model.shown.count > 1 && !model.collapsed && !arranging
+            let inTitle = model.shown.count > 1 && !arranging
             NowCards(order: NowLayout.order(layout, tiles: tiles), shown: items(tiles), arranging: arranging,
                      save: { layout = NowLayout.encode($0, tiles: tiles) },
                      header: inTitle ? AnyView(TitleWithSwitcher(title: title)) : nil) { card($0) }
@@ -597,12 +597,12 @@ struct LogForBar: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) { chips }
             }
-            Button { withAnimation(.snappy) { model.collapsed = true } } label: {
-                Image(systemName: "chevron.up").font(.footnote.weight(.semibold)).frame(width: inTitle ? 26 : 32, height: 32)
+            Button { withAnimation(.snappy) { model.collapsed.toggle() } } label: {
+                Image(systemName: model.collapsed ? "chevron.down" : "chevron.up").font(.footnote.weight(.semibold)).frame(width: inTitle ? 26 : 32, height: 32)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .accessibilityLabel("Fold")
+            .accessibilityLabel(model.collapsed ? "Unfold" : "Fold")
         }
         .padding(4)
         .background(Theme.card, in: Capsule())
@@ -1055,6 +1055,59 @@ struct TitleWithSwitcher: View {
             LogForBar(inTitle: true).fixedSize()
         }
         .padding(.top, -6)
+    }
+}
+
+/// A large title with a control at its right, as the first row of a screen's content (the web
+/// app's header): Now's and Timeline's child switchers. Pair with `switcherInTitle`.
+struct TitleRow<Trailing: View>: View {
+    let title: String
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.largeTitle.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            trailing().fixedSize()
+        }
+    }
+}
+
+/// Pills in a capsule, LogForBar's look: one per choice, the chosen one filled with its color.
+struct SwitchPills: View {
+    struct Choice: Identifiable {
+        let id: String
+        let label: String
+        let color: Color
+        let dot: Bool
+        let on: Bool
+        let pick: () -> Void
+    }
+    let choices: [Choice]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(choices) { c in
+                Button { withAnimation(.snappy) { c.pick() } } label: {
+                    HStack(spacing: 5) {
+                        if c.dot { Circle().fill(c.on ? .white : c.color).frame(width: 7, height: 7) }
+                        Text(c.label).font(.subheadline.weight(.semibold))
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .foregroundStyle(c.on ? .white : .primary)
+                    .background(c.on ? c.color : .clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("switch-\(c.label)")
+                .accessibilityAddTraits(c.on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Theme.card, in: Capsule())
     }
 }
 
