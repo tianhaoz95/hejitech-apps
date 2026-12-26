@@ -58,11 +58,32 @@ class PhoneModel(private val context: Context) {
     val modelFile get() = ModelFiles.file(context, MODEL)
     val bundled get() = modelFile.exists() && serverBinary() != null
 
+    /** The model, downloaded the first time it's needed where this build doesn't carry it (#150). */
+    val download = ModelDownload(context) { start(lastWarm) }
+    /** True when the server is here but the model isn't, and this edition fetches it itself. */
+    val downloadable get() = com.hejitech.kiln.EditionModels.DOWNLOADS && !modelFile.exists() && serverBinary() != null
+    @Volatile private var lastWarm: suspend () -> Unit = {}
+
+    /**
+     * A request is about to be routed and the model is missing: start the download on an uncounted
+     * network, or say how to start it. Returns a line for the conversation, once per process.
+     */
+    fun firstUse(): String? {
+        if (!downloadable || download.running || askedOnce) return null
+        askedOnce = true
+        return if (download.unmetered()) {
+            download.start()
+            "Downloading Origami's on-phone model (${com.hejitech.kiln.core.models.PhoneModelSource.sizeLabel()}, once). Quick requests run on the phone, offline, when it's done."
+        } else "Origami's on-phone model isn't downloaded yet (${com.hejitech.kiln.core.models.PhoneModelSource.sizeLabel()}). It starts by itself on Wi-Fi, or now from Settings → Quick actions."
+    }
+    @Volatile private var askedOnce = false
+
     private fun serverBinary(): File? =
         File(SYSTEM_SERVER).takeIf { it.canExecute() } ?: File(libDir, "libllama-server.so").takeIf { it.exists() }
 
     /** Starts the server if it isn't running; [warm] runs once it answers (the quick lane's warm-up). */
     fun start(warm: suspend () -> Unit = {}) {
+        lastWarm = warm
         scope.launch {
             lock.withLock {
                 if (process?.isAlive == true) return@withLock

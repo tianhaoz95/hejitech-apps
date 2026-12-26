@@ -119,7 +119,8 @@ fun AgentScreen(kiln: Kiln, onOpenPlugin: (String) -> Unit, onSettings: () -> Un
         }
         val phone by kiln.phoneModel.status.collectAsState()
         val model by kiln.runtime.model.collectAsState()
-        StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model))
+        val dl by kiln.phoneModel.download.state.collectAsState()
+        StatusLine(status, timeline.usedTokens, timeline.contextSize, phoneLabel(phone, model, dl))
         Composer(
             kiln,
             busy = status == RuntimeStatus.Working,
@@ -460,7 +461,9 @@ private fun SurfaceCard(kiln: Kiln, s: Item.Surface, onOpenPlugin: (String) -> U
 }
 
 /** The on-phone model's part in the status line: what it says, and whether that's a problem. */
-private fun phoneLabel(p: PhoneModelStatus, model: String?): Pair<String, Boolean>? = when (p) {
+private fun phoneLabel(p: PhoneModelStatus, model: String?, dl: com.hejitech.kiln.runtime.ModelDownloadState = com.hejitech.kiln.runtime.ModelDownloadState.Idle): Pair<String, Boolean>? = when (p) {
+    // First use on the image (#150): the model on its way.
+    PhoneModelStatus.Missing -> (dl as? com.hejitech.kiln.runtime.ModelDownloadState.Downloading)?.let { "downloading on-phone model ${it.percent}%" to false }
     // The picker already says "On-phone" when it's the main model (#123).
     PhoneModelStatus.Ready -> if (model?.contains("on this phone") == true) null else "⚡ quick actions on-device" to false
     PhoneModelStatus.Starting, PhoneModelStatus.Warming -> "on-phone model loading…" to false

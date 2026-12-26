@@ -239,6 +239,7 @@ class AgentRuntime(
         _timeline.update { it.withUser(text, photos.map { it.absolutePath }, docs.map { it.label }) }
         save()
         _status.value = RuntimeStatus.Working
+        if (settings.load().phoneModel && phone.status.value == PhoneModelStatus.Missing) phone.firstUse()?.let { notice(it) }
         val phoneUp = phone.status.value.let { it == PhoneModelStatus.Ready || it == PhoneModelStatus.Warming }
         val lane = if (photos.isNotEmpty() || docs.isNotEmpty() || isCommand(text)) Lane.Main
             else Router.lane(text, phoneModel = phoneUp, mainModel = acp != null, connectors = connectorNames(), plugins = pluginNames(), afterBuild = afterBuild)
@@ -258,7 +259,9 @@ class AgentRuntime(
                 }
                 val client = acp
                 if (client == null) {
-                    _timeline.update { it.withNotice("That needs the main model, which can build plugins: add a DeepSeek API key or a local endpoint in Settings.") }
+                    // On the image's first use the quick lane's model may still be on its way (#150).
+                    val waiting = phone.status.value == PhoneModelStatus.Missing && phone.download.running
+                    _timeline.update { it.withNotice(if (waiting) "Ask again once the on-phone model is downloaded, or add a main model (a DeepSeek API key or a local endpoint) in Settings." else "That needs the main model, which can build plugins: add a DeepSeek API key or a local endpoint in Settings.") }
                     return@launch
                 }
                 // A command must stay the first thing in the prompt: the quick lane's notes wait for the next turn.

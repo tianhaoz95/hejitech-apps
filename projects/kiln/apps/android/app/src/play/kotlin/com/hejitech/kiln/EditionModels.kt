@@ -46,4 +46,6 @@ object EditionModels {
     }
 
     fun progress(): String? = percent?.let { "Downloading $it%" }
+    /** Play brings the model in its asset pack: never downloaded by Origami itself. */
+    const val DOWNLOADS = false
 }

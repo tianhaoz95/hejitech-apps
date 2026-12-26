@@ -1699,3 +1699,25 @@ phone) and phase 2 (an AOSP build) autonomously.*
       (#148) keeps no text in its field, so backspace did nothing in it with the Origami Keyboard.
     - Checked on the emulator (landscape): Split and Join, typing across both halves, the symbols
       layer split. On the tablet with image 31.
+
+150. **The on-phone model downloads on first use; the image doesn't carry it.**
+    - **Why.** Origami ships like GrapheneOS (people flash it onto a Pixel from a web installer that
+      reads a file they downloaded from GitHub Releases), and a release file must stay under 2 GiB.
+      The 1.1 GB model would push the image over that, and every update would carry it although it
+      rarely changes. The owner chose to download it when it's first needed.
+    - **Where from.** The same blob `runtime/phone-model.lock` pins: Liquid AI's LFM3 Omni 2B
+      (Q4_K_M) from Ollama's registry, which serves blobs by digest without an account (checked:
+      1,099,630,080 bytes). So we neither host nor redistribute the model. `core/…/models/PhoneModelSource`
+      holds its size, SHA-256 and URLs, and a test keeps them equal to the lock.
+    - **How.** `runtime/ModelDownload` writes `files/models/libkilnmodel.so.part`, resumes with an HTTP
+      Range, and keeps the file only when its size and SHA-256 match; then the model server starts and
+      warms as usual. `ModelFiles` finds it there after the library folder and Play's packs.
+    - **When.** The first request after setup, if the model is missing: on Wi-Fi (an uncounted network)
+      it starts by itself and the conversation says so; on mobile data it says how to start it
+      (Settings → Quick actions → Download, beside its size). The status line shows "downloading on-phone model 34%".
+      Until it's done, requests go to the main model if there is one.
+    - **Which builds.** Only builds without the model: the image (`aosp_prebuilt.sh` no longer copies
+      it) and an os APK built with `-PkilnSystem`. A sideloaded os APK still has the model inside, and
+      the Play edition keeps its asset pack (`EditionModels.DOWNLOADS` is false there).
+    - Checked on the emulator with a `-PkilnSystem` debug build: the first request started the download,
+      the status line counted up, the file was checked and the quick lane then answered on the phone.

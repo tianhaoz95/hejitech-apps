@@ -90,6 +90,7 @@ import com.hejitech.kiln.Kiln
 import com.hejitech.kiln.runtime.ModelSettings
 import com.hejitech.kiln.runtime.PhoneModel
 import com.hejitech.kiln.runtime.PhoneModelStatus
+import com.hejitech.kiln.runtime.ModelDownloadState
 import com.hejitech.kiln.runtime.RuntimeStatus
 import kotlin.math.roundToInt
 
@@ -116,16 +117,29 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
     // The cards, as groups: one column on a phone, two side by side from ~760 dp (a tablet in
     // landscape), so nothing a person looks for is below the fold while two-thirds of it is empty.
     val models: @Composable () -> Unit = {
-        val missing = phoneStatus == PhoneModelStatus.Missing
+        val dl by kiln.phoneModel.download.state.collectAsState()
+        // The image downloads the model on first use (#150): the card offers it, shows progress, or cancels.
+        val fetchable = phoneStatus == PhoneModelStatus.Missing && kiln.phoneModel.downloadable
+        val missing = phoneStatus == PhoneModelStatus.Missing && !fetchable
         SectionLabel("Models", first = true)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ModelCard(
                 Icons.Outlined.Bolt, "Quick actions", PhoneModel.LABEL,
                 // A build without the model can't turn it on: the switch shows off and dimmed, not on
                 // beside "not in this build" (#132).
-                dot = if (missing) K.faint else phoneDot(phoneStatus, s.phoneModel), state = if (missing) "not in this build" else phoneText(phoneStatus, s.phoneModel), modifier = Modifier.weight(1f),
-                onClick = { if (!missing) apply(s.copy(phoneModel = !s.phoneModel)) },
-            ) { Box(Modifier.alpha(if (missing) 0.4f else 1f)) { Switch(s.phoneModel && !missing) } }
+                dot = when { missing -> K.faint; fetchable -> if (dl is ModelDownloadState.Failed) K.bad else K.ember; else -> phoneDot(phoneStatus, s.phoneModel) },
+                state = when { missing -> "not in this build"; fetchable -> downloadText(dl); else -> phoneText(phoneStatus, s.phoneModel) },
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    when {
+                        fetchable -> if (kiln.phoneModel.download.running) kiln.phoneModel.download.cancel() else kiln.phoneModel.download.start()
+                        !missing -> apply(s.copy(phoneModel = !s.phoneModel))
+                    }
+                },
+            ) {
+                if (fetchable) Text(if (kiln.phoneModel.download.running) "Cancel" else "Download", color = K.ember, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                else Box(Modifier.alpha(if (missing) 0.4f else 1f)) { Switch(s.phoneModel && !missing) }
+            }
             ModelCard(
                 Icons.Outlined.AutoAwesome, "Main model", if (s.mainReady) s.label else "Not set up",
                 dot = mainDot(status, s.mainReady), state = if (s.provider != "kiln-local") "DeepSeek" else if (s.cloud) "cloud" else "local", modifier = Modifier.weight(1f),
@@ -620,6 +634,13 @@ private fun GlassSheetBody(onClose: () -> Unit, content: @Composable () -> Unit)
             content()
         }
     }
+}
+
+private fun downloadText(d: ModelDownloadState) = when (d) {
+    is ModelDownloadState.Downloading -> "downloading ${d.percent}%"
+    ModelDownloadState.Checking -> "checking"
+    is ModelDownloadState.Failed -> "download failed"
+    else -> com.hejitech.kiln.core.models.PhoneModelSource.sizeLabel()
 }
 
 private fun phoneDot(p: PhoneModelStatus, on: Boolean) = when {

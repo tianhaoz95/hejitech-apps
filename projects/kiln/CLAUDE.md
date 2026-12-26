@@ -49,7 +49,8 @@ apps/android/            Gradle: :core (pure Kotlin/JVM, unit tests), :app (Comp
                         CallWorker: the call worker's prompt, streamed reply reader, end-of-turn rule (#95)
   core/…/term           FileBundle: how files move between Origami and the terminal (a pipe)
   app/…/runtime         AgentRuntime (installs runtime.zip, spawns node+dsh, ACP session), Settings,
-                        PhoneModel (llama.cpp server on the bundled model), QuickLane
+                        PhoneModel (llama.cpp server on the bundled model), QuickLane, ModelDownload (the
+                        model on first use where the build has none: the image, #150; core/…/models/PhoneModelSource)
   app/…/broker          Broker (policy → approval sheet → action → audit), PhoneActions, Approvals
   app/…/mcp             McpHttpServer (127.0.0.1, random port, bearer token), KilnTools
   app/…/surface         Surfaces: WebViews for plugins/presented UI, kiln.js bridge, CSP, origins
@@ -337,6 +338,9 @@ works without either. Over USB, `adb reverse tcp:11434 tcp:11434` reaches Ollama
   phone or assistant). The tablet has no network time, and its clock goes back at every reboot.
   Sync a new device tree onto the host's copy of the last one without `--delete`: the host's `prebuilt/` holds
   the patched `Launcher3QuickStep.apk` (`aosp_patch.sh`, not in the repo), and an image without it has a black taskbar.
+- The image has no on-phone model (#150): it downloads on first use (log tag KilnModelDownload) into
+  `files/models/`. To test that path on a phone or emulator, build the os APK with `-PkilnSystem` (no model
+  inside; delete `app/build/intermediates/apk/osDebug` first, see above) and send a request.
 - Images carry the release build (#145): `scripts/aosp_prebuilt.sh` without `debug`, so the debug launch
   extras (provider, localModel, screen, …) do nothing on the tablet; set the model in Settings → Main
   model. Use `aosp_prebuilt.sh debug` for an image that needs them. Its `Kiln.dm` (the baseline profile)

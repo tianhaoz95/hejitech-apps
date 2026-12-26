@@ -26,8 +26,9 @@ if [[ -f $DM/dex-metadata-map.properties ]]; then
   d=$(sed -n 's/^31=//p' "$DM/dex-metadata-map.properties"); [[ -n $d && -f $DM/$d ]] && cp "$DM/$d" "$OUT/Kiln.dm"
 fi
 unzip -q -o -j "$APK" 'lib/arm64-v8a/*' -d "$OUT/lib/arm64"
-MODEL=apps/android/app/src/main/jniLibs/arm64-v8a/libkilnmodel.so
-cp -c "$MODEL" "$OUT/lib/arm64/" 2>/dev/null || cp "$MODEL" "$OUT/lib/arm64/"
+# The on-phone model (libkilnmodel.so, 1.1 GB) isn't on the image: Origami downloads it on first use
+# (decision #150, ModelDownload), which keeps the image and its updates small.
+rm -f "$OUT/lib/arm64/libkilnmodel.so"
 # The speech model (libkilnstt-*.so, voice-model.lock) is left out of the system APK the same way.
 for f in apps/android/app/src/main/jniLibs/arm64-v8a/libkilnstt-*.so; do cp -c "$f" "$OUT/lib/arm64/" 2>/dev/null || cp "$f" "$OUT/lib/arm64/"; done
 # Origami Terminal (decision #30), same variant and key as Origami: Origami uses the signature
