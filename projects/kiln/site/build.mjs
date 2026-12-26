@@ -1,4 +1,4 @@
-// Writes Origami's site: index.html (landing), install/index.html and docs/*.html, from the pages below,
+// Writes Origami's site into public/: index.html (landing), install/index.html, 404.html and docs/*.html, from the pages below,
 // so the header, the docs nav and the pager stay in step. Run after editing: node projects/kiln/site/build.mjs
 // The look is "Folding instructions" (reports/2026-12-25-origami-site, candidate 10). Served by the Worker
 // "origami" (wrangler.jsonc) at https://origami.hejitech.workers.dev. Every link is relative.
@@ -238,7 +238,7 @@ const install = page({
   script: `<script src="../js/install.js"></script>`,
 });
 
-const out = (rel, html) => { const f = join(here, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, html); };
+const out = (rel, html) => { const f = join(here, "public", rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, html); };
 out("index.html", landing);
 out("404.html", page({ title: "Not found · Origami", depth: 0, active: "", desc: "Page not found.", body: `<section class="hero"><div class="wrap"><div><div class="mono">Fig. 404</div><h1>This sheet is blank.</h1><p class="lead">There's no page here. Try the <a href="/">home page</a> or <a href="/docs/">the docs</a>.</p></div><div class="stage"><svg class="fold-art" id="hero-fold" aria-hidden="true"></svg><div class="fig"><b id="fold-n"></b><span id="fold-say"></span></div><div class="dots" id="fold-dots"><i></i><i></i><i></i><i></i><i></i></div></div></div></section>` }).replace(/(href|src)="(?!https?:|\/|#)/g, '$1="/'));
 out("install/index.html", install);

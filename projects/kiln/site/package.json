@@ -1,0 +1,7 @@
+{
+  "name": "@kiln/site",
+  "private": true,
+  "description": "Origami's site (decision #151), the Worker origami: static pages written by build.mjs. Not an npm workspace; Workers Builds runs npm ci here, then npx wrangler deploy.",
+  "scripts": { "build": "node build.mjs", "dev": "wrangler dev", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "4.177.0" }
+}

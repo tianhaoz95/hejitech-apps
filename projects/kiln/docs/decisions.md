@@ -1729,11 +1729,11 @@ phone) and phase 2 (an AOSP build) autonomously.*
     - **What.** `site/`, served by its own Worker, `origami` (https://origami.hejitech.workers.dev; static
       assets only, `site/wrangler.jsonc`, deployed by Cloudflare Workers Builds on push). GitHub Pages keeps
       only Kiln's project page and internal docs, like the other projects. The site:
-      `index.html`, `docs/*.html` (14 pages) and `install/`, all written by `site/build.mjs` so the header,
+      `public/`: `index.html`, `docs/*.html` (14 pages) and `install/`, all written by `site/build.mjs` so the header,
       docs nav and pager stay in step. `js/fold.js` folds a sheet into Origami's boat in five real folds (each
       flap turns about its crease and shows the paper's back past halfway), then the boat fills in colour; the
       install steps are the same five folds. It stills for `prefers-reduced-motion` and only runs on screen.
-    - **The installer.** Reads `site/releases.json` (empty until the first Pixel build: the page says so and
+    - **The installer.** Reads `site/public/releases.json` (empty until the first Pixel build: the page says so and
       lists the phones as planned). The picked file is hashed in a worker (`sha256-worker.js`, streamed in 8 MB
       slices, about 50 MB/s) and matched to a release; the phone is read over WebUSB in fastboot
       (`getvar product`, `unlocked`) and must match the file's device. Writing the image is left for the first
