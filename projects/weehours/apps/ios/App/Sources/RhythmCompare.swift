@@ -21,8 +21,8 @@ struct RhythmCompare: View {
     static let maxBack = 60
     private let tick = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
-    struct Mark { let kind: Kind; let from: Double; let to: Double; let event: UUID?; var symbol: String? = nil }
-    enum Kind { case sleep, feed, diaper, cluster }
+    struct Mark { let kind: Kind; let from: Double; let to: Double; let event: UUID?; var symbol: String? = nil; var parts: [SidePart] = [] }
+    enum Kind { case sleep, feed, diaper, cluster, nursing }
 
     private var cal: Calendar { Calendar.current }
 
@@ -70,6 +70,11 @@ struct RhythmCompare: View {
                 Text(live ? "Compared with yesterday up to \(now.formatted(date: .omitted, time: .shortened))" : "Whole days compared · swipe for more")
                     .font(.system(size: 10)).foregroundStyle(.tertiary)
                 Spacer()
+                if sessions.contains(where: { $0.kind == .breast && $0.anchor >= yesterday && $0.anchor < end }) {
+                    HStack(spacing: 6) {
+                        sideKey(NursingSides.left, "Left"); sideKey(NursingSides.right, "Right")
+                    }
+                }
                 if !live {
                     Button("Today") { go(-back) }
                         .font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent).buttonStyle(.borderless)
@@ -125,6 +130,11 @@ struct RhythmCompare: View {
             let end = s.end ?? (s.isOpen ? now : start)
             guard end > dayStart, start < next else { continue }
             out.append(Mark(kind: .sleep, from: frac(max(start, dayStart), in: dayStart), to: frac(min(end, next), in: dayStart), event: s.startEvent, symbol: "moon.fill"))
+        }
+        let byId = Dictionary(log.all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for s in sessions where s.kind == .breast {
+            let parts = NursingSides.parts(s, byId: byId, now: now, dayStart: dayStart, next: next) { frac($0, in: dayStart) }
+            if let a = parts.first, let b = parts.last { out.append(Mark(kind: .nursing, from: a.from, to: b.to, event: s.startEvent, parts: parts)) }
         }
         for s in sessions where s.kind != .sleep && s.anchor >= dayStart && s.anchor < next {
             let f = frac(s.anchor, in: dayStart)
@@ -185,6 +195,10 @@ struct RhythmCompare: View {
                                 .frame(width: max(6, (m.to - m.from) * w)).offset(x: m.from * w)
                         case .sleep:
                             SleepBar(width: max(3, (m.to - m.from) * w), symbol: m.symbol).offset(x: m.from * w)
+                        case .nursing:
+                            ForEach(Array(m.parts.enumerated()), id: \.offset) { _, p in
+                                NursingStrip(part: p, width: w).offset(x: p.from * w, y: 5)
+                            }
                         case .feed:
                             RibbonIcon(symbol: m.symbol, color: Theme.feed).offset(x: RibbonIcon.x(m.from, in: w), y: -7)
                         case .diaper:
@@ -202,7 +216,7 @@ struct RhythmCompare: View {
                     let points = items.filter { $0.kind == .feed || $0.kind == .diaper }
                     if let hit = points.min(by: { abs($0.from - x) < abs($1.from - x) }), abs(hit.from - x) * w < 12, let id = hit.event {
                         select(id)
-                    } else if let bar = items.first(where: { $0.kind == .sleep && x >= $0.from && x <= $0.to }), let id = bar.event {
+                    } else if let bar = items.first(where: { ($0.kind == .sleep || $0.kind == .nursing) && x >= $0.from && x <= $0.to }), let id = bar.event {
                         select(id)
                     }
                 }
@@ -213,6 +227,14 @@ struct RhythmCompare: View {
 
     private func select(_ id: UUID) {
         if let e = log.all.first(where: { $0.id == id }) { onSelect(e) }
+    }
+
+    /// Nursing's side colors: a short strip, as on the ribbon.
+    private func sideKey(_ color: Color, _ label: String) -> some View {
+        HStack(spacing: 3) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 10, height: 5)
+            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+        }
     }
 
     private func legend(_ color: Color, _ label: String) -> some View {
@@ -275,5 +297,52 @@ struct SleepBar: View {
                     Image(systemName: symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(.white).padding(.leading, 3)
                 }
             }
+    }
+}
+
+/// One stretch of a nursing feed on a day ribbon (0 to 1 across the day), by side.
+struct SidePart { let from: Double; let to: Double; let side: String? }
+
+/// Nursing on the day ribbons: the heart where it started, then a strip to where it finished along
+/// just under the feed icons' row (so even a short feed shows whole beside its heart), colored by
+/// side (left in the feed color, right in rose, both split).
+enum NursingSides {
+    static let left = Theme.feed
+    static let right = Color(red: 0.90, green: 0.40, blue: 0.56)
+    static func color(_ side: String?) -> Color { side == "right" ? right : side == "left" ? left : Theme.feed.opacity(0.5) }
+
+    /// The feed's stretches between side switches, clipped to the day. Empty for a start that never finished.
+    static func parts(_ s: Session, byId: [UUID: LogEvent], now: Date, dayStart: Date, next: Date, frac: (Date) -> Double) -> [SidePart] {
+        guard s.kind == .breast, let start = s.start else { return [] }
+        let end = s.end ?? (s.isOpen ? now : start)
+        guard end > start, end > dayStart, start < next else { return [] }
+        var points: [(Date, String?)] = [(start, s.startEvent.flatMap { byId[$0]?.string("side") } ?? s.sides.first)]
+        for id in s.switchEvents { if let e = byId[id] { points.append((e.occurredAt, e.string("side"))) } }
+        points.sort { $0.0 < $1.0 }
+        var out: [SidePart] = []
+        for (i, p) in points.enumerated() {
+            let to = i + 1 < points.count ? points[i + 1].0 : end
+            let a = max(p.0, dayStart), b = min(to, next)
+            if b > a { out.append(SidePart(from: frac(a), to: frac(b), side: p.1)) }
+        }
+        return out
+    }
+}
+
+/// One side's stretch of a nursing feed.
+struct NursingStrip: View {
+    let part: SidePart
+    let width: CGFloat
+
+    var body: some View {
+        Group {
+            if part.side == "both" {
+                VStack(spacing: 0) { NursingSides.left; NursingSides.right }
+            } else {
+                NursingSides.color(part.side)
+            }
+        }
+        .frame(width: max(2, (part.to - part.from) * width), height: 6)
+        .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 }

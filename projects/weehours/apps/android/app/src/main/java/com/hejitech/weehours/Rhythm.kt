@@ -76,9 +76,37 @@ import kotlin.math.roundToLong
  * Sleep as bars, feeds as ticks, diapers as dots, placed by clock time (0 to 1 across a day).
  */
 object DayRibbon {
-    enum class Kind { SLEEP, FEED, DIAPER }
+    enum class Kind { SLEEP, FEED, DIAPER, NURSING }
     /** `icon`: what the mark shows (bottle, nursing, solids, diaper; a moon at a sleep's start). */
-    data class Mark(val kind: Kind, val from: Double, val to: Double, val event: UUID?, val icon: ImageVector? = null)
+    data class Mark(val kind: Kind, val from: Double, val to: Double, val event: UUID?, val icon: ImageVector? = null,
+                    val parts: List<SidePart> = emptyList())
+    /** One stretch of a nursing feed (0 to 1 across the day), by side. */
+    data class SidePart(val from: Double, val to: Double, val side: String?)
+
+    /** Nursing's side colors: left in the feed color, right in rose (NursingSides in RhythmCompare.swift). */
+    val LeftColor get() = WeeColors.FeedOrange
+    val RightColor = Color(0xFFD9577D)
+    fun sideColor(side: String?): Color = when (side) { "right" -> RightColor; "left" -> LeftColor; else -> WeeColors.FeedOrange.copy(alpha = 0.5f) }
+
+    /** A nursing feed's stretches between side switches, clipped to the day. Empty for a start that never finished. */
+    fun nursingParts(s: Session, byId: Map<UUID, LogEvent>, now: Date, dayStart: Date): List<SidePart> {
+        if (s.kind != Session.Kind.BREAST) return emptyList()
+        val start = s.start ?: return emptyList()
+        val next = nextDay(dayStart)
+        val end = s.end ?: if (s.isOpen) now else start
+        if (!end.after(start) || !end.after(dayStart) || !start.before(next)) return emptyList()
+        val points = mutableListOf<Pair<Date, String?>>(start to (s.startEvent?.let { byId[it]?.string("side") } ?: s.sides.firstOrNull()))
+        for (id in s.switchEvents) byId[id]?.let { points += it.occurredAt to it.string("side") }
+        points.sortBy { it.first }
+        val out = mutableListOf<SidePart>()
+        points.forEachIndexed { i, (at, side) ->
+            val to = if (i + 1 < points.size) points[i + 1].first else end
+            val a = if (at.before(dayStart)) dayStart else at
+            val b = if (to.after(next)) next else to
+            if (b.after(a)) out += SidePart(frac(a, dayStart), if (b == next) 1.0 else frac(b, dayStart), side)
+        }
+        return out
+    }
 
     fun dayStart(d: Date, back: Int = 0): Date = Calendar.getInstance().apply {
         time = d
@@ -98,6 +126,11 @@ object DayRibbon {
     fun marks(log: DerivedLog, dayStart: Date, now: Date): List<Mark> {
         val next = nextDay(dayStart)
         val out = mutableListOf<Mark>()
+        val byId = log.all.associateBy { it.id }
+        for (s in log.sessions) {
+            val parts = nursingParts(s, byId, now, dayStart)
+            if (parts.isNotEmpty()) out += Mark(Kind.NURSING, parts.first().from, parts.last().to, s.startEvent, parts = parts)
+        }
         for (s in log.sessions) {
             val start = s.start ?: continue
             if (s.kind == Session.Kind.SLEEP) {
@@ -182,8 +215,8 @@ private fun RibbonBar(
                     detectTapGestures { p ->
                         val w = size.width.toFloat()
                         val x = p.x / w
-                        val point = marks.filter { it.kind != DayRibbon.Kind.SLEEP }.minByOrNull { abs(it.from - x) }
-                        val bar = marks.firstOrNull { it.kind == DayRibbon.Kind.SLEEP && x >= it.from && x <= it.to }
+                        val point = marks.filter { it.kind != DayRibbon.Kind.SLEEP && it.kind != DayRibbon.Kind.NURSING }.minByOrNull { abs(it.from - x) }
+                        val bar = marks.firstOrNull { (it.kind == DayRibbon.Kind.SLEEP || it.kind == DayRibbon.Kind.NURSING) && x >= it.from && x <= it.to }
                         val hit = if (point != null && abs(point.from - x) * w < 14.dp.toPx()) point else bar
                         hit?.event?.let(onSelect)
                     }
@@ -211,8 +244,20 @@ private fun RibbonBar(
                 if (bw >= 16.dp && m.icon != null) Icon(m.icon, null, tint = Color.White, modifier = Modifier.padding(start = 3.dp).size(9.dp))
             }
         }
+        // Nursing: a strip from its heart to where it finished, just under the feed row, by side.
+        for (m in marks) if (m.kind == DayRibbon.Kind.NURSING) for (p in m.parts) {
+            val pw = maxOf(2.dp, at(p.to - p.from))
+            if (p.side == "both") {
+                Column(Modifier.offset(x = at(p.from), y = mid + 2.dp).width(pw).height(6.dp).clip(RoundedCornerShape(2.dp))) {
+                    Box(Modifier.fillMaxWidth().weight(1f).background(DayRibbon.LeftColor))
+                    Box(Modifier.fillMaxWidth().weight(1f).background(DayRibbon.RightColor))
+                }
+            } else {
+                Box(Modifier.offset(x = at(p.from), y = mid + 2.dp).width(pw).height(6.dp).clip(RoundedCornerShape(2.dp)).background(DayRibbon.sideColor(p.side)))
+            }
+        }
         // Feeds a little above the middle, diapers below, so a change and a feed minutes apart both show.
-        for (m in marks) if (m.kind != DayRibbon.Kind.SLEEP) {
+        for (m in marks) if (m.kind != DayRibbon.Kind.SLEEP && m.kind != DayRibbon.Kind.NURSING) {
             val color = if (m.kind == DayRibbon.Kind.DIAPER) WeeColors.DiaperGreen else WeeColors.FeedOrange
             val y = mid - dot / 2 + if (m.kind == DayRibbon.Kind.DIAPER) 7.dp else (-7).dp
             Box(
@@ -306,6 +351,7 @@ fun RhythmCompareCard(model: AppModel) {
                     Stat("Sleep ${minutesText(t.sleepMin)}", delta(t.sleepMin - y.sleepMin) { minutesText(abs(it)) }, WeeColors.SleepBlue)
                     Stat("${t.feeds} feed${if (t.feeds == 1) "" else "s"}", delta(t.feeds - y.feeds) { "$it" }, WeeColors.FeedOrange)
                     Stat("${t.diapers} diaper${if (t.diapers == 1) "" else "s"}", delta(t.diapers - y.diapers) { "$it" }, WeeColors.DiaperGreen)
+                    if (log.sessions.any { it.kind == Session.Kind.BREAST && !it.anchor.before(yesterday) && it.anchor.before(end) }) SideKey()
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -333,6 +379,19 @@ private fun Stat(text: String, delta: String, color: Color) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(color))
         Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         Text(delta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+    }
+}
+
+/** Nursing's side colors, as short strips like the ribbon's. */
+@Composable
+private fun SideKey() {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf("Left" to DayRibbon.LeftColor, "Right" to DayRibbon.RightColor).forEach { (l, c) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(Modifier.width(12.dp).height(6.dp).clip(RoundedCornerShape(2.dp)).background(c))
+                Text(l, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -383,13 +442,14 @@ object DaysTimeline {
     private val bottom = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
 
     @Composable
-    fun Header(now: Date) {
+    fun Header(now: Date, nursing: Boolean = false) {
         Column(Modifier.fillMaxWidth().clip(top).background(MaterialTheme.colorScheme.surface).padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(SimpleDateFormat("MMM", Locale.getDefault()).format(now), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
                 Box(Modifier.weight(1f)) { HourLabels(0.dp, listOf(0, 3, 6, 9, 12, 15, 18, 21)) }
             }
+            if (nursing) Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.End) { SideKey() }
             HorizontalDivider(Modifier.padding(top = 4.dp))
         }
     }

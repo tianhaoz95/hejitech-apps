@@ -49,15 +49,32 @@ struct DaysRhythmSection: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
         } header: {
-            HourAxis().padding(.horizontal, -8)
+            VStack(alignment: .trailing, spacing: 2) {
+                if log.sessions.contains(where: { $0.kind == .breast && (child == nil || $0.babyId == child) }) {
+                    HStack(spacing: 8) {
+                        sideKey(NursingSides.left, "Left"); sideKey(NursingSides.right, "Right")
+                    }
+                    .textCase(nil)
+                }
+                HourAxis()
+            }
+            .padding(.horizontal, -8)
         }
         .onReceive(tick) { now = $0 }
+    }
+
+    /// Nursing's side colors, over the ribbons.
+    private func sideKey(_ color: Color, _ label: String) -> some View {
+        HStack(spacing: 3) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 12, height: 6)
+            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+        }
     }
 }
 
 /// The marks on one day's ribbon, by clock time (0 to 1 across the day).
 enum DayMarks {
-    struct Mark { enum Kind { case sleep, feed, diaper }; let kind: Kind; let from: Double; let to: Double; let event: UUID?; var symbol: String? = nil }
+    struct Mark { enum Kind { case sleep, feed, diaper, nursing }; let kind: Kind; let from: Double; let to: Double; let event: UUID?; var symbol: String? = nil; var parts: [SidePart] = [] }
 
     static func frac(_ d: Date, in dayStart: Date, calendar cal: Calendar = .current) -> Double {
         guard let next = cal.date(byAdding: .day, value: 1, to: dayStart) else { return 0 }
@@ -76,6 +93,11 @@ enum DayMarks {
             let end = s.end ?? (s.isOpen ? now : start)
             guard end > dayStart, start < next else { continue }
             out.append(Mark(kind: .sleep, from: frac(max(start, dayStart), in: dayStart), to: frac(min(end, next), in: dayStart), event: s.startEvent, symbol: "moon.fill"))
+        }
+        let byId = Dictionary(log.all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for s in sessions where s.kind == .breast {
+            let parts = NursingSides.parts(s, byId: byId, now: now, dayStart: dayStart, next: next) { frac($0, in: dayStart, calendar: cal) }
+            if let a = parts.first, let b = parts.last { out.append(Mark(kind: .nursing, from: a.from, to: b.to, event: s.startEvent, parts: parts)) }
         }
         for s in sessions where s.kind != .sleep && s.anchor >= dayStart && s.anchor < next {
             let f = frac(s.anchor, in: dayStart)
@@ -146,6 +168,10 @@ private struct DayRibbonRow: View {
                         switch m.kind {
                         case .sleep:
                             SleepBar(width: max(3, (m.to - m.from) * w), symbol: m.symbol).offset(x: m.from * w)
+                        case .nursing:
+                            ForEach(Array(m.parts.enumerated()), id: \.offset) { _, p in
+                                NursingStrip(part: p, width: w).offset(x: p.from * w, y: 4)
+                            }
                         case .feed:
                             RibbonIcon(symbol: m.symbol, color: Theme.feed).offset(x: RibbonIcon.x(m.from, in: w), y: -8)
                         case .diaper:
@@ -160,10 +186,10 @@ private struct DayRibbonRow: View {
                 .contentShape(Rectangle())
                 .onTapGesture { p in
                     let x = p.x / max(1, w)
-                    let points = marks.filter { $0.kind != .sleep }
+                    let points = marks.filter { $0.kind != .sleep && $0.kind != .nursing }
                     if let hit = points.min(by: { abs($0.from - x) < abs($1.from - x) }), abs(hit.from - x) * w < 12, let id = hit.event {
                         onSelect(id)
-                    } else if let bar = marks.first(where: { $0.kind == .sleep && x >= $0.from && x <= $0.to }), let id = bar.event {
+                    } else if let bar = marks.first(where: { ($0.kind == .sleep || $0.kind == .nursing) && x >= $0.from && x <= $0.to }), let id = bar.event {
                         onSelect(id)
                     }
                 }

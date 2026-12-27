@@ -81,6 +81,8 @@ struct DayStrip: View {
         let icon: String
         let color: Color
         let event: UUID?
+        /// Nursing: the feed's stretches by side, drawn under its heart.
+        var parts: [SidePart] = []
     }
 
     var body: some View {
@@ -147,12 +149,19 @@ struct DayStrip: View {
                 .offset(x: CGFloat(m.from) * width, y: y + 6)
                 .onTapGesture { select(m.event) }
         } else {
-            Image(systemName: m.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(m.color)
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
-                .offset(x: min(width - 22, max(0, CGFloat(m.from) * width - 11)), y: y)
-                .onTapGesture { select(m.event) }
-                .accessibilityLabel(m.icon)
+            ForEach(Array(m.parts.enumerated()), id: \.offset) { _, p in
+                NursingStrip(part: p, width: width)
+                    .offset(x: CGFloat(p.from) * width, y: y + 21)
+                    .onTapGesture { select(m.event) }
+            }
+            if !m.icon.isEmpty {
+                Image(systemName: m.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(m.color)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+                    .offset(x: min(width - 22, max(0, CGFloat(m.from) * width - 11)), y: y)
+                    .onTapGesture { select(m.event) }
+                    .accessibilityLabel(m.icon)
+            }
         }
     }
 
@@ -190,7 +199,9 @@ struct DayStrip: View {
     var marks: [Mark] {
         var out: [Mark] = []
         let sessions = log.sessions.filter { child == nil || $0.babyId == child }
+        let byId = Dictionary(log.all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for s in sessions {
+            let parts = NursingSides.parts(s, byId: byId, now: now, dayStart: day, next: next) { frac($0) }
             guard let start = s.start ?? Optional(s.anchor) else { continue }
             if s.kind == .sleep {
                 let end = s.end ?? (s.isOpen ? now : start)
@@ -200,7 +211,11 @@ struct DayStrip: View {
             } else if s.anchor >= day, s.anchor < next {
                 let type = s.kind == .bottle ? "feed.bottle.start" : "feed.breast.start"
                 out.append(Mark(id: "f\(s.anchor.timeIntervalSince1970)\(s.babyId?.uuidString ?? "")", lane: .feed, from: frac(s.anchor), to: frac(s.anchor),
-                                icon: Theme.icon(for: type), color: Theme.color(for: type), event: s.startEvent ?? s.endEvent))
+                                icon: Theme.icon(for: type), color: Theme.color(for: type), event: s.startEvent ?? s.endEvent, parts: parts))
+            } else if !parts.isEmpty {
+                // Nursing that began the day before: just its strip, from midnight.
+                out.append(Mark(id: "n\(s.anchor.timeIntervalSince1970)\(s.babyId?.uuidString ?? "")", lane: .feed, from: parts[0].from, to: parts[parts.count - 1].to,
+                                icon: "", color: Theme.feed, event: s.startEvent, parts: parts))
             }
         }
         for e in log.counted where (child == nil || e.babyId == child) && e.occurredAt >= day && e.occurredAt < next {
@@ -262,6 +277,11 @@ struct DaySummary: View {
                 count("humidity.fill", Theme.diaper, "\(t.diapers)")
                 count("moon.zzz.fill", Theme.sleep, StatusSnapshot.duration(t.sleep))
                 ForEach(t.others, id: \.type) { o in count(Theme.icon(for: o.type), Theme.color(for: o.type), "\(o.count)") }
+                let sides = nursingMinutes(until: end)
+                if sides.left + sides.right > 0 {
+                    sideCount(NursingSides.left, "Left \(StatusSnapshot.duration(sides.left * 60))")
+                    sideCount(NursingSides.right, "Right \(StatusSnapshot.duration(sides.right * 60))")
+                }
             }
             if open {
                 Divider()
@@ -280,6 +300,28 @@ struct DaySummary: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// Minutes nursed on each side this day (the colors of the strips on the day above). A side not
+    /// recorded, or both at once, counts for neither.
+    private func nursingMinutes(until end: Date) -> (left: Double, right: Double) {
+        let next = cal.date(byAdding: .day, value: 1, to: day) ?? day
+        let byId = Dictionary(log.all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var left = 0.0, right = 0.0
+        for s in log.sessions where s.kind == .breast && (child == nil || s.babyId == child) {
+            for p in NursingSides.parts(s, byId: byId, now: min(now, end), dayStart: day, next: next, frac: { $0.timeIntervalSince(day) / 86400 }) {
+                let minutes = (p.to - p.from) * 1440
+                if p.side == "left" { left += minutes } else if p.side == "right" { right += minutes }
+            }
+        }
+        return (left, right)
+    }
+
+    private func sideCount(_ color: Color, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 12, height: 6)
+            Text(text).font(.subheadline).monospacedDigit()
+        }
     }
 
     /// "Age 1m (week 5)" for one born child, else the day's name.

@@ -83,6 +83,7 @@ import com.hejitech.weehours.core.Permission
 import com.hejitech.weehours.core.EventStatus
 import com.hejitech.weehours.core.FieldValue
 import com.hejitech.weehours.core.LogEvent
+import com.hejitech.weehours.core.Session
 import com.hejitech.weehours.core.VoiceInterpreter
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -250,7 +251,7 @@ fun TimelineView(model: AppModel) {
             val birth = if (several && child == null) babies.mapNotNull { it.birthDate }.minOrNull() else baby.birthDate
             val limit = DaysTimeline.limit(birth, now)
             val shown = minOf(daysShown, limit)
-            item(key = "days_head") { DaysTimeline.Header(now) }
+            item(key = "days_head") { DaysTimeline.Header(now, nursing = derived.sessions.any { it.kind == Session.Kind.BREAST }) }
             items(shown, key = { "day-$it" }) { i ->
                 DaysTimeline.Day(derived, model.household, now, i) { editingEvent = it }
                 // Infinite scroll: near the end, add three more weeks (back to the birth date).
