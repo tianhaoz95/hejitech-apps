@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.16"
+    static let currentVersion = "1.2.17"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,36 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.17",
+            date: "December 2026",
+            tagline: "Who can do what",
+            features: [
+                WhatsNewItem(
+                    icon: "person.2.badge.gearshape",
+                    tint: Theme.accent,
+                    title: "Roles for everyone in your household",
+                    description: "Whoever created the household is its owner. In Settings → Household, tap a person to make them a parent or a caregiver. A caregiver logs, finishes what someone started and fills in details; you choose whether they may also change others' entries, add photos, invite people or change children and settings. Invite codes now say whether you're inviting a parent or a caregiver.",
+                    kind: .feature
+                ),
+                WhatsNewItem(
+                    icon: "face.smiling",
+                    tint: Theme.accent,
+                    title: "Avatars",
+                    description: "Pick one of 12 animal avatars for yourself (the owner can pick for anyone), and see at a glance on the timeline who logged each entry. On iPhone, Android and the web.",
+                    kind: .feature
+                ),
+            ],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "checkmark.circle",
+                    tint: Theme.accent,
+                    title: "Android entries show who logged them",
+                    description: "Entries logged on Android now carry the signed-in person's name on every device.",
+                    kind: .fix
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.16",
             date: "December 2026",
