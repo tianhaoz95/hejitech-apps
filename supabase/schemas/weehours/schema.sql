@@ -226,10 +226,10 @@ begin
   if not can('settings') then
     -- without the settings switch only your own entry under `caregivers` (your label) changes
     select settings into v_old from households where id = p_id;
-    select c into v_mine from jsonb_array_elements(coalesce(p_settings->'caregivers', '[]'::jsonb)) c where c->>'id' = auth.uid()::text limit 1;
+    select c into v_mine from jsonb_array_elements(coalesce(p_settings->'caregivers', '[]'::jsonb)) c where lower(c->>'id') = auth.uid()::text limit 1;
     if v_mine is null then return; end if;
     update households set settings = jsonb_set(v_old, '{caregivers}', coalesce((
-      select jsonb_agg(c) from jsonb_array_elements(coalesce(v_old->'caregivers', '[]'::jsonb)) c where c->>'id' <> auth.uid()::text), '[]'::jsonb) || jsonb_build_array(v_mine))
+      select jsonb_agg(c) from jsonb_array_elements(coalesce(v_old->'caregivers', '[]'::jsonb)) c where lower(c->>'id') <> auth.uid()::text), '[]'::jsonb) || jsonb_build_array(v_mine))
     where id = p_id;
     return;
   end if;
@@ -300,9 +300,10 @@ language sql stable security definer set search_path = weehours, extensions as $
                                                           'position', c.position, 'archived', c.archived_at is not null)
                          order by c.position, c.created_at)
         from babies c where c.household_id = h.id),
+      -- the iPhone writes ids in upper case (Swift's UUID), Postgres in lower case: compare lower-cased
       'caregivers', coalesce((
         select jsonb_agg(
-          coalesce((select c from jsonb_array_elements(h.settings->'caregivers') c where c->>'id' = m.user_id::text), '{}'::jsonb)
+          coalesce((select c from jsonb_array_elements(h.settings->'caregivers') c where lower(c->>'id') = m.user_id::text), '{}'::jsonb)
           || jsonb_build_object('id', m.user_id, 'name', m.display_name, 'access', m.role, 'perms', m.perms, 'avatar', m.avatar)
           order by m.role <> 'owner', m.joined_at
         ) from members m where m.household_id = h.id), '[]'::jsonb))
