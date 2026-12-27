@@ -67,8 +67,8 @@ suite("web log", () => {
     const fin = entry(w, h, "feed.breast.finish", {}, MIA, at(20));
     d = derive([start, sw, fin], MIA);
     expect(open(d).breast).toBeUndefined();
-    expect(nextSide(d)).toBe("left");
-    expect(statusLine(status(d), at(80).getTime())).toBe("Fed 1h20m ago · left next");
+    expect(nextSide(d)).toBe("right");
+    expect(statusLine(status(d), at(80).getTime())).toBe("Fed 1h20m ago · right next");
   });
 
   it("opens and closes bottles and sleep per child", () => {

@@ -333,8 +333,9 @@ export function open(d: Derived): Open {
 }
 
 /** The side to offer next: the other side from the last one nursed (status's next_side). */
+/** The side the last nursing didn't start on (after left → right, right goes first), as in the core's status. */
 export function nextSide(d: Derived): "left" | "right" {
-  const last = d.sessions.filter((s) => s.kind === "breast").flatMap((s) => s.sides).at(-1);
+  const last = d.sessions.filter((s) => s.kind === "breast").at(-1)?.sides[0];
   return last === "left" ? "right" : "left";
 }
 
