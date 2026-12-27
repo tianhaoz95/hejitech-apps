@@ -22,8 +22,8 @@ final class ParentFeedback: ObservableObject {
         Task {
             guard await Self.isTestFlightOrDebug() else { return }
             FeedbackKit.configure(.init(
-                endpointURL: URL(string: "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback")!,
-                projectKey: "pk_6619b4d70c72fd8f73413dc1d070e6ab0206"
+                endpointURL: URL(string: "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback")!,
+                projectKey: "pk_be7cda42686166f70a45dd7d1037d0d3c97e"
             ))
             isAvailable = true
             apply(enabled: UserDefaults.standard.bool(forKey: Self.key))

@@ -36,8 +36,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 object FeedbackReporting {
-    private const val ENDPOINT_URL = "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback"
-    private const val PROJECT_KEY = "pk_bdbb442ad21b2c2b2a6d63bdbd8621aa1b79"
+    private const val ENDPOINT_URL = "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback"
+    private const val PROJECT_KEY = "pk_604687441a09f75c25677351ae4829367812"
     private val http = OkHttpClient()
 
     @Serializable

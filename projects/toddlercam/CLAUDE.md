@@ -39,7 +39,7 @@ v1.2.1 … v1.2.3 tags). The root `CLAUDE.md` has the shared rules; what matters
 - **Signing:** team `68CTFST8W2`, automatic. CI uses the team-wide HEJI secrets (`SIGNING_P12_*`
   distribution, `DEV_SIGNING_P12_*` development, `ASC_*`, `APPLE_TEAM_ID`) via
   `.github/actions/apple-signing`. ToddlerCam-only CI settings would be named `TODDLERCAM_…`.
-- **Feedback:** FeedbackKit project "ToddlerCam" (`d124f9ed-81eb-4d43-b02f-64c971bdb518`, key `pk_6619b4d70c72fd8f73413dc1d070e6ab0206`, package from
+- **Feedback:** FeedbackKit project "ToddlerCam" (`d124f9ed-81eb-4d43-b02f-64c971bdb518`, key `pk_be7cda42686166f70a45dd7d1037d0d3c97e`, package from
   `github.com/tianhaoz95/feedback-kit`). TestFlight (and Debug) builds only: `AppTransaction` decides at launch,
   and App Store installs never configure FeedbackKit or show the setting, which is why the privacy
   policies still say "no data collection". There it is shake to report only, behind a parent

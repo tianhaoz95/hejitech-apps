@@ -19,7 +19,7 @@ same version.
 
 | Toolchain / CLI | Locations | Why pinned / Rules |
 | :--- | :--- | :--- |
-| **Supabase CLI** | `.github/workflows/*.yml`<br>`supabase/setup-cli@v1` | Pinned to prevent GitHub API rate limits on shared runners. Must match across all workflows (`supabase-ci.yml`, `headway-ci.yml`, `weehours-ci.yml`, `tether-ci.yml`, `fitloop-ci.yml`, `polymath-ci.yml`, `feedbackkit-backend-ci.yml`, `g2digest-ci.yml`, `feedbackkit-deploy-functions.yml`). |
+| **Supabase CLI** | `.github/workflows/*.yml`<br>`supabase/setup-cli@v1` | Pinned to prevent GitHub API rate limits on shared runners. Must match across all workflows (`supabase-ci.yml`, `headway-ci.yml`, `weehours-ci.yml`, `tether-ci.yml`, `fitloop-ci.yml`, `polymath-ci.yml`, `feedbackkit-backend-ci.yml`, `g2digest-ci.yml`). |
 | **Node.js runner** | `.github/workflows/*.yml`<br>`actions/setup-node@v4` | Pinned across all workflows (e.g. `node-version: 24`). |
 | **Even Hub CLI** | `.github/workflows/*glasses*.yml`<br>`EVENHUB_CLI` env var | Pinned (e.g. `@evenrealities/evenhub-cli@0.2.0`) for packing Even G2 plugins. |
 | **macOS / Xcode runners** | `.github/workflows/*.yml`<br>`runs-on: macos-26` | macOS runner image for Swift, XcodeGen, and iOS/macOS simulators. |

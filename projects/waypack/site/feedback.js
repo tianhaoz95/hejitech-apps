@@ -3,8 +3,8 @@
     if (typeof window === "undefined" || !window.FeedbackKit) return;
 
     FeedbackKit.configure({
-      projectKey: "pk_88dcc559540fd5cea57354c41dc455fcfd13",
-      endpoint: "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback",
+      projectKey: "pk_c5ee250130193ffbecb8ae805ae527a2290b",
+      endpoint: "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback",
       appVersion: "1.0.1",
     });
 

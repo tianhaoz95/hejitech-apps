@@ -336,8 +336,8 @@ async function assertAdmin(db: Db, user: User): Promise<void> {
 
 // ------------------------------------------------------------------------- public feedback
 
-const FEEDBACKKIT_INGEST_URL = "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback";
-const FEEDBACKKIT_PROJECT_KEY = "pk_e34cf12ad7d2c103d4ce464337ecf0869f6b";
+const FEEDBACKKIT_INGEST_URL = "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback";
+const FEEDBACKKIT_PROJECT_KEY = "pk_43a5dab71b34eca3cfa81f36e028547f71a7";
 
 async function publicFeedback(request: Request): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as { message?: unknown; email?: unknown };

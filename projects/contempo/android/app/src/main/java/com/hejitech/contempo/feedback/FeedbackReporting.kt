@@ -15,8 +15,8 @@ object FeedbackReporting {
     fun configure(enabled: Boolean) {
         FeedbackKit.configure(
             FeedbackKitConfiguration(
-                endpointUrl = "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback",
-                projectKey = "pk_e34cf12ad7d2c103d4ce464337ecf0869f6b",
+                endpointUrl = "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback",
+                projectKey = "pk_43a5dab71b34eca3cfa81f36e028547f71a7",
             ),
         )
         FeedbackKit.theme = FeedbackTheme(primaryColorHex = "#1F5C46", secondaryColorHex = "#A67C34") // pine, brass

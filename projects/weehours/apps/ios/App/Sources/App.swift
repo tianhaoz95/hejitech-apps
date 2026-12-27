@@ -17,8 +17,8 @@ struct WeeHoursApp: App {
         AppModel.registerBackgroundTasks(model)
         WeeHoursShortcuts.updateAppShortcutParameters()
         FeedbackKit.configure(.init(
-            endpointURL: URL(string: "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback")!,
-            projectKey: "pk_bdbb442ad21b2c2b2a6d63bdbd8621aa1b79"
+            endpointURL: URL(string: "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback")!,
+            projectKey: "pk_604687441a09f75c25677351ae4829367812"
         ))
         Feedback.apply(enabled: Feedback.isEnabled)
     }

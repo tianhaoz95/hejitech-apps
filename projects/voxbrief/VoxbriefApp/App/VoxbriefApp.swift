@@ -22,8 +22,8 @@ struct VoxbriefApp: App {
 
         #if canImport(FeedbackKit)
         FeedbackKit.configure(.init(
-            endpointURL: URL(string: "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback")!,
-            projectKey: "pk_ffa7308d843fd670a9bbd1d67ad0ebf54597"
+            endpointURL: URL(string: "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback")!,
+            projectKey: "pk_ce5190382c4088fadd519900c439fa77ddf9"
         ))
 
         FeedbackSettings.setupTriggers()

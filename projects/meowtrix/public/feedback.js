@@ -11,8 +11,8 @@ const FEEDBACK_FALLBACK_URL = 'https://github.com/tianhaoz95/hejitech-apps/issue
   try {
     const version = window.MEOWTRIX_VERSION || undefined;
     FK.configure({
-      projectKey: 'pk_a2157c1fc7c01f948094c73935cf997f5c0e',
-      endpoint: 'https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback',
+      projectKey: 'pk_4d50e0ce37d5530bfeb35210dd8af1b782be',
+      endpoint: 'https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback',
       appVersion: version,
       appBuild: version,
     });

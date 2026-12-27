@@ -28,8 +28,8 @@ Future<void> main() async {
 Future<void> _configureFeedback() async {
   await FeedbackKit.configure(
     const FeedbackKitConfiguration(
-      endpointUrl: 'https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback',
-      projectKey: 'pk_88dcc559540fd5cea57354c41dc455fcfd13',
+      endpointUrl: 'https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback',
+      projectKey: 'pk_c5ee250130193ffbecb8ae805ae527a2290b',
     ),
   );
   await FeedbackKit.setTheme(

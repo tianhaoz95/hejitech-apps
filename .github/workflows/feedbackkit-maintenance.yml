@@ -22,7 +22,7 @@ jobs:
       - name: Delete expired previews and run tokens
         env:
           MAINTENANCE_SECRET: ${{ secrets.FEEDBACKKIT_MAINTENANCE_SECRET }}
-          API_URL: ${{ vars.FEEDBACKKIT_API_URL || 'https://gpucoladcyvijefdjudf.supabase.co' }}
+          API_URL: ${{ vars.FEEDBACKKIT_API_URL || 'https://feedback-kit.hejitech.workers.dev' }}
         run: |
           set -euo pipefail
           if [ -z "$MAINTENANCE_SECRET" ]; then

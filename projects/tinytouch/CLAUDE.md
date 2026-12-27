@@ -42,7 +42,7 @@ since 2026-10-19 (imported with its history from `tianhaoz95/TinyTouch`, now arc
   distribution, `DEV_SIGNING_P12_*` development, `ASC_*`, `APPLE_TEAM_ID`) via
   `.github/actions/apple-signing`; the old repo's own secrets and `upload_ci_secrets.py` are gone.
   TinyTouch-only CI settings would be named `TINYTOUCH_…`.
-- **Feedback:** FeedbackKit project "TinyTouch" (`4b41d9bb-dbe4-4c88-b3d9-90a3ee08426f`, key `pk_66d3a549ae0915c22927f9c7b417ce337c85`, package from
+- **Feedback:** FeedbackKit project "TinyTouch" (`4b41d9bb-dbe4-4c88-b3d9-90a3ee08426f`, key `pk_ebab6265ff8328a521950276896d3bca759d`, package from
   `github.com/tianhaoz95/feedback-kit`). TestFlight (and Debug) builds only: `AppTransaction` decides at launch,
   and App Store installs never configure FeedbackKit or show the setting, which is why the privacy
   policies still say "no data collection". There it is shake to report only, behind a parent

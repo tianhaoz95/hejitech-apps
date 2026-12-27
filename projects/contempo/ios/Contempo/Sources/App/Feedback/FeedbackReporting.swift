@@ -10,8 +10,8 @@ import UIKit
 enum FeedbackReporting {
     static func configure() {
         FeedbackKit.configure(.init(
-            endpointURL: URL(string: "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback")!,
-            projectKey: "pk_e34cf12ad7d2c103d4ce464337ecf0869f6b"
+            endpointURL: URL(string: "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback")!,
+            projectKey: "pk_43a5dab71b34eca3cfa81f36e028547f71a7"
         ))
         FeedbackKit.theme = .init(primaryColorHex: "#1F5C46", secondaryColorHex: "#A67C34")   // pine, brass
         apply(enabled: ServiceLocator.shakeToReportSettingsStore.enabled)
