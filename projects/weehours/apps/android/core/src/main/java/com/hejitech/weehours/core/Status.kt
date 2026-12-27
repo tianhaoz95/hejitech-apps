@@ -49,7 +49,8 @@ data class StatusSnapshot(
             openFeedSince = open.start
         }
 
-        val lastSide = log.sessions.filter { it.kind == Session.Kind.BREAST }.flatMap { it.sides }.lastOrNull()
+        // The side the last breast session didn't start on (after left → right, right goes first next).
+        val lastSide = log.sessions.lastOrNull { it.kind == Session.Kind.BREAST }?.sides?.firstOrNull()
         nextSide = when (lastSide) {
             "left" -> "right"
             "right" -> "left"

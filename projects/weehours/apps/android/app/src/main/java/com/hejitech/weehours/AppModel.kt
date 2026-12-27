@@ -597,10 +597,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Start nursing for each child, each on the side that's next for them. */
-    fun startNursingEach(babies: List<UUID>, at: Date = Date()) {
+    /** `side` null: each child on their own next side. */
+    fun startNursingEach(babies: List<UUID>, at: Date = Date(), side: String? = null) {
         if (babies.isEmpty()) return
         val events = service.forEach(babies) { s, baby, group ->
-            val side = s.status(baby = baby, now = at).nextSide ?: "left"
+            val side = side ?: s.status(baby = baby, now = at).nextSide ?: "left"
             s.log(type = "feed.breast.start", fields = mapOf("side" to FieldValue.Str(side)) + group, occurredAt = at,
                   provenance = Provenance(surface = Surface.PHONE, input = InputKind.TAP), baby = baby)
         }

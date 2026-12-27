@@ -27,13 +27,13 @@
       "expect": { "line": "Feeding 12m · left next", "open_feed_kind": "breast", "next_side": "left" }
     },
     {
-      "name": "switch changes next side",
+      "name": "after switching, the other starting side is next",
       "events": [
         { "id": "e1", "type": "feed.breast.start", "minutes_ago": 100, "by": "a", "fields": { "side": "left" } },
         { "id": "e2", "type": "feed.breast.switch", "minutes_ago": 90, "by": "a", "fields": { "side": "right" } },
         { "id": "e3", "type": "feed.breast.finish", "minutes_ago": 80, "by": "a" }
       ],
-      "expect": { "line": "Fed 1h40m ago · left next", "next_side": "left" }
+      "expect": { "line": "Fed 1h40m ago · right next", "next_side": "right" }
     },
     {
       "name": "sleeping replaces the feed part",

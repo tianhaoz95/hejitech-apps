@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.18"
+    static let currentVersion = "1.2.19"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,29 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.19",
+            date: "December 2026",
+            tagline: "Your side, your call",
+            features: [
+                WhatsNewItem(
+                    icon: "arrow.left.arrow.right",
+                    tint: Theme.accent,
+                    title: "Pick the side when you start nursing",
+                    description: "Tap Start nursing and choose left or right; the side Wee Hours suggests is first. Started a while ago? Started earlier… backdates it.",
+                    kind: .feature
+                ),
+            ],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "checkmark.circle",
+                    tint: Theme.accent,
+                    title: "The suggested side alternates properly",
+                    description: "If you switch sides during a feed, the next feed now starts on the side you didn't start on last time, instead of always suggesting left. On iPhone, Android, the web and the glasses.",
+                    kind: .fix
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.18",
             date: "December 2026",

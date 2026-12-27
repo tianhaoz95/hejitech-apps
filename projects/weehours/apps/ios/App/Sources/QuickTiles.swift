@@ -270,21 +270,42 @@ struct QuickTileView: View {
         }
     }
 
+    /// Start nursing asks which side (the suggested one first): parents couldn't start on the other side.
     private func startNursing(_ idle: [UUID]) -> some View {
-        ActionTile(title: "Start nursing", subtitle: sideText(idle), icon: "heart.fill", color: Theme.feed,
-                   action: {
-            model.performEach(idle) { s, baby, group in
-                let side = StatusSnapshot(log: try s.derived(baby: baby), now: Date()).nextSide ?? "left"
-                return try s.log(type: "feed.breast.start", fields: ["side": .string(side)].merging(group) { $1 },
-                                 provenance: Provenance(surface: .phone, input: .tap), baby: baby)
+        let next = idle.map { model.statuses[$0]?.nextSide ?? "left" }
+        let order = idle.count == 1 && next[0] == "right" ? ["right", "left"] : ["left", "right"]
+        return Menu {
+            if idle.count > 1 {
+                Button("Each on their next side") { beginNursing(idle, side: nil) }
             }
-        }, backdate: { at in
-            model.performEach(idle) { s, baby, group in
-                let side = StatusSnapshot(log: try s.derived(baby: baby), now: Date()).nextSide ?? "left"
-                return try s.log(type: "feed.breast.start", fields: ["side": .string(side)].merging(group) { $1 },
-                                 occurredAt: at, provenance: Provenance(surface: .phone, input: .tap), baby: baby)
+            ForEach(order, id: \.self) { side in
+                Button(idle.count > 1 ? "All on \(side)" : side == next[0] ? "\(side.capitalized) side · next" : "\(side.capitalized) side") {
+                    beginNursing(idle, side: side)
+                }
             }
-        })
+            Divider()
+            Menu("Started earlier…") {
+                ForEach([5, 10, 15, 30], id: \.self) { mins in
+                    ForEach(order, id: \.self) { side in
+                        Button("\(side.capitalized) · \(mins) min ago") {
+                            beginNursing(idle, side: side, at: Date().addingTimeInterval(-Double(mins * 60)))
+                        }
+                    }
+                }
+            }
+        } label: {
+            Tile(title: "Start nursing", subtitle: sideText(idle), icon: "heart.fill", color: Theme.feed)
+        }
+        .accessibilityIdentifier("startNursingTile")
+    }
+
+    /// `side` nil: each child on their own next side.
+    private func beginNursing(_ idle: [UUID], side: String?, at: Date = Date()) {
+        model.performEach(idle) { s, baby, group in
+            let chosen = try side ?? StatusSnapshot(log: s.derived(baby: baby), now: at).nextSide ?? "left"
+            return try s.log(type: "feed.breast.start", fields: ["side": .string(chosen)].merging(group) { $1 },
+                             occurredAt: at, provenance: Provenance(surface: .phone, input: .tap), baby: baby)
+        }
     }
 
     private func names(_ ids: [UUID]) -> String { Household.names(ids.compactMap { model.household.baby($0) }) }

@@ -43,8 +43,9 @@ public struct StatusSnapshot: Codable, Hashable, Sendable {
             openFeedSince = open.start
         }
 
-        // next side: opposite of the last side used in a breast session
-        let lastSide = log.sessions.filter { $0.kind == .breast }.flatMap(\.sides).last
+        // next side: the one the last breast session didn't start on (after left → right, right goes
+        // first next time). Opposite of the last side used kept suggesting left to parents who switch.
+        let lastSide = log.sessions.filter { $0.kind == .breast }.last?.sides.first
         switch lastSide {
         case "left": nextSide = "right"
         case "right": nextSide = "left"

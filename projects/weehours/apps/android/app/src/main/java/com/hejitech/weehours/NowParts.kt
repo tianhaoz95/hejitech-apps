@@ -334,9 +334,20 @@ fun NowTiles(model: AppModel, onOpenCare: (String) -> Unit) {
             }
             if (idle.isNotEmpty()) {
                 val sides = idle.map { model.status(it, now).nextSide ?: "left" }
+                // Asks which side, the suggested one first: parents couldn't start on the other side.
+                val order = if (idle.size == 1 && sides[0] == "right") listOf("right", "left") else listOf("left", "right")
+                fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
+                val choices = buildList<Pair<String, () -> Unit>> {
+                    if (idle.size > 1) add("Each on their next side" to { model.startNursingEach(idle) })
+                    order.forEach { s ->
+                        add((if (idle.size > 1) "All on $s" else if (s == sides[0]) "${cap(s)} side · next" else "${cap(s)} side")
+                            to { model.startNursingEach(idle, side = s) })
+                    }
+                }
                 add(TileSpec("nursing", "Start nursing",
                              if (idle.size == 1) "${sides[0]} side" else idle.zip(sides).joinToString(" · ") { (id, s) -> "${h.babyName(id)} $s" },
                              Icons.Default.Favorite, TileColors.Feed,
+                             menu = choices,
                              backdate = { at -> model.startNursingEach(idle, at) },
                              action = { model.startNursingEach(idle) }))
             }

@@ -240,7 +240,8 @@ export function status(d: Derived, opts: { pendingCaptures?: number; pendingPick
     lastFeedKind = "solids";
   }
   const openFeed = [...d.sessions].reverse().find((s) => isOpen(s) && s.kind !== "sleep");
-  const lastSide = d.sessions.filter((s) => s.kind === "breast").flatMap((s) => s.sides).at(-1);
+  // The side the last breast session didn't start on (after left → right, right goes first next).
+  const lastSide = d.sessions.filter((s) => s.kind === "breast").at(-1)?.sides[0];
   const sleep = [...d.sessions].reverse().find((s) => isOpen(s) && s.kind === "sleep");
   const diaper = [...counted].reverse().find((e) => e.type === "diaper");
   const movement = [...counted].reverse().find((e) => e.type === "movement" || e.type === "kick_count");
