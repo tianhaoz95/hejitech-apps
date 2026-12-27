@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Starts the local Supabase stack (Postgres, Auth, Storage, Edge Functions,
-# Studio) with this project's schema applied, points the dashboard at
-# it, and starts the dashboard's dev server.
+# Starts the shared HEJI local Supabase stack from the monorepo root, points
+# the dashboard at it, and starts the dashboard's dev server.
+# Run `npx wrangler dev --port 8801` in another terminal to serve `/functions/v1/*` locally.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+REPO_ROOT="$(cd ../.. && pwd)"
 
 command -v supabase >/dev/null || { echo "Supabase CLI not found — run ./scripts/setup.sh first." >&2; exit 1; }
 
@@ -17,39 +18,29 @@ EOF
   exit 1
 fi
 
-echo "==> Starting local Supabase (this also applies supabase/migrations and supabase/functions)"
-supabase start
+echo "==> Starting shared local Supabase stack from $REPO_ROOT"
+(cd "$REPO_ROOT" && supabase start)
 
 ENV_FILE="web/.env.local"
 
 echo "==> Writing $ENV_FILE from local Supabase credentials"
-if supabase status -o env \
-  --override-name api.url=VITE_SUPABASE_URL \
-  --override-name auth.anon_key=VITE_SUPABASE_ANON_KEY \
-  > "$ENV_FILE" 2>/dev/null \
-  && grep -q "VITE_SUPABASE_ANON_KEY=" "$ENV_FILE"; then
-  echo "    wrote $ENV_FILE"
-else
-  # Field names for --override-name can shift between CLI versions; fall back
-  # to parsing the classic flat env output so this still works either way.
-  echo "    --override-name path didn't match this CLI version, falling back"
-  RAW_STATUS=$(supabase status -o env)
-  API_URL=$(echo "$RAW_STATUS" | grep -im1 '^API_URL=' | cut -d= -f2-)
-  ANON_KEY=$(echo "$RAW_STATUS" | grep -im1 '^ANON_KEY=' | cut -d= -f2-)
+RAW_STATUS=$(cd "$REPO_ROOT" && supabase status -o env)
+API_URL=$(echo "$RAW_STATUS" | grep -im1 '^API_URL=' | cut -d= -f2- | tr -d '"')
+ANON_KEY=$(echo "$RAW_STATUS" | grep -im1 '^ANON_KEY=' | cut -d= -f2- | tr -d '"')
 
-  if [ -z "$API_URL" ] || [ -z "$ANON_KEY" ]; then
-    echo "    couldn't auto-detect the URL/anon key. Full 'supabase status' output:" >&2
-    echo "$RAW_STATUS" >&2
-    echo "    Fill in $ENV_FILE manually using web/.env.local.example as a guide." >&2
-  else
-    {
-      echo "VITE_SUPABASE_URL=${API_URL}"
-      echo "VITE_SUPABASE_ANON_KEY=${ANON_KEY}"
-    } > "$ENV_FILE"
-    echo "    wrote $ENV_FILE"
-  fi
+if [ -z "$API_URL" ] || [ -z "$ANON_KEY" ]; then
+  echo "    couldn't auto-detect the URL/anon key. Full 'supabase status' output:" >&2
+  echo "$RAW_STATUS" >&2
+  echo "    Fill in $ENV_FILE manually using web/.env.local.example as a guide." >&2
+else
+  {
+    echo "VITE_SUPABASE_URL=${API_URL}"
+    echo "VITE_SUPABASE_ANON_KEY=${ANON_KEY}"
+    echo "VITE_FUNCTIONS_URL=http://127.0.0.1:8801"
+  } > "$ENV_FILE"
+  echo "    wrote $ENV_FILE"
 fi
 
-echo "==> Supabase Studio (inspect tables/storage/auth): http://127.0.0.1:54323"
+echo "==> Supabase Studio (inspect tables/storage/auth): http://127.0.0.1:55423"
 echo "==> Starting the dashboard at http://localhost:3000"
 (cd web && npm run dev)

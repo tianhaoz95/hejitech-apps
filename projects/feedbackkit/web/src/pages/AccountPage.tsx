@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/lib/supabase";
+import { SCREENSHOT_BUCKET, supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errors";
 import { COMPANY_NAME, SUPPORT_EMAIL } from "@/lib/company";
@@ -37,7 +37,7 @@ export function AccountPage() {
       const { data: paths } = await supabase.rpc("my_sole_organization_storage_paths");
       const list = ((paths ?? []) as string[]).filter(Boolean);
       for (let i = 0; i < list.length; i += 100) {
-        await supabase.storage.from("feedback-screenshots").remove(list.slice(i, i + 100)).catch(() => {});
+        await supabase.storage.from(SCREENSHOT_BUCKET).remove(list.slice(i, i + 100)).catch(() => {});
       }
       const { error: rpcError } = await supabase.rpc("delete_my_account");
       if (rpcError) throw rpcError;

@@ -30,7 +30,7 @@ public struct ServerConfigSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Production Hosted (Default)")
                                     .foregroundColor(.primary)
-                                Text("https://gpucoladcyvijefdjudf.supabase.co")
+                                Text("https://jitdzllkxfhlrxxvljhp.supabase.co")
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                             }
@@ -51,7 +51,7 @@ public struct ServerConfigSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Local CLI Stack")
                                     .foregroundColor(.primary)
-                                Text("http://127.0.0.1:54321")
+                                Text("http://127.0.0.1:55421")
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                             }

@@ -53,12 +53,23 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!user) return [];
-    const { data, error } = await supabase
-      .from("memberships")
-      .select("role, created_at, organizations(id, name)")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: true })
-      .returns<{ role: MembershipRole; organizations: { id: string; name: string } | null }[]>();
+    const fetchMemberships = () =>
+      supabase
+        .from("memberships")
+        .select("role, created_at, organizations(id, name)")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true })
+        .returns<{ role: MembershipRole; organizations: { id: string; name: string } | null }[]>();
+
+    let { data, error } = await fetchMemberships();
+    if (!error && (!data || data.length === 0)) {
+      // Lazy default org creation on the shared Supabase project (replaces the
+      // old auth.users sign-up trigger).
+      const { error: ensureError } = await supabase.rpc("ensure_default_organization");
+      if (!ensureError) {
+        ({ data, error } = await fetchMemberships());
+      }
+    }
     if (error) {
       setError(error.message);
       setOrganizations([]);

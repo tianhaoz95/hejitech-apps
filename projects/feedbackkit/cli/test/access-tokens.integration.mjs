@@ -21,11 +21,11 @@ const API = status.API_URL;
 const ANON = status.ANON_KEY;
 const PUBLISHABLE = status.PUBLISHABLE_KEY ?? status.ANON_KEY;
 const SERVICE = status.SERVICE_ROLE_KEY;
-const FUNCTIONS = `${API}/functions/v1`;
+const FUNCTIONS = `${(process.env.FEEDBACKKIT_FUNCTIONS_URL ?? "http://127.0.0.1:8801").replace(/\/+$/, "")}/functions/v1`;
 const MAINTENANCE_SECRET = process.env.MAINTENANCE_SECRET ?? "testmaint";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
-const admin = createClient(API, SERVICE, { auth: { persistSession: false } });
+const admin = createClient(API, SERVICE, { db: { schema: "feedbackkit" }, auth: { persistSession: false } });
 
 function mintJwt(userId) {
   const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
@@ -42,21 +42,19 @@ async function newMember() {
   });
   assert.ifError(error);
   const jwt = mintJwt(data.user.id);
-  return { client: createClient(API, ANON, { accessToken: async () => jwt }), user: data.user, jwt };
+  return { client: createClient(API, ANON, { db: { schema: "feedbackkit" }, accessToken: async () => jwt }), user: data.user, jwt };
 }
 
 async function waitForOrg(client) {
-  for (let i = 0; i < 20; i++) {
-    const { data } = await client.from("organizations").select("id").limit(1);
-    if (data?.length) return data[0].id;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error("no organization created for user");
+  const { data, error } = await client.rpc("ensure_default_organization");
+  assert.ifError(error);
+  return data;
 }
 
 /** A client that acts as an access token, the way the CLI's token mode does. */
 function tokenClient(token) {
   return createClient(API, PUBLISHABLE, {
+    db: { schema: "feedbackkit" },
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { "x-feedbackkit-token": token } },
   });
@@ -186,9 +184,9 @@ test("access tokens: scopes, report-limited run tokens, previews, retention", as
   // Screenshots: signed URLs for its own report only.
   const { data: itemA } = await member.client.from("feedback_items").select("*").eq("id", reportA).single();
   const { data: itemB } = await member.client.from("feedback_items").select("*").eq("id", reportB).single();
-  const { data: signedA } = await run.storage.from("feedback-screenshots").createSignedUrl(itemA.screenshot_annotated_path, 60);
+  const { data: signedA } = await run.storage.from("feedbackkit").createSignedUrl(itemA.screenshot_annotated_path, 60);
   assert.ok(signedA?.signedUrl, "run token can sign its report's screenshot");
-  const { data: signedB } = await run.storage.from("feedback-screenshots").createSignedUrl(itemB.screenshot_annotated_path, 60);
+  const { data: signedB } = await run.storage.from("feedbackkit").createSignedUrl(itemB.screenshot_annotated_path, 60);
   assert.equal(signedB, null, "but not another report's");
 
   // --- Writing: the agent's part of the loop only.
@@ -315,7 +313,7 @@ test("access tokens: scopes, report-limited run tokens, previews, retention", as
     assert.ok(e.data.expired_at);
     assert.equal(e.data.media_path, undefined);
   }
-  const { data: gone } = await admin.storage.from("feedback-screenshots").list(`${project.id}/${reportA}/after`);
+  const { data: gone } = await admin.storage.from("feedbackkit").list(`${project.id}/${reportA}/after`);
   assert.equal(gone.length, 0, "files removed");
   const { data: kept } = await member.client.from("feedback_events").select("data").eq("feedback_id", reportB).eq("kind", "after_screenshot");
   assert.ok(kept[0].data.media_path, "unresolved report's preview is kept");

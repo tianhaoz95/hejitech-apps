@@ -3,7 +3,7 @@ import { track } from "@/lib/analytics";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { FREE_LIMITS } from "@/lib/pricing";
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { FUNCTIONS_BASE_URL, invokeFunction, SCREENSHOT_BUCKET, supabase } from "@/lib/supabase";
 import { getErrorMessage } from "@/lib/errors";
 import type { FeedbackItem, FeedbackStatus, Product, Project, PromptTemplate } from "@/lib/types";
 import { closingTheLoopSection, renderPromptTemplate } from "@/lib/prompt-template";
@@ -388,7 +388,7 @@ export function ProjectPage() {
       project.organization_id,
     );
     try {
-      const { data, error } = await supabase.functions.invoke("create-github-issue", {
+      const { data, error } = await invokeFunction("create-github-issue", {
         body: {
           project_id: project.id,
           ...(ids.length > 1 ? { feedback_ids: ids } : { feedback_id: ids[0] }),
@@ -666,17 +666,17 @@ export function ProjectPage() {
           const [signedScreenshot, signedAttachment, signedRaw] = await Promise.all([
             item.screenshot_annotated_path
               ? supabase.storage
-                  .from("feedback-screenshots")
+                  .from(SCREENSHOT_BUCKET)
                   .createSignedUrl(item.screenshot_annotated_path, 60 * 60)
               : Promise.resolve(null),
             item.attachment_path
               ? supabase.storage
-                  .from("feedback-screenshots")
+                  .from(SCREENSHOT_BUCKET)
                   .createSignedUrl(item.attachment_path, 60 * 60)
               : Promise.resolve(null),
             item.screenshot_raw_path
               ? supabase.storage
-                  .from("feedback-screenshots")
+                  .from(SCREENSHOT_BUCKET)
                   .createSignedUrl(item.screenshot_raw_path, 60 * 60)
               : Promise.resolve(null),
           ]);
@@ -896,7 +896,7 @@ export function ProjectPage() {
       }
       if (storagePaths.length > 0) {
         try {
-          await supabase.storage.from("feedback-screenshots").remove([...new Set(storagePaths)]);
+          await supabase.storage.from(SCREENSHOT_BUCKET).remove([...new Set(storagePaths)]);
         } catch (storageErr) {
           console.warn("Could not delete some storage files:", storageErr);
         }
@@ -967,7 +967,7 @@ export function ProjectPage() {
     );
   }
 
-  const ingestUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ingest-feedback`;
+  const ingestUrl = `${FUNCTIONS_BASE_URL}/functions/v1/ingest-feedback`;
 
   const selectedScreenshotUrl = selectedFeedback ? signedUrls[selectedFeedback.id]?.screenshot ?? null : null;
   const selectedAttachmentUrl = selectedFeedback ? signedUrls[selectedFeedback.id]?.attachment ?? null : null;

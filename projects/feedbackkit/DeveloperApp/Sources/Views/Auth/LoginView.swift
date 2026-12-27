@@ -318,7 +318,7 @@ private struct SupabaseSetupHelpSheet: View {
                                 .font(.subheadline.weight(.semibold))
                         }
 
-                        Text("In this app's Server Settings, enter your Supabase Project URL (`https://<project-ref>.supabase.co` or `http://127.0.0.1:54321`), NOT the Cloudflare static site URL.")
+                        Text("In this app's Server Settings, enter your Supabase Project URL (`https://<project-ref>.supabase.co` or `http://127.0.0.1:55421`), NOT the Cloudflare static site URL.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }

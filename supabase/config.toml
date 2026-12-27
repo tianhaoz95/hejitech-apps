@@ -10,7 +10,7 @@ enabled = true
 port = 55421
 # Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
 # endpoints. `public` and `graphql_public` schemas are included by default.
-schemas = ["public", "graphql_public", "weehours", "waypack", "contempo", "g2digest", "headway", "fitloop", "tether", "polymath", "tradeboard", "hq", "icecap", "folio"]
+schemas = ["public", "graphql_public", "weehours", "waypack", "contempo", "g2digest", "headway", "fitloop", "tether", "polymath", "tradeboard", "hq", "icecap", "folio", "feedbackkit"]
 # Extra schemas to add to the search_path of every request.
 extra_search_path = ["public", "extensions"]
 # The maximum number of rows returns from a view, table, or stored procedure. Limits payload size
@@ -166,6 +166,7 @@ additional_redirect_urls = [
   "http://127.0.0.1:3004/**", "http://127.0.0.1:8796/**", "tether://login-callback", "com.hejitech.tether://login-callback",  # Tether site, iOS & Android apps
   "http://127.0.0.1:3007/**", "http://127.0.0.1:8799/**", "hq://login-callback",  # HQ portal (vite, worker), iOS app
   "http://127.0.0.1:3008/**", "http://127.0.0.1:8800/**", "https://gbjiibgccfkpodffchmnokflclbnbfpl.chromiumapp.org/**", "https://cljkjphaofjfagcekpbnkonpepdcciba.chromiumapp.org/**",  # Icecap web app (vite, worker), Chrome extension (store, unpacked/sideload)
+  "http://localhost:3000/**", "http://127.0.0.1:3000/**", "http://localhost:8801/**", "http://127.0.0.1:8801/**", "feedbackkit://**",  # FeedbackKit dashboard (vite, worker), Portal apps
 ]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
@@ -353,6 +354,14 @@ url = ""
 skip_nonce_check = false
 # If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
 email_optional = false
+
+[auth.external.github]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET)"
+redirect_uri = ""
+url = ""
+skip_nonce_check = false
 
 # Allow Solana wallet holders to sign in to your project via the Sign in with Solana (SIWS, EIP-4361) standard.
 # You can configure "web3" rate limit in the [auth.rate_limit] section and set up [auth.captcha] if self-hosting.

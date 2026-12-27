@@ -14,7 +14,7 @@ import com.feedbackkit.FeedbackKitConfiguration
  * Same storage and defaults as the iOS demo's `DemoSettings`.
  */
 object DemoSettings {
-    const val DEFAULT_ENDPOINT = "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback"
+    const val DEFAULT_ENDPOINT = "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback"
     private const val KEY_API = "com.feedbackkit.demo.apiKey"
     private const val KEY_ENDPOINT = "com.feedbackkit.demo.endpointURL"
 

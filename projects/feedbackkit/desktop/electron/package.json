@@ -43,8 +43,8 @@
     "feedbackkit-web": ">=1.0.63"
   },
   "devDependencies": {
-    "electron": "^44.5.1",
+    "electron": "^45.8.2",
     "feedbackkit-web": "file:../../web-sdk",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   }
 }

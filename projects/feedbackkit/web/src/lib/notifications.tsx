@@ -81,7 +81,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       .channel(`notifications:${user.id}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+        { event: "INSERT", schema: "feedbackkit", table: "notifications", filter: `user_id=eq.${user.id}` },
         (payload) => {
           const row = payload.new as AppNotification;
           setNotifications((prev) => (prev ? [row, ...prev.filter((n) => n.id !== row.id)].slice(0, PAGE_SIZE) : [row]));

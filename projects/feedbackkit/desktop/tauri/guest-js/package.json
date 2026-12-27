@@ -39,8 +39,8 @@
     "feedbackkit-web": ">=1.0.63"
   },
   "devDependencies": {
-    "@tauri-apps/api": "^2.12.1",
+    "@tauri-apps/api": "^2.13.0",
     "feedbackkit-web": "file:../../../web-sdk",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   }
 }

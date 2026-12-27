@@ -21,13 +21,13 @@ const API = status.API_URL;
 const ANON = status.ANON_KEY;
 const SERVICE = status.SERVICE_ROLE_KEY;
 const JWT_SECRET = status.JWT_SECRET;
-const FUNCTIONS = `${API}/functions/v1`;
+const FUNCTIONS = `${(process.env.FEEDBACKKIT_FUNCTIONS_URL ?? "http://127.0.0.1:8801").replace(/\/+$/, "")}/functions/v1`;
 const WEBHOOK_SECRET = process.env.GITHUB_WEBHOOK_SECRET ?? "testsecret";
 
 // 1x1 transparent PNG.
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
-const admin = createClient(API, SERVICE, { auth: { persistSession: false } });
+const admin = createClient(API, SERVICE, { db: { schema: "feedbackkit" }, auth: { persistSession: false } });
 
 // Auth is GitHub-OAuth-only (email logins disabled), so mint the session JWT
 // the way GoTrue would, with the local stack's JWT secret.
@@ -45,21 +45,15 @@ async function newUser() {
   const { data, error } = await admin.auth.admin.createUser({ email, password: randomBytes(12).toString("hex"), email_confirm: true });
   assert.ifError(error);
   const jwt = mintJwt(data.user.id);
-  const client = createClient(API, ANON, { accessToken: async () => jwt });
+  const client = createClient(API, ANON, { db: { schema: "feedbackkit" }, accessToken: async () => jwt });
   return { client, user: data.user };
 }
 
 async function waitForOrg(client) {
-  for (let i = 0; i < 20; i++) {
-    const { data } = await client.from("organizations").select("id").limit(1);
-    if (data?.length) {
-      // Some tests need several projects, past the free plan's limit (0019).
-      await admin.from("organization_billing").update({ limits_exempt: true }).eq("organization_id", data[0].id);
-      return data[0].id;
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error("no organization created for user");
+  const { data: orgId, error } = await client.rpc("ensure_default_organization");
+  assert.ifError(error);
+  await admin.from("organization_billing").update({ limits_exempt: true }).eq("organization_id", orgId);
+  return orgId;
 }
 
 async function webhook(event, payload, { sign = true } = {}) {
@@ -218,7 +212,7 @@ test("report → PR → merge → release → reporter reopens → reply → rel
   assert.equal(item.reopen_count, 1);
   const { data: reopenEvent } = await client.from("feedback_events").select("*").eq("feedback_id", feedbackId).eq("kind", "reopened").single();
   assert.equal(reopenEvent.body, "Still cut off in landscape");
-  const { data: signed } = await client.storage.from("feedback-screenshots").createSignedUrl(reopenEvent.data.screenshot_annotated_path, 60);
+  const { data: signed } = await client.storage.from("feedbackkit").createSignedUrl(reopenEvent.data.screenshot_annotated_path, 60);
   assert.ok(signed?.signedUrl, "members can read the reopen screenshot");
 
   // 7. A question for the reporter shows up on device until answered.
@@ -315,7 +309,7 @@ test("agent over MCP → `feedbackkit release` in a git repo → reporter sees t
   }
   // Give the first one a real screenshot so get_feedback can return image content.
   const shotPath = `${project.id}/${ids[0]}/annotated.png`;
-  await admin.storage.from("feedback-screenshots").upload(shotPath, Buffer.from(PNG, "base64"), { contentType: "image/png" });
+  await admin.storage.from("feedbackkit").upload(shotPath, Buffer.from(PNG, "base64"), { contentType: "image/png" });
   await admin.from("feedback_items").update({ screenshot_annotated_path: shotPath }).eq("id", ids[0]);
 
   // A throwaway HOME holding CLI credentials for this user, and a git repo

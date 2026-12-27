@@ -10,7 +10,7 @@
 // for it (`supabase login`). SUPABASE_PROJECT_REF overrides the project.
 import { execFileSync } from "node:child_process";
 
-const ref = process.env.SUPABASE_PROJECT_REF ?? "gpucoladcyvijefdjudf";
+const ref = process.env.SUPABASE_PROJECT_REF ?? "jitdzllkxfhlrxxvljhp";
 const days = Number(process.argv[2] ?? 30);
 let key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!key) {
@@ -22,7 +22,7 @@ if (!key) throw new Error("No service role key: set SUPABASE_SERVICE_ROLE_KEY or
 const since = new Date(Date.now() - days * 864e5).toISOString();
 const res = await fetch(`https://${ref}.supabase.co/rest/v1/rpc/analytics_funnel`, {
   method: "POST",
-  headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+  headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Content-Profile": "feedbackkit", "Accept-Profile": "feedbackkit" },
   body: JSON.stringify({ p_since: since }),
 });
 if (!res.ok) throw new Error(`analytics_funnel: ${res.status} ${await res.text()}`);

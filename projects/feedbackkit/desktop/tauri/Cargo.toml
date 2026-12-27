@@ -19,7 +19,7 @@ serde = { version = "1", features = ["derive"] }
 os_info = { version = "3", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
-winreg = "0.55"
+winreg = "0.56"
 
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }

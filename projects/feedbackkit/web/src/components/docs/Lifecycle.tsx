@@ -11,6 +11,7 @@ import { LockIcon, CopyIcon, GitHubIcon } from "@/components/icons";
  * remounts; all of them switch off under prefers-reduced-motion.
  */
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const LIFECYCLE_STEPS = [
   {
     title: "A user hits a bug",

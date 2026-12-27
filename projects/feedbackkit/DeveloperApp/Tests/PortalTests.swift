@@ -125,9 +125,9 @@ final class PortalTests: XCTestCase {
 
     @MainActor
     func testDefaultSupabaseEndpointIsProduction() {
-        XCTAssertEqual(SupabasePortalClient.defaultProdUrl, "https://gpucoladcyvijefdjudf.supabase.co")
-        XCTAssertEqual(SupabasePortalClient.defaultProdAnonKey, "sb_publishable_crkqEdaacVS02etk6k16ag_ATIk-8Kn")
-        XCTAssertEqual(SupabasePortalClient.shared.supabaseUrl, "https://gpucoladcyvijefdjudf.supabase.co")
+        XCTAssertEqual(SupabasePortalClient.defaultProdUrl, "https://jitdzllkxfhlrxxvljhp.supabase.co")
+        XCTAssertEqual(SupabasePortalClient.defaultProdAnonKey, "sb_publishable_lZSe_L4Wd0Sw01h25eixzQ_vLU7FPP8")
+        XCTAssertEqual(SupabasePortalClient.shared.supabaseUrl, "https://jitdzllkxfhlrxxvljhp.supabase.co")
     }
 
     @MainActor
@@ -971,7 +971,7 @@ final class PortalWriteChecksTests: XCTestCase {
 
     /// URLProtocol hands the body over as a stream, so a test reads it from there.
     private func removedPaths() throws -> [String] {
-        let requests = StubURLProtocol.requests.filter { $0.url?.path.hasSuffix("/object/feedback-screenshots") == true }
+        let requests = StubURLProtocol.requests.filter { $0.url?.path.hasSuffix("/object/feedbackkit") == true }
         return try requests.flatMap { request -> [String] in
             let stream = try XCTUnwrap(request.httpBodyStream)
             stream.open()

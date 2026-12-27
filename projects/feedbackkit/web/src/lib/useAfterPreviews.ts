@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { SCREENSHOT_BUCKET, supabase } from "@/lib/supabase";
 import { afterPreviews, type AfterPreview } from "@/lib/previews";
 import type { FeedbackEvent } from "@/lib/types";
 
@@ -32,7 +32,7 @@ export function useAfterPreviews(feedbackId: string | null, refreshKey: unknown)
       const paths = list.flatMap((p) => (p.path ? [p.path] : []));
       const urls: Record<string, string> = {};
       if (paths.length > 0) {
-        const { data: signed } = await supabase.storage.from("feedback-screenshots").createSignedUrls(paths, 3600);
+        const { data: signed } = await supabase.storage.from(SCREENSHOT_BUCKET).createSignedUrls(paths, 3600);
         for (const s of signed ?? []) if (s.path && s.signedUrl) urls[s.path] = s.signedUrl;
       }
       if (!cancelled) setPreviews(list.map((p) => ({ ...p, url: p.path ? urls[p.path] ?? null : null })));

@@ -105,14 +105,15 @@ function run(cmd, args, options = {}) {
  */
 function isolatedSupabase() {
   const dir = mkdtempSync(join(tmpdir(), "fk-preview-"));
-  cpSync(join(ROOT, "supabase"), join(dir, "supabase"), {
+  const repoRoot = resolve(ROOT, "../..");
+  cpSync(join(repoRoot, "supabase"), join(dir, "supabase"), {
     recursive: true,
-    filter: (src) => !/[\\/](\.temp|\.branches|functions)([\\/]|$)/.test(src.slice(ROOT.length)),
+    filter: (src) => !/[\\/](\.temp|\.branches|functions)([\\/]|$)/.test(src.slice(repoRoot.length)),
   });
   const configPath = join(dir, "supabase", "config.toml");
   let config = readFileSync(configPath, "utf8");
   config = config.replace(/^project_id = ".*"$/m, `project_id = "fk-preview-${randomBytes(3).toString("hex")}"`);
-  config = config.replace(/^(\s*(?:port|shadow_port|smtp_port|pop3_port|inspector_port) = )54(\d{3})$/gm, "$155$2");
+  config = config.replace(/^(\s*(?:port|shadow_port|smtp_port|pop3_port|inspector_port) = )55(\d{3})$/gm, "$156$2");
   config = config.replace(/(\[auth\.email\][^[]*?enable_signup = )false/, "$1true");
   config = config.replace(/(\[db\.seed\][^[]*?enabled = )true/, "$1false");
   writeFileSync(configPath, config);
@@ -160,7 +161,7 @@ async function insertLenient(client, table, row) {
 /** One organization, project and report (same ids as the hosted ones) for a local preview user. */
 async function seed(backend, report) {
   const { createClient } = await importFrom(WEB, "@supabase/supabase-js");
-  const options = { auth: { persistSession: false, autoRefreshToken: false } };
+  const options = { db: { schema: "feedbackkit" }, auth: { persistSession: false, autoRefreshToken: false } };
   const admin = createClient(backend.url, backend.serviceKey, options);
   const email = "preview@feedbackkit.local";
   const password = randomBytes(18).toString("hex");
@@ -196,7 +197,7 @@ async function seed(backend, report) {
       await admin.from("organization_billing").update(report.billing).not("organization_id", "is", null);
     }
     for (const [path, bytes] of Object.entries(images)) {
-      await admin.storage.from("feedback-screenshots").upload(path, bytes, { contentType: "image/png", upsert: true });
+      await admin.storage.from("feedbackkit").upload(path, bytes, { contentType: "image/png", upsert: true });
     }
   }
   return { ...session, orgId };

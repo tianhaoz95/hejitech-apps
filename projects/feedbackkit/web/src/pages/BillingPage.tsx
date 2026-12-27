@@ -2,7 +2,7 @@ import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { track } from "@/lib/analytics";
 import { Link } from "react-router-dom";
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { invokeFunction, supabase } from "@/lib/supabase";
 import { useOrganization } from "@/lib/organization";
 import { getErrorMessage } from "@/lib/errors";
 import { SUPPORT_EMAIL } from "@/lib/company";
@@ -126,7 +126,7 @@ export function BillingPage() {
     startTransition(async () => {
       track("checkout_started", { interval: billingInterval }, organizationId);
       const base = `${window.location.origin}${import.meta.env.BASE_URL}billing`;
-      const { data, error } = await supabase.functions.invoke("create-checkout-session", {
+      const { data, error } = await invokeFunction("create-checkout-session", {
         body: {
           organization_id: organizationId,
           interval: billingInterval,
@@ -161,7 +161,7 @@ export function BillingPage() {
     setActionError(null);
     setBillingNotConfigured(false);
     startTransition(async () => {
-      const { data, error } = await supabase.functions.invoke("create-portal-session", {
+      const { data, error } = await invokeFunction("create-portal-session", {
         body: {
           organization_id: organizationId,
           return_url: `${window.location.origin}${import.meta.env.BASE_URL}billing`,

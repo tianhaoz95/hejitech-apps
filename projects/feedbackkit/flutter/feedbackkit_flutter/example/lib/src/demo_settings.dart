@@ -25,7 +25,7 @@ class DemoSettings extends ChangeNotifier {
   DemoSettings._();
   static final instance = DemoSettings._();
 
-  static const defaultEndpoint = 'https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback';
+  static const defaultEndpoint = 'https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback';
   static const _apiKeyKey = 'com.feedbackkit.demo.apiKey';
   static const _endpointKey = 'com.feedbackkit.demo.endpointURL';
   static const _brandingKey = 'com.feedbackkit.demo.branding';

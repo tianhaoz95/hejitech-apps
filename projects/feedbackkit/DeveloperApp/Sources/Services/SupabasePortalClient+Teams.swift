@@ -77,7 +77,7 @@ extension SupabasePortalClient {
         for start in stride(from: 0, to: paths.count, by: 100) {
             let batch = Array(paths[start..<min(start + 100, paths.count)])
             let request = try makeRequest(
-                path: "/storage/v1/object/feedback-screenshots",
+                path: "/storage/v1/object/\(Self.screenshotBucket)",
                 method: "DELETE",
                 body: try JSONSerialization.data(withJSONObject: ["prefixes": batch])
             )
@@ -91,13 +91,19 @@ extension SupabasePortalClient {
     public func fetchOrganizations() async throws -> [PortalOrganization] {
         if isDemoMode { return PortalDemoTeamStore.shared.organizations }
         guard let userId = currentSession?.userId, !userId.isEmpty else { return [] }
-        let request = try makeRequest(path: "/rest/v1/memberships", queryItems: [
+        let query = [
             URLQueryItem(name: "select", value: "role,organizations(id,name)"),
             URLQueryItem(name: "user_id", value: "eq.\(userId)"),
             URLQueryItem(name: "order", value: "created_at.asc")
-        ])
-        let (data, _) = try await send(request)
-        return try JSONDecoder().decode([PortalMembershipRow].self, from: data).compactMap { row in
+        ]
+        var (data, _) = try await send(try makeRequest(path: "/rest/v1/memberships", queryItems: query))
+        var rows = try JSONDecoder().decode([PortalMembershipRow].self, from: data)
+        if rows.isEmpty {
+            _ = try? await rpc("ensure_default_organization")
+            (data, _) = try await send(try makeRequest(path: "/rest/v1/memberships", queryItems: query))
+            rows = try JSONDecoder().decode([PortalMembershipRow].self, from: data)
+        }
+        return rows.compactMap { row in
             row.organizations.map { PortalOrganization(id: $0.id, name: $0.name, role: row.role) }
         }
     }

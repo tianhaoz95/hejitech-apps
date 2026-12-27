@@ -13,6 +13,7 @@ interface CallbackResult {
   expiresAt: number | null;
   supabaseUrl: string;
   supabaseAnonKey: string;
+  functionsUrl?: string;
 }
 
 const SUCCESS_HTML = `<!doctype html><html><head><title>FeedbackKit CLI</title></head>
@@ -52,6 +53,7 @@ function waitForCallback(expectedState: string): {
       const expiresAtRaw = url.searchParams.get("expires_at");
       const supabaseUrl = url.searchParams.get("supabase_url");
       const supabaseAnonKey = url.searchParams.get("supabase_anon_key");
+      const functionsUrl = url.searchParams.get("functions_url") || undefined;
 
       const valid = state === expectedState && accessToken && refreshToken && supabaseUrl && supabaseAnonKey;
 
@@ -67,6 +69,7 @@ function waitForCallback(expectedState: string): {
           expiresAt: expiresAtRaw ? Number(expiresAtRaw) : null,
           supabaseUrl,
           supabaseAnonKey,
+          functionsUrl,
         });
       } else {
         rejectResult(new Error("Received an invalid or mismatched callback — try `feedbackkit login` again."));
@@ -131,6 +134,7 @@ export async function login(options: { dashboardUrl?: string }): Promise<void> {
     saveCredentials({
       supabaseUrl: callback.supabaseUrl,
       supabaseAnonKey: callback.supabaseAnonKey,
+      ...(callback.functionsUrl ? { functionsUrl: callback.functionsUrl } : {}),
       accessToken: callback.accessToken,
       refreshToken: callback.refreshToken,
       expiresAt: callback.expiresAt,

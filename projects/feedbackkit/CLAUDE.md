@@ -20,10 +20,11 @@ repo root (local action: `.github/actions/feedbackkit-setup-cli`). Every workflo
 - **Releases**: unified ones with `scripts/cut_release.sh feedbackkit` from the repo root (settings
   in `release.env`; version file: the Flutter plugin's `pubspec.yaml`), single components with
   `scripts/cut_release.sh X.Y.Z --cli` etc. from this folder.
-- **Backend**: FeedbackKit keeps its own Supabase project (`backend.env`: `BACKEND=own`), so
-  `supabase/` stays here and the shared-project rules in the root `supabase/` don't apply. Edge
-  Functions deploy through `feedbackkit-deploy-functions.yml`; migrations through Supabase's GitHub
-  integration, whose Supabase directory must be `projects/feedbackkit/supabase`.
+- **Backend**: FeedbackKit runs on the shared HEJI Supabase project (`backend.env`: `BACKEND=shared`,
+  schema `feedbackkit`, bucket `feedbackkit`), with its declarative schema in the repo root's
+  `supabase/schemas/feedbackkit/` and migrations in `supabase/migrations/*_feedbackkit_*.sql`. Its
+  15 HTTP endpoints (`/functions/v1/*`) live in its Cloudflare Worker (`worker/`, deployed alongside
+  the static dashboard via `scripts/deploy-dashboard.sh` / Cloudflare Workers Builds).
 - **Docs** (`docs/`, VitePress) are built by the root `.github/workflows/pages.yml` into the HEJI
   site at https://tianhaoz95.github.io/hejitech-apps/feedbackkit/.
 - **Agent dispatch labels** are `feedbackkit-claude` and `feedbackkit-antigravity` (other projects
@@ -90,7 +91,7 @@ file is about how to build/test/run things day to day.
 | `DeveloperApp/` | Native Developer Portal companion apps for iOS and macOS (one XcodeGen project `FeedbackPortal.xcodeproj`, SwiftUI; the Mac app shares the iOS views — see `DeveloperApp/README.md`). Triages feedback, renders annotations, follows fix loops, dispatches AI coding prompts, and dogfoods FeedbackKit on itself |
 | `web/` | Static SPA dashboard (Vite + React + React Router), deployed to Cloudflare Workers Static Assets (`https://feedback-kit.hejitech.workers.dev`) |
 | `docs/` | Contributor developer documentation (VitePress), deployed to GitHub Pages (`https://tianhaoz95.github.io/hejitech-apps/feedbackkit/`) |
-| `supabase/` | Postgres migrations, storage policies, the ingestion Edge Function, billing (Stripe) Edge Functions |
+| `worker/` | Cloudflare Worker serving the `/functions/v1/*` API endpoints (ingestion, closed-loop reporter updates, GitHub App/webhooks, Stripe billing, previews, push) alongside the static dashboard |
 | `cli/` | `feedbackkit` CLI + MCP server (Node/TypeScript) — reads feedback/prompts as a logged-in user |
 | `skills/` | Agent Skills catalog (`vercel-labs/skills`) for automated setup via AI coding agents |
 | `.github/workflows/` | Release/deploy pipelines, plus one CI workflow per product, each on PRs and pushes filtered to its paths: `sdk-ci.yml` (Swift SDK on macOS, iOS Simulator, watchOS build), `portal-ci.yml` (Portal tests), `android-ci.yml`, `flutter-ci.yml` and `react-native-ci.yml` (the latter two also run on Swift/Android SDK changes, since both wrappers compile them), `desktop-ci.yml` (Electron and Tauri packages plus both demos' end-to-end tests on Ubuntu/Windows/macOS; also on web-sdk changes), `cli-ci.yml`, `backend-ci.yml` (Edge Function type-check, migrations applied from scratch, skills validation) and `web-sdk-ci.yml` (web SDK unit + 3-browser e2e, dashboard clean build). `beta.yml` calls the SDK and Portal workflows as its gate, and `publish-cli.yml` runs the CLI tests before publishing |
@@ -518,7 +519,7 @@ Rules for skills:
   (e.g. `scale`/`rotation`, set via the drag tool's two-finger gestures) —
   it's nested JSONB too, not just the top-level fields.
 - **The optional attachment** (`FeedbackReport.attachment`, picked via the
-  composer's "+" button) reuses the `feedback-screenshots` bucket under
+  composer's "+" button) reuses the `feedbackkit` bucket under
   `{project_id}/{feedback_id}/attachment/{filename}` rather than a separate
   bucket/policy — the storage RLS policy only keys off the first path
   segment (project_id), so any path under a project's folder is already

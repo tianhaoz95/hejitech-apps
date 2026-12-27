@@ -2,10 +2,13 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { clearCredentials, loadCredentials, saveCredentials } from "./config.js";
 import { decodeJwtSessionId } from "./jwt.js";
 
-/** The hosted FeedbackKit backend; override with FEEDBACKKIT_API_URL. */
-export const DEFAULT_API_URL = "https://gpucoladcyvijefdjudf.supabase.co";
+/** The hosted FeedbackKit Supabase backend; override with FEEDBACKKIT_API_URL. */
+export const DEFAULT_API_URL = "https://jitdzllkxfhlrxxvljhp.supabase.co";
 /** The hosted backend's publishable key (public by design, like the dashboard's). */
-export const DEFAULT_ANON_KEY = "sb_publishable_crkqEdaacVS02etk6k16ag_ATIk-8Kn";
+export const DEFAULT_ANON_KEY = "sb_publishable_lZSe_L4Wd0Sw01h25eixzQ_vLU7FPP8";
+/** The hosted FeedbackKit Worker serving `/functions/v1/*`; override with FEEDBACKKIT_FUNCTIONS_URL. */
+export const DEFAULT_FUNCTIONS_URL = "https://feedback-kit.hejitech.workers.dev";
+export const DB_SCHEMA = "feedbackkit" as const;
 
 /** What an access token is, from `access_token_info()` (0025_access_tokens_and_previews.sql). */
 export interface AccessTokenInfo {
@@ -25,6 +28,7 @@ export interface AccessTokenInfo {
 interface ClientContext {
   apiUrl: string;
   anonKey: string;
+  functionsUrl: string;
   token?: string;
   tokenInfo?: AccessTokenInfo;
 }
@@ -59,15 +63,19 @@ async function getTokenClient(token: string): Promise<SupabaseClient> {
   const apiUrl = (process.env.FEEDBACKKIT_API_URL ?? DEFAULT_API_URL).replace(/\/+$/, "");
   const anonKey = process.env.FEEDBACKKIT_ANON_KEY ?? (apiUrl === DEFAULT_API_URL ? DEFAULT_ANON_KEY : undefined);
   if (!anonKey) throw new InvalidTokenError("needs FEEDBACKKIT_ANON_KEY (the backend's publishable key) with a custom FEEDBACKKIT_API_URL.");
+  const functionsUrl = (
+    process.env.FEEDBACKKIT_FUNCTIONS_URL ?? (apiUrl === DEFAULT_API_URL ? DEFAULT_FUNCTIONS_URL : apiUrl)
+  ).replace(/\/+$/, "");
 
   const client = createClient(apiUrl, anonKey, {
+    db: { schema: DB_SCHEMA },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { headers: { "x-feedbackkit-token": token } },
-  });
+  }) as unknown as SupabaseClient;
   const { data, error } = await client.rpc("access_token_info");
   if (error) throw new InvalidTokenError(`couldn't be checked: ${error.message}`);
   if (!data) throw new InvalidTokenError("is invalid, revoked or expired.");
-  contexts.set(client, { apiUrl, anonKey, token, tokenInfo: data as AccessTokenInfo });
+  contexts.set(client, { apiUrl, anonKey, functionsUrl, token, tokenInfo: data as AccessTokenInfo });
   return client;
 }
 
@@ -99,9 +107,15 @@ export async function getAuthenticatedClient(): Promise<SupabaseClient> {
   if (!credentials) throw new NotLoggedInError();
 
   const client = createClient(credentials.supabaseUrl, credentials.supabaseAnonKey, {
+    db: { schema: DB_SCHEMA },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-  contexts.set(client, { apiUrl: credentials.supabaseUrl, anonKey: credentials.supabaseAnonKey });
+  }) as unknown as SupabaseClient;
+  const functionsUrl = (
+    process.env.FEEDBACKKIT_FUNCTIONS_URL ??
+    credentials.functionsUrl ??
+    (credentials.supabaseUrl.replace(/\/+$/, "") === DEFAULT_API_URL ? DEFAULT_FUNCTIONS_URL : credentials.supabaseUrl)
+  ).replace(/\/+$/, "");
+  contexts.set(client, { apiUrl: credentials.supabaseUrl, anonKey: credentials.supabaseAnonKey, functionsUrl });
 
   const expiresSoon =
     credentials.expiresAt === null || credentials.expiresAt * 1000 < Date.now() + 60_000;

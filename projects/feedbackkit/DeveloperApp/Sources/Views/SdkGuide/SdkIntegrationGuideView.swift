@@ -13,7 +13,7 @@ public struct SdkIntegrationGuideView: View {
     }
 
     private var endpointUrl: String {
-        "\(SupabasePortalClient.shared.supabaseUrl)/functions/v1/ingest-feedback"
+        "\(SupabasePortalClient.shared.functionsBaseUrl)/functions/v1/ingest-feedback"
     }
 
     private var agentPromptText: String {

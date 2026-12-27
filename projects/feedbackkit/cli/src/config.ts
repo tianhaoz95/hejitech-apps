@@ -8,6 +8,7 @@ export const CREDENTIALS_PATH = join(CONFIG_DIR, "credentials.json");
 export interface Credentials {
   supabaseUrl: string;
   supabaseAnonKey: string;
+  functionsUrl?: string;
   accessToken: string;
   refreshToken: string;
   /** Seconds since epoch, as returned by supabase-js's `Session.expires_at`. */

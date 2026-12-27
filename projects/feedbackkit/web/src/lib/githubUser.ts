@@ -1,5 +1,5 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { invokeFunction, supabase } from "@/lib/supabase";
 
 /**
  * Connecting a member's own GitHub account (the FeedbackKit GitHub App's user
@@ -41,7 +41,7 @@ async function functionErrorBody(error: unknown): Promise<{ error?: string; mess
 /** Sends the browser to GitHub; it comes back to GitHubCallbackPage, then to `returnTo`. */
 export async function startGitHubUserConnect(returnTo: string): Promise<void> {
   const state = crypto.randomUUID();
-  const { data, error } = await supabase.functions.invoke("github-user-auth", {
+  const { data, error } = await invokeFunction("github-user-auth", {
     body: { action: "authorize_url", redirect_uri: githubCallbackUrl(), state },
   });
   if (error) {
@@ -68,7 +68,7 @@ export async function finishGitHubUserConnect(code: string, state: string): Prom
   if (!pending.state || pending.state !== state) {
     throw new Error("This sign-in link doesn't match one started here. Start again from project Settings.");
   }
-  const { data, error } = await supabase.functions.invoke("github-user-auth", {
+  const { data, error } = await invokeFunction("github-user-auth", {
     body: { action: "exchange", code, redirect_uri: githubCallbackUrl() },
   });
   if (error) {

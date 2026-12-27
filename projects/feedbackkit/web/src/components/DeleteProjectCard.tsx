@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/lib/supabase";
+import { SCREENSHOT_BUCKET, supabase } from "@/lib/supabase";
 import { getErrorMessage } from "@/lib/errors";
 import type { FeedbackItem, Project } from "@/lib/types";
 import { Button } from "@/components/Button";
@@ -61,7 +61,7 @@ export function DeleteProjectCard({
 
       if (storagePaths.length > 0) {
         try {
-          await supabase.storage.from("feedback-screenshots").remove(storagePaths);
+          await supabase.storage.from(SCREENSHOT_BUCKET).remove(storagePaths);
         } catch (storageErr) {
           console.warn("Could not delete some storage files:", storageErr);
         }

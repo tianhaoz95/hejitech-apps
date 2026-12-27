@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { FeedbackKit, type FeedbackTheme } from 'feedbackkit-rn';
 
-export const DEFAULT_ENDPOINT = 'https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback';
+export const DEFAULT_ENDPOINT = 'https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback';
 
 /** The brand presets in Settings > Branding — the same as the native demos. */
 export const BRANDINGS: { id: string; name: string; theme: FeedbackTheme | null }[] = [

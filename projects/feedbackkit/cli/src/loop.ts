@@ -10,10 +10,10 @@
 import { execFileSync } from "node:child_process";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { renderPromptTemplate } from "./promptTemplate.js";
-import { DEFAULT_API_URL, clientContext, tokenInfo } from "./supabaseClient.js";
+import { DEFAULT_API_URL, DEFAULT_FUNCTIONS_URL, clientContext, tokenInfo } from "./supabaseClient.js";
 import type { FeedbackEvent, FeedbackEventKind, FeedbackItem, FixStage, PromptTemplate } from "./types.js";
 
-export const SCREENSHOT_BUCKET = "feedback-screenshots";
+export const SCREENSHOT_BUCKET = "feedbackkit";
 
 /**
  * Mirrors supabase/functions/_shared/builds.ts `compareBuilds` (and the SQL /
@@ -197,7 +197,7 @@ export async function attachPreview(
     headers.Authorization = `Bearer ${data.session.access_token}`;
   }
 
-  const url = new URL(`${context.apiUrl}/functions/v1/attach-preview`);
+  const url = new URL(`${context.functionsUrl}/functions/v1/attach-preview`);
   url.searchParams.set("feedback_id", item.id);
   url.searchParams.set("actor_label", actor.actorLabel);
   url.searchParams.set("actor_type", actor.actorType);
@@ -382,7 +382,18 @@ export async function recordRelease(
     await (input.productKey ? query.eq("product_key", input.productKey) : query.is("product_key", null));
     // The PR's "FeedbackKit" check (branch delivery); best effort.
     if (input.prNumber) {
-      await client.functions.invoke("pr-status", { body: { project_id: input.projectId, pr_number: input.prNumber } }).catch(() => {});
+      const ctx = clientContext(client);
+      const { data: sessionData } = await client.auth.getSession();
+      if (ctx && sessionData.session?.access_token) {
+        await fetch(`${ctx.functionsUrl}/functions/v1/pr-status`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${sessionData.session.access_token}`,
+          },
+          body: JSON.stringify({ project_id: input.projectId, pr_number: input.prNumber }),
+        }).catch(() => {});
+      }
     }
   }
   if (input.channel === "production") {
@@ -400,12 +411,12 @@ export type ReleaseChannel = "beta" | "production" | "preview";
 
 // ---- CI token mode (ci-release Edge Function) ---------------------------------
 
-export { DEFAULT_API_URL };
+export { DEFAULT_API_URL, DEFAULT_FUNCTIONS_URL };
 
 export class CiReleaseClient {
   constructor(
     private readonly token: string,
-    private readonly apiUrl: string = DEFAULT_API_URL,
+    private readonly apiUrl: string = DEFAULT_FUNCTIONS_URL,
   ) {
     if (!/^fk[rt]_[0-9a-f]{48}$/.test(token)) {
       throw new Error("That doesn't look like a FeedbackKit access token (fkt_…) or release token (fkr_…). Create one in project Settings → Access tokens.");

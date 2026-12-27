@@ -198,7 +198,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
 
       const signed = feedback.screenshot_annotated_path
         ? await client.storage
-            .from("feedback-screenshots")
+            .from("feedbackkit")
             .createSignedUrl(feedback.screenshot_annotated_path, 3600)
         : null;
 

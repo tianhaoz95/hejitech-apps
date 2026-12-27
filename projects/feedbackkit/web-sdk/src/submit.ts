@@ -1,7 +1,7 @@
 import type { FeedbackKitConfiguration, FeedbackProduct, FeedbackReport, FeedbackUser } from "./types";
 
 /** The hosted FeedbackKit dashboard's ingestion endpoint. */
-export const DEFAULT_ENDPOINT = "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback";
+export const DEFAULT_ENDPOINT = "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback";
 
 export class FeedbackSubmissionError extends Error {
   constructor(

@@ -23,7 +23,7 @@ public struct BackendConfigView: View {
         List {
             Section(
                 header: Text("Backend Configuration"),
-                footer: Text("Default is the hosted FeedbackKit production project (https://gpucoladcyvijefdjudf.supabase.co).")
+                footer: Text("Default is the hosted FeedbackKit production project (https://jitdzllkxfhlrxxvljhp.supabase.co).")
             ) {
                 HStack {
                     Text("Environment")

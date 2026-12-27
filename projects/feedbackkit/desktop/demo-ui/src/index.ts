@@ -11,7 +11,7 @@ export interface DemoHost {
   triggerHints: string[];
 }
 
-export const DEFAULT_ENDPOINT = "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback";
+export const DEFAULT_ENDPOINT = "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback";
 
 /** The brand presets in Settings > Branding — the same as the other demos. */
 const BRANDINGS: { id: string; name: string; theme: FeedbackTheme | null }[] = [

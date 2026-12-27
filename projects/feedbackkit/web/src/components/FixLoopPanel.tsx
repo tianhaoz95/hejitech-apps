@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { TextWithCode } from "@/components/TextWithCode";
-import { supabase } from "@/lib/supabase";
+import { invokeFunction, SCREENSHOT_BUCKET, supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errors";
 import { FIX_STAGE_META, FIX_STAGE_ORDER } from "@/lib/fixStageMeta";
@@ -100,7 +100,7 @@ export function FixLoopPanel({
       return typeof p === "string" ? [p] : [];
     });
     if (paths.length > 0) {
-      const { data: signed } = await supabase.storage.from("feedback-screenshots").createSignedUrls(paths, 3600);
+      const { data: signed } = await supabase.storage.from(SCREENSHOT_BUCKET).createSignedUrls(paths, 3600);
       const urls: Record<string, string> = {};
       for (const s of signed ?? []) if (s.path && s.signedUrl) urls[s.path] = s.signedUrl;
       setImageUrls(urls);
@@ -235,7 +235,7 @@ export function FixLoopPanel({
     setFollowUpState("sending");
     setFollowUpError(null);
     savePreferredAgent(project.id, followUpAgent);
-    const { data, error } = await supabase.functions.invoke("create-github-issue", {
+    const { data, error } = await invokeFunction("create-github-issue", {
       body: { project_id: feedback.project_id, feedback_id: feedback.id, agent: followUpAgent, follow_up: { instructions } },
     });
     if (error) {

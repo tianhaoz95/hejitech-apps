@@ -1,7 +1,7 @@
 import { getAuthenticatedClient } from "../supabaseClient.js";
 import {
   CiReleaseClient,
-  DEFAULT_API_URL,
+  DEFAULT_FUNCTIONS_URL,
   classifyReleaseCandidates,
   recordRelease,
   resolveCommit,
@@ -73,7 +73,7 @@ export async function release(options: ReleaseOptions): Promise<void> {
   let classify: (items: CandidateItem[]) => ReleaseCandidate[];
 
   if (token) {
-    const ci = new CiReleaseClient(token, options.apiUrl ?? process.env.FEEDBACKKIT_API_URL ?? DEFAULT_API_URL);
+    const ci = new CiReleaseClient(token, options.apiUrl ?? process.env.FEEDBACKKIT_FUNCTIONS_URL ?? process.env.FEEDBACKKIT_API_URL ?? DEFAULT_FUNCTIONS_URL);
     const { project, candidates } = await ci.candidates(prNumber);
     console.log(`Project: ${project.name} (release token)`);
     items = candidates;

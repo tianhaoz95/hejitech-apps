@@ -21,10 +21,21 @@ public enum PortalWriteError: LocalizedError {
 public final class SupabasePortalClient: ObservableObject {
     public static let shared = SupabasePortalClient()
 
-    public static let defaultProdUrl = "https://gpucoladcyvijefdjudf.supabase.co"
-    public static let defaultProdAnonKey = "sb_publishable_crkqEdaacVS02etk6k16ag_ATIk-8Kn"
-    public static let defaultLocalUrl = "http://127.0.0.1:54321"
+    public static let defaultProdUrl = "https://jitdzllkxfhlrxxvljhp.supabase.co"
+    public static let defaultProdAnonKey = "sb_publishable_lZSe_L4Wd0Sw01h25eixzQ_vLU7FPP8"
+    public static let defaultFunctionsUrl = "https://feedback-kit.hejitech.workers.dev"
+    public static let defaultLocalUrl = "http://127.0.0.1:55421"
+    public static let defaultLocalFunctionsUrl = "http://127.0.0.1:8801"
     public static let defaultLocalAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
+    public static let dbSchema = "feedbackkit"
+    public static let screenshotBucket = "feedbackkit"
+
+    public var functionsBaseUrl: String {
+        let trimmed = supabaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if trimmed == Self.defaultProdUrl { return Self.defaultFunctionsUrl }
+        if trimmed == Self.defaultLocalUrl { return Self.defaultLocalFunctionsUrl }
+        return trimmed
+    }
 
     // MARK: - Published State
 
@@ -218,7 +229,8 @@ public final class SupabasePortalClient: ObservableObject {
         body: Data? = nil,
         preferReturn: String? = nil
     ) throws -> URLRequest {
-        guard var components = URLComponents(string: supabaseUrl) else {
+        let baseUrl = path.hasPrefix("/functions/v1/") ? functionsBaseUrl : supabaseUrl
+        guard var components = URLComponents(string: baseUrl) else {
             throw URLError(.badURL)
         }
         components.path = (components.path == "/" ? "" : components.path) + path
@@ -233,6 +245,13 @@ public final class SupabasePortalClient: ObservableObject {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(anonKey, forHTTPHeaderField: "apikey")
+
+        if path.hasPrefix("/rest/v1/") {
+            request.setValue(Self.dbSchema, forHTTPHeaderField: "Accept-Profile")
+            if method != "GET" && method != "HEAD" {
+                request.setValue(Self.dbSchema, forHTTPHeaderField: "Content-Profile")
+            }
+        }
         
         let token = currentSession?.accessToken ?? anonKey
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -831,7 +850,7 @@ public final class SupabasePortalClient: ObservableObject {
             let batch = Array(unique[start..<min(start + 100, unique.count)])
             guard let body = try? JSONSerialization.data(withJSONObject: ["prefixes": batch]),
                   let request = try? makeRequest(
-                    path: "/storage/v1/object/feedback-screenshots",
+                    path: "/storage/v1/object/\(Self.screenshotBucket)",
                     method: "DELETE",
                     body: body
                   )
@@ -864,8 +883,8 @@ public final class SupabasePortalClient: ObservableObject {
         }
 
         var cleanPath = path.hasPrefix("/") ? String(path.dropFirst()) : path
-        if cleanPath.hasPrefix("feedback-screenshots/") {
-            cleanPath = String(cleanPath.dropFirst("feedback-screenshots/".count))
+        if cleanPath.hasPrefix("\(Self.screenshotBucket)/") {
+            cleanPath = String(cleanPath.dropFirst("\(Self.screenshotBucket)/".count))
         }
 
         if let cached = signedUrlCache[cleanPath], cached.expiresAt > Date() {
@@ -876,7 +895,7 @@ public final class SupabasePortalClient: ObservableObject {
         let bodyData = try JSONSerialization.data(withJSONObject: payload)
 
         let request = try makeRequest(
-            path: "/storage/v1/object/sign/feedback-screenshots/\(cleanPath)",
+            path: "/storage/v1/object/sign/\(Self.screenshotBucket)/\(cleanPath)",
             method: "POST",
             body: bodyData
         )

@@ -1,5 +1,5 @@
 import { getAuthenticatedClient } from "../supabaseClient.js";
-import { CiReleaseClient, DEFAULT_API_URL, currentUserId, resolveProjectId } from "../loop.js";
+import { CiReleaseClient, DEFAULT_FUNCTIONS_URL, currentUserId, resolveProjectId } from "../loop.js";
 
 /**
  * `feedbackkit promote --build N` — record that a beta build went to
@@ -18,7 +18,7 @@ export async function promote(options: {
   const token = options.token ?? process.env.FEEDBACKKIT_RELEASE_TOKEN ?? process.env.FEEDBACKKIT_TOKEN;
 
   if (token) {
-    const ci = new CiReleaseClient(token, options.apiUrl ?? process.env.FEEDBACKKIT_API_URL ?? DEFAULT_API_URL);
+    const ci = new CiReleaseClient(token, options.apiUrl ?? process.env.FEEDBACKKIT_FUNCTIONS_URL ?? process.env.FEEDBACKKIT_API_URL ?? DEFAULT_FUNCTIONS_URL);
     const { promoted } = await ci.promote(build, options.product);
     console.log(`Build ${build} marked as released to production (${promoted.length} release record(s)).`);
     return;

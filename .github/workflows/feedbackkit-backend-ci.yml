@@ -1,18 +1,22 @@
 name: FeedbackKit · Backend CI
 
-# Supabase (migrations + Edge Functions) and the Agent Skills catalog.
+# Cloudflare Worker API (`/functions/v1/*`) and the Agent Skills catalog.
+# Database migrations live in the shared root `supabase/` and are verified by
+# `.github/workflows/supabase-ci.yml`.
 on:
   push:
     branches: [main]
     paths:
-      - "projects/feedbackkit/supabase/**"
+      - "projects/feedbackkit/worker/**"
+      - "projects/feedbackkit/wrangler.jsonc"
       - "projects/feedbackkit/skills/**"
       - "projects/feedbackkit/scripts/validate-skills.mjs"
       - "projects/feedbackkit/package.json"
       - ".github/workflows/feedbackkit-backend-ci.yml"
   pull_request:
     paths:
-      - "projects/feedbackkit/supabase/**"
+      - "projects/feedbackkit/worker/**"
+      - "projects/feedbackkit/wrangler.jsonc"
       - "projects/feedbackkit/skills/**"
       - "projects/feedbackkit/scripts/validate-skills.mjs"
       - "projects/feedbackkit/package.json"
@@ -31,35 +35,21 @@ defaults:
     working-directory: projects/feedbackkit
 
 jobs:
-  functions:
-    name: Edge Functions (type-check)
+  worker:
+    name: Worker API (type-check & unit tests)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
+      - uses: actions/setup-node@v4
         with:
-          deno-version: v2.x
-      - name: deno check
-        working-directory: projects/feedbackkit/supabase/functions
-        run: deno check --node-modules-dir=auto */index.ts
-      - name: deno test
-        working-directory: projects/feedbackkit/supabase/functions
-        run: deno test --allow-env --node-modules-dir=auto _shared/
-
-  migrations:
-    name: Migrations (apply from scratch)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with:
-          # Pinned: resolving "latest" calls the GitHub API and can hit its rate limit.
-          version: 2.117.0
-      # Starts Postgres in Docker and applies every migration in order —
-      # the same thing a fresh project or `supabase db reset` does.
-      - run: supabase db start
+          node-version: 24
+          cache: npm
+          cache-dependency-path: projects/feedbackkit/worker/package-lock.json
+      - working-directory: projects/feedbackkit/worker
+        run: npm ci --no-audit --no-fund
+      - working-directory: projects/feedbackkit/worker
+        run: npm run typecheck && npm test
 
   skills:
     name: Agent Skills (validate)
@@ -71,5 +61,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: projects/feedbackkit/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run validate

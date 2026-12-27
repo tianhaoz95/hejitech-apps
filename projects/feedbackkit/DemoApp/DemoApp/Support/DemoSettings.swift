@@ -11,7 +11,7 @@ public final class DemoSettings: ObservableObject {
     public static let shared = DemoSettings()
 
     /// The default hosted ingestion endpoint for FeedbackKit.
-    public static let defaultEndpoint = "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback"
+    public static let defaultEndpoint = "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback"
 
     public static let apiKeyStorageKey = "com.feedbackkit.demo.apiKey"
     public static let endpointStorageKey = "com.feedbackkit.demo.endpointURL"

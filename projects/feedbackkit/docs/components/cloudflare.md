@@ -1,6 +1,6 @@
 # Cloudflare Deployment
 
-The FeedbackKit web dashboard is deployed globally using **Cloudflare Workers Static Assets**.
+The FeedbackKit web dashboard and `/functions/v1/*` API endpoints are deployed globally using **Cloudflare Workers + Static Assets** (`wrangler.jsonc` + `worker/src/index.ts`).
 
 ---
 
@@ -52,11 +52,9 @@ In the Cloudflare Dashboard under your connected project:
 | **Deploy command** | `npx wrangler deploy` |
 | **Preview command**| `npx wrangler preview` |
 
-### Environment Variables
-Configure under **Settings → Variables and Secrets**:
+### Build & Deploy
 
-- `VITE_SUPABASE_URL`: Production Supabase URL (`https://gpucoladcyvijefdjudf.supabase.co`)
-- `VITE_SUPABASE_ANON_KEY`: Production Supabase public publishable key
+Cloudflare Workers Builds runs `bash projects/feedbackkit/scripts/deploy-dashboard.sh` on pushes to `main` (and with `--preview` on non-production branches). Public Supabase coordinates (`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`) come from `projects/feedbackkit/backend.env` (shared HEJI Supabase project, schema `feedbackkit`); Worker secrets (`SUPABASE_SERVICE_ROLE_KEY`, Stripe, GitHub App, `MAINTENANCE_SECRET`) live in the `feedback-kit` Worker.
 
 ---
 

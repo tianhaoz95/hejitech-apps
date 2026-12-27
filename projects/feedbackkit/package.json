@@ -39,8 +39,8 @@
     "prepublishOnly": "npm run validate"
   },
   "devDependencies": {
-    "@clack/core": "^0.4.1",
-    "@clack/prompts": "^0.9.1",
+    "@clack/core": "^1.6.0",
+    "@clack/prompts": "^1.9.0",
     "picocolors": "^1.1.1"
   },
   "engines": {
@@ -50,6 +50,6 @@
     "feedback-kit-skills": "bin/feedback-kit-skills.mjs"
   },
   "dependencies": {
-    "skills": "^1.7.0"
+    "skills": "^1.12.2"
   }
 }

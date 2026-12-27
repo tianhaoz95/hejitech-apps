@@ -32,15 +32,19 @@ let configuredFor: FeedbackSurface | null = null;
 export function setUpFeedbackKit(surface: FeedbackSurface = "dashboard"): boolean {
   if (configuredFor === surface) return true;
   const envKey = import.meta.env.VITE_FEEDBACKKIT_PROJECT_KEY;
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const functionsUrl = import.meta.env.VITE_FUNCTIONS_URL;
 
-  let projectKey: string | null = null;
+  let projectKey: string;
   let endpoint: string | undefined;
   if (envKey) {
     projectKey = envKey;
     endpoint =
       import.meta.env.VITE_FEEDBACKKIT_ENDPOINT ??
-      (supabaseUrl ? `${supabaseUrl.replace(/\/+$/, "")}/functions/v1/ingest-feedback` : undefined);
+      (functionsUrl
+        ? `${functionsUrl.replace(/\/+$/, "")}/functions/v1/ingest-feedback`
+        : typeof window !== "undefined"
+        ? `${window.location.origin}/functions/v1/ingest-feedback`
+        : undefined);
   } else {
     // Production and development default to the FeedbackKit team's hosted dogfood
     // project so the web SDK is always available to test in the web portal app.

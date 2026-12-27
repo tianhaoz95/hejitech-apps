@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
-import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase";
+import { FUNCTIONS_BASE_URL, supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase";
 import { decodeJwtSessionId, isValidCliAuthParams, stashPendingCliAuth } from "@/lib/cliAuth";
 import { Logomark } from "@/components/Logomark";
 import { Button } from "@/components/Button";
@@ -84,6 +84,7 @@ export function CliAuthPage() {
       // So the CLI doesn't need its own separate Supabase configuration.
       callback.searchParams.set("supabase_url", SUPABASE_URL);
       callback.searchParams.set("supabase_anon_key", SUPABASE_ANON_KEY);
+      callback.searchParams.set("functions_url", FUNCTIONS_BASE_URL);
 
       setStatus("done");
       window.location.href = callback.toString();

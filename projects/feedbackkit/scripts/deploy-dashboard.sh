@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the dashboard (web/) and deploys the `feedback-kit` Worker (wrangler.jsonc).
+# Builds the dashboard (web/), installs the Worker's dependencies (worker/),
+# and deploys the `feedback-kit` Worker (wrangler.jsonc).
 # Cloudflare Workers Builds runs this on every push to main that touches projects/feedbackkit/
 # (deploy command: `bash projects/feedbackkit/scripts/deploy-dashboard.sh`; other branches get
 # `… deploy-dashboard.sh --preview`, a version upload); it works by hand too.
@@ -12,6 +13,11 @@ cd "$(dirname "$0")/.."
 
 # shellcheck source=/dev/null
 source backend.env
+
+(
+  cd worker
+  npm ci
+)
 
 (
   cd web
