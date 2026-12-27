@@ -18,7 +18,7 @@ import {
 } from "./logmodel.ts";
 import { action, btn, chipBtn, el, iconBtn, localInput, numberInput, sheet, tile, timeText, toast } from "./logui.ts";
 import { categoryIcon, icon, typeIcon } from "./logicons.ts";
-import { addPhotos, deleteFile, photoButton, signedUrls, thumbs } from "./logphotos.ts";
+import { addPhotos, clearPhotoCache, deleteFile, photoButton, photoUrls, thumbs } from "./logphotos.ts";
 import { editSheet } from "./logedit.ts";
 import { teeth, toothAge, toothChart, toothColor, toothStates } from "./logteeth.ts";
 import { householdView, setupView } from "./loghousehold.ts";
@@ -161,13 +161,13 @@ async function attachPhotos(target: LogEvent, files: File[]) {
 function openPhoto(p: Photo) {
   const s = state!;
   const img = el("img", { alt: "Photo", class: "photo-full", width: String(p.width || 1024), height: String(p.height || 768) });
-  void signedUrls([p.key]).then((m) => { const u = m.get(p.key); if (u) img.src = u; });
+  void photoUrls([p.key]).then((m) => { const u = m.get(p.key); if (u) img.src = u; });
   const taken = new Date(p.takenAt).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
   void sheet(t("Photo"), (close) => [
     img,
     el("p", { class: "muted small" }, taken),
     el("div", { class: "row" },
-      btn(t("Open full size"), async () => { const u = (await signedUrls([p.key])).get(p.key); if (u) window.open(u, "_blank", "noopener"); }),
+      btn(t("Open full size"), async () => { const u = (await photoUrls([p.key])).get(p.key); if (u) window.open(u, "_blank"); }),
       btn(t("Remove photo"), async () => {
         const e = s.events.find((x) => x.id === p.id);
         if (!e || !confirm(t("Remove this photo for everyone in the household?"))) return;
@@ -1043,6 +1043,7 @@ function timelineView(s: State, dAll: Derived): (Node | string)[] {
 // ------------------------------------------------------------------ page
 
 async function signOut() {
+  await clearPhotoCache();
   await supabase.auth.signOut({ scope: "local" });
   channel?.unsubscribe();
   channel = null;

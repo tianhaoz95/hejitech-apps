@@ -3,6 +3,8 @@
 // the `weehours` bucket (`<household>/photos/<id>.jpg`), and a `photo` entry names the entry it was
 // added to. The file goes up first, so a phone that sees the entry can already fetch it. Removing a
 // photo undoes its entry and deletes the file, like the app. Adding needs Pro (or the trial).
+// Like the phones, the browser keeps a copy of every photo it has added or shown (Cache Storage,
+// `weehours-photos`), so each is downloaded once per browser; signing out clears it.
 import { t } from "./logi18n.ts";
 import type { LogEvent } from "@weehours/core";
 import { supabase } from "./supabase.ts";
@@ -71,6 +73,7 @@ export async function addPhotos(w: Writer, h: Household, target: LogEvent, files
     const key = `${h.id.toLowerCase()}/${row.fields.path}`;
     const { error } = await supabase.storage.from(BUCKET).upload(key, p.blob, { contentType: "image/jpeg", upsert: true });
     if (error) throw new Error(`Couldn't upload ${file.name}: ${error.message}`);
+    await keep(key, p.blob);
     out.push(row);
   }
   return out;
@@ -78,6 +81,73 @@ export async function addPhotos(w: Writer, h: Household, target: LogEvent, files
 
 export async function deleteFile(key: string) {
   await supabase.storage.from(BUCKET).remove([key]).catch(() => undefined);
+  forget(key);
+  await (await store())?.delete(cacheKey(key)).catch(() => undefined);
+}
+
+// ------------------------------------------------------------------ the local copy
+
+const CACHE = "weehours-photos";
+/** A same-origin address that only names the photo in the cache; nothing is ever fetched from it. */
+const cacheKey = (key: string) => new URL(`/__photos/${key}`, location.origin).href;
+const objectUrls = new Map<string, string>();
+
+async function store(): Promise<Cache | null> {
+  try { return "caches" in globalThis ? await caches.open(CACHE) : null; } catch { return null; }
+}
+
+async function keep(key: string, blob: Blob) {
+  try { await (await store())?.put(cacheKey(key), new Response(blob, { headers: { "content-type": "image/jpeg" } })); } catch { /* full or private mode: just no copy */ }
+  forget(key);
+  objectUrls.set(key, URL.createObjectURL(blob));
+}
+
+function forget(key: string) {
+  const u = objectUrls.get(key);
+  if (u) { URL.revokeObjectURL(u); objectUrls.delete(key); }
+}
+
+/** Every photo kept in this browser, gone (on sign-out: the next person on this computer sees none). */
+export async function clearPhotoCache() {
+  for (const u of objectUrls.values()) URL.revokeObjectURL(u);
+  objectUrls.clear();
+  try { if ("caches" in globalThis) await caches.delete(CACHE); } catch { /* nothing kept */ }
+}
+
+/**
+ * Addresses to show photos from: the browser's copy when it has one, else downloaded once (through a
+ * signed URL) and kept. A photo that can't be kept still shows from its signed URL.
+ */
+export async function photoUrls(keys: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const cache = await store();
+  const missing: string[] = [];
+  for (const k of new Set(keys)) {
+    const known = objectUrls.get(k);
+    if (known) { out.set(k, known); continue; }
+    const hit = await cache?.match(cacheKey(k)).catch(() => undefined);
+    if (hit) {
+      const u = URL.createObjectURL(await hit.blob());
+      objectUrls.set(k, u);
+      out.set(k, u);
+    } else missing.push(k);
+  }
+  if (missing.length) {
+    const signed = await signedUrls(missing);
+    await Promise.all(missing.map(async (k) => {
+      const url = signed.get(k);
+      if (!url) return;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(String(res.status));
+        await keep(k, await res.blob());
+        out.set(k, objectUrls.get(k)!);
+      } catch {
+        out.set(k, url);
+      }
+    }));
+  }
+  return out;
 }
 
 const urls = new Map<string, { url: string; until: number }>();
@@ -102,7 +172,7 @@ export function thumbs(photos: Photo[], open: (p: Photo) => void): HTMLElement |
     row.append(el("button", { type: "button", class: "thumb", onclick: () => open(p), "aria-label": t("Open photo") }, img));
     return img;
   });
-  void signedUrls(photos.map((p) => p.key)).then((m) => photos.forEach((p, i) => { const u = m.get(p.key); if (u) imgs[i].src = u; }));
+  void photoUrls(photos.map((p) => p.key)).then((m) => photos.forEach((p, i) => { const u = m.get(p.key); if (u) imgs[i].src = u; }));
   return row;
 }
 

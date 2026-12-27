@@ -3,6 +3,9 @@
 import { derive, status, statusLine, type LogEvent } from "@weehours/core";
 import { currentSession, el, signInView, spinner, supabase } from "./supabase.ts";
 
+/** The log page's copies of photos (logphotos.ts, Cache Storage "weehours-photos"), gone on sign-out. */
+const forgetPhotos = async () => { try { if ("caches" in globalThis) await caches.delete("weehours-photos"); } catch { /* none kept */ } };
+
 interface Household {
   id: string;
   name: string;
@@ -301,6 +304,7 @@ function dataPanel(h: Household) {
       const session = await currentSession();
       const res = await fetch("/api/account/delete", { method: "POST", headers: { Authorization: `Bearer ${session?.access_token ?? ""}` }, body: "{}" });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete your account.");
+      await forgetPhotos();
       await supabase.auth.signOut({ scope: "local" });
       show(el("div", { class: "panel signin" }, el("h1", { style: "font-size: 28px" }, "Deleted"), el("p", { class: "muted" }, "Your Wee Hours account, your household's log, photos, voice captures and access tokens have been deleted from our servers. Entries still on a phone stay there until you delete the app or its data.")));
     } catch (e) {
@@ -337,7 +341,7 @@ async function render() {
     return;
   }
 
-  const signOut = el("button", { class: "btn secondary small", type: "button", onclick: async () => { await supabase.auth.signOut({ scope: "local" }); render(); } }, "Sign out");
+  const signOut = el("button", { class: "btn secondary small", type: "button", onclick: async () => { await forgetPhotos(); await supabase.auth.signOut({ scope: "local" }); render(); } }, "Sign out");
   const header = el("div", { class: "head", style: "display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px" },
     el("div", {}, el("h1", { style: "font-size: 34px; margin: 0" }, "Account"), el("div", { class: "muted small" }, session.user.email ?? "")),
     signOut,
