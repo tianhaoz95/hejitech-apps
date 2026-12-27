@@ -22,7 +22,6 @@ struct SettingsView: View {
     @AppStorage(NightMode.fromKey) private var nightFrom = NightMode.defaultFrom
     @AppStorage(NightMode.toKey) private var nightTo = NightMode.defaultTo
     @AppStorage(NightMode.tintKey) private var nightTint = NightTint.amber
-    @AppStorage(ThumbDock.key) private var thumbDock = ThumbDock.off
     @AppStorage("liveActivitiesEnabled") private var liveActivitiesEnabled = true
     @AppStorage(GroupSessions.key) private var groupSessions = true
     @AppStorage(NowRhythm.key) private var nowRhythm = true
@@ -178,14 +177,14 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.segmented)
                     }
-                    Picker("One-handed dock", selection: $thumbDock) {
-                        ForEach(ThumbDock.allCases) { Text($0.title).tag($0) }
-                    }
-                    .accessibilityIdentifier("thumbDock")
+                } header: { Text("Night screen") } footer: {
+                    Text("The night screen is true black with big amber or red buttons, so it won't light up the nursery. It comes up by itself (always, or between the hours you set), and Night screen in the ⋯ menu at the top of Now opens it any time. Swipe down on it for the full app. This iPhone only.")
+                }
+                Section {
                     NavigationLink { TabOrderView() } label: { Text("Tab bar order") }
                         .accessibilityIdentifier("settings-tabOrder")
-                } header: { Text("Night & one-handed") } footer: {
-                    Text("The night screen is true black with big amber or red buttons, so it won't light up the nursery. It comes up by itself (always, or between the hours you set), and Night screen in the ⋯ menu at the top of Now opens it any time. Swipe down on it for the full app. The one-handed dock adds a mic on Now near your thumb: press and hold it and feed, diaper and sleep fan out around it within reach of your thumb, and you slide onto one and let go to log it. A tap still listens. Both are for this iPhone only.")
+                } footer: {
+                    Text("Put Now, Timeline, Speak and Settings in the order you want, for example Speak under your thumb.")
                 }
                 Section {
                     NavigationLink { WatchSettingsView() } label: { Label("Apple Watch", systemImage: "applewatch") }

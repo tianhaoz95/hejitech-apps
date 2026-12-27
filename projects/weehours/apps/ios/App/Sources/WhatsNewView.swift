@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.15"
+    static let currentVersion = "1.2.16"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.16",
+            date: "December 2026",
+            tagline: "One mic, in the tab bar",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "mic.fill",
+                    tint: Theme.accent,
+                    title: "No more floating mic",
+                    description: "Speak in the tab bar does what the one-handed dock's floating mic did, so the dock is gone and Now's buttons are never covered. To keep the mic under your thumb, move Speak to either end in Settings → Tab bar order.",
+                    kind: .improvement
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.15",
             date: "December 2026",

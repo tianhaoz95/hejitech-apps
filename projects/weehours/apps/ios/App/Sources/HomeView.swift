@@ -4,7 +4,6 @@ import SwiftUI
 
 struct MainView: View {
     @EnvironmentObject var model: AppModel
-    @AppStorage(ThumbDock.key) private var dock = ThumbDock.off
     @AppStorage(TabOrder.key) private var tabOrder = ""
     /// The order the tab bar is drawn in. SwiftUI keeps stale icons when tabs are reordered in place,
     /// so a new order rebuilds the bar (.id) once you leave Settings → Tab bar, not while you drag.
@@ -27,7 +26,7 @@ struct MainView: View {
     /// and leaves you where you were (tabSelection).
     @ViewBuilder private func tabContent(_ item: BarItem) -> some View {
         switch item {
-        case .home: HomeView().fabClearance(dock != .off)
+        case .home: HomeView()
         case .timeline: TimelineView()
         case .speak: Color.clear
         case .settings: SettingsView()
@@ -72,14 +71,7 @@ struct MainView: View {
         .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
         .sheet(item: $model.photoTarget) { AddPhotosSheet(entry: $0) }
         .overlay { if showingHUD { NightHUD(tint: nightTint) { withAnimation(.snappy) { model.closeNightScreen() } }.transition(.opacity) } }
-        .overlay(alignment: dock == .left ? .bottomLeading : .bottomTrailing) {
-            // the one-handed dock (Settings, off by default): a mic on Now with feed, diaper and sleep
-            // behind a press and hold; the tab bar's mic is there either way
-            if !model.recording, !showingHUD, dock != .off, model.screen == "home" {
-                ThumbDockView(side: dock).padding(.horizontal, 20).padding(.bottom, 64)
-            }
-        }
-        .overlay(alignment: .bottom) { ToastView().padding(dock != .off && model.screen == "home" ? dock.toastClearance : EdgeInsets()).padding(.bottom, 64) }
+        .overlay(alignment: .bottom) { ToastView().padding(.bottom, 64) }
         .overlay { if model.recording { ListeningView().transition(.opacity) } }
         .animation(.easeInOut(duration: 0.25), value: model.recording)
         .preferredColorScheme(nightOn || showingHUD ? .dark : nil)
@@ -823,52 +815,10 @@ struct SolidsSheet: View {
     }
 }
 
-extension View {
-    /// Keeps the last rows of Now clear of the one-handed dock's mic, when it's on.
-    func fabClearance(_ on: Bool) -> some View { contentMargins(.bottom, on ? VoiceButton.size + 16 : 0, for: .scrollContent) }
-}
-
-/// The round mic (the one-handed dock's, and the night screen's): one tap opens ListeningView. The models start loading the
-/// moment it's tapped.
 /// Settings → Voice → Quick capture (this phone only, off by default): log the top guess instead
 /// of asking (LogService.processVoice `quickCapture`).
 enum QuickCapture {
     static let key = "quickCapture"
-}
-
-struct VoiceButton: View {
-    static let size: CGFloat = 68
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        Button { model.startVoice() } label: {
-            ZStack {
-                face
-                if model.thinking {
-                    ProgressView().tint(.white)
-                } else {
-                    Image(systemName: "mic.fill").font(.system(size: 28)).foregroundStyle(.white)
-                }
-            }
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(model.thinking)
-        .sensoryFeedback(.start, trigger: model.recording) { _, new in new }
-        .accessibilityLabel("Speak a log entry")
-        .accessibilityIdentifier("voiceButton")
-    }
-
-    /// Liquid Glass tinted with the accent on iOS 26 and later; a solid accent circle before.
-    @ViewBuilder private var face: some View {
-        if #available(iOS 26.0, *) {
-            Circle().fill(.clear).frame(width: Self.size, height: Self.size)
-                .glassEffect(.regular.tint(Theme.accent.opacity(model.recording ? 0.95 : 0.75)).interactive(), in: .circle)
-        } else {
-            Circle().fill(Theme.accent).frame(width: Self.size, height: Self.size)
-                .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
-        }
-    }
 }
 
 struct ToastView: View {

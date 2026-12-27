@@ -288,7 +288,7 @@ struct PaywallView: View {
             .font(.footnote)
         }
         .padding(.horizontal, 20).padding(.top, 8)
-        .padding(.bottom, VoiceButton.size + 40)   // clear of the floating tab bar and voice button
+        .padding(.bottom, 108)   // clear of the floating tab bar
         .background(
             Color(.secondarySystemGroupedBackground)
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30))
