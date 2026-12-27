@@ -794,6 +794,25 @@ final class RoadmapFeaturesTests: XCTestCase {
         XCTAssertFalse(stash.batches[2].isExpired)
     }
 
+    func testNursingSideDurations() {
+        let now = fixedNow()
+        func e(_ type: String, _ side: String?, _ minsAgo: Double) -> LogEvent {
+            LogEvent(householdId: H, babyId: B, type: type, fields: side.map { ["side": .string($0)] } ?? [:], occurredAt: now.addingTimeInterval(-minsAgo * 60),
+                     loggedBy: A, provenance: Provenance(surface: .phone, input: .tap))
+        }
+        // left 10, right 15, left 5 again, finish: left 15m, right 15m, 30m in all
+        let events = [e("feed.breast.start", "left", 40), e("feed.breast.switch", "right", 30), e("feed.breast.switch", "left", 15), e("feed.breast.finish", nil, 10)]
+        let log = DerivedLog(events: events)
+        let s = try! XCTUnwrap(log.sessions.first)
+        let byId = Dictionary(uniqueKeysWithValues: events.map { ($0.id, $0) })
+        let d = s.sideDurations(now: now) { byId[$0] }
+        XCTAssertEqual(d.map(\.side), ["left", "right"])
+        XCTAssertEqual(d.map { Int($0.seconds / 60) }, [15, 15])
+        // still going: the last side runs to now
+        let open = DerivedLog(events: Array(events.prefix(2))).sessions[0].sideDurations(now: now) { byId[$0] }
+        XCTAssertEqual(open.map { Int($0.seconds / 60) }, [10, 30])
+    }
+
     func testSolidsAndDoctorVisitPack() {
         let now = fixedNow()
         let h = Household(id: H, babyId: B, bottleMl: 120)

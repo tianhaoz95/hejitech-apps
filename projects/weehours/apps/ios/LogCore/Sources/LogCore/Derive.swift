@@ -34,6 +34,24 @@ public struct Session: Hashable, Sendable {
         guard let start, let end else { return nil }
         return end.timeIntervalSince(start)
     }
+    /// Time on each side of a nursing session, sides in the order first used: from the start or a
+    /// switch to the next switch or the finish (now while it's going). `event` looks up the
+    /// session's start and switch entries by id.
+    public func sideDurations(now: Date = Date(), event: (UUID) -> LogEvent?) -> [(side: String, seconds: TimeInterval)] {
+        guard kind == .breast, let start else { return [] }
+        var points: [(at: Date, side: String)] = []
+        if let side = startEvent.flatMap(event)?.string("side") ?? sides.first { points.append((start, side)) }
+        for id in switchEvents { if let e = event(id), let side = e.string("side") { points.append((e.occurredAt, side)) } }
+        points.sort { $0.at < $1.at }
+        let finish = end ?? (isOpen ? now : points.last?.at ?? start)
+        var out: [(side: String, seconds: TimeInterval)] = []
+        for (i, p) in points.enumerated() {
+            let to = i + 1 < points.count ? points[i + 1].at : finish
+            let secs = max(0, to.timeIntervalSince(p.at))
+            if let j = out.firstIndex(where: { $0.side == p.side }) { out[j].seconds += secs } else { out.append((p.side, secs)) }
+        }
+        return out
+    }
     /// Every constituent event id in chronological order.
     public var eventIds: [UUID] {
         var ids: [UUID] = []

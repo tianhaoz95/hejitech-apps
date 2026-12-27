@@ -74,6 +74,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -84,6 +87,8 @@ import com.hejitech.weehours.core.EventStatus
 import com.hejitech.weehours.core.FieldValue
 import com.hejitech.weehours.core.LogEvent
 import com.hejitech.weehours.core.Session
+import com.hejitech.weehours.core.DerivedLog
+import com.hejitech.weehours.core.StatusSnapshot
 import com.hejitech.weehours.core.VoiceInterpreter
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -430,6 +435,7 @@ fun TimelineView(model: AppModel) {
                                         fontWeight = FontWeight.SemiBold,
                                         textDecoration = if (isInactive) TextDecoration.LineThrough else TextDecoration.None
                                     )
+                                    if (event.type == "feed.breast.finish" && !isInactive) NursedSides(derived, event)
                                     val meta = buildString {
                                         append(model.household.caregiverName(event.loggedBy))
                                         append(" · ")
@@ -713,4 +719,26 @@ fun EditEventSheet(
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+}
+
+/** Under a finished nursing entry: "30m · Left 12m · Right 18m", each side in its strip's colour. */
+@Composable
+private fun NursedSides(derived: DerivedLog, finish: LogEvent) {
+    val s = derived.sessions.firstOrNull { it.endEvent == finish.id && it.kind == Session.Kind.BREAST } ?: return
+    val total = s.duration ?: return
+    val parts = s.sideDurations { id -> derived.all.firstOrNull { it.id == id } }
+    if (parts.isEmpty()) return
+    Text(
+        buildAnnotatedString {
+            append(StatusSnapshot.duration(total))
+            parts.forEach { (side, secs) ->
+                append(" · ")
+                withStyle(SpanStyle(color = DayRibbon.sideColor(side), fontWeight = FontWeight.SemiBold)) {
+                    append("${side.replaceFirstChar { it.uppercase() }} ${StatusSnapshot.duration(secs)}")
+                }
+            }
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }

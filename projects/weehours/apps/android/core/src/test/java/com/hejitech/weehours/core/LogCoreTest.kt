@@ -90,6 +90,22 @@ class LogCoreTest {
         )
 
     @Test
+    fun nursingSideDurations() {
+        val now = fixedNow()
+        fun e(type: String, side: String?, minsAgo: Long) = LogEvent(householdId = H, babyId = B, type = type,
+            fields = side?.let { mapOf("side" to FieldValue.Str(it)) } ?: emptyMap(), occurredAt = Date(now.time - minsAgo * 60_000L),
+            loggedBy = A, provenance = Provenance(surface = Surface.PHONE, input = InputKind.TAP))
+        // left 10, right 15, left 5 again, finish: left 15m, right 15m
+        val events = listOf(e("feed.breast.start", "left", 40), e("feed.breast.switch", "right", 30), e("feed.breast.switch", "left", 15), e("feed.breast.finish", null, 10))
+        val byId = events.associateBy { it.id }
+        val d = DerivedLog(events = events).sessions.first().sideDurations(now) { byId[it] }
+        assertEquals(listOf("left", "right"), d.map { it.first })
+        assertEquals(listOf(15, 15), d.map { (it.second / 60).toInt() })
+        val open = DerivedLog(events = events.take(2)).sessions.first().sideDurations(now) { byId[it] }
+        assertEquals(listOf(10, 30), open.map { (it.second / 60).toInt() })
+    }
+
+    @Test
     fun testStatusFixtures() {
         val stream = javaClass.classLoader?.getResourceAsStream("fixtures/status.json")
             ?: javaClass.getResourceAsStream("/fixtures/status.json")

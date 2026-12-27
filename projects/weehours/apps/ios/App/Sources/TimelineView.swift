@@ -334,10 +334,22 @@ struct SessionRow: View {
             let ml = events.last.flatMap { household.milliliters($0) }.map { " · \(Int($0)) ml" } ?? ""
             return "Bottle\(ml)"
         case .breast:
-            return "Nursed \(session.sides.map { $0.prefix(1).uppercased() }.joined(separator: " → "))"
+            return "Nursed"
         case .sleep:
             return "Sleep"
         }
+    }
+
+    /// "Nursed L 12m · R 18m": time on each side, in the strips' colours, next to the total.
+    private var nursedText: Text {
+        let parts = session.sideDurations { id in events.first { $0.id == id } }
+        guard !parts.isEmpty else { return Text("Nursed \(session.sides.map { $0.prefix(1).uppercased() }.joined(separator: " → "))") }
+        var t = Text("Nursed")
+        for (i, p) in parts.enumerated() {
+            let name = p.side == "both" ? "Both" : p.side.prefix(1).uppercased()
+            t = t + Text(i == 0 ? " " : " · ") + Text("\(name) \(StatusSnapshot.duration(p.seconds))").foregroundColor(NursingSides.color(p.side))
+        }
+        return t
     }
 
     var body: some View {
@@ -349,7 +361,7 @@ struct SessionRow: View {
         TimelineRowLayout(icon: Theme.icon(for: iconType), color: Theme.color(for: iconType), who: household.caregiverName(last.loggedBy), avatar: household.member(last.loggedBy)?.avatar, child: child) {
             Text(span).font(.body.weight(.semibold)).monospacedDigit()
             HStack(spacing: 10) {
-                Text(what)
+                if session.kind == .breast { nursedText } else { Text(what) }
                 if let d = session.duration, d >= 60 {
                     Label(StatusSnapshot.duration(d), systemImage: "timer").labelStyle(.titleAndIcon)
                 }

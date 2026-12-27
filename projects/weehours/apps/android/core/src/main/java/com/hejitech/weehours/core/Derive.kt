@@ -52,6 +52,25 @@ data class Session(
             val e = end ?: return null
             return (e.time - s.time) / 1000.0
         }
+
+    /** Time on each side of a nursing session (seconds), sides in the order first used: from the
+     *  start or a switch to the next switch or the finish (now while it's going). `event` looks up
+     *  the session's start and switch entries by id. Same as LogCore's Session.sideDurations. */
+    fun sideDurations(now: Date = Date(), event: (UUID) -> LogEvent?): List<Pair<String, Double>> {
+        if (kind != Kind.BREAST) return emptyList()
+        val st = start ?: return emptyList()
+        val points = mutableListOf<Pair<Date, String>>()
+        (startEvent?.let(event)?.string("side") ?: sides.firstOrNull())?.let { points.add(st to it) }
+        switchEvents.forEach { id -> event(id)?.let { e -> e.string("side")?.let { points.add(e.occurredAt to it) } } }
+        points.sortBy { it.first }
+        val finish = end ?: if (isOpen) now else points.lastOrNull()?.first ?: st
+        val out = linkedMapOf<String, Double>()
+        points.forEachIndexed { i, (at, side) ->
+            val to = if (i + 1 < points.size) points[i + 1].first else finish
+            out[side] = (out[side] ?: 0.0) + maxOf(0.0, (to.time - at.time) / 1000.0)
+        }
+        return out.toList()
+    }
     val eventIds: List<UUID>
         get() {
             val ids = mutableListOf<UUID>()
