@@ -225,7 +225,7 @@ struct TimelineView: View {
                         ForEach(items) { item in
                             switch item {
                             case .single(let e):
-                                EventRow(event: e, status: model.log.status[e.id] ?? .active, who: model.household.caregiverName(e.loggedBy),
+                                EventRow(event: e, status: model.log.status[e.id] ?? .active, who: model.household.caregiverName(e.loggedBy), avatar: model.household.member(e.loggedBy)?.avatar,
                                          ml: model.household.milliliters(e),
                                          child: several ? model.household.baby(e.babyId).map { ($0.name, Theme.color(for: $0, in: model.household)) } : nil,
                                          audit: density == .audit ? audit(e) : nil,
@@ -233,7 +233,7 @@ struct TimelineView: View {
                                     .contentShape(Rectangle())
                                     .onTapGesture { editing = e }
                                     .swipeActions {
-                                        if model.log.status[e.id] != .undone {
+                                        if model.log.status[e.id] != .undone, model.mayChange(e) {
                                             Button("Undo", role: .destructive) { model.undo(e.id) }
                                         }
                                     }
@@ -244,8 +244,10 @@ struct TimelineView: View {
                                     editing = tapped
                                 }
                                 .swipeActions {
-                                    Button("Undo session", role: .destructive) {
-                                        for m in members { model.undo(m.id) }
+                                    if members.allSatisfy({ model.mayChange($0) }) {
+                                        Button("Undo session", role: .destructive) {
+                                            for m in members { model.undo(m.id) }
+                                        }
                                     }
                                 }
                             }
@@ -344,7 +346,7 @@ struct SessionRow: View {
         let child = several ? household.baby(first.babyId).map { ($0.name, Theme.color(for: $0, in: household)) } : nil
         let from = first.occurredAt.formatted(date: .omitted, time: .shortened), to = last.occurredAt.formatted(date: .omitted, time: .shortened)
         let span = from == to ? from : "\(from) – \(to)"
-        TimelineRowLayout(icon: Theme.icon(for: iconType), color: Theme.color(for: iconType), who: household.caregiverName(last.loggedBy), child: child) {
+        TimelineRowLayout(icon: Theme.icon(for: iconType), color: Theme.color(for: iconType), who: household.caregiverName(last.loggedBy), avatar: household.member(last.loggedBy)?.avatar, child: child) {
             Text(span).font(.body.weight(.semibold)).monospacedDigit()
             HStack(spacing: 10) {
                 Text(what)
@@ -376,6 +378,7 @@ struct TimelineRowLayout<Lines: View>: View {
     let icon: String
     let color: Color
     let who: String
+    var avatar: String? = nil
     var child: (name: String, color: Color)?
     @ViewBuilder let lines: Lines
 
@@ -385,7 +388,7 @@ struct TimelineRowLayout<Lines: View>: View {
             VStack(alignment: .leading, spacing: 3) { lines }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 6) {
-                WhoBadge(name: who)
+                WhoBadge(name: who, avatar: avatar)
                 if let child {
                     Text(child.name).font(.caption2.weight(.semibold)).foregroundStyle(child.color)
                         .padding(.horizontal, 7).padding(.vertical, 2)
@@ -403,6 +406,7 @@ struct EventRow: View {
     let event: LogEvent
     let status: EventStatus
     let who: String
+    var avatar: String? = nil
     let ml: Double?
     /// The child's name and colour, when the household has several.
     var child: (name: String, color: Color)? = nil
@@ -412,7 +416,7 @@ struct EventRow: View {
     var onPhoto: (Int) -> Void = { _ in }
 
     var body: some View {
-        TimelineRowLayout(icon: Theme.icon(for: event.type), color: Theme.color(for: event.type), who: who, child: child) {
+        TimelineRowLayout(icon: Theme.icon(for: event.type), color: Theme.color(for: event.type), who: who, avatar: avatar, child: child) {
             Text(event.occurredAt.formatted(date: .omitted, time: .shortened))
                 .font(.body.weight(.semibold)).monospacedDigit()
                 .strikethrough(status == .undone)
@@ -612,14 +616,22 @@ struct EditEventView: View {
                         LabeledContent(k, value: String(format: "%.0f%%", v * 100))
                     }
                 }
-                Section {
-                    Button("Undo this entry", role: .destructive) { model.undo(event.id); dismiss() }
+                if model.mayChange(event) {
+                    Section {
+                        Button("Undo this entry", role: .destructive) { model.undo(event.id); dismiss() }
+                    }
+                } else if !model.mayChange(event, edit: true) {
+                    Section {
+                        Text("Logged by \(model.household.caregiverName(Household.author(of: event, in: model.log.all))). The household's owner hasn't allowed you to change other people's entries.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
             .navigationTitle(VoiceInterpreter.label(type: event.type, fields: [:]))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
+                    if model.mayChange(event, edit: true) {
                     Button("Save") {
                         var f = event.fields
                         if f["consumed_fraction"] != nil || event.type.hasPrefix("feed.bottle.finish") || event.type == "feed.bottle.single" {
@@ -665,6 +677,7 @@ struct EditEventView: View {
                         }
                         model.edit(event, fields: f, at: at, baby: baby == event.babyId ? nil : baby)
                         dismiss()
+                    }
                     }
                 }
             }
@@ -825,7 +838,7 @@ struct HourSheet: View {
     var body: some View {
         NavigationStack {
             List(cell.events) { e in
-                EventRow(event: e, status: model.log.status[e.id] ?? .active, who: model.household.caregiverName(e.loggedBy),
+                EventRow(event: e, status: model.log.status[e.id] ?? .active, who: model.household.caregiverName(e.loggedBy), avatar: model.household.member(e.loggedBy)?.avatar,
                          ml: model.household.milliliters(e))
                     .contentShape(Rectangle())
                     .onTapGesture { select(e) }

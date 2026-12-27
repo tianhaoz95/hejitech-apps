@@ -9,9 +9,10 @@ import { notificationsSupported, reminderSettings, remindersOn, setRemindersOn }
 import { registry } from "@weehours/core";
 import { supabase } from "./supabase.ts";
 import {
-  access, babyRow, children, isExpected, newHouseholdSettings, updateHouseholdArgs, withRole,
-  type Child, type Entitlement, type Household,
+  access, accessOf, babyRow, can, children, isExpected, newHouseholdSettings, PERM_DEFAULT, PERMS, updateHouseholdArgs, withRole,
+  type Access, type Child, type Entitlement, type Household, type Member, type Perm,
 } from "./logmodel.ts";
+import { AVATARS, avatarEl } from "./logavatars.ts";
 import { btn, el, inline, localDay, numberInput, section, switchInput, switchRow, toast } from "./logui.ts";
 import { categoryIcon, icon } from "./logicons.ts";
 
@@ -134,14 +135,84 @@ function youCard(c: HouseholdCtx) {
   return section(t("You"), form);
 }
 
+export const accessLabel = (a: Access) => ({ owner: t("Owner"), parent: t("Parent"), caregiver: t("Caregiver") })[a];
+const PERM_TEXT: Record<Perm, [string, string]> = {
+  edit_others: ["Change others' entries", "Edit or undo what someone else logged"],
+  photos: ["Add photos", "Attach pictures to entries"],
+  invite: ["Invite people", "Invite codes and temporary caregiver passes"],
+  settings: ["Children and household settings", "Add or edit children, tracking and reminders"],
+};
+
+/** One person in the household: avatar for them or the owner; role, switches, ownership and removal for the owner. */
+function memberEditor(c: HouseholdCtx, m: Member) {
+  const mine = accessOf(c.h, c.me), theirs = accessOf(c.h, m.id), self = m.id === c.me;
+  const out: Node[] = [];
+  if (self || mine === "owner") {
+    out.push(el("div", { class: "gsub" }, t("Avatar")),
+      el("div", { class: "avatars", role: "group", "aria-label": t("Avatar") },
+        ...[null, ...AVATARS.map((a) => a.key)].map((key) => el("button", {
+          type: "button", class: "avpick", "aria-pressed": String((m.avatar ?? null) === key), "aria-label": key ?? t("Initial"),
+          onclick: () => void run(t("Saved"), () => rpc("set_avatar", { p_user: m.id, p_avatar: key }), c.reload),
+        }, avatarEl({ name: m.name, avatar: key }, 36)))));
+  }
+  if (mine === "owner" && !self) {
+    const role = el("div", { class: "segs", role: "group", "aria-label": t("Access") },
+      ...(["parent", "caregiver"] as const).map((a) => el("button", { type: "button", class: "seg", "aria-pressed": String(theirs === a),
+        onclick: () => void run(t("Saved"), () => rpc("set_member", { p_user: m.id, p_role: a, p_perms: a === "caregiver" ? m.perms ?? {} : {} }), c.reload) }, accessLabel(a))));
+    out.push(el("div", { class: "gsub" }, t("Access")), role,
+      el("p", { class: "muted small" }, theirs === "caregiver"
+        ? t("A caregiver can always log, finish what someone else started and fill in missing details. Choose what else they may do:")
+        : t("A parent can do everything except change people's access, remove people or delete the household.")));
+    if (theirs === "caregiver") {
+      for (const p of PERMS) {
+        const box = switchInput(m.perms?.[p] ?? PERM_DEFAULT[p]);
+        box.addEventListener("change", () => void run(t("Saved"), () => rpc("set_member", { p_user: m.id, p_role: "caregiver", p_perms: { ...m.perms, [p]: box.checked } }), c.reload));
+        out.push(switchRow(box, t(PERM_TEXT[p][0]), { sub: t(PERM_TEXT[p][1]) }));
+      }
+    }
+    out.push(el("div", { class: "gsplit" },
+      btn(t("Make owner"), () => {
+        if (confirm(t("Make {name} the owner? You'll become a parent and only they will be able to change access.", { name: m.name })))
+          void run(t("{name} is now the owner", { name: m.name }), () => rpc("transfer_ownership", { p_user: m.id }), c.reload);
+      }, "secondary small"),
+      btn(t("Remove from household"), () => {
+        if (confirm(t("Remove {name} from {household}? They lose access to its log, and their caregiver passes stop working.", { name: m.name, household: c.h.name })))
+          void run(t("Removed"), () => rpc("remove_member", { p_user: m.id }), c.reload);
+      }, "danger small")));
+  } else if (!self) {
+    out.push(el("p", { class: "muted small" }, theirs === "owner" ? t("Owns this household.") : mine === "owner" ? "" : t("Only the owner can change people's access.")));
+  }
+  return out;
+}
+
+function personRow(c: HouseholdCtx, m: Member) {
+  const a = accessOf(c.h, m.id);
+  const head = el("summary", { class: "item person" }, avatarEl(m, 34),
+    el("span", { class: "grow" }, m.name, m.role ? el("span", { class: "muted" }, ` · ${m.role}`) : null, m.id === c.me ? el("span", { class: "muted" }, t(" · you")) : null),
+    el("span", { class: `badge ${a}` }, accessLabel(a)));
+  const d = el("details", { class: "member", open: openMember === m.id }, head, el("div", { class: "memberbody" }, ...memberEditor(c, m)));
+  d.addEventListener("toggle", () => { if (d.open) openMember = m.id; else if (openMember === m.id) openMember = null; });
+  return d;
+}
+/** The person whose editor is open, kept across the reload after each change. */
+let openMember: string | null = null;
+
+/** Children, tracking and reminders for someone without the settings switch: shown, not changeable. */
+function readOnly(card: HTMLElement, c: HouseholdCtx, keep?: (n: Element) => boolean) {
+  if (can(c.h, c.me, "settings")) return card;
+  card.querySelectorAll("input, select, textarea, button").forEach((n) => { if (!keep?.(n)) (n as HTMLInputElement).disabled = true; });
+  card.querySelector(".gcard")?.append(el("p", { class: "muted small locked" }, t("Only the owner, a parent, or someone they allow can change this.")));
+  return card;
+}
+
 function householdCard(c: HouseholdCtx) {
   const name = textInput(c.h.name, { "aria-label": t("Household name"), required: true });
-  const people = el("div", { class: "list" }, ...c.h.caregivers.map((x) =>
-    el("div", { class: "item" }, el("span", {}, x.name, x.role ? el("span", { class: "muted" }, ` (${x.role})`) : null, x.id === c.me ? el("span", { class: "muted" }, t(" · you")) : null))));
+  const people = el("div", { class: "list" }, ...c.h.caregivers.map((x) => personRow(c, x)));
   const result = el("div", { class: "secret", hidden: true });
-  const invite = btn(t("Create invite code"), async () => {
+  const caregiverOnly = accessOf(c.h, c.me) === "caregiver";
+  const inviteAs = (role: "parent" | "caregiver", label: string) => btn(label, async () => {
     try {
-      const code = await rpc<string>("create_invite");
+      const code = await rpc<string>("create_invite", { p_role: role });
       result.replaceChildren(
         el("div", { class: "copybox" }, el("code", { id: "invite-code" }, code), el("button", { class: "btn secondary small", "data-copy": "#invite-code", type: "button",
           onclick: () => navigator.clipboard?.writeText(code).then(() => toast(t("Copied"))) }, t("Copy"))),
@@ -151,7 +222,10 @@ function householdCard(c: HouseholdCtx) {
       toast((e as Error).message);
     }
   });
-  const rename = inline(t("Rename"), [name], () => run(t("Renamed"), () => rpc("update_household", updateHouseholdArgs(c.h, { name: name.value.trim() })), c.reload));
+  const rename = can(c.h, c.me, "settings") ? inline(t("Rename"), [name], () => run(t("Renamed"), () => rpc("update_household", updateHouseholdArgs(c.h, { name: name.value.trim() })), c.reload)) : null;
+  const invites = !can(c.h, c.me, "invite") ? null : caregiverOnly
+    ? el("div", { class: "gsplit" }, inviteAs("caregiver", t("Invite a caregiver")))
+    : el("div", { class: "gsplit" }, inviteAs("parent", t("Invite a parent")), inviteAs("caregiver", t("Invite a caregiver")));
 
   const code = textInput("", { placeholder: t("Invite code"), "aria-label": t("Invite code"), maxlength: "12" });
   const leave = el("details", {}, el("summary", {}, t("Join a different household")),
@@ -162,8 +236,8 @@ function householdCard(c: HouseholdCtx) {
       const me = c.h.caregivers.find((x) => x.id === c.me)?.name ?? t("Me");
       return run(t("You joined the household"), () => rpc("join_household", { p_code: code.value.trim(), p_display_name: me }), c.reload);
     }));
-  return section(t("Household"), rename, el("div", { class: "gsub" }, t("Caregivers")), people,
-    el("div", { class: "gsplit" }, invite), result, leave);
+  return section(t("Household"), rename, el("div", { class: "gsub" }, t("People")), people,
+    invites, invites ? el("p", { class: "muted small" }, t("A caregiver logs; you choose what else they may do by tapping them above.")) : null, result, leave);
 }
 
 function childEditor(c: HouseholdCtx, child: Child & { position?: number }, all: Child[]) {
@@ -359,5 +433,8 @@ function accountCard(c: HouseholdCtx) {
 }
 
 export function householdView(c: HouseholdCtx): Node[] {
-  return [householdCard(c), childrenCard(c), youCard(c), languageCard(c), nowCard(), trackingCard(c), remindersCard(c), proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
+  const reminders = remindersCard(c);
+  return [householdCard(c), readOnly(childrenCard(c), c), youCard(c), languageCard(c), nowCard(), readOnly(trackingCard(c), c),
+    reminders && readOnly(reminders, c, (n) => n.getAttribute("type") === "checkbox"),   // the switch is this browser's
+    proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
 }

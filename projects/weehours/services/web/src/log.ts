@@ -12,7 +12,7 @@ import { derive, duration, status, statusLine, type Derived, type Session, type 
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { currentSession, signInView, spinner, supabase } from "./supabase.ts";
 import {
-  access, bottleMl, children, describe, duty, edit, enabledCategories, entries, extraTypes, isExpected, latestShiftNote, nextSide,
+  access, bottleMl, can, children, describe, mayChange, duty, edit, enabledCategories, entries, extraTypes, isExpected, latestShiftNote, nextSide,
   open, photosByEntry, resolve, shiftNote, stopTimed, switchTo, timeline, tint, undo, undoAll,
   type Child, type Entitlement, type ExtraType, type Household, type Photo, type Units, type Writer,
 } from "./logmodel.ts";
@@ -22,6 +22,7 @@ import { addPhotos, clearPhotoCache, deleteFile, photoButton, photoUrls, thumbs 
 import { editSheet } from "./logedit.ts";
 import { teeth, toothAge, toothChart, toothColor, toothStates } from "./logteeth.ts";
 import { householdView, setupView } from "./loghousehold.ts";
+import { avatarEl } from "./logavatars.ts";
 import { checkReminders, planReminders } from "./logreminders.ts";
 import { dayRows, delta, rhythm, rhythmOn, type Mark } from "./logrhythm.ts";
 
@@ -138,6 +139,7 @@ function log(type: string, fields: Record<string, FieldValue> = {}) {
 }
 
 function requirePro(): boolean {
+  if (!can(state!.h, state!.me, "photos")) { toast(t("The household's owner hasn't allowed you to add photos.")); return false; }
   if (access(state!.entitlement).pro) return true;
   toast(t("Photos need Wee Hours Pro. Buy it in the iPhone app for the whole household."));
   return false;
@@ -163,12 +165,14 @@ function openPhoto(p: Photo) {
   const img = el("img", { alt: "Photo", class: "photo-full", width: String(p.width || 1024), height: String(p.height || 768) });
   void photoUrls([p.key]).then((m) => { const u = m.get(p.key); if (u) img.src = u; });
   const taken = new Date(p.takenAt).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
+  const own = s.events.find((x) => x.id === p.id);
+  const removable = !!own && mayChange(s.h, s.me, s.events, own);
   void sheet(t("Photo"), (close) => [
     img,
     el("p", { class: "muted small" }, taken),
     el("div", { class: "row" },
       btn(t("Open full size"), async () => { const u = (await photoUrls([p.key])).get(p.key); if (u) window.open(u, "_blank"); }),
-      btn(t("Remove photo"), async () => {
+      !removable ? null : btn(t("Remove photo"), async () => {
         const e = s.events.find((x) => x.id === p.id);
         if (!e || !confirm(t("Remove this photo for everyone in the household?"))) return;
         if (await write([undo(s.w, s.h, e)], t("Photo removed"), false)) { await deleteFile(p.key); close(); }
@@ -539,7 +543,7 @@ function teethSheet(s: State, x: ExtraType) {
       };
       const stage = async (k: string) => { if (await add({ tooth: tooth.key, stage: k }, when())) { selected = null; render(); } };
       const removeAll = async () => {
-        const mine = events.filter((e) => e.fields.tooth === tooth.key);
+        const mine = events.filter((e) => e.fields.tooth === tooth.key && mayChange(s.h, s.me, s.events, e));
         if (mine.length && (await write(mine.map((e) => undo(s.w, s.h, e)), t("Removed"), false))) { selected = null; render(); }
       };
       detail = el("div", { class: "card teethcard" },
@@ -823,11 +827,14 @@ function nowView(s: State, dAll: Derived): (Node | string)[] {
 function entrySheet(s: State, dAll: Derived, e: LogEvent) {
   const { title, detail } = describe(e, s.units);
   const when = new Date(e.occurred_at).toLocaleString(locale(), { weekday: "short", hour: "numeric", minute: "2-digit" });
+  const editable = mayChange(s.h, s.me, s.events, e, "edit"), undoable = mayChange(s.h, s.me, s.events, e);
+  const photos = can(s.h, s.me, "photos");
   void sheet(title, (close) => [
     el("div", { class: "choices" },
-      action(t("Edit"), () => editEntry(e), close, { ic: "pencil", sub: t("Time, child and details") }),
-      addPhoto(e, el("span", { class: "choice-in" }, icon("camera"), el("span", { class: "choice-t" }, t("Add photo"), el("small", {}, t("From the camera or your library")))), "choice", t("Add a photo to {what}", { what: title })),
-      action(t("Undo"), () => write(undoAll(s.w, s.h, dAll, e), t("{what} undone", { what: title }), false), close, { ic: "undo", cls: "danger", sub: t("Takes it back for everyone") })),
+      editable ? action(t("Edit"), () => editEntry(e), close, { ic: "pencil", sub: t("Time, child and details") }) : null,
+      photos ? addPhoto(e, el("span", { class: "choice-in" }, icon("camera"), el("span", { class: "choice-t" }, t("Add photo"), el("small", {}, t("From the camera or your library")))), "choice", t("Add a photo to {what}", { what: title })) : null,
+      undoable ? action(t("Undo"), () => write(undoAll(s.w, s.h, dAll, e).filter((u) => { const x = s.events.find((y) => y.id === u.supersedes); return !x || mayChange(s.h, s.me, s.events, x); }), t("{what} undone", { what: title }), false), close, { ic: "undo", cls: "danger", sub: t("Takes it back for everyone") }) : null),
+    editable || undoable ? null : el("p", { class: "muted small" }, t("Logged by {name}. The household's owner hasn't allowed you to change other people's entries.", { name: nameOf(s, e.logged_by) ?? t("someone") })),
   ], [detail, when].filter(Boolean).join(" · "));
 }
 
@@ -1016,7 +1023,7 @@ function timelineView(s: State, dAll: Derived): (Node | string)[] {
         el("span", { class: "tl-node" }, el("span", { class: `tl-ic ${tint(e.type)}` }, icon(typeIcon(e.type)))),
         el("span", { class: "tl-main" },
           el("span", { class: "tl-t" }, title, detail ? el("span", { class: "tl-d" }, ` · ${detail}`) : null, took ? el("span", { class: `tl-took ${tint(e.type)}` }, took) : null),
-          el("span", { class: "tl-m" }, [who, via && t(via)].filter(Boolean).join(" · "),
+          el("span", { class: "tl-m" }, avatarEl(s.h.caregivers.find((x) => x.id === e.logged_by), 16), [who, via && t(via)].filter(Boolean).join(" · "),
             dup ? el("span", { class: "flag" }, t(" · duplicate?")) : null, needs ? el("span", { class: "flag" }, t(" · needs details")) : null))),
       thumbs(photos(e), openPhoto)));
   }

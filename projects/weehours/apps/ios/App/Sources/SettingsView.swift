@@ -39,7 +39,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 accessSection
-                childrenSection
+                childrenSection.disabled(!model.can(.settings))
                 Section("Tracking") {
                     categoryToggles(group: nil)
                     if draft.categories.contains("pumping") {
@@ -62,6 +62,7 @@ struct SettingsView: View {
                     }
                     Stepper("Bottle size \(Int(draft.bottleMl)) ml", value: $draft.bottleMl, in: 30...360, step: 10)
                 }
+                .disabled(!model.can(.settings))
                 ForEach(Care.groups.dropFirst(), id: \.title) { group in
                     Section {
                         categoryToggles(group: group.id)
@@ -70,6 +71,7 @@ struct SettingsView: View {
                             Text("What's on is tracked for the household and gets a button on Now, and can be logged by voice.")
                         }
                     }
+                    .disabled(!model.can(.settings))
                 }
                 Section {
                     Toggle("Next feed reminders", isOn: Binding(
@@ -82,18 +84,22 @@ struct SettingsView: View {
                             }
                         }
                     )).accessibilityIdentifier("toggleFeedReminders")
+                    .disabled(!model.can(.settings))
 
                     if draft.reminders.feedEveryMinutes != nil {
-                        IntervalPicker(title: "Feed every", minutes: $draft.reminders.feedEveryMinutes)
-                        Toggle("Adapt feed interval to last 3 days", isOn: $draft.reminders.adaptive)
+                        IntervalPicker(title: "Feed every", minutes: $draft.reminders.feedEveryMinutes).disabled(!model.can(.settings))
+                        Toggle("Adapt feed interval to last 3 days", isOn: $draft.reminders.adaptive).disabled(!model.can(.settings))
                         if let due = nextFeedDue {
                             LabeledContent("Next feed due", value: due.formatted(date: .omitted, time: .shortened))
                                 .accessibilityIdentifier("nextFeedDue")
                         }
                     }
 
-                    IntervalPicker(title: "Diaper check every", minutes: $draft.reminders.diaperEveryMinutes)
-                    Stepper("Sound after \(draft.reminders.overdueMarginMinutes) min overdue", value: $draft.reminders.overdueMarginMinutes, in: 5...90, step: 5)
+                    Group {
+                        IntervalPicker(title: "Diaper check every", minutes: $draft.reminders.diaperEveryMinutes)
+                        Stepper("Sound after \(draft.reminders.overdueMarginMinutes) min overdue", value: $draft.reminders.overdueMarginMinutes, in: 5...90, step: 5)
+                    }
+                    .disabled(!model.can(.settings))
                     if draft.reminders.feedEveryMinutes != nil, let suggestion = ReminderPlanner.suggestedFeedInterval(log: model.log, now: Date()) {
                         Button("Use your last 3 days: every \(StatusSnapshot.duration(Double(suggestion) * 60))") {
                             draft.reminders.feedEveryMinutes = suggestion
@@ -134,21 +140,25 @@ struct SettingsView: View {
                 } header: { Text("Timeline") } footer: {
                     Text("Grouping shows a finished feed or sleep as one entry with its length; search and the Audit view always show every entry. Today vs yesterday puts today's and yesterday's feeds, diapers and sleep side by side at the top of Now.")
                 }
-                Section("Household") {
+                Section {
                     ForEach(model.household.caregivers) { c in
                         if c.id == model.me {
-                            NavigationLink { ProfileEditor(caregiver: c) } label: {
-                                LabeledContent { Text("You").foregroundStyle(.secondary) } label: { CaregiverLabel(caregiver: c, me: true) }
-                            }
-                            .accessibilityIdentifier("settings-me")
+                            NavigationLink { ProfileEditor(caregiver: c) } label: { MemberRow(caregiver: c, me: true) }
+                                .accessibilityIdentifier("settings-me")
+                        } else if model.localOnly {
+                            MemberRow(caregiver: c, me: false)
                         } else {
-                            CaregiverLabel(caregiver: c, me: false)
+                            NavigationLink { MemberView(id: c.id) } label: { MemberRow(caregiver: c, me: false) }
+                                .accessibilityIdentifier("settings-member-\(c.name)")
                         }
                     }
                     if model.localOnly {
                         Text("Sign in to invite your partner.").font(.footnote).foregroundStyle(.secondary)
-                    } else {
-                        Button("Invite a caregiver") { Task { invite = await model.invite() } }
+                    } else if model.can(.invite) {
+                        if model.myAccess != .caregiver {
+                            Button("Invite a parent") { Task { invite = await model.invite(as: .parent) } }
+                        }
+                        Button("Invite a caregiver") { Task { invite = await model.invite(as: .caregiver) } }
                         if let invite {
                             VStack(spacing: 8) {
                                 QRCode(text: "weehours://join/\(invite)").frame(width: 160, height: 160)
@@ -160,6 +170,12 @@ struct SettingsView: View {
                         NavigationLink { CaregiverPassView() } label: {
                             Label("Temporary caregiver pass", systemImage: "qrcode.viewfinder")
                         }
+                    }
+                } header: { Text("Household") } footer: {
+                    if !model.localOnly {
+                        Text(model.myAccess == .owner
+                             ? "Tap someone to choose their avatar and what they may do. A caregiver logs; you choose what else."
+                             : "Tap yourself to pick your avatar.")
                     }
                 }
                 Section {
@@ -283,6 +299,8 @@ struct SettingsView: View {
             .onChange(of: model.household) { _, h in if editingChild == nil, draft != h { draft = h } }
             .confirmationDialog(model.localOnly
                                 ? "Erase this phone's log? This permanently removes every entry and photo on this iPhone. This cannot be undone."
+                                : model.myAccess != .owner
+                                ? "Delete your account? You'll leave the household (its log stays with the others in it) and your Wee Hours account is deleted. Other HEJI apps you sign in to with the same account aren't affected. This cannot be undone."
                                 : "Delete your account and all household data? This permanently removes every entry, photo, capture and access token for everyone in the household, then deletes your Wee Hours account. Other HEJI apps you sign in to with the same account aren't affected. This cannot be undone.",
                                 isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button(model.localOnly ? "Erase this phone's log" : "Delete account & data", role: .destructive) { Task { await model.deleteAllData() } }
@@ -339,11 +357,15 @@ struct SettingsView: View {
                 .tint(.primary)
                 .accessibilityIdentifier("settings-child-\(b.name)")
             }
-            Button {
-                newChild = Baby(name: "", birthDate: draft.babies.last?.birthDate, position: (draft.babies.map(\.position).max() ?? 0) + 1)
-            } label: { Label("Add a child", systemImage: "plus") }
+            if model.can(.settings) {
+                Button {
+                    newChild = Baby(name: "", birthDate: draft.babies.last?.birthDate, position: (draft.babies.map(\.position).max() ?? 0) + 1)
+                } label: { Label("Add a child", systemImage: "plus") }
+            }
         } header: { Text("Children") } footer: {
-            Text("A child you add is shared with everyone in the household. Hiding a child only changes this iPhone.")
+            Text(model.can(.settings)
+                 ? "A child you add is shared with everyone in the household. Hiding a child only changes this iPhone."
+                 : "Only the owner, a parent, or someone they allow can change children, tracking and reminders.")
         }
     }
 
@@ -586,17 +608,6 @@ struct ChildEditor: View {
 }
 
 /// A caregiver's name, with their role when they gave one ("Sam · Dad").
-struct CaregiverLabel: View {
-    let caregiver: Caregiver
-    let me: Bool
-
-    var body: some View {
-        Label {
-            Text(caregiver.name) + Text(caregiver.role.map { " · \($0)" } ?? "").foregroundStyle(.secondary)
-        } icon: { Image(systemName: me ? "person.fill" : "person") }
-    }
-}
-
 /// Your own name, role and quiet hours as the household sees them; saved on the way back, like a child's.
 struct ProfileEditor: View {
     @EnvironmentObject var model: AppModel
@@ -618,6 +629,9 @@ struct ProfileEditor: View {
 
     var body: some View {
         Form {
+            if !model.localOnly, let me = model.household.member(model.me) {
+                Section("Avatar") { AvatarPicker(caregiver: me) }
+            }
             Section {
                 TextField("Your name", text: $name).accessibilityIdentifier("profileName")
             } header: { Text("Name") } footer: {

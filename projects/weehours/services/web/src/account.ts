@@ -14,7 +14,7 @@ interface Household {
   birth_date: string | null;
   bottle_ml?: number;
   babies?: Child[];
-  caregivers: { id: string; name: string; role?: string | null }[];
+  caregivers: { id: string; name: string; role?: string | null; access?: "owner" | "parent" | "caregiver" }[];
 }
 
 interface Child {
@@ -288,8 +288,11 @@ function dataPanel(h: Household) {
     del.disabled = true;
     try {
       // Storage only deletes through its API: remove the capture audio and photos first, then the rows.
+      // Only the owner deletes the household; anyone else just leaves it (delete_household), its files stay.
+      const session0 = await currentSession();
+      const owner = (h.caregivers.find((c) => c.id === session0?.user.id)?.access ?? "owner") === "owner";
       const bucket = supabase.storage.from("weehours");
-      for (const folder of [h.id, `${h.id}/photos`]) {
+      for (const folder of owner ? [h.id, `${h.id}/photos`] : []) {
         for (let page = 0; page < 100; page++) {
           const { data: files, error: listErr } = await bucket.list(folder, { limit: 1000 });
           if (listErr) throw new Error(listErr.message);
@@ -319,7 +322,7 @@ function dataPanel(h: Household) {
       "div",
       { class: "panel danger-zone" },
       el("h2", {}, "Delete account & data"),
-      el("p", { class: "muted small" }, `This permanently deletes ${children(h).length > 1 ? "every child's" : `${h.baby_name}'s`} log, photos, voice captures, invites and access tokens for everyone in the household, and then your Wee Hours account. Other HEJI apps you sign in to with the same account aren't affected. It can't be undone. Type `, el("b", {}, word), " to confirm."),
+      el("p", { class: "muted small" }, `This permanently deletes ${children(h).length > 1 ? "every child's" : `${h.baby_name}'s`} log, photos, voice captures, invites and access tokens for everyone in the household, and then your Wee Hours account. If you aren't the household's owner, it only takes you out of the household: its log stays with the others. Other HEJI apps you sign in to with the same account aren't affected. It can't be undone. Type `, el("b", {}, word), " to confirm."),
       el("div", { class: "row" }, el("div", { style: "flex: 1; min-width: 200px" }, confirmInput), del),
     ),
   ];

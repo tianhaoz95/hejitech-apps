@@ -287,7 +287,7 @@ fun TeethingSheet(model: AppModel, onDismiss: () -> Unit) {
                         }
                         if (state !is Teeth.State.None) {
                             TextButton(onClick = {
-                                events.filter { (it.fields["tooth"] as? FieldValue.Str)?.value == t.key }.forEach { model.undoEvent(it.id) }
+                                events.filter { (it.fields["tooth"] as? FieldValue.Str)?.value == t.key && model.mayChange(it) }.forEach { model.undoEvent(it.id) }
                                 select(null)
                             }) { Text("Remove this tooth's entries", color = MaterialTheme.colorScheme.error) }
                         }

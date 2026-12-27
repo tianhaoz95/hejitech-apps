@@ -1,5 +1,6 @@
 package com.hejitech.weehours
 
+import com.hejitech.weehours.core.Permission
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
@@ -48,7 +49,7 @@ fun DerivedLog.startEntry(session: Session?): LogEvent? =
  */
 @Composable
 fun LiveCameraButton(model: AppModel, entryIds: List<UUID>, color: Color, modifier: Modifier = Modifier) {
-    if (entryIds.isEmpty()) return
+    if (entryIds.isEmpty() || !model.can(Permission.PHOTOS)) return
     val context = LocalContext.current
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     val ids by androidx.compose.runtime.rememberUpdatedState(entryIds)

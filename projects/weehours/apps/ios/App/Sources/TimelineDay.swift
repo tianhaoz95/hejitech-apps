@@ -390,13 +390,10 @@ struct FlowRow: Layout {
 /// The caregiver who logged an entry, as an initial in a circle (the reference's avatar).
 struct WhoBadge: View {
     let name: String
+    var avatar: String? = nil
 
     var body: some View {
-        Text(String(name.first ?? "?").uppercased())
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(Theme.accent)
-            .frame(width: 24, height: 24)
-            .background(Theme.accent.opacity(0.15), in: Circle())
+        AvatarView(name: name, avatar: avatar, size: 24)
             .accessibilityLabel("Logged by \(name)")
     }
 }

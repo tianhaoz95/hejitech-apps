@@ -27,12 +27,16 @@ object VoiceTranscript {
 class LogService(
     val store: LogStore,
     household: Household,
-    val me: UUID,
+    me: UUID,
     interpreter: VoiceInterpreter,
     transcriber: Transcriber? = null,
     backend: SupabaseClient? = null,
     private val registry: EventRegistry = EventRegistry.shared
 ) {
+    /** Who logs from this phone: the signed-in account's user id (the household member id), else a local id. */
+    @Volatile
+    var me: UUID = me
+
     private val mutex = Mutex()
     private val syncMutex = Mutex()
 

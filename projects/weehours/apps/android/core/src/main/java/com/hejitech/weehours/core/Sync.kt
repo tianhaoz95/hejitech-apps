@@ -461,10 +461,32 @@ class SupabaseClient(
         return LogCoding.json.decodeFromString(Household.serializer(), text)
     }
 
-    suspend fun createInvite(): String {
-        val bytes = rpc("create_invite")
+    /** An invite code to join as a "parent" or a "caregiver" (`create_invite`). */
+    suspend fun createInvite(role: String = "parent"): String {
+        val bytes = rpc("create_invite", buildJsonObject { put("p_role", JsonPrimitive(role)) })
         val text = String(bytes, Charsets.UTF_8).trim()
         return text.removeSurrounding("\"")
+    }
+
+    /** The owner sets someone's access and a caregiver's switches. */
+    suspend fun setMember(user: UUID, access: String, perms: Map<String, Boolean>) {
+        rpc("set_member", buildJsonObject {
+            put("p_user", JsonPrimitive(user.toString()))
+            put("p_role", JsonPrimitive(access))
+            put("p_perms", JsonObject(perms.mapValues { JsonPrimitive(it.value) }))
+        })
+    }
+
+    suspend fun transferOwnership(user: UUID) { rpc("transfer_ownership", buildJsonObject { put("p_user", JsonPrimitive(user.toString())) }) }
+
+    suspend fun removeMember(user: UUID) { rpc("remove_member", buildJsonObject { put("p_user", JsonPrimitive(user.toString())) }) }
+
+    /** Your avatar, or anyone's when you're the owner (null: their initial). */
+    suspend fun setAvatar(user: UUID, key: String?) {
+        rpc("set_avatar", buildJsonObject {
+            put("p_user", JsonPrimitive(user.toString()))
+            put("p_avatar", key?.let { JsonPrimitive(it) } ?: JsonNull)
+        })
     }
 
     suspend fun joinHousehold(code: String, displayName: String) {
@@ -475,9 +497,11 @@ class SupabaseClient(
     }
 
     suspend fun deleteHouseholdData() {
+        // Only the owner deletes the household and its files; anyone else just leaves it (delete_household).
         val idBytes = rpc("my_household_id")
         val hid = String(idBytes, Charsets.UTF_8).trim().removeSurrounding("\"")
-        if (hid.isNotEmpty() && hid != "null") {
+        val role = String(rpc("my_role"), Charsets.UTF_8).trim().removeSurrounding("\"")
+        if (role == "owner" && hid.isNotEmpty() && hid != "null") {
             for (folder in listOf(hid, "$hid/photos")) {
                 while (true) {
                     val listBody = buildJsonObject {

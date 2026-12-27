@@ -442,12 +442,31 @@ public final class SupabaseClient: @unchecked Sendable {
         return try LogCoding.decoder.decode(Household.self, from: JSONSerialization.data(withJSONObject: obj))
     }
 
-    public func createInvite() async throws -> String {
-        let data = try await rpc("create_invite")
+    /// An invite code to join as a parent or a caregiver (`create_invite`).
+    public func createInvite(role: String = "parent") async throws -> String {
+        let data = try await rpc("create_invite", ["p_role": role])
         guard let code = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? String else {
             throw BackendError.decode("invite")
         }
         return code
+    }
+
+    /// The owner sets someone's access and a caregiver's switches.
+    public func setMember(_ user: UUID, access: Caregiver.Access, perms: [String: Bool]) async throws {
+        _ = try await rpc("set_member", ["p_user": user.uuidString, "p_role": access.rawValue, "p_perms": perms])
+    }
+
+    public func transferOwnership(to user: UUID) async throws {
+        _ = try await rpc("transfer_ownership", ["p_user": user.uuidString])
+    }
+
+    public func removeMember(_ user: UUID) async throws {
+        _ = try await rpc("remove_member", ["p_user": user.uuidString])
+    }
+
+    /// Your avatar, or anyone's when you're the owner (nil: their initial).
+    public func setAvatar(_ user: UUID, _ key: String?) async throws {
+        _ = try await rpc("set_avatar", ["p_user": user.uuidString, "p_avatar": key ?? NSNull()])
     }
 
     public func joinHousehold(code: String, displayName: String) async throws {
@@ -456,8 +475,10 @@ public final class SupabaseClient: @unchecked Sendable {
 
     public func deleteHouseholdData() async throws {
         // Storage only deletes through its API, so the audio goes first, then the rows (cascading).
+        // Only the owner deletes the household and its files; anyone else just leaves it (delete_household).
         let idData = try await rpc("my_household_id")
-        if let household = try JSONSerialization.jsonObject(with: idData, options: .fragmentsAllowed) as? String {
+        let role = try JSONSerialization.jsonObject(with: try await rpc("my_role"), options: .fragmentsAllowed) as? String
+        if role == "owner", let household = try JSONSerialization.jsonObject(with: idData, options: .fragmentsAllowed) as? String {
             // capture audio at the top of the folder, photos under photos/ (listings are one level, 1000 at a time)
             for folder in [household, "\(household)/photos"] {
                 while true {

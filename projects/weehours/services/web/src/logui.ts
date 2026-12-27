@@ -38,7 +38,7 @@ export function toast(text: string, action?: { label: string; run: () => void })
  * A modal sheet (a bottom sheet on phones, a dialog on wider screens); resolves when it closes.
  * `body` gets a close function.
  */
-export function sheet(title: string, body: (close: () => void) => Node[], sub?: string): Promise<void> {
+export function sheet(title: string, body: (close: () => void) => (Node | null)[], sub?: string): Promise<void> {
   return new Promise((done) => {
     const d = el("dialog", { class: "sheet" });
     const close = () => d.close();
@@ -46,7 +46,7 @@ export function sheet(title: string, body: (close: () => void) => Node[], sub?: 
       el("div", { class: "sheet-head" },
         el("div", {}, el("h2", {}, title), sub ? el("div", { class: "muted small" }, sub) : null),
         el("button", { class: "iconbtn", type: "button", onclick: close, "aria-label": t("Close") }, icon("close"))),
-      ...body(close));
+      ...body(close).filter((n): n is Node => !!n));
     d.addEventListener("close", () => { d.remove(); done(); });
     d.addEventListener("click", (ev) => { if (ev.target === d) close(); });
     document.body.append(d);

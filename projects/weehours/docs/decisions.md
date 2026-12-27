@@ -105,6 +105,16 @@ The PRD ("Newborn Log — PRD") plus the changes agreed while planning, and the 
 | Local-only households | Their trial starts on the phone; a purchase is kept on the phone (StoreKit) | No server to share it with; signing in later sends it to the household |
 | `record_purchase` | Clients can no longer call it (service role only) | It trusted the client's claim: any signed-in user could have given their household Pro |
 
+## Roles and avatars (2026-12-26, owner's request)
+
+| Topic | Decision | Why |
+|---|---|---|
+| Roles | Owner, Parent, Caregiver; the creator is the owner; existing households: earliest member owner, the rest parents | The owner asked that the household's creator configure what invitees may do; parents keep today's behaviour |
+| Caregiver switches | Change others' entries (off), Add photos (on), Invite people (off), Children and household settings (off); logging, finishing what someone started and filling in details are always allowed | A sitter or grandparent logs; they shouldn't rewrite or remove what the parents logged |
+| Owner only | Change access and switches, make someone else owner, remove people, delete the household (others leave it) | One person decides; leaving never deletes everyone's log |
+| Enforcement | On the server (trigger, RPCs, storage policies); clients only hide what would be refused | Old app versions and agents go through the same rules; refused entries are skipped, not errors, so offline outboxes don't jam |
+| Avatars | 12 premade animal emoji on pastel circles, picked by the person or the owner; initials otherwise | "Visually identify who is doing what" without photo uploads or moderation |
+
 ## Not done yet
 
 See the report (`report/v0/site`, "What's verified") for what was verified in simulators and what still needs devices or the hosted project.

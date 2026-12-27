@@ -8,19 +8,70 @@ public struct Caregiver: Codable, Hashable, Sendable, Identifiable {
     /// Minutes after midnight; reminders are silent for this caregiver inside the window unless on duty.
     public var quietStart: Int?
     public var quietEnd: Int?
+    /// What they may do: owner, parent or caregiver (weehours.members.role; nil, from before roles, is a parent).
+    public var access: Access?
+    /// A caregiver's switches, as the owner set them (`Permission` raw values).
+    public var perms: [String: Bool]?
+    /// A premade avatar's key (`Avatars` in the app), nil for their initial.
+    public var avatar: String?
 
-    public init(id: UUID, name: String, role: String? = nil, quietStart: Int? = nil, quietEnd: Int? = nil) {
+    public init(id: UUID, name: String, role: String? = nil, quietStart: Int? = nil, quietEnd: Int? = nil,
+                access: Access? = nil, perms: [String: Bool]? = nil, avatar: String? = nil) {
         self.id = id
         self.name = name
         self.role = role
         self.quietStart = quietStart
         self.quietEnd = quietEnd
+        self.access = access
+        self.perms = perms
+        self.avatar = avatar
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, role
+        case id, name, role, access, perms, avatar
         case quietStart = "quiet_start"
         case quietEnd = "quiet_end"
+    }
+
+    public enum Access: String, Codable, Sendable, CaseIterable {
+        case owner, parent, caregiver
+    }
+
+    public var level: Access { access ?? .parent }
+
+    /// Whether this member may do something beyond logging (weehours.can on the server).
+    public func can(_ p: Permission) -> Bool {
+        guard level == .caregiver else { return true }
+        return perms?[p.rawValue] ?? p.defaultForCaregiver
+    }
+}
+
+/// What a caregiver may do beyond logging, switched by the household's owner.
+public enum Permission: String, CaseIterable, Sendable {
+    case editOthers = "edit_others", photos, invite, settings
+    public var defaultForCaregiver: Bool { self == .photos }
+}
+
+extension Household {
+    public func member(_ id: UUID?) -> Caregiver? { caregivers.first { $0.id == id } }
+
+    /// What `me` may do (a phone without an account, or a member from before roles, may do everything).
+    public func can(_ p: Permission, me: UUID?) -> Bool { member(me)?.can(p) ?? true }
+
+    /// Who first logged an entry: the author of its edit chain's root.
+    public static func author(of e: LogEvent, in all: [LogEvent]) -> UUID {
+        let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var cur = e, hops = 0
+        while let up = cur.supersedes, let prev = byId[up], hops < 64 { cur = prev; hops += 1 }
+        return cur.loggedBy
+    }
+
+    /// Whether `me` may change (`edit`) or undo an entry, as the server's events_permitted allows:
+    /// their own, or anyone's with edit_others; finishing a session someone started and filling in
+    /// "needs details" are always allowed.
+    public func mayChange(_ e: LogEvent, in all: [LogEvent], me: UUID?, edit: Bool = false) -> Bool {
+        if can(.editOthers, me: me) || Self.author(of: e, in: all) == me { return true }
+        return edit && (e.fields["ongoing"] == .bool(true) || e.fields["needs_details"] == .bool(true))
     }
 }
 

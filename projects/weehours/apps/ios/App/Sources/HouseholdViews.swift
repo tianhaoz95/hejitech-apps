@@ -239,3 +239,175 @@ struct PartnerPulse: View {
         return out
     }
 }
+
+// MARK: - Avatars and members (Settings → Household)
+
+/// Premade avatars, so everyone sees at a glance who logged what. The key is what's saved
+/// (weehours.members.avatar); the same list, in the same order, is on the web (logavatars.ts) and Android (Avatars.kt).
+enum Avatars {
+    static let all: [(key: String, emoji: String, background: Color)] = [
+        ("bear", "🐻", Color(hex: 0xF3DCC4)), ("fox", "🦊", Color(hex: 0xFBD9C0)), ("bunny", "🐰", Color(hex: 0xF6DBE6)),
+        ("panda", "🐼", Color(hex: 0xE3E6EA)), ("koala", "🐨", Color(hex: 0xDFE3EC)), ("lion", "🦁", Color(hex: 0xFBE8B5)),
+        ("tiger", "🐯", Color(hex: 0xFDE2B8)), ("frog", "🐸", Color(hex: 0xD8EFCF)), ("penguin", "🐧", Color(hex: 0xD6E7F5)),
+        ("owl", "🦉", Color(hex: 0xEADFD2)), ("whale", "🐳", Color(hex: 0xCFE8F3)), ("chick", "🐥", Color(hex: 0xFBF0B8)),
+    ]
+    static func find(_ key: String?) -> (key: String, emoji: String, background: Color)? { all.first { $0.key == key } }
+}
+
+private extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+/// A member's premade avatar, or their initial on a tinted circle.
+struct AvatarView: View {
+    let name: String
+    let avatar: String?
+    var size: CGFloat = 32
+
+    var body: some View {
+        if let a = Avatars.find(avatar) {
+            Text(a.emoji).font(.system(size: size * 0.6))
+                .frame(width: size, height: size)
+                .background(a.background, in: Circle())
+        } else {
+            Text(String(name.first ?? "?").uppercased())
+                .font(.system(size: size * 0.45, weight: .bold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: size, height: size)
+                .background(Theme.accent.opacity(0.15), in: Circle())
+        }
+    }
+}
+
+extension Caregiver.Access {
+    var title: String { [.owner: "Owner", .parent: "Parent", .caregiver: "Caregiver"][self]! }
+}
+
+extension Permission {
+    var title: String {
+        [.editOthers: "Change others' entries", .photos: "Add photos", .invite: "Invite people", .settings: "Children and household settings"][self]!
+    }
+    var detail: String {
+        [.editOthers: "Edit or undo what someone else logged", .photos: "Attach pictures to entries",
+         .invite: "Invite codes and temporary caregiver passes", .settings: "Add or edit children, tracking and reminders"][self]!
+    }
+}
+
+/// One row in Settings → Household: avatar, name and label, and their access.
+struct MemberRow: View {
+    let caregiver: Caregiver
+    let me: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AvatarView(name: caregiver.name, avatar: caregiver.avatar, size: 34)
+            (Text(caregiver.name) + Text(caregiver.role.map { " · \($0)" } ?? "").foregroundStyle(.secondary))
+                .lineLimit(1)
+            Spacer()
+            Text(me ? "You" : caregiver.level.title).font(.subheadline).foregroundStyle(caregiver.level == .owner && !me ? Theme.accent : .secondary)
+        }
+    }
+}
+
+/// The avatars to pick from (saved at once).
+struct AvatarPicker: View {
+    @EnvironmentObject var model: AppModel
+    let caregiver: Caregiver
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 10) {
+            ForEach([nil] + Avatars.all.map { Optional($0.key) }, id: \.self) { key in
+                Button { Task { await model.setAvatar(caregiver.id, key) } } label: {
+                    AvatarView(name: caregiver.name, avatar: key, size: 42)
+                        .overlay(Circle().strokeBorder(Theme.accent, lineWidth: (model.household.member(caregiver.id)?.avatar ?? nil) == key ? 3 : 0).padding(-3))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(key ?? "Initial")
+                .accessibilityAddTraits((model.household.member(caregiver.id)?.avatar ?? nil) == key ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+/// Someone else in the household: their avatar and access for the owner, read-only for everyone else.
+struct MemberView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let id: UUID
+    @State private var confirmOwner = false
+    @State private var confirmRemove = false
+
+    var body: some View {
+        if let c = model.household.member(id) {
+            let owner = model.myAccess == .owner
+            Form {
+                Section {
+                    HStack(spacing: 14) {
+                        AvatarView(name: c.name, avatar: c.avatar, size: 56)
+                        VStack(alignment: .leading) {
+                            Text(c.name).font(.title3.bold())
+                            Text([c.role, c.level.title].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if owner {
+                    Section("Avatar") { AvatarPicker(caregiver: c) }
+                    if c.level != .owner {
+                        Section {
+                            Picker("Access", selection: Binding(get: { c.level }, set: { a in
+                                Task { await model.setMember(c.id, access: a, perms: a == .caregiver ? c.perms ?? [:] : [:]) }
+                            })) {
+                                Text("Parent").tag(Caregiver.Access.parent)
+                                Text("Caregiver").tag(Caregiver.Access.caregiver)
+                            }
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("memberAccess")
+                        } header: { Text("Access") } footer: {
+                            Text(c.level == .caregiver
+                                 ? "A caregiver can always log, finish what someone else started and fill in missing details. Choose what else they may do."
+                                 : "A parent can do everything except change people's access, remove people or delete the household.")
+                        }
+                        if c.level == .caregiver {
+                            Section {
+                                ForEach(Permission.allCases, id: \.self) { p in
+                                    Toggle(isOn: Binding(get: { c.can(p) }, set: { on in
+                                        var perms = c.perms ?? [:]
+                                        perms[p.rawValue] = on
+                                        Task { await model.setMember(c.id, access: .caregiver, perms: perms) }
+                                    })) {
+                                        VStack(alignment: .leading) {
+                                            Text(p.title)
+                                            Text(p.detail).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .accessibilityIdentifier("perm-\(p.rawValue)")
+                                }
+                            } header: { Text("They may also") }
+                        }
+                        Section {
+                            Button("Make \(c.name) the owner") { confirmOwner = true }
+                            Button("Remove from household", role: .destructive) { confirmRemove = true }
+                        }
+                    }
+                } else {
+                    Section {
+                        Text(c.level == .owner ? "\(c.name) owns this household." : "Only the owner can change people's access.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle(c.name)
+            .confirmationDialog("Make \(c.name) the owner?", isPresented: $confirmOwner, titleVisibility: .visible) {
+                Button("Make owner") { Task { await model.transferOwnership(to: c.id) } }
+            } message: { Text("You'll become a parent, and only \(c.name) will be able to change access.") }
+            .confirmationDialog("Remove \(c.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button("Remove", role: .destructive) { Task { if await model.removeMember(c.id) { dismiss() } } }
+            } message: { Text("They lose access to the household's log, and their caregiver passes stop working.") }
+        } else {
+            ContentUnavailableView("Not in the household", systemImage: "person.slash")
+        }
+    }
+}

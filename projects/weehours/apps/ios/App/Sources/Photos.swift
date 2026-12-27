@@ -315,8 +315,10 @@ struct PhotoViewer: View {
                         Label("Uploading", systemImage: "icloud.and.arrow.up").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                     }
-                    Button(role: .destructive) { confirmRemove = true } label: { Image(systemName: "trash") }
-                        .accessibilityLabel("Remove photo")
+                    if let p = current, let e = model.log.all.first(where: { $0.id == p.id }), model.mayChange(e) {
+                        Button(role: .destructive) { confirmRemove = true } label: { Image(systemName: "trash") }
+                            .accessibilityLabel("Remove photo")
+                    }
                 }
             }
             .confirmationDialog("Remove this photo from the entry?", isPresented: $confirmRemove, titleVisibility: .visible) {
@@ -384,7 +386,9 @@ struct AddPhotoButtons: View {
 
     var body: some View {
         Group {
-            if !model.allows(.photos) {
+            if !model.can(.photos) {
+                EmptyView()   // the household's owner switched photos off for this caregiver
+            } else if !model.allows(.photos) {
                 Button { model.screen = "paywall" } label: {
                     Label("Add photos", systemImage: "lock.fill")
                 }
@@ -450,7 +454,7 @@ struct LiveCameraButton: View {
     @State private var camera = false
 
     var body: some View {
-        if !entries.isEmpty {
+        if !entries.isEmpty, model.can(.photos) {
             Button {
                 if !model.allows(.photos) { model.screen = "paywall" }
                 else if UIImagePickerController.isSourceTypeAvailable(.camera) { camera = true }

@@ -10,6 +10,10 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hejitech.weehours.core.AccessToken
+import com.hejitech.weehours.core.mayChange
+import com.hejitech.weehours.core.member
+import com.hejitech.weehours.core.can
+import com.hejitech.weehours.core.Permission
 import com.hejitech.weehours.core.AuthSession
 import com.hejitech.weehours.core.Baby
 import com.hejitech.weehours.core.BackendConfig
@@ -228,6 +232,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         store = openedStore
         service = openedService
         service.setInterpreter(buildInterpreter(_layaEndpoint.value))
+        supabase.session?.userId?.let { adoptAccount(it) }
 
         reminders = ReminderScheduler(appContext)
         voice = VoiceService(appContext) { transcript, audioPath, captureId ->
@@ -719,6 +724,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun undoEvent(eventId: UUID) {
+        store.events().firstOrNull { it.id == eventId }?.let {
+            if (!mayChange(it)) { showToast("Only whoever logged this, or someone allowed to change others' entries, can undo it"); return }
+        }
         val e = service.undo(id = eventId, surface = Surface.PHONE)
         voice.hapticTick()
         showToast("Undid entry", e)
@@ -852,6 +860,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Photos ----
     fun attachPhotoFromUri(entryId: UUID, uri: Uri, caption: String? = null) {
+        if (!can(Permission.PHOTOS)) { showToast("The household's owner hasn't allowed you to add photos"); return }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val targetEvent = store.events().firstOrNull { it.id == entryId } ?: return@launch
@@ -993,6 +1002,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deletePhoto(photoEventId: UUID) {
+        store.events().firstOrNull { it.id == photoEventId }?.let {
+            if (!mayChange(it)) { showToast("Only whoever added this photo can remove it"); return }
+        }
         val e = service.undo(id = photoEventId, surface = Surface.PHONE)
         showToast("Removed photo", e)
         bumpRevision(e)
@@ -1094,7 +1106,18 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Signed in, this phone logs as the account (as the iPhone and web do), so everyone sees who logged
+     * what and the server's per-person rules (roles, "change others' entries") recognise it.
+     */
+    private fun adoptAccount(userId: UUID) {
+        if (service.me == userId) return
+        service.me = userId
+        store.setValue(userId.uuidString(), "me")
+    }
+
     private fun persistSession(session: AuthSession?) {
+        session?.userId?.let { adoptAccount(it) }
         if (session == null) {
             prefs.edit().remove("supabase_session").apply()
         } else {
@@ -1275,10 +1298,39 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun generateInviteCode() {
+    // ---- Roles, permissions, avatars (weehours.members: owner / parent / caregiver) ----
+
+    /** What this phone's person may do beyond logging (always true without an account). */
+    fun can(p: Permission): Boolean = household.can(p, me)
+
+    val myAccess: String? get() = household.member(me)?.access
+
+    /** Whether this phone's person may undo or `edit` an entry, as the server allows. */
+    fun mayChange(e: LogEvent, edit: Boolean = false): Boolean =
+        can(Permission.EDIT_OTHERS) || (e.supersedes == null && e.loggedBy == me) || household.mayChange(e, store.events(), me, edit)
+
+    private fun member(done: String? = null, work: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                val code = supabase.createInvite()
+                work()
+                supabase.myHousehold()?.let { service.persistHousehold(it) }
+                bumpRevision()
+                done?.let { showToast(it) }
+            } catch (e: Exception) {
+                showToast("Couldn't save: ${e.localizedMessage ?: "try again"}")
+            }
+        }
+    }
+
+    fun setMember(user: UUID, access: String, perms: Map<String, Boolean>) = member { supabase.setMember(user, access, perms) }
+    fun transferOwnership(user: UUID) = member("Ownership moved") { supabase.transferOwnership(user) }
+    fun removeMember(user: UUID) = member("Removed from the household") { supabase.removeMember(user) }
+    fun setAvatar(user: UUID, key: String?) = member { supabase.setAvatar(user, key) }
+
+    fun generateInviteCode(role: String = "parent") {
+        viewModelScope.launch {
+            try {
+                val code = supabase.createInvite(role)
                 _inviteCode.value = code
             } catch (e: Exception) {
                 _inviteCode.value = null
@@ -1290,7 +1342,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun generateCaregiverPass() {
         viewModelScope.launch {
             try {
-                val code = supabase.createInvite()
+                val code = supabase.createInvite("caregiver")
                 _caregiverPass.value = code
             } catch (e: Exception) {
                 _caregiverPass.value = null

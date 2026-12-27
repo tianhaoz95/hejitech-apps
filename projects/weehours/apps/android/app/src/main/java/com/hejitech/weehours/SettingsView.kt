@@ -67,6 +67,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.hejitech.weehours.core.Permission
+import com.hejitech.weehours.core.can
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +104,9 @@ fun SettingsView(model: AppModel) {
     val deletingAccount by model.deletingAccount.collectAsState()
     var showMcpSheet by remember { mutableStateOf(false) }
     var showPassSheet by remember { mutableStateOf(false) }
+    var openMember by remember { mutableStateOf<java.util.UUID?>(null) }
+    var inviteRole by remember { mutableStateOf("parent") }
+    val mayConfigure = model.can(Permission.SETTINGS)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -116,12 +121,20 @@ fun SettingsView(model: AppModel) {
             )
         }
 
+        if (!mayConfigure) item(key = "locked_note") {
+            Text(
+                "Only the owner, a parent, or someone they allow can change children, tracking and reminders.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         // 1. Children Management
         item(key = "children") {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().locked(!mayConfigure)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -193,36 +206,57 @@ fun SettingsView(model: AppModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Household & Caregiver Sharing", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Household", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "${household.name} · ${household.caregivers.size.coerceAtLeast(1)} caregiver(s)",
+                        text = household.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    // Owner first, then in the order they joined (my_household)
+                    household.caregivers.forEach { c ->
+                        MemberRow(c, me = c.id == model.me) { openMember = c.id }
+                    }
+                    Text(
+                        when (model.myAccess) {
+                            "owner" -> "Tap someone to choose their avatar and what they may do. A caregiver logs; you choose what else."
+                            null -> "Sign in to share the log with a partner or caregiver."
+                            else -> "Tap yourself to pick your avatar."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { model.generateInviteCode() },
+                    if (model.can(Permission.INVITE)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (model.myAccess != "caregiver") OutlinedButton(
+                            onClick = { inviteRole = "parent"; model.generateInviteCode("parent") },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Invite Partner")
+                            Text("Invite a parent")
                         }
                         OutlinedButton(
+                            onClick = { inviteRole = "caregiver"; model.generateInviteCode("caregiver") },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Invite a caregiver")
+                        }
+                    }
+                    if (model.can(Permission.INVITE)) OutlinedButton(
                             onClick = {
                                 model.generateCaregiverPass()
                                 showPassSheet = true
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.QrCode, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Caregiver Pass")
+                            Text("Temporary caregiver pass")
                         }
-                    }
 
-                    if (!inviteCode.isNullOrBlank()) {
+                    if (!inviteCode.isNullOrBlank() && model.can(Permission.INVITE)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -233,7 +267,7 @@ fun SettingsView(model: AppModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("Partner Invite Code", style = MaterialTheme.typography.labelSmall)
+                                Text(if (inviteRole == "caregiver") "Caregiver invite code" else "Parent invite code", style = MaterialTheme.typography.labelSmall)
                                 Text(inviteCode ?: "", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                             }
                             IconButton(
@@ -304,7 +338,7 @@ fun SettingsView(model: AppModel) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().locked(!mayConfigure)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -355,7 +389,7 @@ fun SettingsView(model: AppModel) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().locked(!mayConfigure)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -638,6 +672,8 @@ fun SettingsView(model: AppModel) {
     if (showMcpSheet) {
         McpTokensSheet(model = model, onDismiss = { showMcpSheet = false })
     }
+    openMember?.let { id -> MemberSheet(model = model, id = id, onDismiss = { openMember = null }) }
+
     if (showPassSheet) {
         CaregiverPassSheet(model = model, onDismiss = { showPassSheet = false })
     }

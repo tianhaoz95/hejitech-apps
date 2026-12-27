@@ -34,7 +34,54 @@ data class Caregiver(
     var role: String? = null,
     @SerialName("quiet_start") var quietStart: Int? = null,
     @SerialName("quiet_end") var quietEnd: Int? = null,
-)
+    /** What they may do: "owner", "parent" or "caregiver" (weehours.members.role; null, from before roles, is a parent). */
+    var access: String? = null,
+    /** A caregiver's switches, as the owner set them (`Permission.key`). */
+    var perms: Map<String, Boolean>? = null,
+    /** A premade avatar's key (Avatars.kt in the app), null for their initial. */
+    var avatar: String? = null,
+) {
+    val level: String get() = access ?: "parent"
+
+    /** Whether this member may do something beyond logging (weehours.can on the server). */
+    fun can(p: Permission): Boolean = level != "caregiver" || (perms?.get(p.key) ?: p.defaultForCaregiver)
+}
+
+/** What a caregiver may do beyond logging, switched by the household's owner (same keys on every platform). */
+enum class Permission(val key: String, val title: String, val detail: String) {
+    EDIT_OTHERS("edit_others", "Change others' entries", "Edit or undo what someone else logged"),
+    PHOTOS("photos", "Add photos", "Attach pictures to entries"),
+    INVITE("invite", "Invite people", "Invite codes and temporary caregiver passes"),
+    SETTINGS("settings", "Children and household settings", "Add or edit children, tracking and reminders");
+
+    val defaultForCaregiver: Boolean get() = this == PHOTOS
+}
+
+fun Household.member(id: UUID?): Caregiver? = caregivers.firstOrNull { it.id == id }
+
+/** What `me` may do (a phone without an account, or a member from before roles, may do everything). */
+fun Household.can(p: Permission, me: UUID?): Boolean = member(me)?.can(p) ?: true
+
+/** Who first logged an entry: the author of its edit chain's root. */
+fun authorOf(e: LogEvent, all: List<LogEvent>): UUID {
+    val byId = all.associateBy { it.id }
+    var cur = e
+    var hops = 0
+    while (hops < 64) {
+        val prev = cur.supersedes?.let { byId[it] } ?: break
+        cur = prev; hops++
+    }
+    return cur.loggedBy
+}
+
+/**
+ * Whether `me` may change (`edit`) or undo an entry, as the server's events_permitted allows: their own,
+ * or anyone's with edit_others; finishing a session someone started and filling in "needs details" are always allowed.
+ */
+fun Household.mayChange(e: LogEvent, all: List<LogEvent>, me: UUID?, edit: Boolean = false): Boolean {
+    if (can(Permission.EDIT_OTHERS, me) || authorOf(e, all) == me) return true
+    return edit && (e.fields["ongoing"] == FieldValue.Bool(true) || e.fields["needs_details"] == FieldValue.Bool(true))
+}
 
 @Serializable
 data class ReminderSettings(

@@ -1,5 +1,6 @@
 package com.hejitech.weehours
 
+import com.hejitech.weehours.core.Permission
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -759,7 +760,7 @@ private fun OngoingPhotosSectionCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Recent Moment Photos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                TextButton(onClick = onPickPhoto) {
+                if (model.can(Permission.PHOTOS)) TextButton(onClick = onPickPhoto) {
                     Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Attach")

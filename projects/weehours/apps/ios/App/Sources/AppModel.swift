@@ -546,9 +546,44 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func invite() async -> String? {
-        do { return try await backend.createInvite() } catch { self.error = error.localizedDescription; return nil }
+    func invite(as role: Caregiver.Access = .parent) async -> String? {
+        do { return try await backend.createInvite(role: role.rawValue) } catch { self.error = error.localizedDescription; return nil }
     }
+
+    // MARK: roles and avatars (Settings → Household → a person)
+
+    /// What this phone's member may do beyond logging (a phone without an account: everything).
+    func can(_ p: Permission) -> Bool { localOnly || household.can(p, me: me) }
+    var myAccess: Caregiver.Access { localOnly ? .owner : household.member(me)?.level ?? .parent }
+
+    /// Whether you may change (edit) or undo an entry; the server skips what you may not.
+    func mayChange(_ e: LogEvent, edit: Bool = false) -> Bool {
+        localOnly || household.mayChange(e, in: log.all, me: me, edit: edit)
+    }
+
+    /// Runs a household change on the server, then reads the household back.
+    private func member(_ work: @escaping () async throws -> Void) async -> Bool {
+        do {
+            try await work()
+            if let remote = try await backend.myHousehold() {
+                household = remote
+                SharedStore.household = remote
+                await service?.setHousehold(remote)
+            }
+            announceChange()
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult func setMember(_ id: UUID, access: Caregiver.Access, perms: [String: Bool]) async -> Bool {
+        await member { try await self.backend.setMember(id, access: access, perms: perms) }
+    }
+    @discardableResult func transferOwnership(to id: UUID) async -> Bool { await member { try await self.backend.transferOwnership(to: id) } }
+    @discardableResult func removeMember(_ id: UUID) async -> Bool { await member { try await self.backend.removeMember(id) } }
+    @discardableResult func setAvatar(_ id: UUID, _ key: String?) async -> Bool { await member { try await self.backend.setAvatar(id, key) } }
 
     /// Saved on the phone first; the server copy is coalesced so rapid toggles never race, and
     /// retried on the next sync when offline.
@@ -895,6 +930,10 @@ final class AppModel: ObservableObject {
 
     func undo(_ id: UUID, together: Bool = false) {
         guard let service else { return }
+        if let e = log.all.first(where: { $0.id == id }), !mayChange(e) {
+            self.error = "The household's owner hasn't allowed you to undo other people's entries."
+            return
+        }
         toast = nil
         Task {
             do {

@@ -837,7 +837,7 @@ struct ToastView: View {
                 Text(toast.text).lineLimit(2)
                 Spacer()
                 if let id = toast.undo, !toast.together, let e = model.log.all.first(where: { $0.id == id }),
-                   !SystemType.all.contains(e.type) || e.type == SystemType.note {
+                   !SystemType.all.contains(e.type) || e.type == SystemType.note, model.can(.photos) {
                     Button { model.photoTarget = e } label: { Image(systemName: "camera.fill") }
                         .accessibilityLabel("Add photos")
                         .accessibilityIdentifier("toastAddPhotos")

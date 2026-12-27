@@ -78,6 +78,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.hejitech.weehours.core.member
+import com.hejitech.weehours.core.Permission
 import com.hejitech.weehours.core.EventStatus
 import com.hejitech.weehours.core.FieldValue
 import com.hejitech.weehours.core.LogEvent
@@ -441,17 +443,20 @@ fun TimelineView(model: AppModel) {
                                             append("\"")
                                         }
                                     }
-                                    Text(
-                                        text = meta,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        model.household.member(event.loggedBy)?.let { AvatarCircle(it.name, it.avatar, 16.dp) }
+                                        Text(
+                                            text = meta,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
 
                             if (!isInactive) {
                                 Row {
-                                    IconButton(
+                                    if (model.can(Permission.PHOTOS)) IconButton(
                                         onClick = {
                                             photoTargetEventId = event.id
                                             photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -459,7 +464,7 @@ fun TimelineView(model: AppModel) {
                                     ) {
                                         Icon(Icons.Default.AddAPhoto, contentDescription = "Attach Photo", modifier = Modifier.size(18.dp))
                                     }
-                                    IconButton(onClick = { model.undoEvent(event.id) }) {
+                                    if (model.mayChange(event)) IconButton(onClick = { model.undoEvent(event.id) }) {
                                         Icon(Icons.Default.Undo, contentDescription = "Undo", modifier = Modifier.size(18.dp))
                                     }
                                 }
@@ -649,11 +654,22 @@ fun EditEventSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            val mayUndo = model.mayChange(event)
+            val mayEdit = model.mayChange(event, edit = true)
+            if (!mayUndo) {
+                Text(
+                    "Logged by ${model.household.caregiverName(event.loggedBy)}. " +
+                        (if (mayEdit) "You can finish it or fill in details; only they, or someone the owner allows, can undo it."
+                        else "Only they, or someone the household's owner allows, can change it."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(
+                if (mayUndo) TextButton(
                     onClick = {
                         model.undoEvent(event.id)
                         onDismiss()
@@ -669,7 +685,7 @@ fun EditEventSheet(
                     TextButton(onClick = onDismiss) {
                         Text("Cancel")
                     }
-                    Button(
+                    if (mayEdit) Button(
                         onClick = {
                             val parsedTime = try { timeFmt.parse(timeText) } catch (_: Exception) { null } ?: event.occurredAt
                             val newFields = event.fields.toMutableMap()

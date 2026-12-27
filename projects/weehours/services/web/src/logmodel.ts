@@ -28,7 +28,53 @@ export interface Household {
   bottle_ml?: number;
   categories?: string[];
   babies?: Child[];
-  caregivers: { id: string; name: string; role?: string | null }[];
+  caregivers: Member[];
+}
+
+/**
+ * A household member as `my_household` lists them: `role` is the label they chose ("Dad"),
+ * `access` what they may do (owner, parent or caregiver, server-side in weehours.can), `perms` a
+ * caregiver's switches, `avatar` a premade avatar's key (logavatars.ts).
+ */
+export interface Member {
+  id: string;
+  name: string;
+  role?: string | null;
+  access?: Access;
+  perms?: Partial<Record<Perm, boolean>>;
+  avatar?: string | null;
+}
+
+export type Access = "owner" | "parent" | "caregiver";
+/** What a caregiver may do beyond logging, as the owner switched it (defaults: photos only). */
+export type Perm = "edit_others" | "photos" | "invite" | "settings";
+export const PERMS: Perm[] = ["edit_others", "photos", "invite", "settings"];
+export const PERM_DEFAULT: Record<Perm, boolean> = { edit_others: false, photos: true, invite: false, settings: false };
+
+export const accessOf = (h: Household, id: string): Access => h.caregivers.find((c) => c.id === id)?.access ?? "parent";
+
+/** weehours.can: owners and parents may do everything, a caregiver what's switched on. */
+export function can(h: Household, me: string, perm: Perm): boolean {
+  const m = h.caregivers.find((c) => c.id === me);
+  if (!m || (m.access ?? "parent") !== "caregiver") return true;
+  return m.perms?.[perm] ?? PERM_DEFAULT[perm];
+}
+
+/** Who first logged an entry: the author of its edit chain's root. */
+export function authorOf(all: LogEvent[], e: LogEvent): string {
+  const byId = new Map(all.map((x) => [x.id, x]));
+  let cur = e, hops = 0;
+  while (cur.supersedes && byId.has(cur.supersedes) && hops++ < 64) cur = byId.get(cur.supersedes)!;
+  return cur.logged_by;
+}
+
+/**
+ * Whether you may change or undo an entry (the server's events_permitted): your own, or anyone's
+ * with edit_others. Finishing a session someone started and filling in "needs details" is always allowed.
+ */
+export function mayChange(h: Household, me: string, all: LogEvent[], e: LogEvent, how: "edit" | "undo" = "undo"): boolean {
+  if (can(h, me, "edit_others") || authorOf(all, e) === me) return true;
+  return how === "edit" && (e.fields.ongoing === true || e.fields.needs_details === true);
 }
 
 export interface Writer {
