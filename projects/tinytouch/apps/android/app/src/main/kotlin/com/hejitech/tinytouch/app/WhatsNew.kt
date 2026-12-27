@@ -44,10 +44,21 @@ data class WhatsNewRelease(val version: String, val month: String, val notes: Li
  * app's WhatsNewView.swift (release.env's release_check refuses a version either one leaves out).
  */
 object WhatsNew {
-    const val CURRENT_VERSION = "1.5.10"
+    const val CURRENT_VERSION = "1.5.11"
     private const val SEEN = "whats_new_seen"
 
     val releases = listOf(
+        WhatsNewRelease(
+            version = "1.5.11",
+            month = "December 2026",
+            notes = listOf(
+                WhatsNewNoteItem(
+                    emoji = "✉️",
+                    title = "Parent Feedback Delivery",
+                    text = "Feedback sent from the parent area now goes to our new feedback service, so your notes keep reaching us."
+                ),
+            ),
+        ),
         WhatsNewRelease(
             version = "1.5.10",
             month = "November 2026",
