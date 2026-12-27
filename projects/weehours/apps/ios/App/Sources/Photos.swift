@@ -5,7 +5,7 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Photos on entries (docs/decisions.md, 2026-10-23): resized to 2048 px JPEG, kept in the App Group
+// Photos on entries (docs/decisions.md, 2026-10-23): resized to 1280 px JPEG (2048 before 1.2.16), kept in the App Group
 // container and uploaded to the household's folder in the storage bucket (`<household>/photos/<id>.jpg`)
 // so every household phone sees them. The log carries a `photo` entry per picture (LogCore
 // `EntryPhoto`), written at once, offline-first; the file uploads on the next sync and other phones
@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 // Pictures taken with the in-app camera are also saved, full size, to the iPhone's Photos library.
 
 enum PhotoFiles {
-    static let maxPixels = 2048
+    static let maxPixels = 1280
     static let quality = 0.8
 
     static var directory: URL {
@@ -36,7 +36,7 @@ enum PhotoFiles {
 
     struct Prepared { let jpeg: Data; let width: Int; let height: Int; let takenAt: Date? }
 
-    /// Any image data (HEIC, JPEG, PNG…) → an upright JPEG no larger than 2048 px, with when it was taken.
+    /// Any image data (HEIC, JPEG, PNG…) → an upright JPEG no larger than 1280 px, with when it was taken.
     static func prepare(_ data: Data) -> Prepared? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let opts: [CFString: Any] = [

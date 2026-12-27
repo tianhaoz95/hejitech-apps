@@ -76,7 +76,7 @@ The PRD ("Newborn Log — PRD") plus the changes agreed while planning, and the 
 | Topic | Decision | Why |
 |---|---|---|
 | Scope | Any number of photos per entry (tummy time, a bottle, a rash for the pediatrician), browsed later in Timeline → View → Photos | Owner request: evidence at the pediatrician, otherwise memories |
-| Storage | Household cloud, resized: 2048 px JPEG (~0.1–0.5 MB) in the `weehours` bucket under `<household>/photos/<id>.jpg`; every household phone sees them; a copy is kept on the phone | Owner's pick ("Household cloud, resized") over full resolution (10× storage) and phone-only (partner wouldn't see them) |
+| Storage | Household cloud, resized: 1280 px JPEG (~0.15–0.25 MB; 2048 px before 1.2.16, owners pick 2026-12-26 to save storage now that every platform keeps a local copy) in the `weehours` bucket under `<household>/photos/<id>.jpg`; every household phone sees them; a copy is kept on the phone | Owner's pick ("Household cloud, resized") over full resolution (10× storage) and phone-only (partner wouldn't see them) |
 | Data | A `photo` system entry per picture (`attached_to`, `path`, size, `taken_at`), so photos sync, merge and undo through the existing log; they follow the entry through edits; removing one is an undo plus deleting the file. No schema change: the bucket's household-folder policies already cover them | Reuses the offline outbox and sync; nothing new for graduation |
 | Price | Adding needs the subscription (or trial); looking never does | Owner's pick ("Subscribers (and trial)") |
 | Agents | MCP's `list_events` says how many photos an entry has; agents can't open or add photos | Owner's pick: baby photos don't go to an assistant's provider |

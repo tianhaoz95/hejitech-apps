@@ -1,5 +1,5 @@
 // Photos on entries, as the phones keep them (docs/decisions.md 2026-10-23, App/Sources/Photos.swift):
-// each picture becomes an upright JPEG no larger than 2048 px, uploaded to the household's folder of
+// each picture becomes an upright JPEG no larger than 1280 px, uploaded to the household's folder of
 // the `weehours` bucket (`<household>/photos/<id>.jpg`), and a `photo` entry names the entry it was
 // added to. The file goes up first, so a phone that sees the entry can already fetch it. Removing a
 // photo undoes its entry and deletes the file, like the app. Adding needs Pro (or the trial).
@@ -12,11 +12,11 @@ import { photoEntry, type Household, type Photo, type Writer } from "./logmodel.
 import { el } from "./logui.ts";
 
 const BUCKET = "weehours";
-const MAX = 2048;
+const MAX = 1280;   // as the phones (2048 before 1.2.16)
 
 export interface Prepared { blob: Blob; width: number; height: number; takenAt?: Date }
 
-/** Any image the browser can decode → an upright JPEG, longest side at most 2048 px. */
+/** Any image the browser can decode → an upright JPEG, longest side at most 1280 px. */
 export async function prepare(file: File): Promise<Prepared> {
   let bitmap: ImageBitmap;
   try {

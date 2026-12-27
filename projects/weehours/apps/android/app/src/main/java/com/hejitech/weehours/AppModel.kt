@@ -889,8 +889,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 val rawH = boundsOpts.outHeight
                 if (rawW <= 0 || rawH <= 0) return@launch
 
+                // halve while the result still stays at least PHOTO_MAX_PX, then scale the rest exactly
                 var sampleSize = 1
-                while ((rawW / sampleSize) > 2048 || (rawH / sampleSize) > 2048) {
+                while (max(rawW, rawH) / (sampleSize * 2) >= PHOTO_MAX_PX) {
                     sampleSize *= 2
                 }
                 val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -922,8 +923,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                     decoded
                 }
                 val maxEdge = max(oriented.width, oriented.height)
-                val scaled = if (maxEdge > 2048) {
-                    val ratio = 2048f / maxEdge.toFloat()
+                val scaled = if (maxEdge > PHOTO_MAX_PX) {
+                    val ratio = PHOTO_MAX_PX.toFloat() / maxEdge.toFloat()
                     val resized = Bitmap.createScaledBitmap(
                         oriented,
                         (oriented.width * ratio).roundToInt().coerceAtLeast(1),
@@ -1472,3 +1473,6 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         voice.shutdown()
     }
 }
+
+/** Longest side of a photo kept and uploaded (iPhone `PhotoFiles.maxPixels`, web `logphotos.ts`); 2048 before 1.2.16. */
+private const val PHOTO_MAX_PX = 1280

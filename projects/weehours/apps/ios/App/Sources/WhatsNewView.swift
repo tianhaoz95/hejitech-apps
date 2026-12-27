@@ -58,6 +58,13 @@ struct WhatsNewView: View {
                     description: "Speak in the tab bar does what the one-handed dock's floating mic did, so the dock is gone and Now's buttons are never covered. To keep the mic under your thumb, move Speak to either end in Settings → Tab bar order.",
                     kind: .improvement
                 ),
+                WhatsNewItem(
+                    icon: "photo.on.rectangle",
+                    tint: Theme.accent,
+                    title: "Lighter photos",
+                    description: "New photos are saved and shared at 1280 pixels, about half the size, so your household's photos sync faster and take less space. The originals stay in your Photos library.",
+                    kind: .improvement
+                ),
             ]
         ),
         ReleaseHistoryItem(
