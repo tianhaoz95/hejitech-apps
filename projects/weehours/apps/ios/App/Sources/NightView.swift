@@ -101,6 +101,7 @@ extension AppModel {
 /// The night screen: true black, warm amber or red text, and four big buttons for the things
 /// done at 3 AM. Swipe down or tap "Full app" to get the normal screens back.
 struct NightHUD: View {
+    @AppStorage(TabOrder.hideSpeakKey) private var hideSpeak = false
     @EnvironmentObject var model: AppModel
     let tint: NightTint
     let dismiss: () -> Void
@@ -146,12 +147,14 @@ struct NightHUD: View {
             }
             .buttonStyle(.plain)
             Spacer(minLength: 0)
-            Button { model.startVoice() } label: {
-                Image(systemName: "mic.fill").font(.system(size: 30)).frame(width: 76, height: 76)
-                    .overlay(Circle().strokeBorder(color.opacity(0.55), lineWidth: 2))
+            if !hideSpeak {
+                Button { model.startVoice() } label: {
+                    Image(systemName: "mic.fill").font(.system(size: 30)).frame(width: 76, height: 76)
+                        .overlay(Circle().strokeBorder(color.opacity(0.55), lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Speak a log entry")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Speak a log entry")
             Text("Swipe down for the full app").font(.caption).foregroundStyle(color.opacity(0.45))
         }
         .padding(20)

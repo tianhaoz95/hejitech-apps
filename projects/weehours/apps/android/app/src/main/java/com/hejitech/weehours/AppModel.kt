@@ -144,6 +144,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         _barOrder.value = BarItem.decode(BarItem.encode(items))
     }
 
+    /** Settings → Hide the Speak button: no mic in the bottom bar, the thumb dock or the night
+     *  screen, so it can't be tapped by mistake. The widget, the watch and quick capture still listen. */
+    private val _hideSpeak = MutableStateFlow(prefs.getBoolean("hide_speak_button", false))
+    val hideSpeak: StateFlow<Boolean> = _hideSpeak.asStateFlow()
+
     private val _thumbZone = MutableStateFlow(prefs.getBoolean("thumb_zone", false))
     val thumbZone: StateFlow<Boolean> = _thumbZone.asStateFlow()
 
@@ -314,6 +319,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun setNightHud(enabled: Boolean?) {
         _nightHudOverride.value = enabled
+    }
+
+    fun setHideSpeak(hidden: Boolean) {
+        prefs.edit().putBoolean("hide_speak_button", hidden).apply()
+        _hideSpeak.value = hidden
     }
 
     fun setThumbZone(enabled: Boolean) {

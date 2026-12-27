@@ -5,6 +5,7 @@ import SwiftUI
 struct MainView: View {
     @EnvironmentObject var model: AppModel
     @AppStorage(TabOrder.key) private var tabOrder = ""
+    @AppStorage(TabOrder.hideSpeakKey) private var hideSpeak = false
     /// The order the tab bar is drawn in. SwiftUI keeps stale icons when tabs are reordered in place,
     /// so a new order rebuilds the bar (.id) once you leave Settings → Tab bar, not while you drag.
     @State private var shownOrder: String?
@@ -43,7 +44,7 @@ struct MainView: View {
     var body: some View {
         TabView(selection: tabSelection) {
             // in the order chosen under Settings → Tab bar (this iPhone only)
-            ForEach(TabOrder.decode(shownOrder ?? tabOrder)) { item in
+            ForEach(TabOrder.shown(shownOrder ?? tabOrder, hideSpeak: hideSpeak)) { item in
                 Tab(item.title, systemImage: item.icon, value: item.rawValue) { tabContent(item) }
             }
             if ["paywall", "agents", "watch", "glasses", "acknowledgements"].contains(model.screen) {
@@ -60,7 +61,7 @@ struct MainView: View {
                 }
             }
         }
-        .id(shownOrder ?? tabOrder)
+        .id("\(shownOrder ?? tabOrder)|\(hideSpeak)")
         .tint(Theme.accent)
         .onAppear { shownOrder = tabOrder }
         .onReceive(NotificationCenter.default.publisher(for: TabOrder.changed)) { _ in shownOrder = tabOrder }
@@ -1002,6 +1003,14 @@ enum TabOrder {
     /// Posted when Settings → Tab bar closes, so the bar is redrawn in the new order.
     static let changed = Notification.Name("weehours.tabOrderChanged")
     static let standard: [BarItem] = [.home, .timeline, .settings, .speak]
+    /// Settings → Hide the Speak button: no mic in the tab bar or on the night screen, so it can't be
+    /// tapped by mistake. Siri, widgets, the Action Button and the watch still start listening.
+    static let hideSpeakKey = "hideSpeakButton"
+
+    /// The items the tab bar shows: the saved order, without Speak when it's hidden.
+    static func shown(_ saved: String, hideSpeak: Bool) -> [BarItem] {
+        decode(saved).filter { !(hideSpeak && $0 == .speak) }
+    }
 
     /// The saved order, keeping every item once: unknown names are dropped and missing ones added at the end.
     static func decode(_ saved: String) -> [BarItem] {

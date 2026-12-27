@@ -110,6 +110,7 @@ fun WeeHoursRoot(model: AppModel, previewWelcome: Boolean = false) {
     val nightOverride by model.nightHudOverride.collectAsState()
     val thumbZone by model.thumbZone.collectAsState()
     val barOrder by model.barOrder.collectAsState()
+    val hideSpeak by model.hideSpeak.collectAsState()
     val toast by model.toastMessage.collectAsState()
     val lastEvent by model.lastLoggedEvent.collectAsState()
 
@@ -180,7 +181,7 @@ fun WeeHoursRoot(model: AppModel, previewWelcome: Boolean = false) {
 
                 NavigationBar {
                     // in the order chosen under Settings → Bottom bar order
-                    barOrder.forEach { item ->
+                    barOrder.filter { !(hideSpeak && it == BarItem.SPEAK) }.forEach { item ->
                         when (item) {
                             BarItem.NOW -> NavigationBarItem(
                                 selected = currentTab == MainTab.NOW,
@@ -246,6 +247,7 @@ fun WeeHoursRoot(model: AppModel, previewWelcome: Boolean = false) {
 
 @Composable
 private fun ThumbDockBar(model: AppModel) {
+    val hideSpeak by model.hideSpeak.collectAsState()
     val baby = model.primaryBaby
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -281,21 +283,23 @@ private fun ThumbDockBar(model: AppModel) {
                 modifier = Modifier.weight(1f),
                 onClick = { model.toggleSleep(baby.id) }
             )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(WeeColors.Amber)
-                    .clickable { model.startVoiceCapture() }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+            if (!hideSpeak) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(WeeColors.Amber)
+                        .clickable { model.startVoiceCapture() }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Mic, contentDescription = "Speak", tint = Color.White, modifier = Modifier.size(18.dp))
-                    Text("Speak", color = Color.White, fontWeight = FontWeight.Bold)
-                }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.Mic, contentDescription = "Speak", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text("Speak", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+            }
             }
         }
     }

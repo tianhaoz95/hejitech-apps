@@ -40,6 +40,7 @@ import java.util.Locale
 
 @Composable
 fun NightHudOverlay(model: AppModel) {
+    val hideSpeak by model.hideSpeak.collectAsState()
     val now by model.nowTick.collectAsState()
     val revision by model.revision.collectAsState()
     val lastEvent by model.lastLoggedEvent.collectAsState()
@@ -203,33 +204,35 @@ fun NightHudOverlay(model: AppModel) {
                     )
                 }
 
-                // Giant Speak Orb
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(WeeColors.NightRed.copy(alpha = 0.18f))
-                        .border(2.dp, WeeColors.NightRed, RoundedCornerShape(22.dp))
-                        .clickable { model.startVoiceCapture() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                if (!hideSpeak) {
+                    // Giant Speak Orb
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(72.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(WeeColors.NightRed.copy(alpha = 0.18f))
+                            .border(2.dp, WeeColors.NightRed, RoundedCornerShape(22.dp))
+                            .clickable { model.startVoiceCapture() },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Mic,
-                            contentDescription = null,
-                            tint = WeeColors.NightRed,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Text(
-                            text = "Speak Log Entry",
-                            color = WeeColors.NightRed,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = null,
+                                tint = WeeColors.NightRed,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = "Speak Log Entry",
+                                color = WeeColors.NightRed,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }

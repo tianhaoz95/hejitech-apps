@@ -85,6 +85,7 @@ fun SettingsView(model: AppModel) {
     val context = LocalContext.current
     val revision by model.revision.collectAsState()
     val thumbZone by model.thumbZone.collectAsState()
+    val hideSpeak by model.hideSpeak.collectAsState()
     val useFlOz by model.useFluidOz.collectAsState()
     val quickCapture by model.quickCapture.collectAsState()
     val speechLocale by model.speechLocale.collectAsState()
@@ -495,6 +496,22 @@ fun SettingsView(model: AppModel) {
                             Text("Keep Feed, Diaper, Sleep & Speak within thumb reach", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = thumbZone, onCheckedChange = { model.setThumbZone(it) })
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Hide the Speak button", fontWeight = FontWeight.Medium)
+                            Text(
+                                if (hideSpeak) "No mic in the bottom bar, thumb dock or night screen. The widget and your watch still log by voice."
+                                else "Remove the mic so it can't be tapped by mistake",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = hideSpeak, onCheckedChange = { model.setHideSpeak(it) })
                     }
 
                     BarOrderEditor(model)

@@ -6,6 +6,7 @@ import Translation
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    @AppStorage(TabOrder.hideSpeakKey) private var hideSpeak = false
     @State private var draft = Household()
     @State private var invite: String?
     @State private var confirmDelete = false
@@ -197,10 +198,14 @@ struct SettingsView: View {
                     Text("The night screen is true black with big amber or red buttons, so it won't light up the nursery. It comes up by itself (always, or between the hours you set), and Night screen in the ⋯ menu at the top of Now opens it any time. Swipe down on it for the full app. This iPhone only.")
                 }
                 Section {
+                    Toggle("Hide the Speak button", isOn: $hideSpeak)
+                        .accessibilityIdentifier("settings-hideSpeak")
                     NavigationLink { TabOrderView() } label: { Text("Tab bar order") }
                         .accessibilityIdentifier("settings-tabOrder")
                 } footer: {
-                    Text("Put Now, Timeline, Speak and Settings in the order you want, for example Speak under your thumb.")
+                    Text(hideSpeak
+                         ? "The mic is gone from the tab bar and the night screen, so it can't be tapped by mistake. Siri, widgets, the Action Button and your watch still log by voice. This iPhone only."
+                         : "Put Now, Timeline, Speak and Settings in the order you want, for example Speak under your thumb. Hide the Speak button if you keep tapping it by mistake.")
                 }
                 Section {
                     NavigationLink { WatchSettingsView() } label: { Label("Apple Watch", systemImage: "applewatch") }

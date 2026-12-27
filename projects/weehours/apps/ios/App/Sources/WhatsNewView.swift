@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.17"
+    static let currentVersion = "1.2.18"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,29 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.18",
+            date: "December 2026",
+            tagline: "No more accidental Speak",
+            features: [
+                WhatsNewItem(
+                    icon: "mic.slash",
+                    tint: Theme.accent,
+                    title: "Hide the Speak button",
+                    description: "Keep tapping the mic by mistake? Turn on Settings → Hide the Speak button and it's gone from the tab bar and the night screen. Siri, widgets, the Action Button and your watch still log by voice. On iPhone and Android.",
+                    kind: .feature
+                ),
+            ],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "paperplane",
+                    tint: Theme.accent,
+                    title: "Feedback reaches us again",
+                    description: "Shake to report a problem now sends to our new feedback service.",
+                    kind: .fix
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.17",
             date: "December 2026",
