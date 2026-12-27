@@ -14,7 +14,7 @@ import { FeedbackKit } from "feedbackkit-web";
  *     dogfood project; dev builds leave the SDK unconfigured, so the trigger
  *     is hidden and nothing is sent anywhere by accident.
  */
-const DOGFOOD_PROJECT_KEY = "pk_cde764e9b97ba261cdd084e7e3e4cf04ce31";
+const DOGFOOD_PROJECT_KEY = "pk_bca180faee6df4f68baf95895cee84155fd0";
 
 /**
  * Product preselected in the composer for each surface. The chips themselves

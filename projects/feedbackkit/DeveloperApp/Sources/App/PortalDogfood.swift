@@ -19,8 +19,8 @@ import AppKit
 /// filter by surface. The the signed-in developer is attached as `FeedbackKit.user`
 /// so the team can follow up.
 enum PortalDogfood {
-    static let endpoint = URL(string: "https://gpucoladcyvijefdjudf.supabase.co/functions/v1/ingest-feedback")!
-    static let projectKey = "pk_cde764e9b97ba261cdd084e7e3e4cf04ce31"
+    static let endpoint = URL(string: "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback")!
+    static let projectKey = "pk_bca180faee6df4f68baf95895cee84155fd0"
 
     #if os(macOS)
     static let defaultProductKey = "developer-portal-macos"
