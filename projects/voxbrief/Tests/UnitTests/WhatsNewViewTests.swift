@@ -6,7 +6,7 @@ import SwiftUI
 final class WhatsNewViewTests: XCTestCase {
 
     func testCurrentVersionMatchesReleases() {
-        XCTAssertEqual(WhatsNewView.currentVersion, "1.39.1")
+        XCTAssertEqual(WhatsNewView.currentVersion, "1.39.2")
         let latest = WhatsNewView.releases.first
         XCTAssertNotNil(latest)
         XCTAssertEqual(latest?.version, WhatsNewView.currentVersion)
@@ -14,9 +14,13 @@ final class WhatsNewViewTests: XCTestCase {
 
     func testCurrentReleaseContent() {
         let current = WhatsNewView.releases.first
-        XCTAssertEqual(current?.version, "1.39.1")
+        XCTAssertEqual(current?.version, "1.39.2")
         XCTAssertEqual(current?.features.count, 0)
-        XCTAssertEqual(current?.improvementsAndFixes.filter { $0.kind == .fix }.count, 4)
+        XCTAssertEqual(current?.improvementsAndFixes.filter { $0.kind == .fix }.count, 1)
+
+        let v1391 = WhatsNewView.releases.first { $0.version == "1.39.1" }
+        XCTAssertEqual(v1391?.features.count, 0)
+        XCTAssertEqual(v1391?.improvementsAndFixes.filter { $0.kind == .fix }.count, 4)
 
         let v1390 = WhatsNewView.releases.first { $0.version == "1.39.0" }
         XCTAssertEqual(v1390?.features.count, 4)

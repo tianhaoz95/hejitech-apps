@@ -21,10 +21,18 @@ struct WhatsNewRelease: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.5.10"
+    static let currentVersion = "1.5.11"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(version: "1.5.11", date: "December 2026", items: [
+            WhatsNewItem(
+                icon: "paperplane.fill",
+                tint: .purple,
+                title: "Parent Feedback Delivery",
+                description: "Feedback sent from Parent Settings now goes to our new feedback service, so your notes keep reaching us."
+            ),
+        ]),
         WhatsNewRelease(version: "1.5.10", date: "November 2026", items: [
             WhatsNewItem(
                 icon: "sparkles",

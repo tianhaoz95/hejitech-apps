@@ -97,7 +97,7 @@ public struct ReleaseHistoryItem: Identifiable, Sendable {
 public struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    public static let currentVersion = "1.39.1"
+    public static let currentVersion = "1.39.2"
     public static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     public static var shouldShowAutomatically: Bool {
@@ -106,6 +106,21 @@ public struct WhatsNewView: View {
     }
 
     public static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.39.2",
+            date: "December 2026",
+            tagline: "Feedback Delivery Update",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "paperplane",
+                    tint: .blue,
+                    title: "Feedback Reaches Us on Our New Server",
+                    description: "Feedback you send from the app now goes to our new feedback service, so your reports keep reaching us.",
+                    kind: .fix
+                )
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.39.1",
             date: "November 2026",
