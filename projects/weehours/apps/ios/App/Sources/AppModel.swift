@@ -975,12 +975,12 @@ final class AppModel: ObservableObject {
     }
 
     /// Saves a nursing feed's edited sides: its start and switches (LogService.reviseNursing).
-    func reviseNursing(_ steps: [NursingStep], switches: [UUID], baby: UUID) {
+    func reviseNursing(_ steps: [NursingStep], switches: [UUID], finish: NursingStep? = nil, baby: UUID) {
         guard let service else { return }
         Task {
             do {
-                guard !(try await service.reviseNursing(steps, switches: switches, baby: baby)).isEmpty else { return }
-                toast = Toast(text: "Updated sides", undo: nil, together: false)
+                guard !(try await service.reviseNursing(steps, switches: switches, finish: finish, baby: baby)).isEmpty else { return }
+                toast = Toast(text: "Updated feed", undo: nil, together: false)
                 await refresh()
                 Task { await syncNow(); announceChange() }
             }

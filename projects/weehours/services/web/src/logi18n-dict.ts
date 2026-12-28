@@ -3,6 +3,13 @@
 // t("…") in the app has no entry here.
 export const DICT: Record<"es" | "zh", Record<string, string>> = {
   es: {
+    "Started on": "Empezó en",
+    "Switched to": "Cambió a",
+    "Add a switch": "Añadir un cambio",
+    "Remove this switch": "Quitar este cambio",
+    "Finished": "Terminó",
+    "Feed updated": "Toma actualizada",
+    "When it started and on which side, each switch, and when it finished.": "Cuándo empezó y en qué lado, cada cambio y cuándo terminó.",
     "A caregiver can always log, finish what someone else started and fill in missing details. Choose what else they may do:": "Un cuidador siempre puede registrar, terminar lo que otra persona empezó y completar detalles que faltan. Elige qué más puede hacer:",
     "A caregiver logs; you choose what else they may do by tapping them above.": "Un cuidador registra; tú eliges qué más puede hacer tocándolo arriba.",
     "A parent can do everything except change people's access, remove people or delete the household.": "Un padre o una madre puede hacerlo todo excepto cambiar el acceso de otros, quitar a alguien o eliminar el hogar.",
@@ -526,6 +533,13 @@ export const DICT: Record<"es" | "zh", Record<string, string>> = {
     "{w}w {d}d": "{w} sem {d} d",
   },
   zh: {
+    "Started on": "开始于",
+    "Switched to": "换到",
+    "Add a switch": "添加换边",
+    "Remove this switch": "删除这次换边",
+    "Finished": "结束",
+    "Feed updated": "已更新这次喂奶",
+    "When it started and on which side, each switch, and when it finished.": "何时开始、从哪一侧开始、每次换边，以及何时结束。",
     "A caregiver can always log, finish what someone else started and fill in missing details. Choose what else they may do:": "照顾者始终可以记录、结束别人开始的计时并补充缺少的细节。选择他们还可以做什么：",
     "A caregiver logs; you choose what else they may do by tapping them above.": "照顾者可以记录；轻点上方的人即可选择他们还能做什么。",
     "A parent can do everything except change people's access, remove people or delete the household.": "家长可以做所有事，但不能更改他人的权限、移除成员或删除家庭。",

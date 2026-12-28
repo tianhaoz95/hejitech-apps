@@ -472,8 +472,17 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(session.sides, ["right", "left"])
         XCTAssertEqual(session.switchEvents.count, 1)
         XCTAssertNotNil(session.end)
+        // the start and finish move; a switch typed before the new start stays inside the feed
+        let fin = try XCTUnwrap(session.endEvent)
+        let moved = try await s.reviseNursing([NursingStep(id: session.startEvent, side: "right", at: now.addingTimeInterval(-3600)),
+                                               NursingStep(id: session.switchEvents[0], side: "left", at: now.addingTimeInterval(-7200))],
+                                              switches: session.switchEvents, finish: NursingStep(id: fin, side: "", at: now.addingTimeInterval(-600)), baby: start.babyId)
+        XCTAssertEqual(moved.count, 3)
+        let after = try await s.derived().sessions.first { $0.kind == .breast }
+        XCTAssertEqual(after?.duration.map { Int($0 / 60) }, 50)
+        XCTAssertEqual(after?.sides, ["right", "left"])
         // nothing changed: nothing written
-        let again = try await s.reviseNursing([NursingStep(id: session.startEvent, side: "right", at: start.occurredAt)], switches: [], baby: start.babyId)
+        let again = try await s.reviseNursing([NursingStep(id: after?.startEvent, side: "right", at: try XCTUnwrap(after?.start))], switches: [], baby: start.babyId)
         XCTAssertTrue(again.isEmpty)
     }
 

@@ -3,7 +3,7 @@
 // bottle without its amount) is the same edit, without the flag.
 import { t } from "./logi18n.ts";
 import { fieldSpecs, STOOL_COLORS, type FieldValue, type LogEvent } from "@weehours/core";
-import { describe, isExpected, type Child, type Units } from "./logmodel.ts";
+import { describe, isExpected, type Child, type NursingStep, type Units } from "./logmodel.ts";
 import { el, localInput, numberInput, select, sheet, switchInput, switchRow } from "./logui.ts";
 
 type Input = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -110,6 +110,76 @@ export function editSheet(e: LogEvent, kids: Child[], units: Units, save: (r: Ed
       const at = when.value ? new Date(when.value) : new Date(e.occurred_at);
       if (at.getTime() > Date.now() + 60_000) { error.textContent = t("That time is in the future."); error.hidden = false; return; }
       if (await save({ fields: out, occurredAt: at, babyId: child?.value ?? e.baby_id })) close();
+    });
+    return [form];
+  });
+}
+
+export interface FeedEdit {
+  steps: NursingStep[];
+  finish?: NursingStep;
+  babyId: string;
+  /** This entry's note. */
+  note: string;
+}
+
+/**
+ * Editing a nursing feed from any of its entries: when it started and on which side, each switch
+ * (move, remove or add one) and when it finished, all changeable, saved together.
+ */
+export function nursingSheet(e: LogEvent, feed: { steps: NursingStep[]; finish?: NursingStep }, kids: Child[], units: Units, save: (r: FeedEdit) => Promise<boolean>) {
+  type Row = { id?: string; side: string; at: string };
+  const rows: Row[] = feed.steps.map((s) => ({ id: s.id, side: s.side, at: localInput(s.at) }));
+  const finish = feed.finish ? el("input", { type: "datetime-local", max: localInput(new Date()) }) : null;
+  if (finish && feed.finish) finish.value = localInput(feed.finish.at);
+  const eligible = kids.filter((c) => !isExpected(c));
+  const child = eligible.length > 1 ? select(t("Child"), eligible.map((c) => [c.id, c.name]), e.baby_id) : null;
+  const note = text(t("Note"), "note", e.fields);
+  const error = el("p", { class: "error", hidden: true });
+  const list = el("div", { class: "feedsteps" });
+  const field = (label: string, input: Node) => el("label", { class: "field" }, el("span", {}, label), input);
+  const draw = () => {
+    list.replaceChildren(...rows.map((r, i) => {
+      const sides: [string, string][] = [["left", t("left")], ["right", t("right")], ...(r.side === "both" ? [["both", t("both")] as [string, string]] : [])];
+      const side = select(i === 0 ? t("Started on") : t("Switched to"), sides, r.side);
+      side.addEventListener("change", () => { r.side = side.value; });
+      const when = el("input", { type: "datetime-local", max: localInput(new Date()) });
+      when.value = r.at;
+      when.addEventListener("input", () => { r.at = when.value; });
+      return el("div", { class: "feedstep" },
+        field(i === 0 ? t("Started on") : t("Switched to"), side),
+        field(t("When"), when),
+        i === 0 ? null : el("button", { class: "btn secondary", type: "button", onclick: () => { rows.splice(i, 1); draw(); } }, t("Remove this switch")));
+    }));
+  };
+  draw();
+  const add = el("button", { class: "btn secondary", type: "button", onclick: () => {
+    // halfway through the rest of the feed, like the apps
+    const last = rows[rows.length - 1];
+    const from = new Date(last.at).getTime();
+    const until = finish?.value ? new Date(finish.value).getTime() : Date.now();
+    rows.push({ side: last.side === "left" ? "right" : "left", at: localInput(new Date(from + Math.max(0, until - from) / 2)) });
+    draw();
+  } }, t("Add a switch"));
+  return sheet(t("Edit {what}", { what: describe(e, units).title.toLowerCase() }), (close) => {
+    const form = el("form", { class: "editform" },
+      child ? field(t("Child"), child) : null,
+      list, add,
+      finish ? field(t("Finished"), finish) : null,
+      el("p", { class: "muted small" }, t("When it started and on which side, each switch, and when it finished.")),
+      field(note.label, note.input),
+      error,
+      el("div", { class: "row" }, el("button", { class: "btn primary", type: "submit" }, t("Save")), el("button", { class: "btn secondary", type: "button", onclick: close }, t("Cancel"))));
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const times = [...rows.map((r) => r.at), ...(finish ? [finish.value] : [])].map((v) => new Date(v));
+      if (times.some((d) => isNaN(d.getTime()))) { error.textContent = t("That time is in the future."); error.hidden = false; return; }
+      if (times.some((d) => d.getTime() > Date.now() + 60_000)) { error.textContent = t("That time is in the future."); error.hidden = false; return; }
+      // an untouched time keeps its seconds
+      const keep = (orig: Date | undefined, v: string) => (orig && localInput(orig) === v ? orig : new Date(v));
+      const steps = rows.map((r) => ({ id: r.id, side: r.side, at: keep(feed.steps.find((s) => s.id && s.id === r.id)?.at, r.at) }));
+      const fin = finish && feed.finish ? { id: feed.finish.id, side: "", at: keep(feed.finish.at, finish.value) } : undefined;
+      if (await save({ steps, finish: fin, babyId: child?.value ?? e.baby_id, note: note.input.value.trim() })) close();
     });
     return [form];
   });

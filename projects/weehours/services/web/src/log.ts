@@ -14,12 +14,11 @@ import { currentSession, signInView, spinner, supabase } from "./supabase.ts";
 import {
   access, bottleMl, can, children, describe, mayChange, duty, edit, enabledCategories, entries, extraTypes, isExpected, latestShiftNote, nextSide,
   open, photosByEntry, resolve, shiftNote, stopTimed, switchTo, timeline, tint, undo, undoAll,
-  type Child, type Entitlement, type ExtraType, type Household, type Photo, type Units, type Writer,
-} from "./logmodel.ts";
+  type Child, type Entitlement, type ExtraType, type Household, type Photo, type Units, type Writer, reviseNursing, type NursingStep } from "./logmodel.ts";
 import { action, btn, chipBtn, el, iconBtn, localInput, numberInput, sheet, tile, timeText, toast } from "./logui.ts";
 import { categoryIcon, icon, typeIcon } from "./logicons.ts";
 import { addPhotos, clearPhotoCache, deleteFile, photoButton, photoUrls, thumbs } from "./logphotos.ts";
-import { editSheet } from "./logedit.ts";
+import { editSheet, nursingSheet } from "./logedit.ts";
 import { teeth, toothAge, toothChart, toothColor, toothStates } from "./logteeth.ts";
 import { householdView, setupView } from "./loghousehold.ts";
 import { avatarEl } from "./logavatars.ts";
@@ -182,6 +181,27 @@ function openPhoto(p: Photo) {
 
 function editEntry(e: LogEvent) {
   const s = state!;
+  // a nursing feed opens whole: its start, switches and finish, from any of its entries
+  const feed = e.type.startsWith("feed.breast")
+    ? derive(s.events, e.baby_id).sessions.find((x) => x.kind === "breast" && (x.startEvent === e.id || x.endEvent === e.id || x.switchEvents?.includes(e.id)))
+    : undefined;
+  if (feed?.startEvent && feed.start !== undefined) {
+    const byId = new Map(s.events.map((x) => [x.id, x]));
+    const step = (id: string): NursingStep | null => { const x = byId.get(id); return x ? { id, side: String(x.fields.side ?? "left"), at: new Date(x.occurred_at) } : null; };
+    const steps = [feed.startEvent, ...(feed.switchEvents ?? [])].map(step).filter((x): x is NursingStep => !!x);
+    const finish = feed.endEvent && feed.end !== undefined ? { id: feed.endEvent, side: "", at: new Date(feed.end) } : undefined;
+    void nursingSheet(e, { steps, finish }, kids(s), s.units, async (r) => {
+      try {
+        const extra = r.note && r.note !== String(e.fields.note ?? "") ? { [e.id]: { note: r.note } } : {};
+        const rows = reviseNursing(s.w, s.h, s.events, r.steps, feed.switchEvents ?? [], r.finish, r.babyId, extra);
+        return rows.length ? await write(rows, t("Feed updated"), false) : true;
+      } catch (err) {
+        toast((err as Error).message);
+        return false;
+      }
+    });
+    return;
+  }
   void editSheet(e, kids(s), s.units, async (r) => {
     try {
       return await write([edit(s.w, s.h, e, r.fields, r.occurredAt, r.babyId)], "Saved");

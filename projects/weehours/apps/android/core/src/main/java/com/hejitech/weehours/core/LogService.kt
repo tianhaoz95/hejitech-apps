@@ -221,10 +221,24 @@ class LogService(
         switches: List<UUID>,
         baby: UUID,
         extra: Map<UUID, Map<String, FieldValue>> = emptyMap(),
+        finish: NursingStep? = null,
         surface: Surface = Surface.PHONE
     ): List<LogEvent> {
         val all = store.events()
         val kept = steps.mapNotNull { it.id }.toSet()
+        // keep the times in order: the start before the finish, every switch between them
+        val fin = finish?.at
+        var steps = steps
+        if (fin != null && steps.isNotEmpty() && !steps[0].at.before(fin)) steps = listOf(steps[0].copy(at = Date(fin.time - 60_000L))) + steps.drop(1)
+        steps.firstOrNull()?.at?.let { start ->
+            steps = steps.mapIndexed { i, s ->
+                if (i == 0) s else {
+                    var at = maxOf(s.at.time, start.time + 1000)
+                    if (fin != null) at = minOf(at, fin.time - 1000)
+                    s.copy(at = Date(at))
+                }
+            }
+        }
         val out = mutableListOf<LogEvent>()
         switches.filter { it !in kept }.forEach { out.add(undo(it, surface)) }
         for (s in steps) {
@@ -237,6 +251,13 @@ class LogService(
             } else {
                 out.add(log(type = "feed.breast.switch", fields = mapOf("side" to FieldValue.Str(s.side)), occurredAt = s.at,
                             provenance = Provenance(surface = surface, input = InputKind.TAP), baby = baby))
+            }
+        }
+        val fid = finish?.id
+        if (finish != null && fid != null) {
+            all.firstOrNull { it.id == fid }?.let { old ->
+                val f = old.fields.toMutableMap().apply { extra[fid]?.let { putAll(it) } }
+                if (f != old.fields || kotlin.math.abs(old.occurredAt.time - finish.at.time) >= 1000) out.add(edit(fid, f, finish.at, surface = surface))
             }
         }
         return out

@@ -105,7 +105,14 @@ class LogCoreTest {
         assertEquals(listOf("right", "left"), session.sides)
         assertEquals(1, session.switchEvents.size)
         assertNotNull(session.end)
-        assertTrue(s.reviseNursing(listOf(NursingStep(session.startEvent, "right", start.occurredAt)), emptyList(), start.babyId).isEmpty())
+        // the start and finish move; a switch typed before the new start stays inside the feed
+        val moved = s.reviseNursing(listOf(NursingStep(session.startEvent, "right", Date(now.time - 3_600_000L)), NursingStep(session.switchEvents[0], "left", Date(now.time - 7_200_000L))),
+                                    session.switchEvents, start.babyId, finish = NursingStep(session.endEvent, "", Date(now.time - 600_000L)))
+        assertEquals(3, moved.size)
+        val after = s.derived().sessions.first { it.kind == Session.Kind.BREAST }
+        assertEquals(50, ((after.duration ?: 0.0) / 60).toInt())
+        assertEquals(listOf("right", "left"), after.sides)
+        assertTrue(s.reviseNursing(listOf(NursingStep(after.startEvent, "right", after.start!!)), emptyList(), start.babyId).isEmpty())
     }
 
     @Test

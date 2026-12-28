@@ -41,6 +41,8 @@ export interface Session {
   end?: number;
   startEvent?: string;
   endEvent?: string;
+  /** A nursing feed's switch entries, in order. */
+  switchEvents?: string[];
   sides: string[];
   consumedFraction?: number;
   consumedMl?: number;
@@ -190,6 +192,7 @@ export function pairSessions(events: LogEvent[]): Session[] {
     } else if (role === "switch") {
       if (i !== undefined) {
         if (e.fields.side) sessions[i].sides.push(String(e.fields.side));
+        (sessions[i].switchEvents ??= []).push(e.id);
       } else {
         sessions.push({ kind: k, baby_id: e.baby_id, start: at, startEvent: e.id, sides: e.fields.side ? [String(e.fields.side)] : [] });
         open.set(k, sessions.length - 1);

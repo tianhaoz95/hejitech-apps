@@ -607,23 +607,25 @@ fun EditEventSheet(
     var noteText by remember(event) {
         mutableStateOf(event.string("note") ?: event.string("transcript") ?: "")
     }
-    // A nursing feed's start and switches, editable from any of its entries.
+    // A nursing feed's start, switches and finish, all editable from any of its entries.
     val nursing = remember(event) {
         if (!event.type.startsWith("feed.breast")) null
         else model.derived(event.babyId).let { d ->
             d.sessions.firstOrNull { it.kind == Session.Kind.BREAST && event.id in it.eventIds }?.let { it to d.all }
         }
     }
-    val hhmm = remember { SimpleDateFormat("HH:mm", Locale.US) }
     val steps = remember(event) {
         mutableStateListOf<StepEdit>().apply {
             nursing?.let { (s, all) ->
                 fun find(id: UUID?) = id?.let { i -> all.firstOrNull { it.id == i } }
                 val start = s.start ?: return@apply
-                add(StepEdit(s.startEvent, find(s.startEvent)?.string("side") ?: s.sides.firstOrNull() ?: "left", hhmm.format(start), start))
-                s.switchEvents.forEach { id -> find(id)?.let { add(StepEdit(id, it.string("side") ?: "left", hhmm.format(it.occurredAt), it.occurredAt)) } }
+                add(StepEdit(s.startEvent, find(s.startEvent)?.string("side") ?: s.sides.firstOrNull() ?: "left", timeFmt.format(start), start))
+                s.switchEvents.forEach { id -> find(id)?.let { add(StepEdit(id, it.string("side") ?: "left", timeFmt.format(it.occurredAt), it.occurredAt)) } }
             }
         }
+    }
+    val finishEdit = remember(event) {
+        nursing?.first?.let { s -> s.end?.let { e -> StepEdit(s.endEvent, "", timeFmt.format(e), e) } }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -676,7 +678,7 @@ fun EditEventSheet(
                 }
             }
 
-            if (steps.isNotEmpty()) NursingStepsEditor(steps, end = nursing?.first?.end)
+            if (steps.isNotEmpty()) NursingStepsEditor(steps, finishEdit, own = event.id, ownTime = timeText, onOwnTime = { timeText = it })
 
             OutlinedTextField(
                 value = noteText,
@@ -730,24 +732,17 @@ fun EditEventSheet(
                             }
                             val session = nursing?.first
                             if (session != null && steps.isNotEmpty() && session.start != null) {
-                                // sides and switches in one go; this entry's own time and note ride along
-                                val start = if (event.id == session.startEvent) parsedTime else session.start!!
-                                val revised = steps.mapIndexed { i, st ->
-                                    val at = when {
-                                        st.id == event.id -> parsedTime
-                                        i == 0 -> start
-                                        // an untouched time keeps its seconds; a typed one never goes before the start
-                                        st.original != null && st.time == hhmm.format(st.original) -> st.original
-                                        else -> (clockOnOrAfter(st.time, start) ?: start).let { if (it.before(start)) Date(start.time + 1000) else it }
-                                    }
-                                    NursingStep(st.id, st.side, at)
+                                // the whole feed in one go: start, switches and finish (the core keeps them in order);
+                                // an untouched time keeps its seconds, this entry's own time is the field above
+                                fun timeOf(st: StepEdit, fallback: Date): Date = when {
+                                    st.id == event.id -> parsedTime
+                                    st.original != null && st.time == timeFmt.format(st.original) -> st.original
+                                    else -> (try { timeFmt.parse(st.time.trim()) } catch (_: Exception) { null }) ?: st.original ?: fallback
                                 }
-                                val inSteps = steps.any { it.id == event.id }
-                                val extra = if (inSteps && noteText.isNotBlank()) mapOf(event.id to mapOf("note" to FieldValue.Str(noteText.trim()) as FieldValue)) else emptyMap()
-                                model.reviseNursing(revised, session.switchEvents, event.babyId, extra)
-                                if (!inSteps && (parsedTime != event.occurredAt || newFields != event.fields)) {
-                                    model.editEvent(original = event, newOccurredAt = parsedTime, newFields = newFields)
-                                }
+                                val revised = steps.map { NursingStep(it.id, it.side, timeOf(it, session.start!!)) }
+                                val finish = finishEdit?.let { NursingStep(it.id, "", timeOf(it, session.end ?: parsedTime)) }
+                                val extra = if (noteText.isNotBlank()) mapOf(event.id to mapOf("note" to FieldValue.Str(noteText.trim()) as FieldValue)) else emptyMap()
+                                model.reviseNursing(revised, session.switchEvents, event.babyId, extra, finish)
                             } else {
                                 model.editEvent(
                                     original = event,
@@ -789,28 +784,29 @@ private fun NursedSides(derived: DerivedLog, finish: LogEvent) {
     )
 }
 
-/** One step of a nursing feed in the editor: the start or a switch, its time as HH:mm. */
+/** One step of a nursing feed in the editor: the start, a switch or the finish, its time as
+ *  "yyyy-MM-dd HH:mm". */
 class StepEdit(val id: UUID?, side: String, time: String, val original: Date? = null) {
     var side by mutableStateOf(side)
     var time by mutableStateOf(time)
 }
 
-/** The first time at `hhmm` (24-hour) on or after `start`: switches happen after the feed began. */
-private fun clockOnOrAfter(hhmm: String, start: Date): Date? {
-    val parts = hhmm.trim().split(":").mapNotNull { it.toIntOrNull() }
-    if (parts.size != 2 || parts[0] !in 0..23 || parts[1] !in 0..59) return null
-    val c = Calendar.getInstance().apply { time = start; set(Calendar.HOUR_OF_DAY, parts[0]); set(Calendar.MINUTE, parts[1]); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
-    if (c.time.before(Date(start.time - 59_000L))) c.add(Calendar.DAY_OF_MONTH, 1)
-    return c.time
-}
-
-/** A nursing feed's sides: the side it started on, then each switch with its time. Switches can be
- *  moved, removed or added; Save writes them all at once. */
+/** A nursing feed: the side and time it started, each switch, and when it finished, all
+ *  changeable. The entry being edited shares its time with the field above. Save writes them all. */
 @Composable
-private fun NursingStepsEditor(steps: SnapshotStateList<StepEdit>, end: Date?) {
-    val hhmm = remember { SimpleDateFormat("HH:mm", Locale.US) }
+private fun NursingStepsEditor(steps: SnapshotStateList<StepEdit>, finish: StepEdit?, own: UUID, ownTime: String, onOwnTime: (String) -> Unit) {
+    val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
+    @Composable
+    fun TimeField(st: StepEdit, label: String) {
+        val mine = st.id == own
+        OutlinedTextField(
+            value = if (mine) ownTime else st.time,
+            onValueChange = { if (mine) onOwnTime(it) else st.time = it },
+            label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth()
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Sides", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("Feed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         steps.forEachIndexed { i, st ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(DayRibbon.sideColor(st.side)))
@@ -823,24 +819,22 @@ private fun NursingStepsEditor(steps: SnapshotStateList<StepEdit>, end: Date?) {
                     Icon(Icons.Default.Delete, contentDescription = "Remove this switch", tint = WeeColors.Crimson)
                 }
             }
-            if (i > 0) OutlinedTextField(
-                value = st.time, onValueChange = { st.time = it },
-                label = { Text("Switched at (HH:mm)") }, singleLine = true, modifier = Modifier.fillMaxWidth()
-            ) else Text("At ${st.time}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TimeField(st, if (i == 0) "Started at (YYYY-MM-DD HH:mm)" else "Switched at (YYYY-MM-DD HH:mm)")
         }
         TextButton(onClick = {
             // halfway through the rest of the feed, like iPhone
             val last = steps.last()
-            val from = last.original ?: steps.first().original ?: Date()
-            val until = end ?: Date()
+            val from = (try { fmt.parse(if (last.id == own) ownTime else last.time) } catch (_: Exception) { null }) ?: last.original ?: Date()
+            val until = finish?.let { f -> (try { fmt.parse(if (f.id == own) ownTime else f.time) } catch (_: Exception) { null }) ?: f.original } ?: Date()
             val mid = Date(from.time + maxOf(0L, until.time - from.time) / 2)
-            steps.add(StepEdit(null, if (last.side == "left") "right" else "left", hhmm.format(mid)))
+            steps.add(StepEdit(null, if (last.side == "left") "right" else "left", fmt.format(mid)))
         }) {
             Icon(Icons.Default.SwapHoriz, contentDescription = null)
             Spacer(Modifier.width(4.dp))
             Text("Add a switch")
         }
-        Text("Which side the feed started on and each switch. Saved with the rest.",
+        if (finish != null) TimeField(finish, "Finished at (YYYY-MM-DD HH:mm)")
+        Text("When it started and on which side, each switch, and when it finished. Saved together.",
              style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

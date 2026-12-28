@@ -160,13 +160,25 @@ public actor LogService {
                        supersedes: id, sessionId: old.sessionId, baby: baby ?? old.babyId)
     }
 
-    /// Rewrites a nursing feed's sides in one go. `steps` are its start then each switch, as edited
-    /// (`id` nil for a switch being added); `switches` are the feed's switch entries before. Steps
-    /// whose side or time changed are edited, switches left out are undone, new ones are logged.
+    /// Rewrites a nursing feed in one go. `steps` are its start then each switch, as edited (`id`
+    /// nil for a switch being added); `switches` are the feed's switch entries before; `finish` is
+    /// its finish entry and time (its side is ignored). Entries whose side or time changed are
+    /// edited, switches left out are undone, new ones are logged. Times are kept in order: the start
+    /// before the finish, every switch between them.
     @discardableResult
-    public func reviseNursing(_ steps: [NursingStep], switches: [UUID], baby: UUID, surface: Surface = .phone) throws -> [LogEvent] {
+    public func reviseNursing(_ steps: [NursingStep], switches: [UUID], finish: NursingStep? = nil, baby: UUID,
+                              surface: Surface = .phone) throws -> [LogEvent] {
         let all = try store.events()
         let kept = Set(steps.compactMap(\.id))
+        var steps = steps
+        if let f = finish?.at, !steps.isEmpty, steps[0].at >= f { steps[0].at = f.addingTimeInterval(-60) }
+        if let start = steps.first?.at {
+            for i in steps.indices.dropFirst() {
+                var at = max(steps[i].at, start.addingTimeInterval(1))
+                if let f = finish?.at { at = min(at, f.addingTimeInterval(-1)) }
+                steps[i].at = at
+            }
+        }
         var out: [LogEvent] = []
         for id in switches where !kept.contains(id) { out.append(try undo(id, surface: surface)) }
         for s in steps {
@@ -180,6 +192,9 @@ public actor LogService {
                 out.append(try log(type: "feed.breast.switch", fields: ["side": .string(s.side)], occurredAt: s.at,
                                    provenance: Provenance(surface: surface, input: .tap), baby: baby))
             }
+        }
+        if let f = finish, let id = f.id, let old = all.first(where: { $0.id == id }), abs(old.occurredAt.timeIntervalSince(f.at)) >= 1 {
+            out.append(try edit(id, fields: old.fields, occurredAt: f.at, surface: surface))
         }
         return out
     }

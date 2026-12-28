@@ -153,6 +153,48 @@ export function edit(w: Writer, h: Household, old: LogEvent, fields: Record<stri
   return entry(w, h, old.type, next, babyId ?? old.baby_id, occurredAt ?? new Date(old.occurred_at), old.id, old.session_id);
 }
 
+/** One step of a nursing feed while it's edited: the start, a switch (no `id` when added) or the finish. */
+export interface NursingStep { id?: string; side: string; at: Date }
+
+const sameFields = (a: Record<string, FieldValue>, b: Record<string, FieldValue>) =>
+  Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
+
+/**
+ * Rewrites a nursing feed in one go (LogService.reviseNursing in the apps). `steps` are its start then
+ * each switch as edited, `switches` its switch entries before, `finish` its finish entry and time.
+ * Entries whose side, time, child or `extra` fields changed are edited, switches left out are undone,
+ * new ones are logged. Times are kept in order: the start before the finish, every switch between.
+ */
+export function reviseNursing(w: Writer, h: Household, all: LogEvent[], steps: NursingStep[], switches: string[],
+                              finish: NursingStep | undefined, babyId: string, extra: Record<string, Record<string, FieldValue>> = {}): LogEvent[] {
+  const byId = new Map(all.map((e) => [e.id, e]));
+  const kept = new Set(steps.map((s) => s.id).filter((x): x is string => !!x));
+  const s = steps.map((x) => ({ ...x }));
+  const fin = finish?.at.getTime();
+  if (fin !== undefined && s.length && s[0].at.getTime() >= fin) s[0].at = new Date(fin - 60_000);
+  const start = s[0]?.at.getTime();
+  if (start !== undefined) for (let i = 1; i < s.length; i++) {
+    let ms = Math.max(s[i].at.getTime(), start + 1000);
+    if (fin !== undefined) ms = Math.min(ms, fin - 1000);
+    s[i].at = new Date(ms);
+  }
+  const out: LogEvent[] = [];
+  for (const id of switches) if (!kept.has(id)) { const e = byId.get(id); if (e) out.push(undo(w, h, e)); }
+  const revise = (old: LogEvent, fields: Record<string, FieldValue>, when: Date) => {
+    if (sameFields(fields, old.fields) && Math.abs(Date.parse(old.occurred_at) - when.getTime()) < 1000 && old.baby_id === babyId) return;
+    out.push(edit(w, h, old, fields, when, babyId));
+  };
+  for (const x of s) {
+    const old = x.id ? byId.get(x.id) : undefined;
+    if (x.id && !old) continue;
+    if (old) revise(old, { ...old.fields, side: x.side, ...(extra[old.id] ?? {}) }, x.at);
+    else out.push(entry(w, h, "feed.breast.switch", { side: x.side }, babyId, x.at));
+  }
+  const old = finish?.id ? byId.get(finish.id) : undefined;
+  if (finish && old) revise(old, { ...old.fields, ...(extra[old.id] ?? {}) }, finish.at);
+  return out;
+}
+
 /**
  * Undo an entry and, if it was logged for several children at once, its siblings (LogService.undoGroup).
  * `d` is the household's log (derive without a child).

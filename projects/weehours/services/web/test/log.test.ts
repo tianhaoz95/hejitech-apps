@@ -3,7 +3,7 @@ import { describe as suite, expect, it } from "vitest";
 import { derive, status, statusLine, type LogEvent } from "@weehours/core";
 import {
   access, babyRow, children, describe, duty, edit, enabledCategories, entries, entry, extraTypes, isExpected, latestShiftNote, newHouseholdSettings,
-  nextSide, open, photoEntry, photosByEntry, resolve, settingsPayload, shiftNote, stopTimed, switchTo, timeline, undo, undoAll, updateHouseholdArgs,
+  nextSide, open, photoEntry, photosByEntry, resolve, reviseNursing, settingsPayload, shiftNote, stopTimed, switchTo, timeline, undo, undoAll, updateHouseholdArgs,
   WEB_PROVENANCE, withRole, type Household, type Writer,
 } from "../src/logmodel.ts";
 
@@ -195,5 +195,25 @@ suite("web log", () => {
     const s = newHouseholdSettings(HH, "Mia's family", ME, "Sam");
     expect(s).toMatchObject({ id: HH, name: "Mia's family", bottle_ml: 120, caregivers: [{ id: ME, name: "Sam" }] });
     expect(s.categories).toEqual(expect.arrayContaining(["bottle", "breast", "diaper", "sleep"]));
+  });
+
+  it("rewrites a nursing feed: sides, switches and every time, kept in order", () => {
+    const start = entry(w, h, "feed.breast.start", { side: "left" }, MIA, at(0));
+    const sw = entry(w, h, "feed.breast.switch", { side: "right" }, MIA, at(10));
+    const fin = entry(w, h, "feed.breast.finish", {}, MIA, at(30));
+    const events = [start, sw, fin];
+    const s0 = derive(events, MIA).sessions[0];
+    expect(s0.switchEvents).toEqual([sw.id]);
+    // started earlier on the right, the switch dropped, one added (typed before the start: kept inside), finished later
+    const rows = reviseNursing(w, h, events, [{ id: start.id, side: "right", at: at(-5) }, { side: "left", at: at(-20) }], [sw.id],
+      { id: fin.id, side: "", at: at(40) }, MIA);
+    expect(rows.map((r) => r.type)).toEqual(["undo", "feed.breast.start", "feed.breast.switch", "feed.breast.finish"]);
+    const s1 = derive([...events, ...rows], MIA).sessions.find((x) => x.kind === "breast")!;
+    expect(s1.sides).toEqual(["right", "left"]);
+    expect(s1.start).toBe(at(-5).getTime());
+    expect(s1.end).toBe(at(40).getTime());
+    expect(s1.switchEvents?.length).toBe(1);
+    // nothing changed: nothing written
+    expect(reviseNursing(w, h, [...events, ...rows], [{ id: s1.startEvent, side: "right", at: at(-5) }], [], undefined, MIA)).toEqual([]);
   });
 });

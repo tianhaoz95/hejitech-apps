@@ -755,11 +755,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Saves a nursing feed's edited sides: its start and switches (LogService.reviseNursing). */
-    fun reviseNursing(steps: List<NursingStep>, switches: List<UUID>, baby: UUID, extra: Map<UUID, Map<String, FieldValue>> = emptyMap()) {
-        val out = service.reviseNursing(steps, switches, baby, extra, Surface.PHONE)
+    fun reviseNursing(steps: List<NursingStep>, switches: List<UUID>, baby: UUID, extra: Map<UUID, Map<String, FieldValue>> = emptyMap(), finish: NursingStep? = null) {
+        val out = service.reviseNursing(steps, switches, baby, extra, finish, Surface.PHONE)
         if (out.isEmpty()) return
         voice.hapticConfirm()
-        showToast("Updated sides")
+        showToast("Updated feed")
         bumpRevision(out.last())
     }
 
