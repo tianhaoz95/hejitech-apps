@@ -10,6 +10,15 @@ public struct DuplicateFlag: Hashable, Sendable {
     public let duplicate: UUID
 }
 
+/// One step of a nursing feed while its sides are edited: the start or a switch, `id` nil for a
+/// switch being added.
+public struct NursingStep: Hashable, Sendable {
+    public var id: UUID?
+    public var side: String
+    public var at: Date
+    public init(id: UUID? = nil, side: String, at: Date) { self.id = id; self.side = side; self.at = at }
+}
+
 public struct Session: Hashable, Sendable {
     public enum Kind: String, Sendable { case bottle, breast, sleep }
     public let kind: Kind

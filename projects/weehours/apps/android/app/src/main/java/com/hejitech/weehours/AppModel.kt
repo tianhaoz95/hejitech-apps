@@ -24,6 +24,7 @@ import com.hejitech.weehours.core.DoctorVisitPack
 import com.hejitech.weehours.core.Entitlement
 import com.hejitech.weehours.core.EntryPhoto
 import com.hejitech.weehours.core.FieldValue
+import com.hejitech.weehours.core.NursingStep
 import com.hejitech.weehours.core.GlassesPairingCode
 import com.hejitech.weehours.core.Household
 import com.hejitech.weehours.core.InputKind
@@ -751,6 +752,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             showToast("Undid ${undone.size} entries")
             bumpRevision()
         }
+    }
+
+    /** Saves a nursing feed's edited sides: its start and switches (LogService.reviseNursing). */
+    fun reviseNursing(steps: List<NursingStep>, switches: List<UUID>, baby: UUID, extra: Map<UUID, Map<String, FieldValue>> = emptyMap()) {
+        val out = service.reviseNursing(steps, switches, baby, extra, Surface.PHONE)
+        if (out.isEmpty()) return
+        voice.hapticConfirm()
+        showToast("Updated sides")
+        bumpRevision(out.last())
     }
 
     fun editEvent(

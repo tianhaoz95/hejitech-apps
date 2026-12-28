@@ -24,6 +24,10 @@ data class DuplicateFlag(
     val duplicate: UUID,
 )
 
+/** One step of a nursing feed while its sides are edited: the start or a switch, `id` null for a
+ *  switch being added. Same as LogCore's NursingStep. */
+data class NursingStep(val id: UUID? = null, val side: String, val at: Date)
+
 data class Session(
     val kind: Kind,
     var babyId: UUID? = null,

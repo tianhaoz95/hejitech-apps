@@ -90,6 +90,25 @@ class LogCoreTest {
         )
 
     @Test
+    fun reviseNursingSides() {
+        val s = service(defaultFeed = "breast")
+        val now = Date()
+        val p = Provenance(surface = Surface.PHONE, input = InputKind.TAP)
+        val start = s.log(type = "feed.breast.start", fields = mapOf("side" to FieldValue.Str("left")), occurredAt = Date(now.time - 1_800_000L), provenance = p)
+        val sw = s.log(type = "feed.breast.switch", fields = mapOf("side" to FieldValue.Str("right")), occurredAt = Date(now.time - 1_200_000L), provenance = p)
+        s.log(type = "feed.breast.finish", occurredAt = now, provenance = p)
+        // started on the right, the switch dropped, a switch to the left added
+        val out = s.reviseNursing(listOf(NursingStep(start.id, "right", start.occurredAt), NursingStep(null, "left", Date(now.time - 1_200_000L))),
+                                  switches = listOf(sw.id), baby = start.babyId)
+        assertEquals(3, out.size)
+        val session = s.derived().sessions.first { it.kind == Session.Kind.BREAST }
+        assertEquals(listOf("right", "left"), session.sides)
+        assertEquals(1, session.switchEvents.size)
+        assertNotNull(session.end)
+        assertTrue(s.reviseNursing(listOf(NursingStep(session.startEvent, "right", start.occurredAt)), emptyList(), start.babyId).isEmpty())
+    }
+
+    @Test
     fun nursingSideDurations() {
         val now = fixedNow()
         fun e(type: String, side: String?, minsAgo: Long) = LogEvent(householdId = H, babyId = B, type = type,

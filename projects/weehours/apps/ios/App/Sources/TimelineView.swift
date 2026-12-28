@@ -498,6 +498,14 @@ struct EditEventView: View {
     @State private var noteText = ""
     @State private var noteForDoctor = false
     @State private var repairEndAt = Date()
+    /// A nursing feed's start and switches, as edited here (any of its entries opens them).
+    @State private var steps: [NursingStep] = []
+
+    /// The nursing feed this entry belongs to, if any.
+    private var nursing: Session? {
+        guard event.type.hasPrefix("feed.breast") else { return nil }
+        return (model.logs[event.babyId] ?? model.log).sessions.first { $0.kind == .breast && $0.eventIds.contains(event.id) }
+    }
 
     private var specFields: [EventRegistry.FieldSpec] {
         EventRegistry.shared.type(event.type)?.fields ?? []
@@ -532,7 +540,9 @@ struct EditEventView: View {
                         Calendar.current.dateComponents([.day], from: $0, to: event.occurredAt).day ?? 0
                     })
                 }
-                if event.fields["side"] != nil {
+                if let s = nursing, !steps.isEmpty {
+                    NursingStepsSection(steps: $steps, at: $at, editing: event.id, end: s.end)
+                } else if event.fields["side"] != nil {
                     Picker("Side", selection: $side) {
                         Text("Left").tag("left")
                         Text("Right").tag("right")
@@ -687,7 +697,17 @@ struct EditEventView: View {
                         if let field = Self.measureField[event.type], let m = Growth.number(measure), m > 0 {
                             f[field] = .number(field == "grams" ? (m * 1000).rounded() : (m * 10).rounded() / 10)
                         }
-                        model.edit(event, fields: f, at: at, baby: baby == event.babyId ? nil : baby)
+                        if let s = nursing, !steps.isEmpty, baby == event.babyId {
+                            // sides and switches in one go; the entry's own time is its step's
+                            var edited = steps
+                            if let i = edited.firstIndex(where: { $0.id == event.id }) { edited[i].at = at }
+                            model.reviseNursing(edited, switches: s.switchEvents, baby: event.babyId)
+                            if event.type == "feed.breast.finish", at != event.occurredAt || f != event.fields {
+                                model.edit(event, fields: f, at: at)
+                            }
+                        } else {
+                            model.edit(event, fields: f, at: at, baby: baby == event.babyId ? nil : baby)
+                        }
                         dismiss()
                     }
                     }
@@ -704,6 +724,12 @@ struct EditEventView: View {
                 kind = event.string("kind") ?? "wet"
                 stoolColor = event.string("stool_color").flatMap(StoolColor.init(rawValue:))
                 side = event.string("side") ?? "left"
+                if let s = nursing, let start = s.start {
+                    let all = (model.logs[event.babyId] ?? model.log).all
+                    func find(_ id: UUID?) -> LogEvent? { id.flatMap { id in all.first { $0.id == id } } }
+                    steps = [NursingStep(id: s.startEvent, side: find(s.startEvent)?.string("side") ?? s.sides.first ?? "left", at: start)]
+                        + s.switchEvents.compactMap { id in find(id).map { NursingStep(id: id, side: $0.string("side") ?? "left", at: $0.occurredAt) } }
+                }
                 if let ml = event.number("amount_ml") { pumpMl = "\(Int(ml))" }
                 pumpStorage = event.string("storage") ?? "fridge"
                 solidsAmount = event.string("amount") ?? "some"
@@ -857,6 +883,68 @@ struct HourSheet: View {
             }
             .navigationTitle("\(HourGrid.hourLabel(cell.hour)) · \(cell.day.formatted(date: .abbreviated, time: .omitted))")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+/// A nursing feed's sides while editing any of its entries: the side it started on, then each
+/// switch with its time. Switches can be moved, removed or added; Save writes them all at once.
+struct NursingStepsSection: View {
+    @Binding var steps: [NursingStep]
+    /// The edited entry's own time (the "When" above), shown on its step.
+    @Binding var at: Date
+    let editing: UUID
+    let end: Date?
+
+    // by index, safe while a removed row is still on its way out
+    private func sideBinding(_ i: Int) -> Binding<String> {
+        Binding(get: { i < steps.count ? steps[i].side : "left" }, set: { if i < steps.count { steps[i].side = $0 } })
+    }
+    private func timeBinding(_ i: Int) -> Binding<Date> {
+        Binding(get: { i < steps.count ? steps[i].at : Date() }, set: { if i < steps.count { steps[i].at = $0 } })
+    }
+
+    var body: some View {
+        Section {
+            ForEach(steps.indices, id: \.self) { i in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Circle().fill(NursingSides.color(steps[i].side)).frame(width: 10, height: 10)
+                        Text(i == 0 ? "Started on" : "Switched to").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        if i > 0 {
+                            Button(role: .destructive) { steps.remove(at: i) } label: { Image(systemName: "minus.circle.fill") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Remove this switch")
+                        }
+                    }
+                    Picker("Side", selection: sideBinding(i)) {
+                        Text("Left").tag("left")
+                        Text("Right").tag("right")
+                        if steps[i].side == "both" { Text("Both").tag("both") }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("nursingSide-\(i)")
+                    if i == 0 {
+                        LabeledContent("At", value: (steps[0].id == editing ? at : steps[0].at).formatted(date: .omitted, time: .shortened))
+                    } else {
+                        DatePicker("At", selection: steps[i].id == editing ? $at : timeBinding(i),
+                                   in: steps[0].at...(end ?? Date()), displayedComponents: [.hourAndMinute])
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            Button {
+                let last = steps.last!
+                let until = end ?? Date()
+                let mid = last.at.addingTimeInterval(max(0, until.timeIntervalSince(last.at)) / 2)
+                steps.append(NursingStep(side: last.side == "left" ? "right" : "left", at: mid))
+            } label: { Label("Add a switch", systemImage: "arrow.left.arrow.right") }
+            .accessibilityIdentifier("nursingAddSwitch")
+        } header: {
+            Text("Sides")
+        } footer: {
+            Text("Which side the feed started on and each switch. Saved together with the rest.")
         }
     }
 }

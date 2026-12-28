@@ -456,6 +456,27 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(again?.status, .needsReview)
     }
 
+    func testReviseNursingSides() async throws {
+        let s = try service(defaultFeed: "breast")
+        let now = Date()
+        let start = try await s.log(type: "feed.breast.start", fields: ["side": .string("left")], occurredAt: now.addingTimeInterval(-1800), provenance: Provenance(surface: .phone, input: .tap))
+        let sw = try await s.log(type: "feed.breast.switch", fields: ["side": .string("right")], occurredAt: now.addingTimeInterval(-1200), provenance: Provenance(surface: .phone, input: .tap))
+        _ = try await s.log(type: "feed.breast.finish", occurredAt: now, provenance: Provenance(surface: .phone, input: .tap))
+        // started on the right, the switch dropped, a switch to the left added 10 minutes in
+        let out = try await s.reviseNursing([NursingStep(id: start.id, side: "right", at: start.occurredAt),
+                                             NursingStep(side: "left", at: now.addingTimeInterval(-1200))],
+                                            switches: [sw.id], baby: start.babyId)
+        XCTAssertEqual(out.count, 3)
+        let log = try await s.derived()
+        let session = try XCTUnwrap(log.sessions.first { $0.kind == .breast })
+        XCTAssertEqual(session.sides, ["right", "left"])
+        XCTAssertEqual(session.switchEvents.count, 1)
+        XCTAssertNotNil(session.end)
+        // nothing changed: nothing written
+        let again = try await s.reviseNursing([NursingStep(id: session.startEvent, side: "right", at: start.occurredAt)], switches: [], baby: start.babyId)
+        XCTAssertTrue(again.isEmpty)
+    }
+
     func testToggleFeedUsesHouseholdDefaultAndNextSide() async throws {
         let s = try service(defaultFeed: "breast")
         let e = try await s.toggleFeed(surface: .ring, input: .gesture)

@@ -212,6 +212,36 @@ class LogService(
         )
     }
 
+    /** Rewrites a nursing feed's sides in one go. `steps` are its start then each switch, as edited
+     *  (`id` null for a switch being added); `switches` are the feed's switch entries before. Steps
+     *  whose side, time or `extra` fields changed are edited, switches left out are undone, new ones
+     *  are logged. Same as LogCore's reviseNursing. */
+    fun reviseNursing(
+        steps: List<NursingStep>,
+        switches: List<UUID>,
+        baby: UUID,
+        extra: Map<UUID, Map<String, FieldValue>> = emptyMap(),
+        surface: Surface = Surface.PHONE
+    ): List<LogEvent> {
+        val all = store.events()
+        val kept = steps.mapNotNull { it.id }.toSet()
+        val out = mutableListOf<LogEvent>()
+        switches.filter { it !in kept }.forEach { out.add(undo(it, surface)) }
+        for (s in steps) {
+            val id = s.id
+            if (id != null) {
+                val old = all.firstOrNull { it.id == id } ?: continue
+                val f = old.fields.toMutableMap().apply { put("side", FieldValue.Str(s.side)); extra[id]?.let { putAll(it) } }
+                if (f == old.fields && kotlin.math.abs(old.occurredAt.time - s.at.time) < 1000) continue
+                out.add(edit(id, f, s.at, surface = surface))
+            } else {
+                out.add(log(type = "feed.breast.switch", fields = mapOf("side" to FieldValue.Str(s.side)), occurredAt = s.at,
+                            provenance = Provenance(surface = surface, input = InputKind.TAP), baby = baby))
+            }
+        }
+        return out
+    }
+
     fun startTimed(
         type: String,
         at: Date = Date(),

@@ -160,6 +160,30 @@ public actor LogService {
                        supersedes: id, sessionId: old.sessionId, baby: baby ?? old.babyId)
     }
 
+    /// Rewrites a nursing feed's sides in one go. `steps` are its start then each switch, as edited
+    /// (`id` nil for a switch being added); `switches` are the feed's switch entries before. Steps
+    /// whose side or time changed are edited, switches left out are undone, new ones are logged.
+    @discardableResult
+    public func reviseNursing(_ steps: [NursingStep], switches: [UUID], baby: UUID, surface: Surface = .phone) throws -> [LogEvent] {
+        let all = try store.events()
+        let kept = Set(steps.compactMap(\.id))
+        var out: [LogEvent] = []
+        for id in switches where !kept.contains(id) { out.append(try undo(id, surface: surface)) }
+        for s in steps {
+            if let id = s.id {
+                guard let old = all.first(where: { $0.id == id }) else { continue }
+                guard old.string("side") != s.side || abs(old.occurredAt.timeIntervalSince(s.at)) >= 1 else { continue }
+                var f = old.fields
+                f["side"] = .string(s.side)
+                out.append(try edit(id, fields: f, occurredAt: s.at, surface: surface))
+            } else {
+                out.append(try log(type: "feed.breast.switch", fields: ["side": .string(s.side)], occurredAt: s.at,
+                                   provenance: Provenance(surface: surface, input: .tap), baby: baby))
+            }
+        }
+        return out
+    }
+
     /// Starts a timed activity (tummy time, play, a walk): an entry marked `ongoing` until `stopTimed`.
     @discardableResult
     public func startTimed(_ type: String, at: Date = Date(), baby: UUID? = nil, fields: [String: FieldValue] = [:],
