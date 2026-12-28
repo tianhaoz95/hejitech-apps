@@ -8,7 +8,7 @@
 // write them, and a Realtime `changed` ping on weehours:<household> makes open phones sync at once
 // (Presence.swift). The rules are in logmodel.ts.
 import { t, dur, statusText, locale, sideText } from "./logi18n.ts";
-import { derive, duration, status, statusLine, type Derived, type Session, type Status, type FieldValue, type LogEvent } from "@weehours/core";
+import { derive, duration, sideStretches, status, statusLine, type Derived, type Session, type Status, type FieldValue, type LogEvent } from "@weehours/core";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { currentSession, signInView, spinner, supabase } from "./supabase.ts";
 import {
@@ -105,6 +105,15 @@ const nameOf = (s: State, id: string | null | undefined) =>
   !id ? null : id === s.me ? t("you") : s.h.caregivers.find((c) => c.id === id)?.name ?? t("someone");
 
 // ------------------------------------------------------------------ writing
+
+/** A nursing feed's left/right make-up as one line: each stretch in order, as long as it lasted. */
+function sidesBar(parts: { side: string; ms: number }[]) {
+  const total = parts.reduce((a, p) => a + p.ms, 0);
+  if (!total) return null;
+  const said = parts.map((p) => `${sideText(p.side)} ${dur(p.ms)}`).join(" → ");
+  return el("span", { class: "sidesbar", role: "img", "aria-label": said, title: said },
+    ...parts.map((p) => { const b = el("span", { class: `side-${p.side}` }); b.style.flexGrow = String(Math.max(p.ms / total, 0.02)); return b; }));
+}
 
 /** Append entries, show them, tell the household's phones. */
 async function write(rows: LogEvent[], said?: string, undoable = true) {
@@ -1007,6 +1016,7 @@ function timelineView(s: State, dAll: Derived): (Node | string)[] {
   };
   // Sessions join their start and finish rows on the rail, and the finish row shows how long it took.
   const byEnd = new Map<string, Session>(), byStart = new Map<string, Session>();
+  const byIdAll = new Map(s.events.map((x) => [x.id, x]));
   for (const x of d.sessions) {
     if (x.endEvent) byEnd.set(x.endEvent, x);
     if (x.startEvent && x.endEvent && x.startEvent !== x.endEvent) byStart.set(x.startEvent, x);
@@ -1043,6 +1053,7 @@ function timelineView(s: State, dAll: Derived): (Node | string)[] {
         el("span", { class: "tl-node" }, el("span", { class: `tl-ic ${tint(e.type)}` }, icon(typeIcon(e.type)))),
         el("span", { class: "tl-main" },
           el("span", { class: "tl-t" }, title, detail ? el("span", { class: "tl-d" }, ` · ${detail}`) : null, took ? el("span", { class: `tl-took ${tint(e.type)}` }, took) : null),
+          ended?.kind === "breast" ? sidesBar(sideStretches(ended, (id) => byIdAll.get(id))) : null,
           el("span", { class: "tl-m" }, avatarEl(s.h.caregivers.find((x) => x.id === e.logged_by), 16), [who, via && t(via)].filter(Boolean).join(" · "),
             dup ? el("span", { class: "flag" }, t(" · duplicate?")) : null, needs ? el("span", { class: "flag" }, t(" · needs details")) : null))),
       thumbs(photos(e), openPhoto)));

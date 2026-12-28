@@ -691,3 +691,24 @@ export function photoCounts(d: Derived): (e: LogEvent) => number {
   }
   return (e) => counts.get(rootOf(e.id)) ?? 0;
 }
+
+/** A nursing feed's stretches in order (R → L → R gives three), each with its side and milliseconds. */
+export function sideStretches(s: Session, byId: (id: string) => LogEvent | undefined, now = Date.now()): { side: string; ms: number }[] {
+  if (s.kind !== "breast" || s.start === undefined) return [];
+  const points: { at: number; side: string }[] = [];
+  const first = (s.startEvent ? byId(s.startEvent)?.fields.side : undefined) ?? s.sides[0];
+  if (first) points.push({ at: s.start, side: String(first) });
+  for (const id of s.switchEvents ?? []) {
+    const e = byId(id);
+    if (e?.fields.side) points.push({ at: Date.parse(e.occurred_at), side: String(e.fields.side) });
+  }
+  points.sort((a, b) => a.at - b.at);
+  const finish = s.end ?? (s.abandoned ? points[points.length - 1]?.at ?? s.start : now);
+  const out: { side: string; ms: number }[] = [];
+  points.forEach((p, i) => {
+    const ms = Math.max(0, (i + 1 < points.length ? points[i + 1].at : finish) - p.at);
+    const last = out[out.length - 1];
+    if (last?.side === p.side) last.ms += ms; else out.push({ side: p.side, ms });
+  });
+  return out;
+}

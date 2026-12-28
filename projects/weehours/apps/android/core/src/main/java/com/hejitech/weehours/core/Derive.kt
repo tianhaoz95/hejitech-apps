@@ -61,6 +61,12 @@ data class Session(
      *  start or a switch to the next switch or the finish (now while it's going). `event` looks up
      *  the session's start and switch entries by id. Same as LogCore's Session.sideDurations. */
     fun sideDurations(now: Date = Date(), event: (UUID) -> LogEvent?): List<Pair<String, Double>> {
+        val out = linkedMapOf<String, Double>()
+        sideStretches(now, event).forEach { (side, secs) -> out[side] = (out[side] ?: 0.0) + secs }
+        return out.toList()
+    }
+    /** A nursing feed's stretches in order (R → L → R gives three), each with its side and seconds. */
+    fun sideStretches(now: Date = Date(), event: (UUID) -> LogEvent?): List<Pair<String, Double>> {
         if (kind != Kind.BREAST) return emptyList()
         val st = start ?: return emptyList()
         val points = mutableListOf<Pair<Date, String>>()
@@ -68,12 +74,13 @@ data class Session(
         switchEvents.forEach { id -> event(id)?.let { e -> e.string("side")?.let { points.add(e.occurredAt to it) } } }
         points.sortBy { it.first }
         val finish = end ?: if (isOpen) now else points.lastOrNull()?.first ?: st
-        val out = linkedMapOf<String, Double>()
+        val out = mutableListOf<Pair<String, Double>>()
         points.forEachIndexed { i, (at, side) ->
             val to = if (i + 1 < points.size) points[i + 1].first else finish
-            out[side] = (out[side] ?: 0.0) + maxOf(0.0, (to.time - at.time) / 1000.0)
+            val secs = maxOf(0.0, (to.time - at.time) / 1000.0)
+            if (out.lastOrNull()?.first == side) out[out.size - 1] = side to out.last().second + secs else out.add(side to secs)
         }
-        return out.toList()
+        return out
     }
     val eventIds: List<UUID>
         get() {

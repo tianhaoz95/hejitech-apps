@@ -6,6 +6,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -782,6 +785,7 @@ private fun NursedSides(derived: DerivedLog, finish: LogEvent) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    NursingCompositionBar(s.sideStretches { id -> derived.all.firstOrNull { it.id == id } })
 }
 
 /** One step of a nursing feed in the editor: the start, a switch or the finish, its time as
@@ -836,5 +840,22 @@ private fun NursingStepsEditor(steps: SnapshotStateList<StepEdit>, finish: StepE
         if (finish != null) TimeField(finish, "Finished at (YYYY-MM-DD HH:mm)")
         Text("When it started and on which side, each switch, and when it finished. Saved together.",
              style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A nursing feed's left/right make-up as one line: each stretch in order, as long as it lasted,
+ *  in the sides' colours (left feed orange, right rose). */
+@Composable
+private fun NursingCompositionBar(stretches: List<Pair<String, Double>>) {
+    val total = stretches.sumOf { it.second }
+    if (total <= 0 || stretches.isEmpty()) return
+    Row(
+        Modifier.padding(vertical = 3.dp).widthIn(max = 220.dp).fillMaxWidth().height(6.dp)
+            .semantics { contentDescription = stretches.joinToString(", then ") { "${it.first} ${StatusSnapshot.duration(it.second)}" } },
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        stretches.forEach { (side, secs) ->
+            Box(Modifier.weight(maxOf(0.02f, (secs / total).toFloat())).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(DayRibbon.sideColor(side)))
+        }
     }
 }

@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.23"
+    static let currentVersion = "1.2.24"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.24",
+            date: "December 2026",
+            tagline: "Left and right at a glance",
+            features: [
+                WhatsNewItem(
+                    icon: "chart.bar.xaxis",
+                    tint: Theme.accent,
+                    title: "See each feed's left and right",
+                    description: "Every nursing feed on the Timeline has a line under it in the sides' colors, left orange and right rose, each stretch in order and as long as it lasted. On iPhone, Android and the web.",
+                    kind: .feature
+                ),
+            ],
+            improvementsAndFixes: []
+        ),
         ReleaseHistoryItem(
             version: "1.2.23",
             date: "December 2026",

@@ -367,6 +367,7 @@ struct SessionRow: View {
                 }
             }
             .font(.subheadline).foregroundStyle(.secondary)
+            if session.kind == .breast { NursingCompositionBar(stretches: session.sideStretches { id in events.first { $0.id == id } }) }
             if !photos.isEmpty { PhotoStrip(photos: photos, onOpen: onPhoto) }
         }
         .contentShape(Rectangle())
@@ -960,6 +961,33 @@ struct NursingStepsSection: View {
             Text("Feed")
         } footer: {
             Text("When it started and on which side, each switch, and when it finished. Saved together.")
+        }
+    }
+}
+
+/// A nursing feed's left/right make-up as one line: each stretch in order, as long as it lasted,
+/// in the sides' colours (left feed orange, right rose).
+struct NursingCompositionBar: View {
+    let stretches: [(side: String, seconds: TimeInterval)]
+
+    var body: some View {
+        let total = stretches.reduce(0) { $0 + $1.seconds }
+        if total > 0, !stretches.isEmpty {
+            GeometryReader { geo in
+                let gaps = CGFloat(stretches.count - 1) * 2
+                HStack(spacing: 2) {
+                    ForEach(Array(stretches.enumerated()), id: \.offset) { _, p in
+                        Capsule().fill(NursingSides.color(p.side))
+                            .frame(width: max(4, (geo.size.width - gaps) * p.seconds / total))
+                    }
+                }
+            }
+            .frame(height: 6)
+            .frame(maxWidth: 220, alignment: .leading)
+            .padding(.top, 2)
+            .accessibilityElement()
+            .accessibilityLabel(stretches.map { "\($0.side) \(StatusSnapshot.duration($0.seconds))" }.joined(separator: ", then "))
+            .accessibilityIdentifier("nursingComposition")
         }
     }
 }

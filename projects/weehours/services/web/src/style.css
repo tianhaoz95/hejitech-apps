@@ -612,3 +612,9 @@ button.rh-m:hover, button.rh-m:focus-visible { filter: brightness(1.15); outline
 .avpick { border: 2px solid transparent; border-radius: 50%; padding: 2px; background: none; cursor: pointer; }
 .avpick[aria-pressed="true"] { border-color: var(--accent); }
 .locked { margin-top: 8px; }
+
+/* a nursing feed's left/right make-up under its finish: left feed orange, right rose */
+.sidesbar { display: flex; gap: 2px; height: 6px; max-width: 220px; margin: 3px 0 2px; }
+.sidesbar > span { flex-basis: 4px; border-radius: 3px; background: color-mix(in srgb, var(--feed) 50%, transparent); }
+.sidesbar > .side-left { background: var(--feed); }
+.sidesbar > .side-right { background: #e66690; }

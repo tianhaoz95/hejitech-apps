@@ -127,6 +127,9 @@ class LogCoreTest {
         val d = DerivedLog(events = events).sessions.first().sideDurations(now) { byId[it] }
         assertEquals(listOf("left", "right"), d.map { it.first })
         assertEquals(listOf(15, 15), d.map { (it.second / 60).toInt() })
+        val st = DerivedLog(events = events).sessions.first().sideStretches(now) { byId[it] }
+        assertEquals(listOf("left", "right", "left"), st.map { it.first })
+        assertEquals(listOf(10, 15, 5), st.map { (it.second / 60).toInt() })
         val open = DerivedLog(events = events.take(2)).sessions.first().sideDurations(now) { byId[it] }
         assertEquals(listOf(10, 30), open.map { (it.second / 60).toInt() })
     }

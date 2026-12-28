@@ -1,6 +1,6 @@
 // The web log's rules (src/logmodel.ts): rows like the apps write them, what's open, undo and the timeline.
 import { describe as suite, expect, it } from "vitest";
-import { derive, status, statusLine, type LogEvent } from "@weehours/core";
+import { derive, sideStretches, status, statusLine, type LogEvent } from "@weehours/core";
 import {
   access, babyRow, children, describe, duty, edit, enabledCategories, entries, entry, extraTypes, isExpected, latestShiftNote, newHouseholdSettings,
   nextSide, open, photoEntry, photosByEntry, resolve, reviseNursing, settingsPayload, shiftNote, stopTimed, switchTo, timeline, undo, undoAll, updateHouseholdArgs,
@@ -213,6 +213,9 @@ suite("web log", () => {
     expect(s1.start).toBe(at(-5).getTime());
     expect(s1.end).toBe(at(40).getTime());
     expect(s1.switchEvents?.length).toBe(1);
+    // the composition bar's stretches, in order
+    const byId = new Map([...events, ...rows].map((x) => [x.id, x]));
+    expect(sideStretches(s1, (id) => byId.get(id)).map((p) => [p.side, Math.round(p.ms / 60_000)])).toEqual([["right", 0], ["left", 45]]);
     // nothing changed: nothing written
     expect(reviseNursing(w, h, [...events, ...rows], [{ id: s1.startEvent, side: "right", at: at(-5) }], [], undefined, MIA)).toEqual([]);
   });

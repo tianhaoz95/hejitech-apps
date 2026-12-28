@@ -838,6 +838,10 @@ final class RoadmapFeaturesTests: XCTestCase {
         let d = s.sideDurations(now: now) { byId[$0] }
         XCTAssertEqual(d.map(\.side), ["left", "right"])
         XCTAssertEqual(d.map { Int($0.seconds / 60) }, [15, 15])
+        // in order, for the composition bar: left 10, right 15, left 5
+        let st = s.sideStretches(now: now) { byId[$0] }
+        XCTAssertEqual(st.map(\.side), ["left", "right", "left"])
+        XCTAssertEqual(st.map { Int($0.seconds / 60) }, [10, 15, 5])
         // still going: the last side runs to now
         let open = DerivedLog(events: Array(events.prefix(2))).sessions[0].sideDurations(now: now) { byId[$0] }
         XCTAssertEqual(open.map { Int($0.seconds / 60) }, [10, 30])

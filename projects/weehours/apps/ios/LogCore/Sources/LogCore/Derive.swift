@@ -47,6 +47,14 @@ public struct Session: Hashable, Sendable {
     /// switch to the next switch or the finish (now while it's going). `event` looks up the
     /// session's start and switch entries by id.
     public func sideDurations(now: Date = Date(), event: (UUID) -> LogEvent?) -> [(side: String, seconds: TimeInterval)] {
+        var out: [(side: String, seconds: TimeInterval)] = []
+        for p in sideStretches(now: now, event: event) {
+            if let j = out.firstIndex(where: { $0.side == p.side }) { out[j].seconds += p.seconds } else { out.append(p) }
+        }
+        return out
+    }
+    /// A nursing feed's stretches in order (R → L → R gives three), each with its side and length.
+    public func sideStretches(now: Date = Date(), event: (UUID) -> LogEvent?) -> [(side: String, seconds: TimeInterval)] {
         guard kind == .breast, let start else { return [] }
         var points: [(at: Date, side: String)] = []
         if let side = startEvent.flatMap(event)?.string("side") ?? sides.first { points.append((start, side)) }
@@ -57,7 +65,7 @@ public struct Session: Hashable, Sendable {
         for (i, p) in points.enumerated() {
             let to = i + 1 < points.count ? points[i + 1].at : finish
             let secs = max(0, to.timeIntervalSince(p.at))
-            if let j = out.firstIndex(where: { $0.side == p.side }) { out[j].seconds += secs } else { out.append((p.side, secs)) }
+            if let l = out.indices.last, out[l].side == p.side { out[l].seconds += secs } else { out.append((p.side, secs)) }
         }
         return out
     }
