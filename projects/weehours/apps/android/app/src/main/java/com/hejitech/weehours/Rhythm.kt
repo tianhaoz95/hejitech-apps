@@ -50,6 +50,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -200,7 +209,11 @@ private fun RibbonBar(
     grid: Boolean = false,
     background: Color = MaterialTheme.colorScheme.surfaceVariant,
     onSelect: ((UUID) -> Unit)? = null,
+    /** Two-finger zoom: times magnified, and the part of the day (0 to 1) at the left edge. */
+    zoom: Float = 1f,
+    lo: Double = 0.0,
 ) {
+    val zoomed = zoom > 1.01f
     val accent = MaterialTheme.colorScheme.primary
     val ringColor = MaterialTheme.colorScheme.surface
     val line = MaterialTheme.colorScheme.onSurface
@@ -211,10 +224,10 @@ private fun RibbonBar(
             .clip(RoundedCornerShape(6.dp))
             .background(background)
             .then(
-                if (onSelect == null) Modifier else Modifier.pointerInput(marks) {
+                if (onSelect == null) Modifier else Modifier.pointerInput(marks, zoom, lo) {
                     detectTapGestures { p ->
-                        val w = size.width.toFloat()
-                        val x = p.x / w
+                        val w = size.width.toFloat() * zoom
+                        val x = lo + p.x / w
                         val point = marks.filter { it.kind != DayRibbon.Kind.SLEEP && it.kind != DayRibbon.Kind.NURSING }.minByOrNull { abs(it.from - x) }
                         val bar = marks.firstOrNull { (it.kind == DayRibbon.Kind.SLEEP || it.kind == DayRibbon.Kind.NURSING) && x >= it.from && x <= it.to }
                         val hit = if (point != null && abs(point.from - x) * w < 14.dp.toPx()) point else bar
@@ -224,18 +237,20 @@ private fun RibbonBar(
             )
     ) {
         val w = maxWidth
-        fun at(f: Double): Dp = w * f.toFloat()
+        val k = w * zoom
+        fun at(f: Double): Dp = k * (f - lo).toFloat()
+        fun len(d: Double): Dp = k * d.toFloat()
         night.forEach { (a, b) ->
-            Box(Modifier.offset(x = at(a)).width(at(b - a)).fillMaxHeight().background(WeeColors.SleepBlue.copy(alpha = 0.08f)))
+            Box(Modifier.offset(x = at(a)).width(len(b - a)).fillMaxHeight().background(WeeColors.SleepBlue.copy(alpha = 0.08f)))
         }
         if (grid) for (hr in listOf(3, 6, 9, 12, 15, 18, 21)) {
             Box(Modifier.offset(x = at(hr / 24.0)).width(1.dp).fillMaxHeight().background(line.copy(alpha = if (hr % 6 == 0) 0.1f else 0.05f)))
         }
         val mid = height / 2
         val dot = 16.dp
-        fun dotX(f: Double): Dp = minOf(w - dot, maxOf(0.dp, at(f) - dot / 2))
+        fun dotX(f: Double): Dp = if (zoomed) at(f) - dot / 2 else minOf(w - dot, maxOf(0.dp, at(f) - dot / 2))
         for (m in marks) if (m.kind == DayRibbon.Kind.SLEEP) {
-            val bw = maxOf(3.dp, at(m.to - m.from))
+            val bw = maxOf(3.dp, len(m.to - m.from))
             Box(
                 Modifier.offset(x = at(m.from), y = mid - 7.dp).width(bw).height(14.dp)
                     .clip(RoundedCornerShape(3.dp)).background(WeeColors.SleepBlue.copy(alpha = 0.85f)),
@@ -246,7 +261,7 @@ private fun RibbonBar(
         }
         // Nursing: a strip from its heart to where it finished, just under the feed row, by side.
         for (m in marks) if (m.kind == DayRibbon.Kind.NURSING) for (p in m.parts) {
-            val pw = maxOf(2.dp, at(p.to - p.from))
+            val pw = maxOf(2.dp, len(p.to - p.from))
             if (p.side == "both") {
                 Column(Modifier.offset(x = at(p.from), y = mid + 2.dp).width(pw).height(6.dp).clip(RoundedCornerShape(2.dp))) {
                     Box(Modifier.fillMaxWidth().weight(1f).background(DayRibbon.LeftColor))
@@ -288,6 +303,17 @@ fun RhythmCompareCard(model: AppModel) {
     val household = model.household
     val go = { by: Int -> back = (back + by).coerceIn(0, maxBack) }
     val threshold = with(LocalDensity.current) { 56.dp.toPx() }
+    // Two-finger zoom on the ribbons, both days together so they stay lined up; zoomed in, one
+    // finger slides along the day.
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var lo by remember { mutableDoubleStateOf(0.0) }
+    val clampLo = { x: Double -> x.coerceIn(0.0, maxOf(0.0, 1.0 - 1.0 / zoom)) }
+    val zoomBy = { f: Float ->
+        val mid = lo + 0.5 / zoom
+        zoom = (zoom * f).coerceIn(1f, 24f)
+        lo = clampLo(mid - 0.5 / zoom)
+    }
+    val labelWidth = with(LocalDensity.current) { 44.dp.toPx() }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -298,7 +324,7 @@ fun RhythmCompareCard(model: AppModel) {
                 var dx = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { dx = 0f },
-                    onDragEnd = { if (dx > threshold) go(1) else if (dx < -threshold) go(-1) },
+                    onDragEnd = { if (zoom <= 1.01f) { if (dx > threshold) go(1) else if (dx < -threshold) go(-1) } },
                     onHorizontalDrag = { change, amount -> dx += amount; change.consume() },
                 )
             }
@@ -306,6 +332,8 @@ fun RhythmCompareCard(model: AppModel) {
                 customActions = listOf(
                     CustomAccessibilityAction("Previous day") { go(1); true },
                     CustomAccessibilityAction("Next day") { go(-1); true },
+                    CustomAccessibilityAction("Zoom in") { zoomBy(2f); true },
+                    CustomAccessibilityAction("Zoom out") { zoomBy(0.5f); true },
                 )
             }
     ) {
@@ -340,13 +368,50 @@ fun RhythmCompareCard(model: AppModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                     Legend()
                 }
-                listOf(labels.first to DayRibbon.marks(log, today, cutoff), labels.second to DayRibbon.marks(log, yesterday, yCut)).forEach { (lbl, marks) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(lbl, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
-                        RibbonBar(marks, nowFrac, 30.dp)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("rhythmRibbons").pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var panning = false
+                            var travel = Offset.Zero
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.filter { it.pressed }
+                                val plotW = (size.width - labelWidth).coerceAtLeast(1f)
+                                if (pressed.size >= 2) {
+                                    // keep the moment between the fingers where it is
+                                    val z = event.calculateZoom()
+                                    if (z != 1f) {
+                                        val ax = ((event.calculateCentroid(useCurrent = true).x - labelWidth) / plotW).coerceIn(0f, 1f)
+                                        val at = lo + ax / zoom
+                                        zoom = (zoom * z).coerceIn(1f, 24f)
+                                        lo = clampLo(at - ax / zoom)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                } else if (pressed.size == 1 && zoom > 1.01f) {
+                                    val ch = pressed[0]
+                                    val d = ch.positionChange()
+                                    travel += d
+                                    if (!panning && abs(travel.x) > viewConfiguration.touchSlop && abs(travel.x) > abs(travel.y)) panning = true
+                                    if (panning) {
+                                        lo = clampLo(lo - d.x / (plotW * zoom))
+                                        ch.consume()
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                            if (zoom < 1.05f) { zoom = 1f; lo = 0.0 }
+                        }
+                    },
+                ) {
+                    listOf(labels.first to DayRibbon.marks(log, today, cutoff), labels.second to DayRibbon.marks(log, yesterday, yCut)).forEach { (lbl, marks) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
+                            RibbonBar(marks, nowFrac, 30.dp, zoom = zoom, lo = lo)
+                        }
                     }
+                    ZoomHourLabels(start = 44.dp, zoom = zoom, lo = lo)
                 }
-                HourLabels(start = 44.dp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Stat("Sleep ${minutesText(t.sleepMin)}", delta(t.sleepMin - y.sleepMin) { minutesText(abs(it)) }, WeeColors.SleepBlue)
                     Stat("${t.feeds} feed${if (t.feeds == 1) "" else "s"}", delta(t.feeds - y.feeds) { "$it" }, WeeColors.FeedOrange)
@@ -360,6 +425,7 @@ fun RhythmCompareCard(model: AppModel) {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
+                    if (zoom > 1.01f) TextButton(onClick = { zoom = 1f; lo = 0.0 }) { Text("Reset zoom") }
                     if (!live) TextButton(onClick = { back = 0 }) { Text("Today") }
                 }
             }
@@ -495,6 +561,35 @@ object DaysTimeline {
     fun End(text: String) {
         Box(Modifier.fillMaxWidth().clip(bottom).background(MaterialTheme.colorScheme.surface).padding(14.dp), contentAlignment = Alignment.Center) {
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** 0…24 hours as "12a", "6p" or "9:30". */
+internal fun clockLabel(hours: Double): String {
+    val total = Math.round(hours * 60).toInt() % 1440
+    val h = total / 60
+    val m = total % 60
+    val h12 = if (h % 12 == 0) 12 else h % 12
+    return if (m == 0) "$h12${if (h < 12) "a" else "p"}" else "$h12:${m.toString().padStart(2, '0')}"
+}
+
+/** Times under the zoomable ribbons: every 6 hours at 1×, down to every 10 minutes zoomed all the way in. */
+@Composable
+private fun ZoomHourLabels(start: Dp, zoom: Float, lo: Double) {
+    val span = 24.0 / zoom
+    val from = lo * 24
+    val step = listOf(6.0, 3.0, 2.0, 1.0, 0.5, 0.25, 1.0 / 6).firstOrNull { span / it >= 3 } ?: (1.0 / 6)
+    val ticks = generateSequence(Math.ceil(from / step - 1e-9) * step) { it + step }.takeWhile { it <= from + span + 1e-6 }.toList()
+    Row(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.width(start))
+        BoxWithConstraints(Modifier.weight(1f).height(16.dp)) {
+            val w = maxWidth
+            ticks.forEach { h ->
+                val x = w * ((h - from) / span).toFloat()
+                Text(clockLabel(h), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    modifier = Modifier.offset(x = (x - 14.dp).coerceIn(0.dp, w - 28.dp)))
+            }
         }
     }
 }

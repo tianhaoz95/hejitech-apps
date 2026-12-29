@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.24"
+    static let currentVersion = "1.2.25"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.25",
+            date: "December 2026",
+            tagline: "Zoom into the day",
+            features: [
+                WhatsNewItem(
+                    icon: "plus.magnifyingglass",
+                    tint: Theme.accent,
+                    title: "Pinch to zoom Today vs yesterday",
+                    description: "Spread two fingers on the day ribbons to zoom in, down to minutes; slide one finger to move along the day. Both days zoom together so they stay lined up, the times underneath follow, and Reset zoom goes back to the whole day. On iPhone and Android.",
+                    kind: .feature
+                ),
+            ],
+            improvementsAndFixes: []
+        ),
         ReleaseHistoryItem(
             version: "1.2.24",
             date: "December 2026",

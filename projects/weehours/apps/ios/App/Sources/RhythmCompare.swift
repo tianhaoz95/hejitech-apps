@@ -19,6 +19,15 @@ struct RhythmCompare: View {
     /// Days back from today the card is swiped (0: today vs yesterday, up to now).
     @State private var back = 0
     static let maxBack = 60
+    /// Two-finger zoom on the ribbons: how many times the day is magnified, and the part of the day
+    /// (0 to 1) at the left edge. Both days zoom together so they stay lined up.
+    @State private var zoom: Double = 1
+    @State private var lo: Double = 0
+    @State private var pinchFrom: (zoom: Double, lo: Double)?
+    @State private var panFrom: Double?
+    @State private var plotWidth: CGFloat = 1
+    static let maxZoom: Double = 24
+    private var zoomed: Bool { zoom > 1.01 }
     private let tick = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     struct Mark { let kind: Kind; let from: Double; let to: Double; let event: UUID?; var symbol: String? = nil; var parts: [SidePart] = [] }
@@ -44,17 +53,39 @@ struct RhythmCompare: View {
                     legend(Theme.sleep, "Sleep"); legend(Theme.feed, "Feed"); legend(Theme.diaper, "Diaper")
                 }
             }
-            ribbon(live ? "Today" : back == 1 ? "Yest" : today.formatted(.dateTime.weekday(.abbreviated)), start: today,
-                   extra: cluster.map { [Mark(kind: .cluster, from: frac($0.0, in: today), to: frac($0.1, in: today), event: nil)] } ?? [],
-                   nowMark: live ? frac(now, in: today) : 1)
-            ribbon(back == 0 ? "Yest" : yesterday.formatted(.dateTime.weekday(.abbreviated)), start: yesterday, extra: [], nowMark: live ? frac(cutoff, in: yesterday) : 1)
-            HStack(spacing: 0) {
-                Spacer().frame(width: 42)
-                ForEach(Array(["12a", "6a", "12p", "6p", "12a"].enumerated()), id: \.offset) { i, h in
-                    Text(h).font(.system(size: 9)).foregroundStyle(.tertiary)
-                    if i < 4 { Spacer(minLength: 0) }
-                }
+            VStack(alignment: .leading, spacing: 8) {
+                ribbon(live ? "Today" : back == 1 ? "Yest" : today.formatted(.dateTime.weekday(.abbreviated)), start: today,
+                       extra: cluster.map { [Mark(kind: .cluster, from: frac($0.0, in: today), to: frac($0.1, in: today), event: nil)] } ?? [],
+                       nowMark: live ? frac(now, in: today) : 1)
+                ribbon(back == 0 ? "Yest" : yesterday.formatted(.dateTime.weekday(.abbreviated)), start: yesterday, extra: [], nowMark: live ? frac(cutoff, in: yesterday) : 1)
+                axis
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width - 42 } action: { plotWidth = max(1, $0) }
+            .contentShape(Rectangle())
+            .gesture(MagnifyGesture()
+                .onChanged { v in
+                    let from = pinchFrom ?? (zoom, lo)
+                    if pinchFrom == nil { pinchFrom = from }
+                    // keep the moment under the fingers where it is
+                    let ax = min(1, max(0, (v.startAnchor.x * (plotWidth + 42) - 42) / plotWidth))
+                    let at = from.lo + ax / from.zoom
+                    let z = min(Self.maxZoom, max(1, from.zoom * v.magnification))
+                    zoom = z
+                    lo = clampLo(at - ax / z)
+                }
+                .onEnded { _ in
+                    pinchFrom = nil
+                    if zoom < 1.05 { withAnimation(.snappy) { zoom = 1; lo = 0 } }
+                })
+            // zoomed in, one finger slides along the day
+            .simultaneousGesture(DragGesture(minimumDistance: 8)
+                .onChanged { v in
+                    guard zoomed, pinchFrom == nil, abs(v.translation.width) > abs(v.translation.height) else { return }
+                    let from = panFrom ?? lo
+                    if panFrom == nil { panFrom = from }
+                    lo = clampLo(from - v.translation.width / (plotWidth * zoom))
+                }
+                .onEnded { _ in panFrom = nil })
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     chip("moon.zzz.fill", Theme.sleep, "Sleep \(StatusSnapshot.duration(t.sleep))", delta(t.sleep - y.sleep, minutes: true))
@@ -75,6 +106,11 @@ struct RhythmCompare: View {
                         sideKey(NursingSides.left, "Left"); sideKey(NursingSides.right, "Right")
                     }
                 }
+                if zoomed {
+                    Button("Reset zoom") { withAnimation(.snappy) { zoom = 1; lo = 0 } }
+                        .font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent).buttonStyle(.borderless)
+                        .accessibilityIdentifier("rhythmResetZoom")
+                }
                 if !live {
                     Button("Today") { go(-back) }
                         .font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent).buttonStyle(.borderless)
@@ -85,15 +121,60 @@ struct RhythmCompare: View {
         .contentShape(Rectangle())
         // Right for an earlier day, left to come back. Mostly sideways, so the list still scrolls.
         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { v in
+            guard !zoomed else { return }
             let dx = v.translation.width, dy = v.translation.height
             guard abs(dx) > 50, abs(dx) > abs(dy) * 1.5 else { return }
             go(dx > 0 ? 1 : -1)
         })
         .accessibilityAction(named: "Previous day") { go(1) }
         .accessibilityAction(named: "Next day") { go(-1) }
+        .accessibilityAction(named: "Zoom in") { zoomBy(2) }
+        .accessibilityAction(named: "Zoom out") { zoomBy(0.5) }
         .onReceive(tick) { now = $0 }
         .sensoryFeedback(.selection, trigger: back)
         .accessibilityIdentifier("rhythmCompare")
+    }
+
+    private func clampLo(_ x: Double) -> Double { min(max(0, 1 - 1 / zoom), max(0, x)) }
+
+    /// Zoom around the middle of what's showing (VoiceOver's Zoom in / out).
+    private func zoomBy(_ f: Double) {
+        let mid = lo + 0.5 / zoom
+        withAnimation(.snappy) {
+            zoom = min(Self.maxZoom, max(1, zoom * f))
+            lo = clampLo(mid - 0.5 / zoom)
+        }
+    }
+
+    /// Times under the ribbons for the part of the day showing: every 6 hours at 1×, down to every
+    /// 10 minutes zoomed all the way in.
+    private var axis: some View {
+        let span = 24 / zoom, from = lo * 24
+        let step = [6.0, 3, 2, 1, 0.5, 0.25, 1.0 / 6].first { span / $0 >= 3 } ?? 1.0 / 6
+        let first = (from / step).rounded(.up) * step
+        let ticks = stride(from: first, through: from + span + 0.0001, by: step).map { $0 }
+        return HStack(spacing: 0) {
+            Spacer().frame(width: 42)
+            GeometryReader { geo in
+                let w = geo.size.width
+                ForEach(ticks, id: \.self) { h in
+                    let x = (h - from) / span * w
+                    Text(Self.clock(h)).font(.system(size: 9)).foregroundStyle(.tertiary).monospacedDigit()
+                        .fixedSize()
+                        .frame(width: 40, alignment: x < 12 ? .leading : x > w - 12 ? .trailing : .center)
+                        .offset(x: min(max(x - 20, x < 12 ? 0 : -20), w - 40))
+                }
+            }
+            .frame(height: 12)
+        }
+    }
+
+    /// 0…24 hours as "12a", "6p" or "9:30".
+    static func clock(_ hours: Double) -> String {
+        let total = Int((hours * 60).rounded()) % 1440
+        let h = total / 60, m = total % 60
+        let h12 = h % 12 == 0 ? 12 : h % 12
+        return m == 0 ? "\(h12)\(h < 12 ? "a" : "p")" : "\(h12):\(String(format: "%02d", m))"
     }
 
     private func go(_ by: Int) {
@@ -186,35 +267,41 @@ struct RhythmCompare: View {
             Text(label).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(width: 34, alignment: .leading)
             GeometryReader { geo in
                 let w = geo.size.width
+                let k = w * zoom
+                let px: (Double) -> CGFloat = { ($0 - lo) * k }
+                let iconX: (Double) -> CGFloat = { zoom > 1.01 ? px($0) - RibbonIcon.size / 2 : RibbonIcon.x($0, in: w) }
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 5).fill(Color(.tertiarySystemFill))
                     ForEach(Array(items.enumerated()), id: \.offset) { _, m in
                         switch m.kind {
                         case .cluster:
                             RoundedRectangle(cornerRadius: 5).fill(Color.red.opacity(0.18))
-                                .frame(width: max(6, (m.to - m.from) * w)).offset(x: m.from * w)
+                                .frame(width: max(6, (m.to - m.from) * k)).offset(x: px(m.from))
                         case .sleep:
-                            SleepBar(width: max(3, (m.to - m.from) * w), symbol: m.symbol).offset(x: m.from * w)
+                            SleepBar(width: max(3, (m.to - m.from) * k), symbol: m.symbol).offset(x: px(m.from))
                         case .nursing:
                             ForEach(Array(m.parts.enumerated()), id: \.offset) { _, p in
-                                NursingStrip(part: p, width: w).offset(x: p.from * w, y: 5)
+                                NursingStrip(part: p, width: k).offset(x: px(p.from), y: 5)
                             }
                         case .feed:
-                            RibbonIcon(symbol: m.symbol, color: Theme.feed).offset(x: RibbonIcon.x(m.from, in: w), y: -7)
+                            RibbonIcon(symbol: m.symbol, color: Theme.feed).offset(x: iconX(m.from), y: -7)
                         case .diaper:
-                            RibbonIcon(symbol: m.symbol, color: Theme.diaper).offset(x: RibbonIcon.x(m.from, in: w), y: 7)
+                            RibbonIcon(symbol: m.symbol, color: Theme.diaper).offset(x: iconX(m.from), y: 7)
                         }
                     }
                     if nowMark > 0, nowMark < 1 {
-                        Rectangle().fill(Color.primary.opacity(0.35)).frame(width: 1, height: 26).offset(x: nowMark * w)
+                        Rectangle().fill(Color.primary.opacity(0.35)).frame(width: 1, height: 26).offset(x: px(nowMark))
                     }
                 }
+                .frame(width: w, alignment: .leading)
+                // zoomed in, what's past either end is hidden; icons may still stand above and below
+                .mask(Rectangle().padding(.vertical, -24))
                 .contentShape(Rectangle())
                 .onTapGesture { p in
-                    let x = p.x / max(1, w)
+                    let x = lo + p.x / max(1, k)
                     // nearest tick or dot within ~12pt, else a sleep bar under the finger
                     let points = items.filter { $0.kind == .feed || $0.kind == .diaper }
-                    if let hit = points.min(by: { abs($0.from - x) < abs($1.from - x) }), abs(hit.from - x) * w < 12, let id = hit.event {
+                    if let hit = points.min(by: { abs($0.from - x) < abs($1.from - x) }), abs(hit.from - x) * k < 12, let id = hit.event {
                         select(id)
                     } else if let bar = items.first(where: { ($0.kind == .sleep || $0.kind == .nursing) && x >= $0.from && x <= $0.to }), let id = bar.event {
                         select(id)
