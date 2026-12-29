@@ -190,7 +190,7 @@ struct HomeView: View {
         case .partner:
             PartnerPulse(now: now)
         case .shiftDigest:
-            if model.showingShiftDigest, let shift = model.log.shiftSummary(household: model.household, now: now, includeCurrent: true) {
+            if model.showingShiftDigest, let shift = model.shiftSummary(now: now) {
                 ShiftDigestCard(shift: shift, now: now)
             }
         case .milkStash:
@@ -267,6 +267,7 @@ struct StatusCard: View {
 struct DutyButtons: View {
     @EnvironmentObject var model: AppModel
     @State private var showingNote = false
+    @State private var showingSummary = false
 
     var body: some View {
         let onDuty = model.log.duty?.caregiver
@@ -275,9 +276,21 @@ struct DutyButtons: View {
             .accessibilityLabel("Leave a note for the next shift")
             .accessibilityIdentifier("shiftNoteButton")
             .sheet(isPresented: $showingNote) { ShiftNoteSheet().presentationDetents([.medium]) }
-        if model.log.shiftSummary(household: model.household, includeCurrent: true) != nil {
-            Button { withAnimation(.snappy) { model.showingShiftDigest.toggle() } } label: { Image(systemName: "list.clipboard") }
+        // its own sheet: the card on Now can sit anywhere the household arranged it, or off screen
+        if model.shiftSummary() != nil {
+            Button { showingSummary = true } label: { Image(systemName: "list.clipboard") }
                 .accessibilityLabel("Shift summary")
+                .accessibilityIdentifier("shiftSummaryButton")
+                .sheet(isPresented: $showingSummary) {
+                    SwiftUI.TimelineView(.periodic(from: .now, by: 60)) { ctx in
+                        if let shift = model.shiftSummary(now: ctx.date) {
+                            ScrollView {
+                                ShiftDigestCard(shift: shift, now: ctx.date, onClose: { showingSummary = false }).padding()
+                            }
+                        }
+                    }
+                    .presentationDetents([.medium, .large])
+                }
         }
         Button { model.setOnDuty(!mine) } label: {
             Image(systemName: mine ? "person.fill.checkmark" : onDuty == nil ? "person.badge.plus" : "person.2.fill")
@@ -294,6 +307,8 @@ struct ShiftDigestCard: View {
     @EnvironmentObject var model: AppModel
     let shift: ShiftSummary
     let now: Date
+    /// In the summary sheet, the close button closes it; on Now it hides the card.
+    var onClose: (() -> Void)? = nil
 
     var body: some View {
         let name = model.household.caregiverName(shift.caregiver)
@@ -307,7 +322,7 @@ struct ShiftDigestCard: View {
                 Text("\(shift.startedAt.formatted(date: .omitted, time: .shortened))–\(shift.endedAt.formatted(date: .omitted, time: .shortened))")
                     .font(.caption).foregroundStyle(.secondary)
                 Button {
-                    withAnimation(.snappy) { model.showingShiftDigest = false }
+                    if let onClose { onClose() } else { withAnimation(.snappy) { model.showingShiftDigest = false } }
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }

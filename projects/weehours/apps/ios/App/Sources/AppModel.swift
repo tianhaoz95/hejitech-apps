@@ -997,6 +997,12 @@ final class AppModel: ObservableObject {
         perform { try await $0.resolveDuplicate(original: flag.original, duplicate: flag.duplicate, merge: merge) }
     }
 
+    /// The shift summary Now shows: the shift going on, or when nobody is on duty, the last one
+    /// that ended (not the stretch since the hand-off, which belongs to nobody).
+    func shiftSummary(now: Date = Date()) -> ShiftSummary? {
+        log.shiftSummary(household: household, now: now, includeCurrent: log.duty?.caregiver != nil)
+    }
+
     func setOnDuty(_ on: Bool) {
         showingShiftDigest = true
         perform { [me] in try await $0.setOnDuty(on ? me : nil) }
