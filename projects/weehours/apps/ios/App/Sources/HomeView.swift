@@ -644,10 +644,59 @@ struct ActionTile: View {
     var backdate: ((Date) -> Void)? = nil
     /// "Making it now": tells the other caregivers' phones (Start bottle).
     var announce: (() -> Void)? = nil
+    /// Finishing something under way: a tap asks when it ended (now, a few minutes ago or a picked
+    /// time), never before `since`, the time it started.
+    var since: Date? = nil
     @State private var pickingTime = false
     @State private var customTime = Date()
 
     var body: some View {
+        if let since, let backdate {
+            Menu {
+                Button { action() } label: { Label("Now", systemImage: "clock") }
+                ForEach([5, 10, 15, 30].filter { Date().addingTimeInterval(-Double($0 * 60)) > since.addingTimeInterval(60) }, id: \.self) { mins in
+                    Button { backdate(Date().addingTimeInterval(-Double(mins * 60))) } label: {
+                        Label("\(mins) min ago", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+                Button {
+                    customTime = Date()
+                    pickingTime = true
+                } label: { Label("Pick a time…", systemImage: "calendar.badge.clock") }
+            } label: { Tile(title: title, subtitle: subtitle, icon: icon, color: color) }
+            .sensoryFeedback(.success, trigger: title)
+            .sheet(isPresented: $pickingTime) { timeSheet(from: since) }
+        } else {
+            plain
+        }
+    }
+
+    private func timeSheet(from: Date?) -> some View {
+        NavigationStack {
+            Form {
+                if let from {
+                    DatePicker("Ended", selection: $customTime, in: from...max(from, Date()))
+                } else {
+                    DatePicker("When", selection: $customTime, in: ...Date())
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pickingTime = false } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Log") {
+                        backdate?(customTime)
+                        pickingTime = false
+                    }
+                    .accessibilityIdentifier("pickTimeLog")
+                }
+            }
+        }
+        .presentationDetents([.height(240)])
+    }
+
+    private var plain: some View {
         Button(action: action) { Tile(title: title, subtitle: subtitle, icon: icon, color: color) }
             .buttonStyle(.plain)
             .sensoryFeedback(.success, trigger: title)
@@ -673,25 +722,7 @@ struct ActionTile: View {
                     }
                 }
             }
-            .sheet(isPresented: $pickingTime) {
-                NavigationStack {
-                    Form {
-                        DatePicker("When", selection: $customTime, in: ...Date())
-                    }
-                    .navigationTitle(title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pickingTime = false } }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Log") {
-                                backdate?(customTime)
-                                pickingTime = false
-                            }
-                        }
-                    }
-                }
-                .presentationDetents([.height(240)])
-            }
+            .sheet(isPresented: $pickingTime) { timeSheet(from: nil) }
     }
 }
 

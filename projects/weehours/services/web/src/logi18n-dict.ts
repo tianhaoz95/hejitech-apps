@@ -3,6 +3,9 @@
 // t("…") in the app has no entry here.
 export const DICT: Record<"es" | "zh", Record<string, string>> = {
   es: {
+    "When did it end?": "¿Cuándo terminó?",
+    "Ended at": "Terminó a las",
+    "Finish nursing": "Terminar lactancia",
     "Started on": "Empezó en",
     "Switched to": "Cambió a",
     "Add a switch": "Añadir un cambio",
@@ -533,6 +536,9 @@ export const DICT: Record<"es" | "zh", Record<string, string>> = {
     "{w}w {d}d": "{w} sem {d} d",
   },
   zh: {
+    "When did it end?": "什么时候结束的？",
+    "Ended at": "结束时间",
+    "Finish nursing": "结束亲喂",
     "Started on": "开始于",
     "Switched to": "换到",
     "Add a switch": "添加换边",

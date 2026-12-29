@@ -136,10 +136,10 @@ async function write(rows: LogEvent[], said?: string, undoable = true) {
 }
 
 /** Log one entry for whoever the Log-for bar names, at the chosen time. */
-function log(type: string, fields: Record<string, FieldValue> = {}) {
+function log(type: string, fields: Record<string, FieldValue> = {}, at?: Date) {
   const s = state!;
   try {
-    return write(entries(s.w, s.h, type, fields, targets(s).map((c) => c.id), s.when ?? new Date()));
+    return write(entries(s.w, s.h, type, fields, targets(s).map((c) => c.id), at ?? s.when ?? new Date()));
   } catch (e) {
     toast((e as Error).message);
     return Promise.resolve(false);
@@ -376,19 +376,58 @@ function amountForm(placeholder: string, unit: string, label: string, submit: (v
   } }, input, el("span", { class: "muted" }, unit), el("button", { class: "btn primary", type: "submit" }, label));
 }
 
+/** A time no earlier than `start` (a minute after it) and no later than now, from a datetime-local value. */
+function endTime(value: string, start: number | undefined): Date | null {
+  const d = value ? new Date(value) : null;
+  if (!d || isNaN(d.getTime())) return null;
+  return new Date(Math.min(Date.now(), Math.max(d.getTime(), (start ?? 0) + 60_000)));
+}
+
+/** Finishing something under way: when it ended (now, a few minutes ago or an exact time, never
+ *  before it started). With "Logging at" already set, that time is used straight away. */
+function finishAt(title: string, start: number | undefined, run: (at: Date) => unknown) {
+  const s = state!;
+  if (s.when) return void run(s.when);
+  void sheet(t("When did it end?"), (close) => {
+    const custom = el("input", { type: "datetime-local", "aria-label": t("Exact time"), max: localInput(new Date()), ...(start ? { min: localInput(new Date(start)) } : {}) });
+    custom.value = localInput(new Date());
+    const presets = ([["Now", 0], ["5 minutes ago", 5], ["15 minutes ago", 15], ["30 minutes ago", 30]] as const)
+      .filter(([, m]) => !m || Date.now() - m * 60_000 > (start ?? 0) + 60_000);
+    return [
+      el("div", { class: "choices" }, ...presets.map(([lbl, m]) => action(t(lbl), () => run(new Date(Date.now() - m * 60_000)), close, { ic: "clock", cls: m ? "" : "primary" }))),
+      el("form", { class: "editform", style: "margin-top: 14px", onsubmit: (ev: Event) => {
+        ev.preventDefault();
+        const at = endTime(custom.value, start);
+        if (!at) return custom.focus();
+        void run(at);
+        close();
+      } }, el("label", { class: "field" }, el("span", {}, t("Exact time")), custom), el("button", { class: "btn primary", type: "submit" }, t("Use this time"))),
+    ];
+  }, title);
+}
+
 function feedTiles(s: State, d: Derived, dAll: Derived, on: Set<string>): Node[] {
   const o = open(d);
   const out: Node[] = [];
   if (on.has("bottle")) {
     const size = bottleMl(s.h, primary(s));
     if (o.bottle) {
-      const finish = () => void sheet(t("Finish bottle"), (close) => [
-        el("div", { class: "grid4" },
-          ...([["All of it", 1], ["¾", 0.75], ["Half", 0.5], ["¼", 0.25]] as const).map(([lbl, f]) =>
-            action(t(lbl), () => log("feed.bottle.finish", { consumed_fraction: f }), close, { cls: f === 1 ? "primary" : "" }))),
-        el("div", { class: "sheet-sub" }, t("Or how much they drank")),
-        amountForm(String(size), "ml", t("Finish"), (v) => log("feed.bottle.finish", { consumed_ml: v }), close),
-      ], t("Going {d}", { d: since(o.bottle!.start) }));
+      const start = o.bottle.start;
+      const finish = () => void sheet(t("Finish bottle"), (close) => {
+        // when it ended: now unless changed (or the "Logging at" time already set)
+        const ended = el("input", { type: "datetime-local", "aria-label": t("Ended at"), max: localInput(new Date()), ...(start ? { min: localInput(new Date(start)) } : {}) });
+        ended.value = localInput(s.when ?? new Date());
+        const initial = ended.value;
+        const at = () => (ended.value === initial ? undefined : endTime(ended.value, start) ?? undefined);
+        return [
+          el("label", { class: "field" }, el("span", {}, t("Ended at")), ended),
+          el("div", { class: "grid4" },
+            ...([["All of it", 1], ["¾", 0.75], ["Half", 0.5], ["¼", 0.25]] as const).map(([lbl, f]) =>
+              action(t(lbl), () => log("feed.bottle.finish", { consumed_fraction: f }, at()), close, { cls: f === 1 ? "primary" : "" }))),
+          el("div", { class: "sheet-sub" }, t("Or how much they drank")),
+          amountForm(String(size), "ml", t("Finish"), (v) => log("feed.bottle.finish", { consumed_ml: v }, at()), close),
+        ];
+      }, t("Going {d}", { d: since(o.bottle!.start) }));
       out.push(tile({ kind: "feed", ic: "bottle", title: t("Finish bottle"), sub: t("going {d}", { d: since(o.bottle.start) }), live: true, onclick: finish, corner: liveCamera(s, o.bottle.startEvent, dAll) }));
     } else {
       const whole = () => void sheet(t("Log a whole bottle"), (close) => [
@@ -406,7 +445,7 @@ function feedTiles(s: State, d: Derived, dAll: Derived, on: Set<string>): Node[]
       out.push(tile({
         kind: "feed", ic: "heart", title: t("Nursing"), sub: `${side ? `${sideText(side)} · ` : ""}${since(o.breast.start)}`, live: true,
         corner: liveCamera(s, o.breast.startEvent, dAll),
-        chips: [chipBtn(t("Switch to {side}", { side: sideText(to) }), () => void log("feed.breast.switch", { side: to })), chipBtn(t("Finish"), () => void log("feed.breast.finish", {}), { class: "tchip strong" })],
+        chips: [chipBtn(t("Switch to {side}", { side: sideText(to) }), () => void log("feed.breast.switch", { side: to })), chipBtn(t("Finish"), () => finishAt(t("Finish nursing"), o.breast!.start, (at) => log("feed.breast.finish", {}, at)), { class: "tchip strong" })],
       }));
     } else {
       const next = nextSide(d);

@@ -122,6 +122,13 @@ struct QuickTileView: View {
     @State private var sheet = false
     /// Start bottle tapped while another caregiver said they're making one.
     @State private var confirmingBottle: [UUID]?
+    /// Finish bottle → Pick a time…: when it ended and how much went.
+    @State private var bottleEnd: (ids: [UUID], since: Date)?
+    @State private var bottleEndAt = Date()
+    @State private var bottleFraction = 1.0
+    /// Or exactly how much they drank, in ml (wins over the fraction when filled in).
+    @State private var bottleMl = ""
+    @FocusState private var mlFocused: Bool
 
     var body: some View {
         let c = QuickContext(model)
@@ -160,7 +167,9 @@ struct QuickTileView: View {
                 let ids = c.nursing.map(\.0)
                 ActionTile(title: "Finish nursing", subtitle: c.many ? names(ids) : c.nursing[0].1.sides.last.map { "on \($0)" } ?? "", icon: "heart.fill", color: Theme.feed,
                            action: { model.log("feed.breast.finish", for: ids) },
-                           backdate: { at in model.log("feed.breast.finish", at: at, for: ids) })
+                           backdate: { at in model.log("feed.breast.finish", at: at, for: ids) },
+                           since: c.nursing.compactMap(\.1.start).max() ?? .distantPast)
+                .accessibilityIdentifier("finishNursingTile")
                 .liveCamera(c.starts(c.nursing), color: Theme.feed)
             }
             if !c.idle.isEmpty, !(single && !c.nursing.isEmpty) { startNursing(c.idle) }
@@ -255,8 +264,17 @@ struct QuickTileView: View {
                 }
             }
             Divider()
+            Button("Exact amount (ml)…") {
+                bottleEndAt = Date(); bottleFraction = 1; bottleMl = ""
+                bottleEnd = (ids, c.bottles.compactMap(\.1.start).max() ?? .distantPast)
+                mlFocused = true
+            }
+            Button("Ended at a time…") {
+                bottleEndAt = Date(); bottleFraction = 1; bottleMl = ""
+                bottleEnd = (ids, c.bottles.compactMap(\.1.start).max() ?? .distantPast)
+            }
             Menu("Ended earlier…") {
-                ForEach([5, 10, 15, 30], id: \.self) { mins in
+                ForEach([5, 10, 15, 30].filter { m in c.bottles.allSatisfy { ($0.1.start ?? .distantPast) < Date().addingTimeInterval(-Double(m * 60)) } }, id: \.self) { mins in
                     Button("\(mins) min ago (All)") {
                         model.log("feed.bottle.finish", ["consumed_fraction": .number(1.0)], at: Date().addingTimeInterval(-Double(mins * 60)), for: ids)
                     }
@@ -267,6 +285,43 @@ struct QuickTileView: View {
             Tile(title: ids.count > 1 ? "Finish bottles" : "Finish bottle",
                  subtitle: c.many ? names(ids) : "since \(c.bottles[0].1.start?.formatted(date: .omitted, time: .shortened) ?? "")",
                  icon: "waterbottle.fill", color: Theme.feed)
+        }
+        .accessibilityIdentifier("finishBottleTile")
+        .sheet(isPresented: Binding { bottleEnd != nil } set: { if !$0 { bottleEnd = nil } }) {
+            if let b = bottleEnd {
+                NavigationStack {
+                    Form {
+                        DatePicker("Ended", selection: $bottleEndAt, in: b.since...max(b.since, Date()))
+                        Picker("How much", selection: $bottleFraction) {
+                            Text("¼").tag(0.25); Text("½").tag(0.5); Text("¾").tag(0.75); Text("All").tag(1.0)
+                        }
+                        .pickerStyle(.segmented)
+                        .disabled(Double(bottleMl) != nil)
+                        HStack {
+                            Text("Or exactly")
+                            TextField("ml", text: $bottleMl)
+                                .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                                .focused($mlFocused)
+                                .accessibilityIdentifier("bottleFinishMl")
+                            Text("ml").foregroundStyle(.secondary)
+                        }
+                    }
+                    .navigationTitle(b.ids.count > 1 ? "Finish bottles" : "Finish bottle")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { bottleEnd = nil } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Log") {
+                                let ml = Double(bottleMl.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 ? $0 : nil }
+                                model.log("feed.bottle.finish", ml.map { ["consumed_ml": .number($0)] } ?? ["consumed_fraction": .number(bottleFraction)],
+                                          at: bottleEndAt, for: b.ids)
+                                bottleEnd = nil
+                            }
+                        }
+                    }
+                }
+                .presentationDetents([.height(340)])
+            }
         }
     }
 

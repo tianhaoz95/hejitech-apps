@@ -71,6 +71,14 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.max
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.FilterChip
+import java.util.Calendar
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 
 /** The iPhone app's tile colors, so Now's buttons look the same on both. */
 object TileColors {
@@ -274,6 +282,11 @@ private data class TileSpec(
     val menu: List<Pair<String, () -> Unit>>? = null,
     /** Logs it at another time: offered on a long press ("10 min ago"). */
     val backdate: ((Date) -> Unit)? = null,
+    /** Finishing something under way that started then: a tap asks when it ended (now, a few
+     *  minutes ago or a picked time, never before this). */
+    val since: Date? = null,
+    /** With [since], the picked time also asks how much of the bottle went: a fraction, or exact ml. */
+    val amount: ((Date, Double, Double?) -> Unit)? = null,
     val action: () -> Unit = {}
 )
 
@@ -302,16 +315,27 @@ fun NowTiles(model: AppModel, onOpenCare: (String) -> Unit) {
     var pumpSheet by remember { mutableStateOf(false) }
     var solidsSheet by remember { mutableStateOf(false) }
     var growthSheet by remember { mutableStateOf(false) }
+    var pickEnd by remember { mutableStateOf<TileSpec?>(null) }
 
     val tiles = buildList {
         if ("bottle" in h.enabled) {
             if (bottles.isNotEmpty()) {
                 fun finish(f: Double?) = { bottles.forEach { model.finishBottle(fraction = f, babyId = it) } }
                 val since = logs[bottles[0]]?.openFeedSession()?.start?.let { SimpleDateFormat("h:mm a", Locale.getDefault()).format(it) } ?: ""
+                val started = bottles.mapNotNull { logs[it]?.openFeedSession()?.start }.maxOrNull()
+                var endAt: (() -> Unit)? = null
                 add(TileSpec("bottle-finish", if (bottles.size > 1) "Finish bottles" else "Finish bottle",
                              if (many) names(bottles) else "since $since", Icons.Default.LocalDrink, TileColors.Feed,
                              menu = listOf("A quarter" to finish(0.25), "Half" to finish(0.5), "Three quarters" to finish(0.75),
-                                           "All of it" to finish(1.0), "Not sure" to finish(null))))
+                                           "All of it" to finish(1.0), "Not sure" to finish(null),
+                                           "Exact amount (ml)…" to { endAt?.invoke(); Unit },
+                                           "Ended at a time…" to { endAt?.invoke(); Unit }),
+                             since = started,
+                             amount = { at, f, ml ->
+                                 val fields = if (ml != null) mapOf("consumed_ml" to FieldValue.Num(ml)) else mapOf("consumed_fraction" to FieldValue.Num(f))
+                                 model.logEach("feed.bottle.finish", bottles, fields, at = at)
+                             }
+                ).also { spec -> endAt = { pickEnd = spec } })
             }
             if (idle.isNotEmpty()) {
                 val sizes = idle.map { h.bottleMl(it).toInt() }
@@ -328,6 +352,7 @@ fun NowTiles(model: AppModel, onOpenCare: (String) -> Unit) {
                 add(TileSpec("nursing-finish", "Finish nursing", if (many) names(nursing) else side?.let { "on $it" } ?: "",
                              Icons.Default.Favorite, TileColors.Feed,
                              backdate = { at -> model.logEach("feed.breast.finish", nursing, at = at) },
+                             since = nursing.mapNotNull { logs[it]?.openFeedSession()?.start }.maxOrNull(),
                              action = { model.logEach("feed.breast.finish", nursing) }))
                 add(TileSpec("switch", "Switch side", if (many) names(nursing) else "to ${if (side == "left") "right" else "left"}",
                              Icons.Default.SwapHoriz, TileColors.Feed, action = { model.switchSideEach(nursing) }))
@@ -409,7 +434,7 @@ fun NowTiles(model: AppModel, onOpenCare: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { t -> TileWithMenus(t, Modifier.weight(1f)) }
+                pair.forEach { t -> TileWithMenus(t, Modifier.weight(1f), onPickEnd = { pickEnd = t }) }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -420,19 +445,87 @@ fun NowTiles(model: AppModel, onOpenCare: (String) -> Unit) {
     if (pumpSheet) PumpSheet(model = model, onDismiss = { pumpSheet = false })
     if (solidsSheet) SolidsSheet(model = model, onDismiss = { solidsSheet = false })
     if (growthSheet) GrowthSheet(model = model, onDismiss = { growthSheet = false })
+    pickEnd?.let { t ->
+        EndTimeDialog(t.title, t.since ?: Date(0), withAmount = t.amount != null, onDismiss = { pickEnd = null }) { at, f, ml ->
+            pickEnd = null
+            if (t.amount != null) t.amount.invoke(at, f ?: 1.0, ml) else t.backdate?.invoke(at)
+        }
+    }
+}
+
+/** When something under way ended: a clock for today (yesterday if that time is still to come,
+ *  for a feed across midnight), never before it started; for a bottle, how much went too. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EndTimeDialog(title: String, since: Date, withAmount: Boolean, onDismiss: () -> Unit, onDone: (Date, Double?, Double?) -> Unit) {
+    val now = remember { Calendar.getInstance() }
+    val state = rememberTimePickerState(now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
+    var fraction by remember { mutableStateOf(1.0) }
+    var mlText by remember { mutableStateOf("") }
+    val ml = mlText.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+    fun picked(): Date {
+        val c = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, state.hour); set(Calendar.MINUTE, state.minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        if (c.timeInMillis > System.currentTimeMillis() + 60_000) c.add(Calendar.DAY_OF_YEAR, -1)
+        return Date(minOf(System.currentTimeMillis(), maxOf(c.timeInMillis, since.time + 60_000)))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Ended at", style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.Start))
+                Spacer(Modifier.height(8.dp))
+                TimeInput(state = state)
+                if (since.time > 0) Text("Started ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(since)}",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Start))
+                if (withAmount) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0.25 to "¼", 0.5 to "½", 0.75 to "¾", 1.0 to "All").forEach { (f, label) ->
+                            FilterChip(selected = ml == null && fraction == f, onClick = { fraction = f; mlText = "" }, label = { Text(label) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = mlText, onValueChange = { v -> mlText = v.filter { it.isDigit() || it == '.' || it == ',' } },
+                        label = { Text("Or exactly (ml)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(picked(), if (withAmount) fraction else null, if (withAmount) ml else null) }) { Text("Log") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
-private fun TileWithMenus(t: TileSpec, modifier: Modifier) {
+private fun TileWithMenus(t: TileSpec, modifier: Modifier, onPickEnd: () -> Unit = {}) {
     var menu by remember { mutableStateOf(false) }
     var earlier by remember { mutableStateOf(false) }
+    var ended by remember { mutableStateOf(false) }
     Box(modifier) {
         NowTile(
             title = t.title, subtitle = t.subtitle, icon = t.icon, color = t.color,
             modifier = Modifier.fillMaxWidth(),
             onLongClick = t.backdate?.let { { earlier = true } },
-            onClick = { if (t.menu != null) menu = true else t.action() }
+            onClick = { if (t.menu != null) menu = true else if (t.since != null && t.backdate != null) ended = true else t.action() }
         )
+        // Finishing: when did it end?
+        DropdownMenu(expanded = ended, onDismissRequest = { ended = false }) {
+            Text("${t.title} · ended", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Now") }, onClick = { ended = false; t.action() })
+            listOf(5, 10, 15, 30).filter { m -> System.currentTimeMillis() - m * 60_000L > (t.since?.time ?: 0L) + 60_000L }.forEach { m ->
+                DropdownMenuItem(text = { Text("$m min ago") }, onClick = {
+                    ended = false
+                    t.backdate?.invoke(Date(System.currentTimeMillis() - m * 60_000L))
+                })
+            }
+            DropdownMenuItem(text = { Text("Pick a time…") }, onClick = { ended = false; onPickEnd() })
+        }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             t.menu?.forEach { (label, act) -> DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; act() }) }
         }
