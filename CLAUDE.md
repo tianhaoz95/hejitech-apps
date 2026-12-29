@@ -82,8 +82,8 @@ recovery: `projects/waypack/docs/DEPLOY.md` §4b.
 For Wee Hours it bumps `MARKETING_VERSION` in `projects/weehours/apps/ios/project.yml`, pushes
 (Cloudflare deploys the site + MCP Worker), and publishes `weehours-v<version>`, which runs
 `weehours-testflight.yml` with the same team-wide Apple signing secrets and
-`weehours-glasses-release.yml` (the Even G2 plugin `.ehpk`, same version, attached to the release;
-upload it to the Even Hub portal by hand) and `weehours-play-internal.yml` (the Android phone app and
+`weehours-glasses-release.yml` (the Even G2 plugin `.ehpk`, same version, attached to the release,
+uploaded to Even Hub and promoted to Beta; submit for review in the portal) and `weehours-play-internal.yml` (the Android phone app and
 its Wear OS app, same version, to Google Play's internal testing tracks: `internal` and
 `wear:internal`). Setup: `projects/weehours/docs/DEPLOY.md`.
 

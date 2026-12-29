@@ -14,7 +14,7 @@
 // once (best effort, as the phones' own pings).
 
 import { SYSTEM_TYPES, validate, type LogEvent } from "@weehours/core";
-import { widgetMessage, widgetView, type WidgetView } from "@weehours/core/widget";
+import { widgetMessage, widgetView, type WidgetReminders, type WidgetView } from "@weehours/core/widget";
 import type { Db } from "./mcp.ts";
 
 export interface GlassesDeps {
@@ -303,14 +303,35 @@ async function widget(db: Db, url: URL): Promise<WidgetView> {
   const row = tok as { user_id: string; household_id: string } | null;
   const { data: member } = row ? await db.from("members").select("user_id").eq("household_id", row.household_id).eq("user_id", row.user_id).maybeSingle() : { data: null };
   if (!row || !member) return widgetMessage("These glasses aren't\npaired any more", "Pair them again in Wee Hours → Settings.");
-  // Two days: sessions that started yesterday still count toward the last 24 hours.
-  const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
-  const [{ kids, error: kErr }, { data: events, error: eErr }, { count }] = await Promise.all([
+  // Three days: covers the last 24 hours, sessions started yesterday, and adaptive feed intervals.
+  const since = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  const [{ data: h, error: hErr }, { kids, error: kErr }, { data: events, error: eErr }, { count }, { data: members }] = await Promise.all([
+    db.from("households").select("settings").eq("id", row.household_id).maybeSingle(),
     children(db, row.household_id),
     db.from("events").select("*").eq("household_id", row.household_id).or(`occurred_at.gte.${since},logged_at.gte.${since}`).order("seq").limit(2000),
     db.from("captures").select("id", { count: "exact", head: true }).eq("household_id", row.household_id).eq("status", "pending"),
+    db.from("members").select("user_id, display_name").eq("household_id", row.household_id),
   ]);
-  if (kErr || eErr) return widgetMessage("Wee Hours is out of\nreach. Trying again soon.");
+  if (hErr || kErr || eErr) return widgetMessage("Wee Hours is out of\nreach. Trying again soon.");
+  const settings = ((h?.settings ?? {}) as Record<string, unknown>);
+  const defaultBottle = Number(settings.bottle_ml ?? 120) || 120;
+  const reminders = (settings.reminders ?? null) as WidgetReminders | null;
+  const caregivers: Record<string, string> = {};
+  for (const m of (members ?? []) as { user_id: string; display_name: string | null }[]) {
+    if (m.display_name?.trim()) caregivers[m.user_id] = m.display_name.trim();
+  }
   const born = kids.filter((c) => c.birth_date || !c.settings?.due_date);
-  return widgetView((events ?? []) as LogEvent[], born.map((c) => ({ id: c.id, name: c.name })), Date.now(), count ?? 0);
+  const shown = born.length ? born : kids;
+  return widgetView(
+    (events ?? []) as LogEvent[],
+    shown.map((c) => ({
+      id: c.id,
+      name: c.name,
+      expected: !c.birth_date && Boolean(c.settings?.due_date),
+      bottle_ml: Number(c.settings?.bottle_ml ?? defaultBottle) || defaultBottle,
+    })),
+    Date.now(),
+    count ?? 0,
+    { reminders, me: row.user_id, caregivers },
+  );
 }

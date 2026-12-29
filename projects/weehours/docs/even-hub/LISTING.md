@@ -19,6 +19,10 @@ Field rules and portal guidelines: `.claude/skills/heji-even-hub-submit/SKILL.md
   >   switch side; switch child; duty handoff; undo last; exit).
   > - **Hold**: speak while holding ("drank 90 ml", "left side"). Your paired household iPhone
   >   transcribes it and logs the entry next time Wee Hours opens.
+  > - **Dashboard Widget**: glance at your baby's status right on the G2 Dashboard without opening
+  >   the plugin — active sleep and last feed (with bottle amount or nursing side), wake window,
+  >   next side, last diaper, ongoing timers, quiet feed/diaper due nudges, 24-hour totals, on-duty
+  >   caregiver, latest shift note, and expecting-parent movement status, refreshing every minute.
   > - **Double-tap**: on the root status screen, opens the system exit dialog back to Even OS;
   >   in menus or pickers, cancels back to status.
   >

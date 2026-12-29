@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.26"
+    static let currentVersion = "1.2.27"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,28 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.27",
+            date: "December 2026",
+            tagline: "Richer Even G2 Dashboard Widget",
+            features: [
+                WhatsNewItem(
+                    icon: "eyeglasses",
+                    tint: Theme.accent,
+                    title: "Upgraded Even G2 Dashboard Widget",
+                    description: "See the last feed while sleeping, wake windows when awake, bottle volumes, active nursing side, ongoing timers, quiet feed and diaper due nudges, twin-friendly cards, and expecting-parent movement status right on your G2 Dashboard — refreshing every minute."
+                ),
+            ],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "person.badge.clock",
+                    tint: Theme.accent,
+                    title: "Caregiver names on the G2 Dashboard",
+                    description: "Fixed duty status on the glasses Dashboard Widget to show the on-duty caregiver's name instead of an internal ID.",
+                    kind: .fix
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.26",
             date: "December 2026",

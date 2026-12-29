@@ -7,9 +7,9 @@
       "required": false
     }
   },
-  "interval": { "seconds": 120 },
+  "interval": { "seconds": 60 },
   "data": {
-    "interval": 120,
+    "interval": 60,
     "endpoint": "https://weehours.hejitech.workers.dev/api/glasses/widget",
     "request": {
       "method": "GET",
