@@ -82,6 +82,35 @@ public struct AccessToken: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+public struct OAuthGrant: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var name: String?
+    public var clientName: String?
+    public var clientUri: String?
+    public var createdAt: Date
+
+    public var displayName: String {
+        if let n = name?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty { return n }
+        if let c = clientName?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty { return c }
+        return "Unnamed assistant"
+    }
+
+    public init(id: String, name: String? = nil, clientName: String? = nil, clientUri: String? = nil, createdAt: Date) {
+        self.id = id
+        self.name = name
+        self.clientName = clientName
+        self.clientUri = clientUri
+        self.createdAt = createdAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case clientName = "client_name"
+        case clientUri = "client_uri"
+        case createdAt = "created_at"
+    }
+}
+
 /// A thin Supabase client (Auth + PostgREST + Storage) over URLSession, with no SDK dependency so
 /// the watch, widgets and tests can use it too.
 public final class SupabaseClient: @unchecked Sendable {
@@ -528,9 +557,57 @@ public final class SupabaseClient: @unchecked Sendable {
         _ = try await rpc("revoke_access_token", ["p_id": id.uuidString])
     }
 
+    public func renameAccessToken(_ id: UUID, name: String) async throws {
+        _ = try await rpc("rename_access_token", ["p_id": id.uuidString, "p_name": name])
+    }
+
     /// Removes a revoked token from the list (the server refuses a live one).
     public func deleteAccessToken(_ id: UUID) async throws {
         _ = try await rpc("delete_access_token", ["p_id": id.uuidString])
+    }
+
+    private static let pathSegmentAllowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+
+    /// Connected OAuth assistants served by the site Worker (`/api/grants`).
+    public func grants(siteURL: String) async throws -> [OAuthGrant] {
+        let jwt = try await sessionToken()
+        let base = siteURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: "\(base)/api/grants") else { throw BackendError.invalidURL(siteURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 15
+        req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
+        let (data, resp) = try await http.data(for: req)
+        try Self.check(resp, data)
+        return try LogCoding.decoder.decode([OAuthGrant].self, from: data)
+    }
+
+    public func renameGrant(_ id: String, name: String, siteURL: String) async throws {
+        let jwt = try await sessionToken()
+        let base = siteURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed) ?? id
+        guard let url = URL(string: "\(base)/api/grants/\(encoded)") else { throw BackendError.invalidURL(siteURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "PATCH"
+        req.timeoutInterval = 15
+        req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["name": name])
+        let (data, resp) = try await http.data(for: req)
+        try Self.check(resp, data)
+    }
+
+    public func revokeGrant(_ id: String, siteURL: String) async throws {
+        let jwt = try await sessionToken()
+        let base = siteURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed) ?? id
+        guard let url = URL(string: "\(base)/api/grants/\(encoded)") else { throw BackendError.invalidURL(siteURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.timeoutInterval = 15
+        req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
+        let (data, resp) = try await http.data(for: req)
+        try Self.check(resp, data)
     }
 
     /// Your name as the household sees it (`members.display_name`, which `my_household` reports).

@@ -3,6 +3,7 @@ import CoreImage.CIFilterBuiltins
 import LogCore
 import SwiftUI
 import Translation
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
@@ -842,34 +843,147 @@ struct AgentsView: View {
     @State private var name = "My assistant"
     @State private var write = false
     @State private var created: String?
+    @State private var copiedURL = false
+    @State private var copiedToken = false
+    @State private var renaming: RenameTarget?
+    @State private var renameDraft = ""
+
+    private enum RenameTarget: Identifiable {
+        case token(AccessToken)
+        case grant(OAuthGrant)
+
+        var id: String {
+            switch self {
+            case .token(let t): return "token-\(t.id.uuidString)"
+            case .grant(let g): return "grant-\(g.id)"
+            }
+        }
+
+        var currentName: String {
+            switch self {
+            case .token(let t): return t.name
+            case .grant(let g): return g.displayName
+            }
+        }
+    }
+
+    private var agentTokens: [AccessToken] {
+        model.tokens.filter { !$0.name.hasPrefix("glasses:") && !$0.name.hasPrefix("pass:") }
+    }
+
+    private func startRename(_ target: RenameTarget) {
+        renameDraft = target.currentName
+        renaming = target
+    }
 
     var body: some View {
         Form {
             Section {
-                LabeledContent("Server URL") { Text(model.mcpURL).font(.caption.monospaced()).textSelection(.enabled) }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .center) {
+                        Text("Server URL")
+                        Spacer()
+                        Button {
+                            UIPasteboard.general.string = model.mcpURL
+                            copiedURL = true
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                            Task {
+                                try? await Task.sleep(for: .seconds(1.6))
+                                copiedURL = false
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: copiedURL ? "checkmark" : "doc.on.doc")
+                                Text(copiedURL ? "Copied" : "Copy")
+                            }
+                            .font(.subheadline.weight(.medium))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("copyMcpURL")
+                    }
+                    Text(model.mcpURL)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
                 Text("Agents that support OAuth sign in with the same account as this app. For others, create a token below.")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: { Text("MCP server") }
+
+            if !model.grants.isEmpty {
+                Section("Connected agents") {
+                    ForEach(model.grants) { g in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(g.displayName)
+                                Text(grantSubtitle(g))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Rename") { startRename(.grant(g)) }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("renameGrant-\(g.id)")
+                            Button("Disconnect", role: .destructive) { Task { await model.revokeGrant(g) } }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
+
             Section("New token") {
                 TextField("Name", text: $name)
                 Toggle("Allow logging (write)", isOn: $write)
-                Button("Create token") { Task { created = await model.createToken(name: name, write: write) } }
+                Button("Create token") {
+                    copiedToken = false
+                    Task { created = await model.createToken(name: name, write: write) }
+                }
                 if let created {
-                    Text(created).font(.caption.monospaced()).textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .center) {
+                            Text("Token").font(.subheadline)
+                            Spacer()
+                            Button {
+                                UIPasteboard.general.string = created
+                                copiedToken = true
+                                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                Task {
+                                    try? await Task.sleep(for: .seconds(1.6))
+                                    copiedToken = false
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: copiedToken ? "checkmark" : "doc.on.doc")
+                                    Text(copiedToken ? "Copied" : "Copy")
+                                }
+                                .font(.subheadline.weight(.medium))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        Text(created).font(.caption.monospaced()).textSelection(.enabled)
+                    }
                     Text("Copy it now; it is shown once.").font(.caption).foregroundStyle(.orange)
                 }
             }
             Section("Tokens") {
-                ForEach(model.tokens.filter { !$0.name.hasPrefix("glasses:") }) { t in
-                    HStack {
-                        VStack(alignment: .leading) {
+                if agentTokens.isEmpty {
+                    Text("No tokens yet.").font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach(agentTokens) { t in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(t.name)
                             Text("\(t.scope) · \(t.lastUsedAt.map { "used \($0.formatted(.relative(presentation: .named)))" } ?? "never used")")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if t.revokedAt == nil {
-                            Button("Revoke", role: .destructive) { Task { await model.revoke(t) } }.buttonStyle(.borderless)
+                            Button("Rename") { startRename(.token(t)) }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("renameToken-\(t.id.uuidString)")
+                            Button("Revoke", role: .destructive) { Task { await model.revoke(t) } }
+                                .buttonStyle(.borderless)
                         } else {
                             Text("revoked").font(.caption).foregroundStyle(.secondary)
                             Button("Delete") { Task { await model.delete(t) } }.buttonStyle(.borderless)
@@ -879,7 +993,37 @@ struct AgentsView: View {
             }
         }
         .navigationTitle("AI agents")
-        .task { await model.loadTokens() }
+        .alert("Rename agent", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { target in
+            TextField("Agent name", text: $renameDraft)
+            Button("Cancel", role: .cancel) { renaming = nil }
+            Button("Save") {
+                let next = String(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+                renaming = nil
+                guard !next.isEmpty, next != target.currentName else { return }
+                Task {
+                    switch target {
+                    case .token(let t): await model.rename(t, to: next)
+                    case .grant(let g): await model.renameGrant(g, to: next)
+                    }
+                }
+            }
+            .disabled(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: { _ in
+            Text("Choose a name to identify this agent.")
+        }
+        .task {
+            async let tokensTask: Void = model.loadTokens()
+            async let grantsTask: Void = model.loadGrants()
+            _ = await (tokensTask, grantsTask)
+        }
+    }
+
+    private func grantSubtitle(_ g: OAuthGrant) -> String {
+        let connected = "connected \(g.createdAt.formatted(date: .abbreviated, time: .omitted))"
+        if let client = g.clientName, !client.isEmpty, client != g.displayName {
+            return "\(client) · \(connected)"
+        }
+        return connected
     }
 }
 

@@ -7,7 +7,7 @@
 //   /.well-known/…, /token, /register   handled by the provider
 //   GET  /authorize          starts consent, then redirects to the consent page /oauth/consent/
 //   POST /authorize          the consent page approves or denies, with the user's Supabase session
-//   GET/DELETE /api/grants   the account page lists and revokes connected assistants
+//   GET/PATCH/DELETE /api/grants   connected assistants: list, rename and revoke
 //   POST /api/review-sign-in the store reviewers' demo account: resets it and returns a Supabase session (review.ts)
 //   POST /api/account/delete deletes the user's remaining Wee Hours rows after the client deleted the household (account.ts)
 //   /api/glasses/…           the Even G2 glasses: pairing codes, device tokens, state, events, captures (glasses.ts)
@@ -18,6 +18,7 @@ import { createClient } from "@supabase/supabase-js";
 import { derive, status, statusLine, validate, type LogEvent } from "@weehours/core";
 import { handleAccountDelete } from "./account.ts";
 import { handleGlasses, sha256 } from "./glasses.ts";
+import { handleGrants, revokeAllUserGrants } from "./grants.ts";
 import { handlePurchases } from "./purchases.ts";
 import { handleMcp, type Caller, type Db } from "./mcp.ts";
 import { resetReviewAccount, reviewSignIn, storageFolderRemover } from "./review.ts";
@@ -161,29 +162,6 @@ function withoutLocation(headers: Headers): Headers {
   const h = new Headers(headers);
   h.delete("Location");
   return h;
-}
-
-/** Connected assistants for the account page (the signed-in user's grants). */
-async function grants(req: Request, env: Env, url: URL): Promise<Response> {
-  const user = await supabaseUser(env, req);
-  if (!user) return json({ error: "sign in required" }, 401);
-  const oauth = env.OAUTH_PROVIDER;
-  if (req.method === "GET" && url.pathname === "/api/grants") {
-    const { items } = await oauth.listUserGrants(user.id);
-    const rows = await Promise.all(
-      items.map(async (g) => {
-        const client = await oauth.lookupClient(g.clientId).catch(() => null);
-        return { id: g.id, client_name: client?.clientName ?? null, client_uri: client?.clientUri ?? null, created_at: new Date(g.createdAt * 1000).toISOString() };
-      }),
-    );
-    return json(rows);
-  }
-  const m = url.pathname.match(/^\/api\/grants\/([^/]+)$/);
-  if (req.method === "DELETE" && m) {
-    await oauth.revokeGrant(decodeURIComponent(m[1]), user.id);
-    return json({ ok: true });
-  }
-  return json({ error: "not found" }, 404);
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -345,14 +323,13 @@ const app = {
           }
           return { error: null };
         },
-        revokeGrants: async (id) => {
-          const { items } = await env.OAUTH_PROVIDER.listUserGrants(id);
-          await Promise.all(items.map((g) => env.OAUTH_PROVIDER.revokeGrant(g.id, id)));
-        },
+        revokeGrants: (id) => revokeAllUserGrants({ oauth: env.OAUTH_PROVIDER, kv: env.OAUTH_KV }, id),
         apple,
       });
     }
-    if (url.pathname === "/api/grants" || url.pathname.startsWith("/api/grants/")) return grants(req, env, url);
+    if (url.pathname === "/api/grants" || url.pathname.startsWith("/api/grants/")) {
+      return handleGrants(req, url, { oauth: env.OAUTH_PROVIDER, kv: env.OAUTH_KV, sessionUser: (r) => supabaseUser(env, r) });
+    }
     if (url.pathname.startsWith("/pass/")) return caregiverPass(req, env, url);
     return env.ASSETS.fetch(req);
   },

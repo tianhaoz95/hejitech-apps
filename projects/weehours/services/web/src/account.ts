@@ -1,6 +1,7 @@
 // Account: the household at a glance, agent access (tokens and OAuth grants), CSV export and
 // deleting the household's data. Everything goes through the same RPCs and RLS as the app.
 import { derive, status, statusLine, type LogEvent } from "@weehours/core";
+import { mcpURL } from "./config.ts";
 import { currentSession, el, signInView, spinner, supabase } from "./supabase.ts";
 
 /** The log page's copies of photos (logphotos.ts, Cache Storage "weehours-photos"), gone on sign-out. */
@@ -105,6 +106,68 @@ function householdPanel(h: Household, lines: { child: Child; line: string }[]) {
   );
 }
 
+function mcpServerPanel() {
+  return el(
+    "div",
+    { class: "panel" },
+    el("div", { class: "head" },
+      el("div", {},
+        el("h2", {}, "MCP server"),
+        el("p", { class: "muted small", style: "margin: 0" }, "Paste this address into Claude, ChatGPT or any MCP client. ", el("a", { href: "/agents/" }, "Setup guide")),
+      ),
+    ),
+    el("div", { class: "copybox" },
+      el("code", { id: "account-mcp-url" }, mcpURL),
+      el("button", { class: "btn secondary small", type: "button", "data-copy": "#account-mcp-url" }, "Copy"),
+    ),
+    el("p", { class: "muted small", style: "margin: 8px 0 0" }, "Agents that support OAuth sign in with the same account. For others, create an access token below."),
+  );
+}
+
+/** Replaces a list item with an inline rename form until saved or cancelled. */
+function openInlineRename(row: HTMLElement, currentName: string, onSave: (name: string) => Promise<void>) {
+  const original = [...row.childNodes];
+  const input = el("input", { type: "text", value: currentName, "aria-label": "Agent name", maxlength: "60", style: "flex: 1; min-width: 140px" });
+  const saveBtn = el("button", { class: "btn primary small", type: "submit" }, "Save");
+  const cancelBtn = el("button", { class: "btn secondary small", type: "button" }, "Cancel");
+  const cancel = () => row.replaceChildren(...original);
+  cancelBtn.addEventListener("click", cancel);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      cancel();
+    }
+  });
+  const form = el("form", { class: "row", style: "width: 100%; align-items: center; gap: 8px" }, input, saveBtn, cancelBtn);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const next = input.value.trim();
+    if (!next) {
+      input.focus();
+      return;
+    }
+    if (next === currentName) {
+      cancel();
+      return;
+    }
+    saveBtn.disabled = true;
+    cancelBtn.disabled = true;
+    input.disabled = true;
+    try {
+      await onSave(next);
+    } catch (e) {
+      alert((e as Error).message);
+      saveBtn.disabled = false;
+      cancelBtn.disabled = false;
+      input.disabled = false;
+      input.focus();
+    }
+  });
+  row.replaceChildren(form);
+  input.focus();
+  input.select();
+}
+
 function tokensPanel(tokens: Token[], reload: () => void) {
   const name = el("input", { type: "text", value: "My assistant", "aria-label": "Token name", maxlength: "60" });
   const write = el("input", { type: "checkbox" });
@@ -148,6 +211,10 @@ function tokensPanel(tokens: Token[], reload: () => void) {
 }
 
 /** Paired glasses (`glasses:<label>`) and caregiver passes (`pass:<name>|…`) carry their kind in the name. */
+function isAgentToken(name: string): boolean {
+  return !name.startsWith("glasses:") && !name.startsWith("pass:");
+}
+
 function tokenName(name: string): string {
   if (name.startsWith("glasses:")) return `${name.slice(8)} (Even G2 glasses)`;
   if (name.startsWith("pass:")) return `${name.slice(5).split("|")[0]} (caregiver pass)`;
@@ -161,6 +228,7 @@ function tokenList(tokens: Token[], reload: () => void) {
     { class: "list" },
     ...tokens.map((t) => {
       const meta = `${t.scope === "write" ? "read + write" : "read only"} · created ${fmtDate(t.created_at)} · ${t.last_used_at ? `used ${relative(t.last_used_at)}` : "never used"}`;
+      const row = el("div", { class: "item" });
       let action: HTMLElement;
       if (t.revoked_at) {
         const delBtn = el("button", { class: "btn small", type: "button" }, "Delete");
@@ -174,7 +242,7 @@ function tokenList(tokens: Token[], reload: () => void) {
             delBtn.disabled = false;
           }
         });
-        action = el("span", {}, el("span", { class: "pill" }, "revoked"), " ", delBtn);
+        action = el("span", { style: "display: flex; align-items: center; gap: 6px" }, el("span", { class: "pill" }, "revoked"), delBtn);
       } else {
         const revBtn = el("button", { class: "btn danger small", type: "button" }, "Revoke");
         revBtn.addEventListener("click", async () => {
@@ -188,19 +256,33 @@ function tokenList(tokens: Token[], reload: () => void) {
             revBtn.disabled = false;
           }
         });
-        action = revBtn;
+        if (isAgentToken(t.name)) {
+          const renBtn = el("button", { class: "btn secondary small", type: "button" }, "Rename");
+          renBtn.addEventListener("click", () => {
+            openInlineRename(row, t.name, async (next) => {
+              await rpc("rename_access_token", { p_id: t.id, p_name: next });
+              reload();
+            });
+          });
+          action = el("span", { style: "display: flex; align-items: center; gap: 6px" }, renBtn, revBtn);
+        } else {
+          action = revBtn;
+        }
       }
-      return el("div", { class: "item" }, el("div", {}, el("div", {}, tokenName(t.name)), el("div", { class: "muted small" }, meta)), action);
+      row.append(el("div", {}, el("div", {}, tokenName(t.name)), el("div", { class: "muted small" }, meta)), action);
+      return row;
     }),
   );
 }
 
-interface Grant { id: string; client_name: string | null; client_uri: string | null; created_at: string }
+interface Grant { id: string; name?: string | null; client_name: string | null; client_uri: string | null; created_at: string }
 
 /** OAuth grants live in this site's Worker (src/worker), not in Supabase: ask it with the session. */
-async function grantsApi(method: "GET" | "DELETE", path = ""): Promise<Response> {
+async function grantsApi(method: "GET" | "PATCH" | "DELETE", path = "", body?: unknown): Promise<Response> {
   const session = await currentSession();
-  return fetch(`/api/grants${path}`, { method, headers: { Authorization: `Bearer ${session?.access_token ?? ""}` } });
+  const headers: Record<string, string> = { Authorization: `Bearer ${session?.access_token ?? ""}` };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  return fetch(`/api/grants${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
 }
 
 async function grantsPanel(reload: () => void) {
@@ -217,9 +299,25 @@ async function grantsPanel(reload: () => void) {
       "div",
       { class: "list" },
       ...data.map((g) => {
+        const displayName = g.name || g.client_name || "Unnamed client";
+        const meta = g.name && g.client_name && g.name !== g.client_name
+          ? `${g.client_name} · connected ${fmtDate(g.created_at)}`
+          : `connected ${fmtDate(g.created_at)}`;
+        const row = el("div", { class: "item" });
+        const renBtn = el("button", { class: "btn secondary small", type: "button" }, "Rename");
+        renBtn.addEventListener("click", () => {
+          openInlineRename(row, displayName, async (next) => {
+            const r = await grantsApi("PATCH", `/${encodeURIComponent(g.id)}`, { name: next });
+            if (!r.ok) {
+              const err = (await r.json().catch(() => ({}))) as { error?: string };
+              throw new Error(err.error ?? `Couldn't rename (${r.status})`);
+            }
+            reload();
+          });
+        });
         const discBtn = el("button", { class: "btn danger small", type: "button" }, "Disconnect");
         discBtn.addEventListener("click", async () => {
-          if (!confirm(`Disconnect ${g.client_name || "this assistant"}?`)) return;
+          if (!confirm(`Disconnect ${displayName}?`)) return;
           discBtn.disabled = true;
           try {
             const r = await grantsApi("DELETE", `/${encodeURIComponent(g.id)}`);
@@ -234,10 +332,11 @@ async function grantsPanel(reload: () => void) {
             discBtn.disabled = false;
           }
         });
-        return el("div", { class: "item" },
-          el("div", {}, el("div", {}, g.client_name || "Unnamed client"), el("div", { class: "muted small" }, `connected ${fmtDate(g.created_at)}`)),
-          discBtn,
+        row.append(
+          el("div", {}, el("div", {}, displayName), el("div", { class: "muted small" }, meta)),
+          el("span", { style: "display: flex; align-items: center; gap: 6px" }, renBtn, discBtn),
         );
+        return row;
       }),
     ),
   );
@@ -370,7 +469,7 @@ async function render() {
     const counts = kids.length === 1 ? { pendingCaptures: pending.count ?? 0, pendingPicks: picks.count ?? 0 } : {};
     const lines = kids.map((child) => ({ child, line: statusLine(status(derive((recent.data ?? []) as LogEvent[], child.id), counts), Date.now()) }));
     const grants = await grantsPanel(render).catch(() => null);
-    show(header, householdPanel(h, lines), tokensPanel(tokens, render), ...(grants ? [grants] : []), ...dataPanel(h));
+    show(header, householdPanel(h, lines), mcpServerPanel(), ...(grants ? [grants] : []), tokensPanel(tokens, render), ...dataPanel(h));
   } catch (e) {
     show(header, el("div", { class: "panel" }, el("p", { class: "error", style: "margin: 0" }, `Couldn't load your account: ${(e as Error).message}`)));
   }

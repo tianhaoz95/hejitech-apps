@@ -221,14 +221,23 @@ await step("the OAuth token reads and writes the signed-in user's household", as
   assert.equal(p.household, "Dev household");
 });
 let grantId;
-await step("the account page lists the connected assistant", async () => {
+await step("the account page lists and renames the connected assistant", async () => {
   const res = await fetch(`${site}/api/grants`, { headers: { Authorization: `Bearer ${session}` } });
   assert.equal(res.status, 200);
   const grants = await res.json();
   const g = grants.find((x) => x.client_name === "Test agent");
   assert.ok(g, JSON.stringify(grants));
+  assert.equal(g.name, "Test agent");
   grantId = g.id;
   assert.equal((await fetch(`${site}/api/grants`)).status, 401, "needs a session");
+  const ren = await fetch(`${site}/api/grants/${grantId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${session}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Nursery assistant" }),
+  });
+  assert.equal(ren.status, 200);
+  const after = await (await fetch(`${site}/api/grants`, { headers: { Authorization: `Bearer ${session}` } })).json();
+  assert.equal(after.find((x) => x.id === grantId)?.name, "Nursery assistant");
 });
 await step("another user can't revoke it; disconnecting does", async () => {
   const other = await signIn("parent2@example.com");
@@ -260,20 +269,25 @@ await step("a parent renames themselves; agents see the new name", async () => {
   assert.ok(JSON.stringify(await tool("list_children", {})).includes("Jordan"));
   await db("set_display_name", { p_name: "Alex" }, session);
 });
-await step("a revoked token can be deleted; a live one can't", async () => {
+await step("a token can be renamed; reserved prefixes and empty names are refused", async () => {
   const token = (await db("create_access_token", { p_name: "Temp", p_scope: "read" }, session)).body;
-  const list = async () => {
+  const list = async (name) => {
     const res = await fetch(`${supabase}/rest/v1/access_tokens?select=id,name,revoked_at`, { headers: { apikey: ANON, Authorization: `Bearer ${session}`, "Accept-Profile": "weehours" } });
-    return (await res.json()).filter((t) => t.name === "Temp");
+    return (await res.json()).filter((t) => t.name === name);
   };
-  const [t] = await list();
+  const [t] = await list("Temp");
   assert.ok(t && token.startsWith("wh_"));
+  assert.equal((await db("rename_access_token", { p_id: t.id, p_name: "  Claude on Mac  " }, session)).status, 204);
+  assert.equal((await list("Claude on Mac")).length, 1);
+  assert.ok((await db("rename_access_token", { p_id: t.id, p_name: " " }, session)).status >= 400, "empty name refused");
+  assert.ok((await db("rename_access_token", { p_id: t.id, p_name: "glasses:spoof" }, session)).status >= 400, "reserved prefix refused");
+  assert.ok((await db("rename_access_token", { p_id: t.id, p_name: "pass:spoof|0|" }, session)).status >= 400, "reserved prefix refused");
   await db("delete_access_token", { p_id: t.id }, session);
-  assert.equal((await list()).length, 1, "live token kept");
+  assert.equal((await list("Claude on Mac")).length, 1, "live token kept");
   await db("revoke_access_token", { p_id: t.id }, session);
   await db("delete_access_token", { p_id: t.id }, await signIn("parent2@example.com"));
-  assert.equal((await list()).length, 1, "someone else can't delete it");
+  assert.equal((await list("Claude on Mac")).length, 1, "someone else can't delete it");
   await db("delete_access_token", { p_id: t.id }, session);
-  assert.equal((await list()).length, 0, "deleted");
+  assert.equal((await list("Claude on Mac")).length, 0, "deleted");
 });
 console.log(`MCP integration: ${steps.length} checks passed`);

@@ -478,6 +478,19 @@ language sql security definer set search_path = weehours, extensions as $$
   update access_tokens set revoked_at = now() where id = p_id and user_id = auth.uid()
 $$;
 
+-- Renames one of your agent access tokens (glasses and caregiver passes use reserved prefixes).
+create or replace function weehours.rename_access_token(p_id uuid, p_name text) returns void
+language plpgsql security definer set search_path = weehours, extensions as $$
+declare v_name text := nullif(trim(p_name), '');
+begin
+  if v_name is null then raise exception 'empty name'; end if;
+  if char_length(v_name) > 60 then raise exception 'name too long'; end if;
+  if v_name like 'glasses:%' or v_name like 'pass:%' then raise exception 'invalid name'; end if;
+  update access_tokens set name = v_name
+  where id = p_id and user_id = auth.uid()
+    and name not like 'glasses:%' and name not like 'pass:%';
+end $$;
+
 -- Deletes one of your revoked tokens; a live one has to be revoked first.
 create or replace function weehours.delete_access_token(p_id uuid) returns void
 language sql security definer set search_path = weehours, extensions as $$

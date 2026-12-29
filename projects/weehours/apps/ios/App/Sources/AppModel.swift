@@ -77,6 +77,7 @@ final class AppModel: ObservableObject {
     /// household and the entries waiting to upload are kept for the same account.
     @Published var sessionExpiredNotice: String? = SharedStore.defaults.string(forKey: "sessionExpiredNotice")
     @Published var tokens: [AccessToken] = []
+    @Published var grants: [OAuthGrant] = []
     /// Entries saved on this phone that haven't reached the server yet (the outbox).
     @Published var pending: [LogEvent] = []
     /// Heads-ups from other caregivers' phones (Realtime broadcast), until they expire.
@@ -1243,6 +1244,10 @@ final class AppModel: ObservableObject {
         tokens = (try? await backend.accessTokens()) ?? []
     }
 
+    func loadGrants() async {
+        grants = (try? await backend.grants(siteURL: passBaseURL)) ?? []
+    }
+
     func createToken(name: String, write: Bool) async -> String? {
         guard requirePro(.mcp) else { return nil }
         defer { Task { await loadTokens() } }
@@ -1250,6 +1255,13 @@ final class AppModel: ObservableObject {
             self.error = error.localizedDescription
             return nil
         }
+    }
+
+    func rename(_ t: AccessToken, to name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        do { try await backend.renameAccessToken(t.id, name: trimmed) } catch { self.error = error.localizedDescription }
+        await loadTokens()
     }
 
     func revoke(_ t: AccessToken) async {
@@ -1261,6 +1273,18 @@ final class AppModel: ObservableObject {
     func delete(_ t: AccessToken) async {
         do { try await backend.deleteAccessToken(t.id) } catch { self.error = error.localizedDescription }
         await loadTokens()
+    }
+
+    func renameGrant(_ g: OAuthGrant, to name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        do { try await backend.renameGrant(g.id, name: trimmed, siteURL: passBaseURL) } catch { self.error = error.localizedDescription }
+        await loadGrants()
+    }
+
+    func revokeGrant(_ g: OAuthGrant) async {
+        do { try await backend.revokeGrant(g.id, siteURL: passBaseURL) } catch { self.error = error.localizedDescription }
+        await loadGrants()
     }
 
     /// Wee Hours Pro (Pro.swift): logging by tap and the Watch always; the rest during the trial or with Pro.

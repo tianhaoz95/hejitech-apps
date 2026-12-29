@@ -51,6 +51,8 @@ data class BackendConfig(
         const val bucket = "weehours"
         /** The Wee Hours Worker (site, account deletion, review sign-in, glasses pairing). */
         const val siteUrl = "https://weehours.hejitech.workers.dev"
+        /** The MCP server endpoint served by the Worker. */
+        const val mcpUrl = "$siteUrl/mcp"
     }
 }
 
@@ -78,6 +80,20 @@ data class AccessToken(
     @SerialName("last_used_at") @Serializable(with = DateIsoSerializer::class) val lastUsedAt: Date? = null,
     @SerialName("revoked_at") @Serializable(with = DateIsoSerializer::class) val revokedAt: Date? = null
 )
+
+@Serializable
+data class OAuthGrant(
+    val id: String,
+    val name: String? = null,
+    @SerialName("client_name") val clientName: String? = null,
+    @SerialName("client_uri") val clientUri: String? = null,
+    @SerialName("created_at") @Serializable(with = DateIsoSerializer::class) val createdAt: Date
+) {
+    val displayName: String
+        get() = name?.trim()?.takeIf { it.isNotEmpty() }
+            ?: clientName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "Unnamed assistant"
+}
 
 data class GlassesPairingCode(
     val code: String,
@@ -569,8 +585,59 @@ class SupabaseClient(
         rpc("revoke_access_token", buildJsonObject { put("p_id", JsonPrimitive(id.uuidString())) })
     }
 
+    suspend fun renameAccessToken(id: UUID, name: String) {
+        rpc("rename_access_token", buildJsonObject {
+            put("p_id", JsonPrimitive(id.uuidString()))
+            put("p_name", JsonPrimitive(name))
+        })
+    }
+
     suspend fun deleteAccessToken(id: UUID) {
         rpc("delete_access_token", buildJsonObject { put("p_id", JsonPrimitive(id.uuidString())) })
+    }
+
+    /** Connected OAuth assistants served by the site Worker (`/api/grants`). */
+    suspend fun grants(siteUrl: String = BackendConfig.siteUrl): List<OAuthGrant> = withContext(Dispatchers.IO) {
+        val token = sessionToken()
+        val req = Request.Builder()
+            .url("${siteUrl.trimEnd('/')}/api/grants")
+            .get()
+            .header("Authorization", "Bearer $token")
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val data = resp.body?.bytes() ?: ByteArray(0)
+            check(resp.code, data)
+            LogCoding.json.decodeFromString(ListSerializer(OAuthGrant.serializer()), String(data, Charsets.UTF_8))
+        }
+    }
+
+    suspend fun renameGrant(id: String, name: String, siteUrl: String = BackendConfig.siteUrl) = withContext(Dispatchers.IO) {
+        val token = sessionToken()
+        val encoded = URLEncoder.encode(id, "UTF-8").replace("+", "%20")
+        val body = buildJsonObject { put("name", JsonPrimitive(name)) }
+        val req = Request.Builder()
+            .url("${siteUrl.trimEnd('/')}/api/grants/$encoded")
+            .patch(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Authorization", "Bearer $token")
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val data = resp.body?.bytes() ?: ByteArray(0)
+            check(resp.code, data)
+        }
+    }
+
+    suspend fun revokeGrant(id: String, siteUrl: String = BackendConfig.siteUrl) = withContext(Dispatchers.IO) {
+        val token = sessionToken()
+        val encoded = URLEncoder.encode(id, "UTF-8").replace("+", "%20")
+        val req = Request.Builder()
+            .url("${siteUrl.trimEnd('/')}/api/grants/$encoded")
+            .delete()
+            .header("Authorization", "Bearer $token")
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val data = resp.body?.bytes() ?: ByteArray(0)
+            check(resp.code, data)
+        }
     }
 
     suspend fun setDisplayName(name: String) {

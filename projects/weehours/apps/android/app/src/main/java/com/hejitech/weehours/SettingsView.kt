@@ -30,9 +30,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.QrCode
@@ -77,7 +79,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hejitech.weehours.core.Baby
 import com.hejitech.weehours.core.EventRegistry
+import com.hejitech.weehours.core.OAuthGrant
 import com.hejitech.weehours.core.TiltCompass
+import java.text.DateFormat
+import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,6 +98,7 @@ fun SettingsView(model: AppModel) {
     val inviteCode by model.inviteCode.collectAsState()
     val glassesCode by model.glassesCode.collectAsState()
     val accessTokens by model.accessTokens.collectAsState()
+    val grants by model.grants.collectAsState()
 
     val household = remember(revision) { model.household }
 
@@ -322,13 +328,17 @@ fun SettingsView(model: AppModel) {
                     OutlinedButton(
                         onClick = {
                             model.refreshAccessTokens()
+                            model.refreshGrants()
                             showMcpSheet = true
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Key, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("MCP / AI Agent Access Tokens (${accessTokens.size})")
+                        val agentCount = grants.size + accessTokens.count {
+                            it.revokedAt == null && !it.name.startsWith("glasses:") && !it.name.startsWith("pass:")
+                        }
+                        Text(if (agentCount > 0) "AI Agents (MCP) ($agentCount)" else "AI Agents (MCP)")
                     }
                 }
             }
@@ -825,13 +835,28 @@ fun GlassesSettingsSheet(model: AppModel, onDismiss: () -> Unit) {
     }
 }
 
+private sealed class AgentRenameTarget(val currentName: String) {
+    class Token(val id: UUID, currentName: String) : AgentRenameTarget(currentName)
+    class Grant(val id: String, currentName: String) : AgentRenameTarget(currentName)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun McpTokensSheet(model: AppModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val tokens by model.accessTokens.collectAsState()
-    var tokenName by remember { mutableStateOf("Claude Desktop") }
+    val grants by model.grants.collectAsState()
+    val agentTokens = remember(tokens) {
+        tokens.filter { !it.name.startsWith("glasses:") && !it.name.startsWith("pass:") }
+    }
+    var tokenName by remember { mutableStateOf("My assistant") }
+    var allowWrite by remember { mutableStateOf(false) }
     var newlyMinted by remember { mutableStateOf<String?>(null) }
+    var copiedUrl by remember { mutableStateOf(false) }
+    var copiedToken by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<AgentRenameTarget?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    val dateFormatter = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -841,13 +866,107 @@ fun McpTokensSheet(model: AppModel, onDismiss: () -> Unit) {
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("MCP & AI Agent Access Tokens", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("AI Agents (MCP)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
                 text = "Connect Claude, ChatGPT, or any MCP client to your Wee Hours household log.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            // MCP Server URL + Copy button
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Server URL", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        OutlinedButton(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("Wee Hours MCP Server URL", model.mcpUrl))
+                                copiedUrl = true
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (copiedUrl) Icons.Default.Check else Icons.Default.ContentCopy,
+                                contentDescription = "Copy MCP Server URL",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (copiedUrl) "Copied" else "Copy")
+                        }
+                    }
+                    Text(
+                        text = model.mcpUrl,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                text = "Agents that support OAuth sign in with the same account as this app. For others, create a token below.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Connected OAuth agents
+            if (grants.isNotEmpty()) {
+                HorizontalDivider()
+                Text("Connected Agents", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                grants.forEach { g ->
+                    val subtitle = buildString {
+                        if (!g.clientName.isNullOrBlank() && g.clientName != g.displayName) {
+                            append(g.clientName)
+                            append(" · ")
+                        }
+                        append("connected ")
+                        append(dateFormatter.format(g.createdAt))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(g.displayName, fontWeight = FontWeight.SemiBold)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    renameDraft = g.displayName
+                                    renameTarget = AgentRenameTarget.Grant(g.id, g.displayName)
+                                }
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = "Rename")
+                            }
+                            IconButton(onClick = { model.revokeGrant(g.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Disconnect", tint = WeeColors.Crimson)
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+            Text("New Token", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -861,13 +980,22 @@ fun McpTokensSheet(model: AppModel, onDismiss: () -> Unit) {
                 )
                 Button(
                     onClick = {
-                        model.mintAccessToken(tokenName) { raw ->
+                        copiedToken = false
+                        model.mintAccessToken(tokenName, allowWrite = allowWrite) { raw ->
                             newlyMinted = raw
                         }
                     }
                 ) {
                     Text("Create")
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Allow logging (write)", style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = allowWrite, onCheckedChange = { allowWrite = it })
             }
 
             if (newlyMinted != null) {
@@ -889,35 +1017,98 @@ fun McpTokensSheet(model: AppModel, onDismiss: () -> Unit) {
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("Wee Hours Token", newlyMinted))
+                                copiedToken = true
                             }
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy")
+                            Icon(
+                                imageVector = if (copiedToken) Icons.Default.Check else Icons.Default.ContentCopy,
+                                contentDescription = "Copy"
+                            )
                         }
                     }
                 }
             }
 
-            tokens.forEach { t ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(t.name, fontWeight = FontWeight.SemiBold)
-                        Text("Scope: ${t.scope}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { model.revokeAccessToken(t.id) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Revoke", tint = WeeColors.Crimson)
+            if (agentTokens.isNotEmpty()) {
+                HorizontalDivider()
+                Text("Tokens", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                agentTokens.forEach { t ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(t.name, fontWeight = FontWeight.SemiBold)
+                            val meta = if (t.revokedAt != null) "${t.scope} · revoked" else t.scope
+                            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (t.revokedAt == null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        renameDraft = t.name
+                                        renameTarget = AgentRenameTarget.Token(t.id, t.name)
+                                    }
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Rename")
+                                }
+                                IconButton(onClick = { model.revokeAccessToken(t.id) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Revoke", tint = WeeColors.Crimson)
+                                }
+                            }
+                        } else {
+                            TextButton(onClick = { model.deleteAccessToken(t.id) }) {
+                                Text("Delete")
+                            }
+                        }
                     }
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename agent") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { if (it.length <= 60) renameDraft = it },
+                    label = { Text("Agent name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                val trimmed = renameDraft.trim()
+                TextButton(
+                    onClick = {
+                        renameTarget = null
+                        if (trimmed.isNotEmpty() && trimmed != target.currentName) {
+                            when (target) {
+                                is AgentRenameTarget.Token -> model.renameAccessToken(target.id, trimmed)
+                                is AgentRenameTarget.Grant -> model.renameGrant(target.id, trimmed)
+                            }
+                        }
+                    },
+                    enabled = trimmed.isNotEmpty()
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -991,6 +1182,7 @@ fun WhatsNewSheet(onDismiss: () -> Unit) {
         ) {
             Text("What's New in Wee Hours ${AppModel.CURRENT_VERSION}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             listOf(
+                "Copy MCP Server URL & Rename AI Agents" to "Copy the MCP server address in one tap from Settings → AI Agents (MCP), manage connected OAuth agents, and rename any connected agent or access token.",
                 "Today vs Yesterday" to "Now compares today with yesterday up to the same time: sleep, feeds and diapers on two 24-hour ribbons. Swipe the card right for earlier days and left to come back.",
                 "Days on the Timeline" to "Timeline → Days shows one 24-hour row per day, newest on top, so you can see sleep, feeds and diapers settle into a rhythm across weeks. Tap a mark to open the entry.",
                 "Take a Photo From the Live Card" to "While a bottle, nursing, nap or activity like tummy time is going, its card on Now has a camera button. Tap it to take a picture that goes straight onto that feed, nap or activity.",

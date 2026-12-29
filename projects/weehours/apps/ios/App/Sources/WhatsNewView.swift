@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.25"
+    static let currentVersion = "1.2.26"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,26 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.26",
+            date: "December 2026",
+            tagline: "Easier AI agent setup and renaming",
+            features: [
+                WhatsNewItem(
+                    icon: "doc.on.doc",
+                    tint: Theme.accent,
+                    title: "Copy the MCP server address in one tap",
+                    description: "In Settings → AI agents (and on your web account page), tap Copy next to the MCP Server URL to paste it straight into Claude, ChatGPT or another MCP client."
+                ),
+                WhatsNewItem(
+                    icon: "pencil",
+                    tint: Theme.accent,
+                    title: "Rename connected AI agents",
+                    description: "Give each connected OAuth agent or personal access token a clear name across iPhone, Android and the web, and view or disconnect OAuth agents right from the app."
+                ),
+            ],
+            improvementsAndFixes: []
+        ),
         ReleaseHistoryItem(
             version: "1.2.25",
             date: "December 2026",

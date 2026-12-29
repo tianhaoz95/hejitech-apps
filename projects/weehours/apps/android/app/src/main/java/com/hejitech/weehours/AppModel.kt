@@ -33,6 +33,7 @@ import com.hejitech.weehours.core.LogCoding
 import com.hejitech.weehours.core.LogEvent
 import com.hejitech.weehours.core.LogService
 import com.hejitech.weehours.core.MilkStash
+import com.hejitech.weehours.core.OAuthGrant
 import com.hejitech.weehours.core.PartnerActivity
 import com.hejitech.weehours.core.PresenceChannel
 import com.hejitech.weehours.core.Provenance
@@ -201,6 +202,12 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private val _accessTokens = MutableStateFlow<List<AccessToken>>(emptyList())
     val accessTokens: StateFlow<List<AccessToken>> = _accessTokens.asStateFlow()
+
+    private val _grants = MutableStateFlow<List<OAuthGrant>>(emptyList())
+    val grants: StateFlow<List<OAuthGrant>> = _grants.asStateFlow()
+
+    val mcpUrl: String
+        get() = BackendConfig.mcpUrl
 
     private val _glassesCode = MutableStateFlow<GlassesPairingCode?>(null)
     val glassesCode: StateFlow<GlassesPairingCode?> = _glassesCode.asStateFlow()
@@ -1403,10 +1410,21 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun mintAccessToken(name: String, onMinted: (String) -> Unit) {
+    fun refreshGrants() {
+        if (!supabase.isAuthenticated) return
         viewModelScope.launch {
             try {
-                val raw = supabase.createAccessToken(name = name.ifBlank { "Claude / MCP" }, scope = "read_write")
+                _grants.value = supabase.grants()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun mintAccessToken(name: String, allowWrite: Boolean = false, onMinted: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val scope = if (allowWrite) "write" else "read"
+                val raw = supabase.createAccessToken(name = name.trim().ifBlank { "My assistant" }, scope = scope)
                 refreshAccessTokens()
                 onMinted(raw)
             } catch (e: Exception) {
@@ -1415,13 +1433,64 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun renameAccessToken(id: UUID, name: String) {
+        val trimmed = name.trim().take(60)
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                supabase.renameAccessToken(id, trimmed)
+                refreshAccessTokens()
+                showToast("Renamed to $trimmed")
+            } catch (e: Exception) {
+                showToast("Could not rename token: ${e.localizedMessage ?: "try again"}")
+            }
+        }
+    }
+
     fun revokeAccessToken(id: UUID) {
         viewModelScope.launch {
             try {
                 supabase.revokeAccessToken(id)
-            } catch (_: Exception) {
+                refreshAccessTokens()
+            } catch (e: Exception) {
+                showToast("Could not revoke token: ${e.localizedMessage ?: "try again"}")
             }
-            _accessTokens.value = _accessTokens.value.filter { it.id != id }
+        }
+    }
+
+    fun deleteAccessToken(id: UUID) {
+        viewModelScope.launch {
+            try {
+                supabase.deleteAccessToken(id)
+                refreshAccessTokens()
+            } catch (e: Exception) {
+                showToast("Could not delete token: ${e.localizedMessage ?: "try again"}")
+            }
+        }
+    }
+
+    fun renameGrant(id: String, name: String) {
+        val trimmed = name.trim().take(60)
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                supabase.renameGrant(id, trimmed)
+                refreshGrants()
+                showToast("Renamed to $trimmed")
+            } catch (e: Exception) {
+                showToast("Could not rename agent: ${e.localizedMessage ?: "try again"}")
+            }
+        }
+    }
+
+    fun revokeGrant(id: String) {
+        viewModelScope.launch {
+            try {
+                supabase.revokeGrant(id)
+                refreshGrants()
+            } catch (e: Exception) {
+                showToast("Could not disconnect agent: ${e.localizedMessage ?: "try again"}")
+            }
         }
     }
 
