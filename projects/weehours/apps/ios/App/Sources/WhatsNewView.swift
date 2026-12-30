@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.33"
+    static let currentVersion = "1.2.34"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.34",
+            date: "December 2026",
+            tagline: "Finish a bottle in one tap",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "waterbottle.fill",
+                    tint: Theme.feed,
+                    title: "Finish a bottle in one tap",
+                    description: "Finish bottle opens straight to when it ended and how much went down, already set to now and the whole bottle. Tap Log, or change the time or amount first; ¼, ½ and ¾ fill in the amount for you.",
+                    kind: .improvement
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.33",
             date: "December 2026",
