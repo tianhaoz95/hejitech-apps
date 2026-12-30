@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.29"
+    static let currentVersion = "1.2.30"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,28 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.30",
+            date: "December 2026",
+            tagline: "Simple mode for grandparents",
+            features: [
+                WhatsNewItem(
+                    icon: "square.grid.2x2.fill",
+                    tint: Theme.accent,
+                    title: "Simple mode",
+                    description: "Settings → Simple mode turns this phone into four huge buttons: Bottle, Wet, Dirty and Wet + dirty, with nothing else to tap into by mistake. Leaving it takes a PIN you choose: hold Parent at the bottom for 2 seconds. On iPhone, Android and the web.",
+                    kind: .feature
+                ),
+                WhatsNewItem(
+                    icon: "waterbottle.fill",
+                    tint: Theme.feed,
+                    title: "One-tap bottles, fixed later",
+                    description: "In simple mode a bottle is one tap: a finished feed ending now, as long as your recent bottles. It waits under Needs details on Now so you can say how much went down, and you can change its times on the Timeline.",
+                    kind: .feature
+                ),
+            ],
+            improvementsAndFixes: []
+        ),
         ReleaseHistoryItem(
             version: "1.2.29",
             date: "December 2026",

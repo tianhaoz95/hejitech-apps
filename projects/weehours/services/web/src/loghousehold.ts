@@ -5,6 +5,7 @@
 // set_display_name.
 import { t, dur, getLang, setLang, LANGS } from "./logi18n.ts";
 import { rhythmOn, setRhythmOn } from "./logrhythm.ts";
+import { setupSheet } from "./logsimple.ts";
 import { notificationsSupported, reminderSettings, remindersOn, setRemindersOn } from "./logreminders.ts";
 import { registry } from "@weehours/core";
 import { supabase } from "./supabase.ts";
@@ -414,6 +415,13 @@ function nowCard() {
     switchRow(rhythm, t("Today vs yesterday on Now"), { ic: "list", kind: "sleep", sub: t("Two 24-hour ribbons and how today compares so far. For this browser.") })));
 }
 
+/** Settings → Simple mode: huge buttons for a grandparent or sitter, left only with a PIN. */
+function simpleCard(c: HouseholdCtx) {
+  return section(t("Simple mode"),
+    el("p", { class: "muted small", style: "margin: 0 0 8px" }, t("A few huge buttons and nothing else, for a grandparent or sitter. A bottle is one tap. Leaving it takes a PIN you choose. For this browser.")),
+    el("div", { class: "gsplit" }, btn(t("Set up simple mode"), () => setupSheet(() => void c.reload()), "secondary small")));
+}
+
 /** Settings → Language: this browser's choice (the phones follow their own). */
 function languageCard(c: HouseholdCtx) {
   return section(t("Language"),
@@ -434,7 +442,7 @@ function accountCard(c: HouseholdCtx) {
 
 export function householdView(c: HouseholdCtx): Node[] {
   const reminders = remindersCard(c);
-  return [householdCard(c), readOnly(childrenCard(c), c), youCard(c), languageCard(c), nowCard(), readOnly(trackingCard(c), c),
+  return [householdCard(c), readOnly(childrenCard(c), c), youCard(c), languageCard(c), nowCard(), simpleCard(c), readOnly(trackingCard(c), c),
     reminders && readOnly(reminders, c, (n) => n.getAttribute("type") === "checkbox"),   // the switch is this browser's
     proCard(c), homeScreenCard(), accountCard(c)].filter((x): x is HTMLElement => !!x);
 }

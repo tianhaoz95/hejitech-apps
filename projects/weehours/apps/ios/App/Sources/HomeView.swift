@@ -6,6 +6,7 @@ struct MainView: View {
     @EnvironmentObject var model: AppModel
     @AppStorage(TabOrder.key) private var tabOrder = ""
     @AppStorage(TabOrder.hideSpeakKey) private var hideSpeak = false
+    @AppStorage(SimpleMode.key) private var simpleMode = false
     /// The order the tab bar is drawn in. SwiftUI keeps stale icons when tabs are reordered in place,
     /// so a new order rebuilds the bar (.id) once you leave Settings → Tab bar, not while you drag.
     @State private var shownOrder: String?
@@ -42,6 +43,15 @@ struct MainView: View {
     }
 
     var body: some View {
+        if simpleMode {
+            // nothing else to open: no tabs, sheets, voice or night screen until the parent PIN
+            SimpleModeView().tint(Theme.accent).transition(.opacity)
+        } else {
+            full
+        }
+    }
+
+    private var full: some View {
         TabView(selection: tabSelection) {
             // in the order chosen under Settings → Tab bar (this iPhone only)
             ForEach(TabOrder.shown(shownOrder ?? tabOrder, hideSpeak: hideSpeak)) { item in

@@ -508,6 +508,8 @@ fun SettingsView(model: AppModel) {
                         Switch(checked = thumbZone, onCheckedChange = { model.setThumbZone(it) })
                     }
 
+                    SimpleModeRow(model)
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

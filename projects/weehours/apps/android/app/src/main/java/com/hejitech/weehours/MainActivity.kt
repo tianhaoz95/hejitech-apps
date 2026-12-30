@@ -126,6 +126,13 @@ fun WeeHoursRoot(model: AppModel, previewWelcome: Boolean = false) {
         return
     }
 
+    val simple by model.simpleMode.collectAsState()
+    if (simple) {
+        // nothing else to open: no tabs, sheets, voice or night screen until the parent PIN
+        SimpleModeScreen(model = model)
+        return
+    }
+
     if (nightOverride == true) {
         NightHudOverlay(model = model)
         if (listeningOpen) {

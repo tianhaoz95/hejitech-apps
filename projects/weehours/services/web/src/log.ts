@@ -24,6 +24,7 @@ import { householdView, setupView } from "./loghousehold.ts";
 import { avatarEl } from "./logavatars.ts";
 import { checkReminders, planReminders } from "./logreminders.ts";
 import { dayRows, delta, rhythm, rhythmOn, type Mark } from "./logrhythm.ts";
+import { leaveSheet, parentHold, simpleOn, usualBottleLength } from "./logsimple.ts";
 
 const root = document.getElementById("app")!;
 /** On the landing page's address (index.html): without a session, show the landing page instead. */
@@ -1135,12 +1136,68 @@ function draw() {
   const list = kids(s);
   if (s.target !== EVERYONE && !list.some((c) => c.id === s.target)) s.target = (list.find((c) => !isExpected(c)) ?? list[0]).id;
   if (s.target === EVERYONE && (born(s).length < 2 || s.tab !== "now")) s.target = born(s)[0]?.id ?? list[0].id;
+  const wasSimple = document.body.classList.contains("simple");
+  document.body.classList.toggle("simple", simpleOn());
+  if (simpleOn()) {
+    if (!wasSimple) scrollTo({ top: 0 });
+    // nothing else to open: no tabs, sheets or settings until the parent PIN
+    if (s.target === EVERYONE || !born(s).some((c) => c.id === s.target)) s.target = born(s)[0]?.id ?? s.target;
+    root.replaceChildren(simpleView(s));
+    return;
+  }
   const dAll = derive(s.events);
   const body = s.tab === "now" ? nowView(s, dAll)
     : s.tab === "timeline" ? timelineView(s, dAll)
     : householdView({ h: s.h, me: s.me, email: s.email, entitlement: s.entitlement, reload: () => refresh(true), signOut });
   root.replaceChildren(appHead(s), s.tab === "now" || s.tab === "timeline" ? "" : childChips(s) ?? "", el("div", { class: `tabbody ${s.tab}` }, ...body), tabBar(s));
   remind();
+}
+
+/** Simple mode's screen: the picked child, when they last fed and had a diaper, four huge buttons. */
+function simpleView(s: State): Node {
+  const list = born(s);
+  const child = primary(s);
+  const d = derive(s.events, child.id);
+  const now = Date.now();
+  const ago = (ms: number) => `${timeText(new Date(ms).toISOString())} (${now - ms < 60_000 ? t("just now") : t("{d} ago", { d: dur(now - ms) })})`;
+  const feedEnds = d.sessions.filter((x) => x.kind !== "sleep").map((x) => x.end ?? x.start).filter((x): x is number => x !== undefined);
+  const diapers = d.effective.filter((e) => e.type === "diaper" && d.status.get(e.id) === "active").map((e) => Date.parse(e.occurred_at));
+  const big = (cls: string, ic: string, label: string, run: () => unknown, attrs: Record<string, string> = {}) =>
+    el("button", { type: "button", class: `simple-btn ${cls}`, onclick: () => void run(), ...attrs }, icon(ic), el("span", {}, label));
+  return el("div", { class: "simple" },
+    list.length > 1
+      ? el("div", { class: "simple-kids", role: "group", "aria-label": t("Log for") },
+          ...list.map((c) => el("button", { type: "button", class: "simple-kid", "aria-pressed": String(c.id === child.id),
+            onclick: () => { s.target = c.id; localStorage.setItem(CHILD_KEY, c.id); draw(); } }, c.name)))
+      : el("h1", { class: "simple-name" }, child.name),
+    el("p", { class: "simple-last muted" },
+      ...[feedEnds.length ? t("Last feed {time}", { time: ago(Math.max(...feedEnds)) }) : null,
+          diapers.length ? t("Last diaper {time}", { time: ago(Math.max(...diapers)) }) : null]
+        .filter((x): x is string => !!x).flatMap((x, i) => (i ? [el("br"), x] : [x]))),
+    big("feed bottle", "bottle", t("Bottle"), () => logEstimatedBottle(s, child.id)),
+    el("div", { class: "simple-row" },
+      big("diaper", "drop", t("Wet"), () => log("diaper", { kind: "wet" })),
+      big("diaper", "drop", t("Dirty"), () => log("diaper", { kind: "dirty" }))),
+    big("diaper", "drop", t("Wet + dirty"), () => log("diaper", { kind: "both" })),
+    el("div", { class: "simple-foot" }, parentHold(() => leaveSheet(draw))));
+}
+
+/** Simple mode's one-tap bottle: a finished feed ending now, started the usual bottle length ago,
+ *  the usual amount. The finish needs details, so Now asks a parent how much went down (and the
+ *  times can be fixed on the Timeline). Undo takes back both. */
+function logEstimatedBottle(s: State, child: string) {
+  const now = Date.now();
+  const len = usualBottleLength(derive(s.events, child), now);
+  const group = { group: (s.w.newId ?? (() => crypto.randomUUID()))() };
+  try {
+    return write([
+      ...entries(s.w, s.h, "feed.bottle.start", group, [child], new Date(now - len)),
+      ...entries(s.w, s.h, "feed.bottle.finish", { ...group, consumed_fraction: 1, needs_details: true }, [child], new Date(now)),
+    ], t("Bottle logged"));
+  } catch (e) {
+    toast((e as Error).message);
+    return Promise.resolve(false);
+  }
 }
 
 /** This browser's reminders (Settings → Reminders): shown while the app is open, checked on every draw and tick. */

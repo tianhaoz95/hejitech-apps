@@ -929,6 +929,45 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Simple mode's one-tap bottle: a finished feed ending now, started the usual bottle length
+    /// ago, the usual amount. The finish needs details, so a parent's phone asks how much went down
+    /// (and the times can be fixed on the Timeline). One Undo takes back both entries.
+    func logEstimatedBottle(for babies: [UUID]? = nil) {
+        let ids = self.babies(babies ?? target, for: "feed.bottle.start")
+        guard let service, !ids.isEmpty else { return }
+        let now = Date()
+        let lengths = Dictionary(uniqueKeysWithValues: ids.map { ($0, usualBottleLength(for: $0, now: now)) })
+        let group: [String: FieldValue] = ["group": .string(UUID().uuidString)]
+        Task {
+            do {
+                let events = try await service.forEach(ids) { s, baby, _ in
+                    let p = Provenance(surface: .phone, input: .tap)
+                    try s.log(type: "feed.bottle.start", fields: group, occurredAt: now.addingTimeInterval(-(lengths[baby] ?? 900)), provenance: p, baby: baby)
+                    return try s.log(type: "feed.bottle.finish", fields: group.merging(["consumed_fraction": .number(1), LogEvent.needsDetails: .bool(true)]) { $1 },
+                                     occurredAt: now, provenance: p, baby: baby)
+                }
+                await did(events)
+                if let e = events.first { toast = Toast(text: "Bottle logged", undo: e.id, together: true) }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    /// How long this child's bottles usually take: the median of the last 10 finished ones in two
+    /// weeks (3–60 min), else 15 min; never reaching back before the last feed ended.
+    func usualBottleLength(for baby: UUID, now: Date = Date()) -> TimeInterval {
+        let sessions = (logs[baby] ?? log).sessions.filter { ($0.babyId == nil || $0.babyId == baby) && $0.kind == .bottle && !$0.abandoned }
+        let recent = sessions.compactMap { s -> TimeInterval? in
+            guard let a = s.start, let b = s.end, b > a, b > now.addingTimeInterval(-14 * 86_400) else { return nil }
+            let d = b.timeIntervalSince(a)
+            return (180...3600).contains(d) ? d : nil
+        }
+        let last10 = Array(recent.suffix(10)).sorted()
+        var d = last10.isEmpty ? 900 : last10[last10.count / 2]
+        let feeds = (logs[baby] ?? log).sessions.filter { $0.kind == .bottle || $0.kind == .breast }
+        if let lastEnd = feeds.compactMap(\.end).filter({ $0 <= now }).max() { d = min(d, max(60, now.timeIntervalSince(lastEnd) - 60)) }
+        return d
+    }
+
     func undo(_ id: UUID, together: Bool = false) {
         guard let service else { return }
         if let e = log.all.first(where: { $0.id == id }), !mayChange(e) {

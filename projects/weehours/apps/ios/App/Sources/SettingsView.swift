@@ -21,6 +21,7 @@ struct SettingsView: View {
     @State private var translationRequest: TranslationSession.Configuration?
     @AppStorage(AutoStopVoice.key) private var autoStopVoice = false
     @AppStorage(NightMode.key) private var nightMode = NightMode.off
+    @State private var showingSimpleSetup = false
     @AppStorage(NightMode.fromKey) private var nightFrom = NightMode.defaultFrom
     @AppStorage(NightMode.toKey) private var nightTo = NightMode.defaultTo
     @AppStorage(NightMode.tintKey) private var nightTint = NightTint.amber
@@ -179,6 +180,13 @@ struct SettingsView: View {
                              ? "Tap someone to choose their avatar and what they may do. A caregiver logs; you choose what else."
                              : "Tap yourself to pick your avatar.")
                     }
+                }
+                Section {
+                    Button { showingSimpleSetup = true } label: { Label("Simple mode…", systemImage: "square.grid.2x2.fill") }
+                        .accessibilityIdentifier("settings-simpleMode")
+                        .sheet(isPresented: $showingSimpleSetup) { SimpleModeSetup() }
+                } header: { Text("Simple mode") } footer: {
+                    Text("A few huge buttons and nothing else, for a grandparent or sitter. A bottle is one tap. Leaving it takes a PIN you choose. This iPhone only.")
                 }
                 Section {
                     Picker("Night screen", selection: $nightMode) {

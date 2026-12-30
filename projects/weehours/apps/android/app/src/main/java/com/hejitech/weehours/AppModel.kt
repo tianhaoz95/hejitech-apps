@@ -37,6 +37,7 @@ import com.hejitech.weehours.core.OAuthGrant
 import com.hejitech.weehours.core.PartnerActivity
 import com.hejitech.weehours.core.PresenceChannel
 import com.hejitech.weehours.core.Provenance
+import com.hejitech.weehours.core.Session
 import com.hejitech.weehours.core.SQLiteLogStore
 import com.hejitech.weehours.core.ShiftSummary
 import com.hejitech.weehours.core.SolidsSummary
@@ -327,6 +328,66 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun setNightHud(enabled: Boolean?) {
         _nightHudOverride.value = enabled
+    }
+
+    // ---- Simple mode: a few huge buttons, left only with the parent PIN (this phone only) ----
+    private val _simpleMode = MutableStateFlow(prefs.getBoolean("simple_mode", false))
+    val simpleMode: StateFlow<Boolean> = _simpleMode.asStateFlow()
+
+    fun startSimpleMode(pin: String) {
+        prefs.edit().putString("simple_mode_pin", pin).putBoolean("simple_mode", true).apply()
+        if (shownBabies.size > 1) selectOnlyBaby(shownBabies.first().id)
+        _simpleMode.value = true
+    }
+
+    /** Leaves simple mode when [pin] is the one it was started with. */
+    fun leaveSimpleMode(pin: String): Boolean {
+        if (pin != prefs.getString("simple_mode_pin", null)) return false
+        prefs.edit().putBoolean("simple_mode", false).apply()
+        _simpleMode.value = false
+        return true
+    }
+
+    /**
+     * Simple mode's one-tap bottle: a finished feed ending now, started the usual bottle length
+     * ago, the usual amount. The finish needs details, so Now asks a parent how much went down
+     * (and the times can be fixed on the Timeline). The two entries share a group: one Undo.
+     */
+    fun logEstimatedBottle(babies: List<UUID> = shownBabies.filter { !it.isExpected }.map { it.id }) {
+        if (babies.isEmpty()) return
+        val now = Date()
+        val group = mapOf("group" to FieldValue.Str(UUID.randomUUID().toString()))
+        val events = try {
+            service.forEach(babies) { s, baby, _ ->
+                val p = Provenance(surface = Surface.PHONE, input = InputKind.TAP)
+                s.log(type = "feed.bottle.start", fields = group, occurredAt = Date(now.time - usualBottleLength(baby, now)), provenance = p, baby = baby)
+                s.log(type = "feed.bottle.finish", fields = group + mapOf("consumed_fraction" to FieldValue.Num(1.0), LogEvent.NEEDS_DETAILS to FieldValue.Bool(true)),
+                      occurredAt = now, provenance = p, baby = baby)
+            }
+        } catch (e: Exception) {
+            showToast(e.localizedMessage ?: "Couldn't log that"); return
+        }
+        val last = events.lastOrNull() ?: return
+        voice.hapticConfirm()
+        showToast("Bottle logged", last)
+        bumpRevision(last)
+    }
+
+    /** How long this child's bottles usually take, in ms: the median of the last 10 finished ones in
+     *  two weeks (3–60 min), else 15 min; never reaching back before the last feed ended. */
+    fun usualBottleLength(baby: UUID, now: Date = Date()): Long {
+        val sessions = service.derived(baby = baby).sessions
+        val recent = sessions.filter { it.kind == Session.Kind.BOTTLE && !it.abandoned }.mapNotNull { s ->
+            val a = s.start ?: return@mapNotNull null
+            val b = s.end ?: return@mapNotNull null
+            val d = b.time - a.time
+            if (b.time > now.time - 14L * 86_400_000 && d in 180_000L..3_600_000L) d else null
+        }.takeLast(10).sorted()
+        var d = if (recent.isEmpty()) 900_000L else recent[recent.size / 2]
+        sessions.filter { it.kind == Session.Kind.BOTTLE || it.kind == Session.Kind.BREAST }
+            .mapNotNull { it.end }.filter { !it.after(now) }.maxOrNull()
+            ?.let { last -> d = minOf(d, maxOf(60_000L, now.time - last.time - 60_000L)) }
+        return d
     }
 
     fun setHideSpeak(hidden: Boolean) {
