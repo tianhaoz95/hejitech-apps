@@ -9,6 +9,9 @@ const jobs = [
   [svg("icon-tinted.svg"), 1024, 0, `${xc}/AppIcon.appiconset/AppIcon-tinted.png`],
   [svg("icon.svg"), 300, 0, `${xc}/AppMark.imageset/AppMark.png`],
   [svg("icon.svg"), 512, 0.22, "docs/public/icon.png"],
+  [svg("icon.svg"), 180, 0, "services/web/public/apple-touch-icon.png"],
+  [svg("icon.svg"), 192, 0, "services/web/public/app-icon-192.png"],
+  [svg("icon.svg"), 512, 0, "services/web/public/app-icon-512.png"],
 ];
 const b = await chromium.launch();
 for (const [s, size, radius, out] of jobs) {
