@@ -11,9 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +44,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.PositionIndicator
+import androidx.wear.compose.material.Scaffold
+import androidx.wear.compose.material.ScalingLazyColumn
+import androidx.wear.compose.material.rememberScalingLazyListState
 import androidx.wear.compose.material.Text
 import com.hejitech.fitloop.core.WatchWorkout
 import kotlinx.coroutines.delay
@@ -137,36 +140,50 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** One screen that scrolls when it doesn't fit (a long exercise name and the rest timer on a small
+ *  round watch), with the scrollbar Wear OS asks for; content that fits stays centered. */
 @Composable
 fun WatchScreen(w: WatchWorkout, heartRate: Int?, onSetDone: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
+    val listState = rememberScalingLazyListState()
     MaterialTheme {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            if (!w.open) {
-                Text("FitLoop", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Spacer(Modifier.height(6.dp))
-                Text("Open a workout in FitLoop on your phone; it shows up here with your heart rate.", fontSize = 13.sp, textAlign = TextAlign.Center, color = Color.LightGray)
-                return@Column
+        Scaffold(positionIndicator = { PositionIndicator(scalingLazyListState = listState) }) {
+            ScalingLazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                autoCentering = null,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            ) {
+                if (!w.open) {
+                    item { Text("FitLoop", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                    item {
+                        Text("Open a workout in FitLoop on your phone; it shows up here with your heart rate.", fontSize = 13.sp,
+                            textAlign = TextAlign.Center, color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    return@ScalingLazyColumn
+                }
+                item { Text(w.title, fontSize = 11.sp, color = Color.LightGray, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                item { Text(w.exercise, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                item { Text(w.setLine, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2) }
+                val left = ((w.restUntil - now) / 1000).toInt()
+                if (left > 0) item { Text("Rest %d:%02d".format(left / 60, left % 60), fontSize = 22.sp, color = Orange, fontWeight = FontWeight.SemiBold) }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(heartRate?.let { "♥ $it" } ?: "♥ –", color = Color(0xFFFF5A5A), fontSize = 14.sp)
+                        Text("${w.setsDone}/${w.setsTotal}", fontSize = 12.sp, color = Color.LightGray)
+                    }
+                }
+                item {
+                    Chip(
+                        onClick = onSetDone, colors = ChipDefaults.primaryChipColors(backgroundColor = Orange, contentColor = Color.Black),
+                        label = { Text("Set done", fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-            Text(w.title, fontSize = 11.sp, color = Color.LightGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(w.exercise, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(w.setLine, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
-            val left = ((w.restUntil - now) / 1000).toInt()
-            if (left > 0) Text("Rest %d:%02d".format(left / 60, left % 60), fontSize = 22.sp, color = Orange, fontWeight = FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(heartRate?.let { "♥ $it" } ?: "♥ –", color = Color(0xFFFF5A5A), fontSize = 14.sp)
-                Text("${w.setsDone}/${w.setsTotal}", fontSize = 12.sp, color = Color.LightGray)
-            }
-            Chip(
-                onClick = onSetDone, colors = ChipDefaults.primaryChipColors(backgroundColor = Orange, contentColor = Color.Black),
-                label = { Text("Set done", fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }
