@@ -703,7 +703,7 @@ function statusCard(s: State, dAll: Derived) {
   void onDuty;
   const note = latestShiftNote(dAll);
   // Duty and the note are icons at the top (headActions), to leave this card the children's status.
-  return el("div", { class: "statuscard" },
+  return el("div", { class: `statuscard${!many && one && !isExpected(one) ? " strip" : ""}` },
     ...lines,
     note ? el("button", { type: "button", class: "shiftnote", onclick: () => shiftSheet(s, dAll) },
       el("span", { class: "muted small" }, `${t("Shift note")} · ${nameOf(s, note.logged_by)} · ${timeText(note.occurred_at)}`),
@@ -717,45 +717,38 @@ function childStrip(s: State, childId: string): Node {
   return statStrip(status(d), now, childId, expectedFeedInterval(s.h, d, now));
 }
 
-/** One child's status as four glanceable figures (the same facts as statusText, which stays the screen reader's text).
- *  Last feed carries a bar filling toward the next one when `feedEvery` (minutes) is known. */
+/** One child's status as one compact row of four tiles (the same facts as statusText, which stays the
+ *  screen reader's text): last feed with a bar filling toward the next one when `feedEvery` (minutes)
+ *  is known, the breast side to start on, the last diaper, and asleep or awake. */
 function statStrip(st: Status, now: number, childId: string, feedEvery: number | null = null): Node {
   /** "11h53m" as big figures with small units, so the number is what the eye finds first. */
   const figures = (ms: number) => dur(ms).split(/(\d+)/).filter(Boolean).map((p) => (/^\d+$/.test(p) ? p : el("small", { class: "u" }, p)));
-  /** "{d} ago" in the current language, with the duration as figures and the rest small and muted. */
-  const ago = (at: number): (Node | string)[] => {
-    if (now - at < 60_000) return [t("just now")];
-    const [before, after] = t("{d} ago", { d: "\u0000" }).split("\u0000");
-    return [before ? el("small", { class: "w" }, before) : "", ...figures(now - at), after ? el("small", { class: "w" }, after) : ""];
-  };
   const clock = (at?: number) => (at ? timeText(new Date(at).toISOString()) : "");
   const feeding = st.open_feed_since !== undefined;
   const sleeping = st.sleeping_since !== undefined;
-  const stat = (kind: string, ic: string, label: string, value: (Node | string)[] | null, sub: string | Node, live = false, bar: number | null = null) =>
-    el("div", { class: `stat ${kind}${live ? " live" : ""}${value ? "" : " none"}` },
-      el("div", { class: "stat-l" }, el("span", { class: "stat-ic" }, icon(ic)), el("span", {}, label)),
-      el("div", { class: "stat-v" }, ...(value ?? ["–"])),
-      el("div", { class: "stat-s" }, live ? el("span", { class: "dot" }) : null, sub || "\u00a0"),
+  const stat = (kind: string, ic: string | Node, label: string, value: (Node | string)[] | null, sub: string | Node, live = false, bar: number | null = null) =>
+    el("div", { class: `stat ${kind}${live ? " live" : ""}${value ? "" : " none"}`, title: label },
+      el("div", { class: "stat-v" }, typeof ic === "string" ? el("span", { class: "stat-ic" }, icon(ic)) : ic, el("span", { class: "stat-n" }, ...(value ?? ["–"])), live ? el("span", { class: "dot" }) : null),
+      el("div", { class: "stat-s" }, sub || "\u00a0"),
       bar === null ? null : el("div", { class: `stat-bar${bar >= 1 ? " due" : ""}`, role: "presentation" }, el("span", { style: `width: ${Math.max(3, Math.round(bar * 100))}%` })));
-  // what's next for a feed: the time it's due, or how long ago it came due
+  // what's next for a feed: the time it's due, or that it's due now
   const due = !feeding && st.last_feed_at !== undefined && feedEvery ? st.last_feed_at + feedEvery * 60_000 : null;
   const feedSub = (): string | Node => {
-    if (due === null) return st.last_feed_at ? clock(st.last_feed_at) : t("None yet");
-    if (now < due) return t("Next ~{time}", { time: clock(due) });
-    return el("b", { class: "stat-due" }, now - due < 600_000 ? t("Next feed due") : t("Due {d} ago", { d: dur(now - due) }));
+    if (due === null) return st.last_feed_at ? t("fed {time}", { time: clock(st.last_feed_at) }) : t("no feed yet");
+    if (now < due) return t("next {time}", { time: clock(due) });
+    return el("b", { class: "stat-due" }, t("due now"));
   };
-
-  const since = (at: number) => t("since {time}", { time: clock(at) });
+  const badge = st.next_side ? el("span", { class: "side-badge", "aria-hidden": "true" }, st.next_side === "left" ? "L" : st.next_side === "right" ? "R" : "•") : "heart";
   return el("div", { class: "stats", "data-child": childId, role: "group", "aria-label": statusText(st, now) },
     feeding
-      ? stat("feed", "timer", t("Feeding"), figures(now - st.open_feed_since!), since(st.open_feed_since!), true)
-      : stat("feed", "bottle", t("Last feed"), st.last_feed_at ? ago(st.last_feed_at) : null, feedSub(), false,
+      ? stat("feed", "timer", t("Feeding"), figures(now - st.open_feed_since!), t("feeding {time}", { time: clock(st.open_feed_since!) }), true)
+      : stat("feed", "bottle", t("Last feed"), st.last_feed_at ? figures(now - st.last_feed_at) : null, feedSub(), false,
         due === null ? null : Math.min(1, (now - st.last_feed_at!) / (feedEvery! * 60_000))),
-    stat("feed", "heart", t("Next side"), st.next_side ? [el("span", { class: "side-badge", "aria-hidden": "true" }, st.next_side === "left" ? "L" : st.next_side === "right" ? "R" : "•"), cap(sideText(st.next_side))] : null, st.next_side ? t("breast") : ""),
-    stat("diaper", "drop", t("Last diaper"), st.last_diaper_at ? ago(st.last_diaper_at) : null, st.last_diaper_at ? clock(st.last_diaper_at) : t("None yet")),
+    stat("feed", badge, t("Next side"), st.next_side ? [cap(sideText(st.next_side))] : null, t("next side")),
+    stat("diaper", "drop", t("Last diaper"), st.last_diaper_at ? figures(now - st.last_diaper_at) : null, st.last_diaper_at ? t("diaper {time}", { time: clock(st.last_diaper_at) }) : t("no diaper yet")),
     sleeping
-      ? stat("sleep", "moon", t("Asleep"), figures(now - st.sleeping_since!), since(st.sleeping_since!), true)
-      : stat("sleep", "sun", st.last_wake_at ? t("Awake") : t("Sleep"), st.last_wake_at ? figures(now - st.last_wake_at) : null, st.last_wake_at ? since(st.last_wake_at) : t("None yet")));
+      ? stat("sleep", "moon", t("Asleep"), figures(now - st.sleeping_since!), t("asleep {time}", { time: clock(st.sleeping_since!) }), true)
+      : stat("sleep", "sun", t("Awake"), st.last_wake_at ? figures(now - st.last_wake_at) : null, st.last_wake_at ? t("awake {time}", { time: clock(st.last_wake_at) }) : t("no sleep yet")));
 }
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 

@@ -247,6 +247,7 @@ struct StatusCard: View {
 
     var body: some View {
         let picked = model.shown.count > 1 ? model.targetBabies : []
+        let stripOnly = picked.count <= 1 && !((picked.first ?? model.shown.first)?.isExpected ?? true)
         VStack(alignment: .leading, spacing: 10) {
             if picked.count > 1 {
                 ForEach(picked) { b in
@@ -276,81 +277,81 @@ struct StatusCard: View {
                 }
             }
         }
-        .padding()
+        .padding(stripOnly ? 0 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
+        .background(stripOnly ? Color.clear : Theme.card, in: RoundedRectangle(cornerRadius: 18))
     }
 }
 
-/// One child's status as four glanceable tiles (the same facts as `StatusSnapshot.line`, which stays
-/// the VoiceOver text): last feed with a bar filling toward the next one, the breast side to start
-/// on, the last diaper, and asleep or awake. A feed or sleep under way shows live.
+/// One child's status as one compact row of four tiles (the same facts as `StatusSnapshot.line`,
+/// which stays the VoiceOver text): last feed with a bar filling toward the next one, the breast
+/// side to start on, the last diaper, and asleep or awake. A feed or sleep under way shows live.
 struct StatusStrip: View {
     let status: StatusSnapshot
     let now: Date
     /// Minutes between feeds (`ReminderPlanner.expectedFeedInterval`): nil, no "next" shown.
     let feedEvery: Int?
 
+    private func clock(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
+    private func dur(_ d: Date) -> String { StatusSnapshot.duration(now.timeIntervalSince(d)) }
+
     var body: some View {
-        let cols = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
-        LazyVGrid(columns: cols, spacing: 8) {
+        HStack(spacing: 6) {
             feedTile
             if let side = status.nextSide {
-                StatTile(color: Theme.feed, icon: "heart.fill", label: "Next side") {
-                    HStack(spacing: 8) {
+                StatTile(color: Theme.feed, icon: "heart.fill", label: "Next") {
+                    HStack(spacing: 4) {
                         Text(side == "left" ? "L" : "R")
-                            .font(.system(size: 17, weight: .heavy, design: .rounded)).foregroundStyle(.white)
-                            .frame(width: 30, height: 30).background(Theme.feed, in: Circle())
+                            .font(.system(size: 12, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                            .frame(width: 20, height: 20).background(Theme.feed, in: Circle())
                         Text(side.capitalized)
                     }
-                } sub: { Text("breast") }
+                } sub: { Text("next side") }
             } else {
-                StatTile(color: Theme.feed, icon: "heart.fill", label: "Next side") { Text("–") } sub: { Text("No nursing yet") }
+                StatTile(color: Theme.feed, icon: "heart.fill", label: "Next") { Text("–") } sub: { Text("next side") }
             }
-            StatTile(color: Theme.diaper, icon: "drop.fill", label: "Last diaper") {
-                Ago(at: status.lastDiaperAt, now: now)
-            } sub: { Text(status.lastDiaperAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "None yet") }
+            StatTile(color: Theme.diaper, icon: "drop.fill", label: "Diaper") {
+                if let d = status.lastDiaperAt { Figures(text: dur(d)) } else { Text("–") }
+            } sub: { Text(status.lastDiaperAt.map { "diaper \(clock($0))" } ?? "no diaper yet") }
             if let since = status.sleepingSince {
                 StatTile(color: Theme.sleep, icon: "moon.zzz.fill", label: "Asleep", live: true) {
-                    Figures(text: StatusSnapshot.duration(now.timeIntervalSince(since)))
-                } sub: { Text("since \(since.formatted(date: .omitted, time: .shortened))") }
+                    Figures(text: dur(since))
+                } sub: { Text("asleep \(clock(since))") }
             } else {
-                StatTile(color: Theme.sleep, icon: "sun.max.fill", label: status.lastWakeAt == nil ? "Sleep" : "Awake") {
-                    if let w = status.lastWakeAt { Figures(text: StatusSnapshot.duration(now.timeIntervalSince(w))) } else { Text("–") }
-                } sub: { Text(status.lastWakeAt.map { "since \($0.formatted(date: .omitted, time: .shortened))" } ?? "None yet") }
+                StatTile(color: Theme.sleep, icon: "sun.max.fill", label: "Awake") {
+                    if let w = status.lastWakeAt { Figures(text: dur(w)) } else { Text("–") }
+                } sub: { Text(status.lastWakeAt.map { "awake \(clock($0))" } ?? "no sleep yet") }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var feedTile: some View {
         if let since = status.openFeedSince {
             StatTile(color: Theme.feed, icon: "timer", label: "Feeding", live: true) {
-                Figures(text: StatusSnapshot.duration(now.timeIntervalSince(since)))
-            } sub: { Text("since \(since.formatted(date: .omitted, time: .shortened))") }
+                Figures(text: dur(since))
+            } sub: { Text("feeding \(clock(since))") }
         } else if let last = status.lastFeedAt {
             let due = feedEvery.map { last.addingTimeInterval(Double($0) * 60) }
             let progress = feedEvery.map { min(1, now.timeIntervalSince(last) / (Double($0) * 60)) }
-            StatTile(color: Theme.feed, icon: "waterbottle.fill", label: "Last feed", progress: progress) {
-                Ago(at: last, now: now)
+            StatTile(color: Theme.feed, icon: "waterbottle.fill", label: "Fed", progress: progress) {
+                Figures(text: dur(last))
             } sub: {
-                if let due {
-                    if now >= due {
-                        Text(now.timeIntervalSince(due) < 600 ? "Next feed due" : "Due \(StatusSnapshot.duration(now.timeIntervalSince(due))) ago")
-                            .fontWeight(.semibold).foregroundStyle(Theme.accent)
-                    } else {
-                        Text("Next ~\(due.formatted(date: .omitted, time: .shortened))")
-                    }
+                if let due, now >= due {
+                    Text("due now").fontWeight(.semibold).foregroundStyle(Theme.accent)
+                } else if let due {
+                    Text("next \(clock(due))")
                 } else {
-                    Text(last.formatted(date: .omitted, time: .shortened))
+                    Text("fed \(clock(last))")
                 }
             }
         } else {
-            StatTile(color: Theme.feed, icon: "waterbottle.fill", label: "Last feed") { Text("–") } sub: { Text("None yet") }
+            StatTile(color: Theme.feed, icon: "waterbottle.fill", label: "Fed") { Text("–") } sub: { Text("no feed yet") }
         }
     }
 }
 
-/// A tile: tinted icon and label, the big value, a small line under it, and optionally a bar.
+/// A compact tile: small tinted icon and label, the value, a small line, and optionally a bar.
 private struct StatTile<Value: View, Sub: View>: View {
     let color: Color
     let icon: String
@@ -361,46 +362,41 @@ private struct StatTile<Value: View, Sub: View>: View {
     @ViewBuilder let sub: () -> Sub
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 7) {
-                Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(color)
-                    .frame(width: 24, height: 24).background(color.opacity(0.2), in: RoundedRectangle(cornerRadius: 8))
-                Text(label).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(color)
+                value().font(.system(size: 18, weight: .bold, design: .rounded)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                if live { Circle().fill(color).frame(width: 6, height: 6) }
             }
-            value().font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.6)
-            HStack(spacing: 5) {
-                if live { Circle().fill(color).frame(width: 7, height: 7) }
-                sub().font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            }
+            .accessibilityLabel(Text(label))
+            sub().font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             if let progress {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(color.opacity(0.2))
-                        Capsule().fill(progress >= 1 ? Theme.accent : color).frame(width: max(5, g.size.width * progress))
+                        Capsule().fill(color.opacity(0.22))
+                        Capsule().fill(progress >= 1 ? Theme.accent : color).frame(width: max(4, g.size.width * progress))
                     }
-                }.frame(height: 5)
+                }.frame(height: 3).padding(.top, 2)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 8).padding(.vertical, 7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
 /// "2h40m" with the digits big and the units small, so the number is what the eye finds first.
 private struct Figures: View {
     let text: String
-    var body: some View {
-        parts
-    }
+    var body: some View { parts }
     private var parts: Text {
         var out = Text("")
         var run = ""
         var digits: Bool?
         func flush() {
             guard !run.isEmpty else { return }
-            out = out + (digits == true ? Text(run) : Text(run).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundColor(.secondary))
+            out = out + (digits == true ? Text(run) : Text(run).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(.secondary))
             run = ""
         }
         for ch in text {
@@ -410,18 +406,6 @@ private struct Figures: View {
         }
         flush()
         return out
-    }
-}
-
-/// Time since `at` as figures plus a small "ago"; "just now" under a minute.
-private struct Ago: View {
-    let at: Date?
-    let now: Date
-    var body: some View {
-        if let at {
-            if now.timeIntervalSince(at) < 60 { Text("just now") }
-            else { Figures(text: StatusSnapshot.duration(now.timeIntervalSince(at)) + " ago") }
-        } else { Text("–") }
     }
 }
 
