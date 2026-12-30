@@ -24,7 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
+import androidx.wear.compose.material.PositionIndicator
+import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.ScalingLazyColumn
+import androidx.wear.compose.material.rememberScalingLazyListState
 import androidx.wear.compose.material.Switch
 import androidx.wear.compose.material.SwitchDefaults
 import androidx.wear.compose.material.Text
@@ -50,11 +53,18 @@ fun WearParentDashboard(
     onSetHoldDuration: (Double) -> Unit,
     onResumePlay: () -> Unit,
 ) {
+    // The scrollbar Wear OS asks for (Play's Wear quality guidelines, "Show the scrollbar"): a
+    // position indicator bound to the list, shown while it scrolls.
+    val listState = rememberScalingLazyListState()
+    Scaffold(
+        modifier = Modifier.fillMaxSize().background(Color.Black),
+        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
+    ) {
     ScalingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
             .padding(horizontal = 8.dp),
+        state = listState,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -275,5 +285,6 @@ fun WearParentDashboard(
                 Text("${state.sessionTouchesCount}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4CAF50))
             }
         }
+    }
     }
 }
