@@ -18,6 +18,7 @@ node projects/g2digest/scripts/check-no-topics.mjs     # PRD §13 grep test (CI)
 echo "SUPABASE_SERVICE_ROLE_KEY=<local service key>" > projects/g2digest/services/web/.dev.vars
 npm run dev:worker -w @g2digest/web                    # 127.0.0.1:8790, email sign-in for the seed account
 node projects/g2digest/scripts/test-api.mjs            # integration (21 checks incl. OAuth, pairing, feed, delete)
+projects/g2digest/scripts/make_admin.sh <email> [--local] [--revoke] | --list  # grant/revoke/list admins (docs/ADMIN.md)
 npm run package -w @g2digest/glasses                   # build/g2digest.ehpk
 npx evenhub-simulator --automation-port 9898 "http://127.0.0.1:8790/glasses/?pair=<code>"
 
@@ -68,6 +69,12 @@ Local tokens from the seed: agent `g2a_dev_local_token`, glasses `g2d_dev_local_
 MCP), `worker/appstore.ts` (App Store JWS + Server Notifications), `worker/pro-config.ts` (names, products, the
 web's Pro page), web `src/pro.ts` (the Peek paywall over Stripe). The iPhone app's `ProStore` hands its
 transactions to the account. Tests: `services/web/test/billing.test.ts`. Setup: `docs/DEPLOY.md`.
+
+**Admin dashboard** (`docs/ADMIN.md`): `/admin/` (`admin/index.html`, `src/admin.ts`, `worker/admin.ts`,
+`supabase/schemas/g2digest/admin.sql`) shows user growth, DAU/WAU/MAU, Pro monetization, editions, build
+pipeline health, audio storage, reader signals, and surfaces. Access is strictly controlled by
+`g2digest.admins` via `scripts/make_admin.sh` (never UI/API/MCP). `/api/me` and `/api/admin/*` run before
+the Pro 402 gate.
 
 ## Pitfalls
 

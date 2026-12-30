@@ -131,3 +131,12 @@ and five minutes with the phone locked (package `com.hejitech.headway.glasses`).
 ## 6. Docs
 
 `https://tianhaoz95.github.io/hejitech-apps/headway/` builds from `docs/` on push (`pages.yml`).
+
+## 7. Admin dashboard
+
+`/admin/` (`docs/ADMIN.md`) is gated by `headway.admins`, managed manually via CLI:
+
+```sh
+projects/headway/scripts/make_admin.sh <email> --note "owner"
+projects/headway/scripts/make_admin.sh --list
+```

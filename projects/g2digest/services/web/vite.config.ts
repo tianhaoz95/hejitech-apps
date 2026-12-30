@@ -7,6 +7,7 @@ const pages = {
   index: "index.html",
   login: "login/index.html",
   pro: "pro/index.html",
+  admin: "admin/index.html",
   pair: "pair/index.html",
   brief: "brief/index.html",
   edition: "edition/index.html",

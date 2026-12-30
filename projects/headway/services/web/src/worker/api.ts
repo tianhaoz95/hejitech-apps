@@ -19,6 +19,7 @@ import {
   admin, bearer, createEtaShare, json, loadCommuteDone, loadEtaShare, loadLastRide, loadOnTrain, loadSettings, loadSnapshot, loadTracked, pairingCode, PAIRING_CODE_TTL_MS, PREFIX, randomToken, resolveDevice,
   revokeEtaShares, saveCommuteDone, saveLastRide, saveOnTrain, type OnTrainSession, saveSettings, saveTracked, sha256, supabaseUser, updateEtaShareExpiry, type Db, type Env,
 } from "./store.ts";
+import { AdminError, getAdminOverview, getAdminUserDetail, getAdminUsers, isAdmin, requireAdmin } from "./admin.ts";
 import { checkout, fromBrowser, offers, portal, proRequired, proStatus, StripeError } from "./billing.ts";
 import { recordTransactions } from "./appstore.ts";
 import { freshProStatus, PlayError, recordPlayPurchases } from "./play.ts";
@@ -223,6 +224,33 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
   const who = await caller(env, db, req);
   if (!who) return reply({ error: "sign in, or pair these glasses again" }, 401);
   const userId = who.userId;
+
+  // ------------------------------------------------------------ identity & admin (exempt from Pro paywall)
+  if (path === "/api/me" && req.method === "GET") {
+    if (who.via !== "session") return reply({ error: "sign in" }, 403);
+    return reply({ id: userId, email: who.email ?? null, is_admin: await isAdmin(db, userId) });
+  }
+  if (path === "/api/admin/overview" || path === "/api/admin/users" || path.startsWith("/api/admin/users/")) {
+    try {
+      await requireAdmin(db, who);
+      if (path === "/api/admin/overview" && req.method === "GET") {
+        const days = url.searchParams.get("days") ? Number(url.searchParams.get("days")) : 30;
+        return reply(await getAdminOverview(env, db, now, days));
+      }
+      if (path === "/api/admin/users" && req.method === "GET") {
+        const limit = url.searchParams.get("limit") ? Number(url.searchParams.get("limit")) : 500;
+        return reply(await getAdminUsers(db, limit));
+      }
+      const m = path.match(/^\/api\/admin\/users\/([^/]+)$/);
+      if (m && req.method === "GET") {
+        return reply(await getAdminUserDetail(db, decodeURIComponent(m[1])));
+      }
+      return reply({ error: "not found" }, 404);
+    } catch (e) {
+      if (e instanceof AdminError) return reply({ error: e.message, code: e.code }, e.status);
+      throw e;
+    }
+  }
   // ------------------------------------------------------------ Pro (billing.ts, appstore.ts)
   // One answer for every platform: App Store, Stripe and Google Play purchases and grants by email.
   if (path === "/api/pro" && req.method === "GET") {

@@ -135,3 +135,12 @@ owner): `scripts/grant_pro.sh g2digest <email> [--until YYYY-MM-DD] [--revoke] |
 Pro invite? Sign in" on the purchase screen. Products, review
 screenshots and notes: skill `heji-app-store-iap` (`iap.mjs status com.hejitech.g2digest`).
 Storage grows with each reader's editions and audio: if that cost climbs, add a retention limit.
+
+## Admin dashboard
+
+`/admin/` (`docs/ADMIN.md`) is gated by `g2digest.admins`, managed manually via CLI:
+
+```sh
+projects/g2digest/scripts/make_admin.sh <email> --note "owner"
+projects/g2digest/scripts/make_admin.sh --list
+```

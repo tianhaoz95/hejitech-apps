@@ -8,6 +8,7 @@ const pages = {
   timetable: "timetable/index.html",
   login: "login/index.html",
   settings: "settings/index.html",
+  admin: "admin/index.html",
   consent: "oauth/consent/index.html",
   privacy: "privacy/index.html",
   terms: "terms/index.html",

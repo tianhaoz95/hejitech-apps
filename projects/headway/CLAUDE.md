@@ -21,6 +21,7 @@ curl "http://127.0.0.1:8792/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"   # run th
 curl -X PUT 127.0.0.1:8792/api/dev/clock -d '{"at":"2026-11-09T07:40:00-08:00"}'   # local only: pretend it's then ({"at":null} resets)
 node projects/headway/scripts/test-api.mjs             # integration (28 checks: boards, weather, assistant settings, on-train, commute done, pairing, push, family, MCP/OAuth, RLS)
 projects/headway/scripts/glasses-sim.sh [--e2e]        # the plugin in the Even Hub simulator, paired to the seed rider
+projects/headway/scripts/make_admin.sh <email> [--local] [--revoke] | --list   # grant/revoke/list admins (docs/ADMIN.md)
 npm run package -w @headway/glasses                    # apps/glasses/build/headway.ehpk (version = MARKETING_VERSION)
 
 cd projects/headway/apps/ios/HeadwayKit && swift test  # models, API client, sign-in helpers
@@ -89,6 +90,11 @@ stack), `-reviewSignIn` (the App Review sign-in path), `-screen trains|commute|f
 MCP), `worker/appstore.ts` (App Store JWS + Server Notifications), `worker/play.ts` (Google Play purchases), `worker/pro-config.ts` (names, products, the
 web's Pro page), web `src/pro.ts` (the Peek paywall over Stripe). The iPhone app's `ProStore` hands its
 transactions to the account; the Android app sells Pro with Play Billing (`ProStore.kt`, `ProScreen.kt`). Tests: `services/web/test/billing.test.ts`. Setup: `docs/DEPLOY.md`.
+
+**Admin dashboard** (`docs/ADMIN.md`): `/admin/` (`admin/index.html`, `src/admin.ts`, `worker/admin.ts`,
+`supabase/schemas/headway/admin.sql`) shows rider growth, DAU/WAU/MAU, Pro monetization, commute corridors,
+surfaces, and 511/timetable/weather health. Access is strictly controlled by `headway.admins` via
+`scripts/make_admin.sh` (never UI/API/MCP). `/api/me` and `/api/admin/*` run before the Pro 402 gate.
 
 ## Pitfalls
 
