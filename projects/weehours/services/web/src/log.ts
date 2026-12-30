@@ -420,13 +420,27 @@ function feedTiles(s: State, d: Derived, dAll: Derived, on: Set<string>): Node[]
         ended.value = localInput(s.when ?? new Date());
         const initial = ended.value;
         const at = () => (ended.value === initial ? undefined : endTime(ended.value, start) ?? undefined);
+        // ended now and the whole bottle, prefilled: Log is one tap, anything else is an edit
+        const amount = numberInput(String(size), { "aria-label": t("Amount (ml)") });
+        amount.value = String(size);
+        let fraction = 1;
+        const chips = ([["All of it", 1], ["¾", 0.75], ["Half", 0.5], ["¼", 0.25]] as const).map(([lbl, f]) =>
+          el("button", { type: "button", class: `btn${f === 1 ? " primary" : ""}`, onclick: (ev: Event) => {
+            fraction = f;
+            amount.value = String(Math.round(size * f * 10) / 10);
+            for (const c of chips) c.classList.toggle("primary", c === ev.currentTarget);
+          } }, t(lbl)));
         return [
           el("label", { class: "field" }, el("span", {}, t("Ended at")), ended),
-          el("div", { class: "grid4" },
-            ...([["All of it", 1], ["¾", 0.75], ["Half", 0.5], ["¼", 0.25]] as const).map(([lbl, f]) =>
-              action(t(lbl), () => log("feed.bottle.finish", { consumed_fraction: f }, at()), close, { cls: f === 1 ? "primary" : "" }))),
-          el("div", { class: "sheet-sub" }, t("Or how much they drank")),
-          amountForm(String(size), "ml", t("Finish"), (v) => log("feed.bottle.finish", { consumed_ml: v }, at()), close),
+          el("div", { class: "grid4" }, ...chips),
+          el("form", { class: "amount", onsubmit: async (ev: Event) => {
+            ev.preventDefault();
+            const v = amount.valueAsNumber;
+            if (!(v > 0)) return amount.focus();
+            // the amount a button put there logs as that fraction, as before
+            const fields: Record<string, number> = Math.abs(size * fraction - v) < 0.5 ? { consumed_fraction: fraction } : { consumed_ml: v };
+            if (await log("feed.bottle.finish", fields, at())) close();
+          } }, amount, el("span", { class: "muted" }, "ml"), el("button", { class: "btn primary", type: "submit" }, t("Log"))),
         ];
       }, t("Going {d}", { d: since(o.bottle!.start) }));
       out.push(tile({ kind: "feed", ic: "bottle", title: t("Finish bottle"), sub: t("going {d}", { d: since(o.bottle.start) }), live: true, onclick: finish, corner: liveCamera(s, o.bottle.startEvent, dAll) }));

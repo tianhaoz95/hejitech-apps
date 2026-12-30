@@ -126,6 +126,9 @@ struct QuickTileView: View {
     @State private var bottleEnd: (ids: [UUID], since: Date)?
     @State private var bottleEndAt = Date()
     @State private var bottleFraction = 1.0
+    @State private var bottleOpenedAt = Date()
+    @State private var bottleSize: Double?
+    @State private var bottleFridge = false
     /// Or exactly how much they drank, in ml (wins over the fraction when filled in).
     @State private var bottleMl = ""
     @FocusState private var mlFocused: Bool
@@ -249,43 +252,22 @@ struct QuickTileView: View {
         }
     }
 
+    /// Finish bottle opens the end sheet straight away: ended now, the whole bottle in ml (the
+    /// household's size), so Log is one tap and anything else is an edit.
     private func finishBottle(_ c: QuickContext, _ h: Household) -> some View {
         let ids = c.bottles.map(\.0)
-        return Menu {
-            ForEach([(0.25, "A quarter"), (0.5, "Half"), (0.75, "Three quarters"), (1.0, "All of it")], id: \.0) { f, label in
-                Button(label) { model.log("feed.bottle.finish", ["consumed_fraction": .number(f)], for: ids) }
-            }
-            if h.trackMilkStash {
-                Divider()
-                Menu("Used breast milk from fridge") {
-                    ForEach([(0.5, "Half"), (0.75, "Three quarters"), (1.0, "All of it")], id: \.0) { f, label in
-                        Button(label) { model.log("feed.bottle.finish", ["consumed_fraction": .number(f), "contents": .string("breast_milk")], for: ids) }
-                    }
-                }
-            }
-            Divider()
-            Button("Exact amount (ml)…") {
-                bottleEndAt = Date(); bottleFraction = 1; bottleMl = ""
-                bottleEnd = (ids, c.bottles.compactMap(\.1.start).max() ?? .distantPast)
-                mlFocused = true
-            }
-            Button("Ended at a time…") {
-                bottleEndAt = Date(); bottleFraction = 1; bottleMl = ""
-                bottleEnd = (ids, c.bottles.compactMap(\.1.start).max() ?? .distantPast)
-            }
-            Menu("Ended earlier…") {
-                ForEach([5, 10, 15, 30].filter { m in c.bottles.allSatisfy { ($0.1.start ?? .distantPast) < Date().addingTimeInterval(-Double(m * 60)) } }, id: \.self) { mins in
-                    Button("\(mins) min ago (All)") {
-                        model.log("feed.bottle.finish", ["consumed_fraction": .number(1.0)], at: Date().addingTimeInterval(-Double(mins * 60)), for: ids)
-                    }
-                }
-            }
-            Button("Not sure") { model.log("feed.bottle.finish", for: ids) }
+        let sizes = Set(ids.map { h.bottleMl(for: $0) })
+        return Button {
+            bottleEndAt = Date(); bottleOpenedAt = bottleEndAt; bottleFraction = 1; bottleFridge = false
+            bottleSize = sizes.count == 1 ? sizes.first : nil
+            bottleMl = bottleSize.map(Self.mlText) ?? ""
+            bottleEnd = (ids, c.bottles.compactMap(\.1.start).max() ?? .distantPast)
         } label: {
             Tile(title: ids.count > 1 ? "Finish bottles" : "Finish bottle",
                  subtitle: c.many ? names(ids) : "since \(c.bottles[0].1.start?.formatted(date: .omitted, time: .shortened) ?? "")",
                  icon: "waterbottle.fill", color: Theme.feed)
         }
+        .buttonStyle(.plain)
         .accessibilityIdentifier("finishBottleTile")
         .sheet(isPresented: Binding { bottleEnd != nil } set: { if !$0 { bottleEnd = nil } }) {
             if let b = bottleEnd {
@@ -296,14 +278,17 @@ struct QuickTileView: View {
                             Text("¼").tag(0.25); Text("½").tag(0.5); Text("¾").tag(0.75); Text("All").tag(1.0)
                         }
                         .pickerStyle(.segmented)
-                        .disabled(Double(bottleMl) != nil)
+                        .onChange(of: bottleFraction) { _, f in if let size = bottleSize { bottleMl = Self.mlText(size * f) } }
                         HStack {
-                            Text("Or exactly")
+                            Text("Amount")
                             TextField("ml", text: $bottleMl)
                                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                                 .focused($mlFocused)
                                 .accessibilityIdentifier("bottleFinishMl")
                             Text("ml").foregroundStyle(.secondary)
+                        }
+                        if h.trackMilkStash {
+                            Toggle("Breast milk from the fridge", isOn: $bottleFridge)
                         }
                     }
                     .navigationTitle(b.ids.count > 1 ? "Finish bottles" : "Finish bottle")
@@ -313,14 +298,19 @@ struct QuickTileView: View {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Log") {
                                 let ml = Double(bottleMl.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 ? $0 : nil }
-                                model.log("feed.bottle.finish", ml.map { ["consumed_ml": .number($0)] } ?? ["consumed_fraction": .number(bottleFraction)],
-                                          at: bottleEndAt, for: b.ids)
+                                // the amount the fraction buttons put there logs as that fraction, as before
+                                let asFraction = ml == nil || bottleSize.map { abs($0 * bottleFraction - ml!) < 0.5 } == true
+                                var fields: [String: FieldValue] = asFraction ? ["consumed_fraction": .number(bottleFraction)] : ["consumed_ml": .number(ml!)]
+                                if bottleFridge { fields["contents"] = .string("breast_milk") }
+                                // "now" unless changed, so it isn't a backdated entry
+                                let at = abs(bottleEndAt.timeIntervalSince(bottleOpenedAt)) < 1 ? Date() : bottleEndAt
+                                model.log("feed.bottle.finish", fields, at: at, for: b.ids)
                                 bottleEnd = nil
                             }
                         }
                     }
                 }
-                .presentationDetents([.height(340)])
+                .presentationDetents([.height(h.trackMilkStash ? 400 : 340)])
             }
         }
     }
@@ -371,6 +361,8 @@ struct QuickTileView: View {
     }
 
     /// "120 ml", or each child's size when they differ ("Mia 90 · Leo 110 ml").
+    static func mlText(_ ml: Double) -> String { ml == ml.rounded() ? String(Int(ml)) : String(format: "%.1f", ml) }
+
     private func bottleText(_ ids: [UUID]) -> String {
         let h = model.household
         let sizes = ids.map { Int(h.bottleMl(for: $0)) }

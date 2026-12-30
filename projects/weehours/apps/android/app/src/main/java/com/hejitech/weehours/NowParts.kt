@@ -375,6 +375,8 @@ private data class TileSpec(
     val since: Date? = null,
     /** With [since], the picked time also asks how much of the bottle went: a fraction, or exact ml. */
     val amount: ((Date, Double, Double?) -> Unit)? = null,
+    /** For Finish bottle: the bottle's size, prefilled as the amount. */
+    val bottleMl: Double? = null,
     val action: () -> Unit = {}
 )
 
@@ -408,22 +410,22 @@ fun NowTiles(model: AppModel, onOpenCare: (String) -> Unit) {
     val tiles = buildList {
         if ("bottle" in h.enabled) {
             if (bottles.isNotEmpty()) {
-                fun finish(f: Double?) = { bottles.forEach { model.finishBottle(fraction = f, babyId = it) } }
                 val since = logs[bottles[0]]?.openFeedSession()?.start?.let { SimpleDateFormat("h:mm a", Locale.getDefault()).format(it) } ?: ""
                 val started = bottles.mapNotNull { logs[it]?.openFeedSession()?.start }.maxOrNull()
-                var endAt: (() -> Unit)? = null
+                // Tapping opens the end dialog straight away: ended now, the whole bottle in ml, so
+                // Log is one tap and anything else is an edit.
+                var open: (() -> Unit)? = null
+                val sizes = bottles.map { h.bottleMl(it) }.toSet()
                 add(TileSpec("bottle-finish", if (bottles.size > 1) "Finish bottles" else "Finish bottle",
                              if (many) names(bottles) else "since $since", Icons.Default.LocalDrink, TileColors.Feed,
-                             menu = listOf("A quarter" to finish(0.25), "Half" to finish(0.5), "Three quarters" to finish(0.75),
-                                           "All of it" to finish(1.0), "Not sure" to finish(null),
-                                           "Exact amount (ml)…" to { endAt?.invoke(); Unit },
-                                           "Ended at a time…" to { endAt?.invoke(); Unit }),
+                             action = { open?.invoke() },
                              since = started,
+                             bottleMl = sizes.singleOrNull(),
                              amount = { at, f, ml ->
                                  val fields = if (ml != null) mapOf("consumed_ml" to FieldValue.Num(ml)) else mapOf("consumed_fraction" to FieldValue.Num(f))
                                  model.logEach("feed.bottle.finish", bottles, fields, at = at)
                              }
-                ).also { spec -> endAt = { pickEnd = spec } })
+                ).also { spec -> open = { pickEnd = spec } })
             }
             if (idle.isNotEmpty()) {
                 val sizes = idle.map { h.bottleMl(it).toInt() }
@@ -534,7 +536,7 @@ fun NowTiles(model: AppModel, onOpenCare: (String) -> Unit) {
     if (solidsSheet) SolidsSheet(model = model, onDismiss = { solidsSheet = false })
     if (growthSheet) GrowthSheet(model = model, onDismiss = { growthSheet = false })
     pickEnd?.let { t ->
-        EndTimeDialog(t.title, t.since ?: Date(0), withAmount = t.amount != null, onDismiss = { pickEnd = null }) { at, f, ml ->
+        EndTimeDialog(t.title, t.since ?: Date(0), withAmount = t.amount != null, bottleMl = t.bottleMl, onDismiss = { pickEnd = null }) { at, f, ml ->
             pickEnd = null
             if (t.amount != null) t.amount.invoke(at, f ?: 1.0, ml) else t.backdate?.invoke(at)
         }
@@ -545,13 +547,18 @@ fun NowTiles(model: AppModel, onOpenCare: (String) -> Unit) {
  *  for a feed across midnight), never before it started; for a bottle, how much went too. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EndTimeDialog(title: String, since: Date, withAmount: Boolean, onDismiss: () -> Unit, onDone: (Date, Double?, Double?) -> Unit) {
+private fun EndTimeDialog(title: String, since: Date, withAmount: Boolean, bottleMl: Double? = null, onDismiss: () -> Unit, onDone: (Date, Double?, Double?) -> Unit) {
     val now = remember { Calendar.getInstance() }
     val state = rememberTimePickerState(now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
+    fun mlOf(f: Double) = bottleMl?.let { val v = it * f; if (v == Math.rint(v)) v.toInt().toString() else "%.1f".format(Locale.US, v) } ?: ""
     var fraction by remember { mutableStateOf(1.0) }
-    var mlText by remember { mutableStateOf("") }
-    val ml = mlText.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+    var mlText by remember { mutableStateOf(mlOf(1.0)) }
+    val typed = mlText.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+    // the amount a fraction chip put there logs as that fraction, as before
+    val ml = typed?.takeUnless { bottleMl != null && kotlin.math.abs(bottleMl * fraction - it) < 0.5 }
     fun picked(): Date {
+        // the time it opened with, unchanged: now
+        if (state.hour == now.get(Calendar.HOUR_OF_DAY) && state.minute == now.get(Calendar.MINUTE)) return Date()
         val c = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, state.hour); set(Calendar.MINUTE, state.minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
@@ -572,12 +579,12 @@ private fun EndTimeDialog(title: String, since: Date, withAmount: Boolean, onDis
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0.25 to "¼", 0.5 to "½", 0.75 to "¾", 1.0 to "All").forEach { (f, label) ->
-                            FilterChip(selected = ml == null && fraction == f, onClick = { fraction = f; mlText = "" }, label = { Text(label) })
+                            FilterChip(selected = ml == null && fraction == f, onClick = { fraction = f; mlText = mlOf(f) }, label = { Text(label) })
                         }
                     }
                     OutlinedTextField(
                         value = mlText, onValueChange = { v -> mlText = v.filter { it.isDigit() || it == '.' || it == ',' } },
-                        label = { Text("Or exactly (ml)") }, singleLine = true,
+                        label = { Text(if (bottleMl != null) "Amount (ml)" else "Or exactly (ml)") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
