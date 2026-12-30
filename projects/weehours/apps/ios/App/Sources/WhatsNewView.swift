@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.32"
+    static let currentVersion = "1.2.33"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.33",
+            date: "December 2026",
+            tagline: "A slimmer status row",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "rectangle.split.3x1.fill",
+                    tint: Theme.feed,
+                    title: "A slimmer status row",
+                    description: "Now's status is one compact row: how long since the last feed (with a bar toward the next one), the side to start on, and the last diaper. It takes less room than the old line, so the buttons sit higher.",
+                    kind: .improvement
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.32",
             date: "December 2026",
