@@ -141,6 +141,15 @@ reports by template, with each reporter's reason and note, never who), then `rem
 `keep <slug>` (`--local` for the local stack). Three open reports already hide a template from everyone.
 The terms promise a review within 24 hours: check the list daily while there's no alert.
 
+## 4d. Admin dashboard (`/admin`)
+Business and operational metrics (users, DAU/WAU/MAU, Stripe + App Store revenue mix, trips/versions/storage,
+gallery & open moderation queue, per-user drill-down) live at `/admin` and are gated strictly by
+`waypack.admins`. Manage admins only via CLI (see `docs/ADMIN.md`):
+```sh
+projects/waypack/scripts/make_admin.sh you@example.com --note "owner"
+projects/waypack/scripts/make_admin.sh --list
+```
+
 ## 4b. Releases (GitHub Actions)
 - **CI** (`.github/workflows/waypack-ci.yml`): pushes/PRs touching `projects/waypack/`, `supabase/` or the shared root files run Waypack's package builds, typechecks and tests (incl. the SDK's Playwright tests), plus `flutter analyze` and `flutter test`.
 - **Ship a version:** `scripts/cut_release.sh waypack` from the repo root (try `--dry-run` first; settings in `projects/waypack/release.env`). It checks main is clean, pushed and green in Waypack CI, bumps `pubspec.yaml`, and publishes GitHub Release `waypack-v<major>.<minor>.<patch>` marked as the repo's latest (releases up to v1.8.9 were tagged `v<version>`), which starts:

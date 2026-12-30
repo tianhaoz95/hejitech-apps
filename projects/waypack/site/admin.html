@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#b4523a">
+<title>Admin · Waypack</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.png?v=2" type="image/png" sizes="32x32">
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Waypack">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="/ambient.css">
+<style>
+@font-face { font-family: "Caveat"; src: url("/fonts/caveat.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+:root {
+  --bg: #f3eadb; --surface: #fffdf8; --surface-2: #f8f1e4; --text: #3d332b; --muted: #75685c; --line: #e3d6c3;
+  --accent: #b4523a; --accent-ink: #fff; --soft: #f6ddd3; --ok: #3e7a52; --ok-soft: #e3f2e8;
+  --warn: #9a6208; --warn-soft: #fdf0d5; --danger: #b8402a; --danger-soft: #fbe5e0;
+  --dots: rgba(120, 90, 60, .16); --sticky: #fff6c9;
+  --paper-shadow: 0 1px 2px rgba(60, 40, 20, .14), 0 10px 22px -16px rgba(60, 40, 20, .45);
+  --hand: "Caveat", "Bradley Hand", "Segoe Print", cursive;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #231d18; --surface: #2f2722; --surface-2: #27201b; --text: #efe4d6; --muted: #ab9b8b; --line: #3f352d;
+    --accent: #e88468; --accent-ink: #2b1408; --soft: #3d2a22; --ok: #7fbf8f; --ok-soft: #243629;
+    --warn: #e6b04a; --warn-soft: #3b2f1c; --danger: #f08a70; --danger-soft: #3f241f;
+    --dots: rgba(255, 230, 200, .06); --sticky: #473f24;
+    --paper-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 24px -16px rgba(0, 0, 0, .7);
+  }
+}
+* { box-sizing: border-box; }
+html, body { max-width: 100%; overflow-x: clip; }
+body { margin: 0; background: var(--bg) radial-gradient(var(--dots) 1px, transparent 1.4px) 0 0 / 14px 14px; color: var(--text); font: 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); }
+
+/* Header */
+nav.top { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+nav.top .wrap { display: flex; align-items: center; min-height: 58px; gap: 12px; overflow-x: auto; scrollbar-width: none; }
+nav.top .wrap::-webkit-scrollbar { display: none; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font: 700 1.7rem/1 var(--hand); color: var(--text); text-decoration: none; white-space: nowrap; flex: none; }
+.brand img { display: block; width: 28px; height: 28px; }
+.nav-links { display: inline-flex; align-items: center; gap: 14px; white-space: nowrap; flex: none; }
+.nav-links a { text-decoration: none; color: var(--muted); font-weight: 600; font-size: .9rem; white-space: nowrap; }
+.nav-links a.active, .nav-links a:hover { color: var(--text); }
+.nav-right { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; flex: none; }
+.who { color: var(--muted); font-size: .84rem; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-btn { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 999px; padding: 6px 12px; font: 600 .82rem var(--font); cursor: pointer; white-space: nowrap; }
+.nav-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+main { padding: 24px 0 64px; }
+
+/* States */
+.gate { max-width: 460px; margin: 48px auto; background: var(--surface); border-radius: 10px; padding: 24px; box-shadow: var(--paper-shadow); }
+.gate h1 { font: 700 2.3rem/1.05 var(--hand); margin: 0 0 8px; }
+.gate p { margin: 8px 0 14px; color: var(--muted); }
+.gate code { font-family: var(--mono); font-size: .82rem; background: var(--surface-2); padding: 2px 6px; border-radius: 4px; word-break: break-all; }
+.provider { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 10px; border-radius: 999px; font: 600 .96rem var(--font); text-decoration: none; }
+.provider.google { background: #fff; color: #1f1f1f; border: 1px solid #747775; }
+.provider.apple { background: #000; color: #fff; border: 1px solid #000; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .provider.apple { background: #fff; color: #000; border-color: #fff; } }
+form.dev { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); }
+form.dev input { width: 100%; min-height: 44px; font: inherit; padding: 8px 12px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--surface); color: var(--text); margin-bottom: 10px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 7px 14px; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-ink); font: 600 .86rem var(--font); cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn.secondary { background: var(--surface); color: var(--text); border: 1px solid var(--line); }
+.btn.secondary:hover { border-color: var(--accent); color: var(--accent); }
+.btn:disabled { opacity: .6; cursor: default; }
+
+/* Page header */
+.head-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; margin-bottom: 18px; }
+.head-bar h1 { font: 700 2.6rem/1 var(--hand); margin: 0; }
+.sub { color: var(--muted); font-size: .88rem; margin: 4px 0 0; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+.seg button { border: 0; background: transparent; color: var(--muted); font: 600 .82rem var(--font); padding: 6px 11px; border-radius: 999px; cursor: pointer; }
+.seg button.active { background: var(--text); color: var(--bg); }
+
+/* Alert banner */
+.alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger); font-weight: 600; font-size: .9rem; }
+.alert code { font-family: var(--mono); font-size: .8rem; background: color-mix(in srgb, var(--danger) 12%, transparent); padding: 2px 6px; border-radius: 4px; color: var(--text); }
+
+/* Grids & cards */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.card { background: var(--surface); border-radius: 10px; padding: 18px; box-shadow: var(--paper-shadow); min-width: 0; max-width: 100%; overflow: hidden; margin-bottom: 16px; }
+.two-col .card, .kpi-grid .card { margin-bottom: 0; }
+.card h2 { font: 700 1.65rem/1.1 var(--hand); margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.card-tag { font: 600 .74rem var(--font); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+
+/* KPI */
+.kpi { display: flex; flex-direction: column; gap: 4px; padding: 15px 16px; }
+.kpi-label { font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.kpi-val { font-size: 1.75rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi-sub { font-size: .82rem; color: var(--muted); line-height: 1.35; }
+
+/* Key-value stat list */
+.kv-list { display: flex; flex-direction: column; }
+.kv { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+.kv:first-child { border-top: 0; padding-top: 2px; }
+.kv-k { color: var(--text); font-weight: 600; min-width: 0; }
+.kv-k small { display: block; font-weight: 400; color: var(--muted); font-size: .8rem; }
+.kv-v { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+/* Funnel */
+.funnel-row { margin-bottom: 10px; }
+.funnel-row:last-child { margin-bottom: 0; }
+.funnel-head { display: flex; justify-content: space-between; gap: 8px; font-size: .86rem; margin-bottom: 4px; }
+.funnel-head b { font-variant-numeric: tabular-nums; }
+.bar-track { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width .25s ease; }
+
+/* Chart */
+.chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.chart-box { width: 100%; overflow: hidden; }
+.chart-box svg { display: block; width: 100%; height: auto; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .82rem; color: var(--muted); margin-top: 8px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+/* Tables */
+.admin-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+th, td { text-align: left; padding: 9px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+th { border-top: 0; color: var(--muted); font-weight: 700; font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--text); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr.clickable { cursor: pointer; }
+tbody tr.clickable:hover { background: var(--surface-2); }
+
+/* Badges */
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; white-space: nowrap; }
+.pill.free { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+.pill.pro { background: var(--ok-soft); color: var(--ok); }
+.pill.grant { background: var(--warn-soft); color: var(--warn); }
+.pill.admin { background: var(--soft); color: var(--accent); }
+.pill.danger { background: var(--danger-soft); color: var(--danger); }
+
+/* Filters toolbar */
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.toolbar input[type="search"], .toolbar select { min-height: 38px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: .88rem; }
+.toolbar input[type="search"] { flex: 1 1 220px; min-width: 0; }
+.toolbar select { flex: 0 1 auto; }
+.toolbar .count { margin-left: auto; color: var(--muted); font-size: .82rem; white-space: nowrap; }
+
+/* Modal */
+dialog.detail { width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 32px); border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); overflow: hidden; }
+dialog.detail::backdrop { background: rgba(20, 14, 10, .55); backdrop-filter: blur(4px); }
+.detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.detail-head h3 { margin: 0; font-size: 1.08rem; word-break: break-word; }
+.detail-head .sub { margin-top: 2px; font-family: var(--mono); font-size: .75rem; word-break: break-all; }
+.detail-body { padding: 16px 20px 22px; overflow-y: auto; max-height: calc(100vh - 120px); }
+.detail-sec { margin-top: 16px; }
+.detail-sec:first-child { margin-top: 0; }
+.detail-sec h4 { margin: 0 0 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.stat-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.stat-chip { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.stat-chip b { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.stat-chip span { font-size: .74rem; color: var(--muted); }
+
+.foot-note { font-size: .8rem; color: var(--muted); margin-top: 10px; line-height: 1.45; }
+.empty { color: var(--muted); font-size: .88rem; margin: 4px 0; }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .two-col { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .who { display: none; }
+  .head-bar h1 { font-size: 2.2rem; }
+  .stat-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Stack users table into clean 2-column mobile cards */
+  table.users-table thead { display: none; }
+  table.users-table, table.users-table tbody { display: block; width: 100%; }
+  table.users-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  table.users-table td { display: block; border: 0; padding: 0; text-align: left !important; min-width: 0; word-break: break-word; }
+  table.users-table td.col-user { grid-column: 1 / -1; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  table.users-table td::before { content: attr(data-label); display: block; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }
+  table.users-table td.col-user::before { display: none; }
+}
+@media (max-width: 420px) {
+  .kpi-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<nav class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="" width="28" height="28">Waypack</a>
+    <div class="nav-links">
+      <a href="/account">Account</a>
+      <a href="/discover">Discover</a>
+      <a href="/admin" class="active">Admin</a>
+    </div>
+    <div class="nav-right">
+      <span class="who" id="who"></span>
+      <button type="button" class="nav-btn" id="signout" hidden>Sign out</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+  <!-- Loading -->
+  <section id="state-loading" class="gate">
+    <h1>Loading dashboard…</h1>
+    <p>Checking your Waypack admin session.</p>
+  </section>
+
+  <!-- Signed out (401) -->
+  <section id="state-signin" class="gate" hidden>
+    <h1>Sign in for Admin</h1>
+    <p>Sign in with your Waypack admin account to view business metrics and usage.</p>
+    <a class="provider google" href="/auth/start?provider=google&amp;return=%2Fadmin"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></a>
+    <a class="provider apple" href="/auth/start?provider=apple&amp;return=%2Fadmin"><svg width="16" height="18" viewBox="0 0 384 470" aria-hidden="true"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg><span>Continue with Apple</span></a>
+    <form id="dev-form" class="dev" hidden>
+      <p style="margin:0 0 8px;font-size:.84rem">Dev sign-in (local server only)</p>
+      <input id="dev-email" type="email" value="dev@waypack.test" required>
+      <button type="submit" class="btn secondary" style="width:100%">Sign in as this user</button>
+    </form>
+    <p id="signin-err" style="color:var(--danger);font-weight:600;margin:10px 0 0" hidden></p>
+  </section>
+
+  <!-- Forbidden (403) -->
+  <section id="state-forbidden" class="gate" hidden>
+    <h1>Admin access required</h1>
+    <p>Signed in as <strong id="forbid-email"></strong>, which does not have Waypack admin access.</p>
+    <p>Grant access from the CLI with:<br><code>projects/waypack/scripts/make_admin.sh &lt;email&gt;</code></p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+      <a class="btn" href="/account">Back to Account</a>
+      <button type="button" class="btn secondary" id="forbid-signout">Sign out</button>
+    </div>
+  </section>
+
+  <!-- Error -->
+  <section id="state-error" class="gate" hidden>
+    <h1>Could not load dashboard</h1>
+    <p id="err-msg"></p>
+    <button type="button" class="btn" id="retry-btn">Try again</button>
+  </section>
+
+  <!-- Dashboard -->
+  <div id="dash" hidden>
+    <div class="head-bar">
+      <div>
+        <h1>Waypack Admin</h1>
+        <p class="sub" id="updated-at">Business &amp; product telemetry</p>
+      </div>
+      <div class="controls">
+        <div class="seg" id="window-seg" role="group" aria-label="Time window">
+          <button type="button" data-days="7">7d</button>
+          <button type="button" data-days="30" class="active">30d</button>
+          <button type="button" data-days="90">90d</button>
+        </div>
+        <button type="button" class="btn secondary" id="refresh-btn">Refresh</button>
+      </div>
+    </div>
+
+    <div id="mod-alert" class="alert" hidden></div>
+
+    <!-- Primary KPIs -->
+    <section class="kpi-grid" id="kpi-primary"></section>
+    <section class="kpi-grid" id="kpi-secondary"></section>
+
+    <!-- Daily activity chart -->
+    <section class="card">
+      <div class="chart-head">
+        <h2 style="margin:0">Daily activity</h2>
+        <div class="seg" id="metric-seg" role="group" aria-label="Chart metric">
+          <button type="button" data-metric="active_users" class="active">Active users</button>
+          <button type="button" data-metric="new_users">New users</button>
+          <button type="button" data-metric="trips_created">Trips</button>
+          <button type="button" data-metric="versions_published">Versions</button>
+        </div>
+      </div>
+      <div class="chart-box" id="daily-chart"></div>
+      <div class="chart-legend" id="chart-legend"></div>
+    </section>
+
+    <!-- Monetization + Activation funnel -->
+    <div class="two-col">
+      <section class="card">
+        <h2>Monetization &amp; Pro mix <span class="card-tag" id="paying-tag"></span></h2>
+        <div class="kv-list" id="monetization-list"></div>
+        <p class="foot-note" id="price-note"></p>
+      </section>
+      <section class="card">
+        <h2>Activation funnel <span class="card-tag">All-time Waypack users</span></h2>
+        <div id="funnel-bars"></div>
+      </section>
+    </div>
+
+    <!-- Trips / Storage + Gallery / Moderation -->
+    <div class="two-col">
+      <section class="card">
+        <h2>Trips, agents &amp; storage</h2>
+        <div class="kv-list" id="product-list"></div>
+      </section>
+      <section class="card">
+        <h2>Gallery, sharing &amp; moderation</h2>
+        <div class="kv-list" id="gallery-list"></div>
+      </section>
+    </div>
+
+    <!-- Open moderation queue (when non-empty) -->
+    <section class="card" id="mod-card" hidden>
+      <h2>Open moderation queue <span class="card-tag">Review within 24h</span></h2>
+      <div class="admin-table-wrap">
+        <table>
+          <thead><tr><th>Template</th><th class="num">Open reports</th><th>Reasons</th><th>Status</th><th>Latest report</th></tr></thead>
+          <tbody id="mod-tbody"></tbody>
+        </table>
+      </div>
+      <p class="foot-note">Resolve from CLI: <code>node projects/waypack/services/mcp/scripts/moderation.mjs list</code></p>
+    </section>
+
+    <!-- Top templates + Recent billing events -->
+    <div class="two-col">
+      <section class="card">
+        <h2>Top gallery templates</h2>
+        <div class="admin-table-wrap" id="templates-wrap"></div>
+      </section>
+      <section class="card">
+        <h2>Recent billing events</h2>
+        <div class="admin-table-wrap" id="billing-wrap"></div>
+      </section>
+    </div>
+
+    <!-- Users directory -->
+    <section class="card">
+      <h2>Users <span class="card-tag" id="users-total-tag"></span></h2>
+      <div class="toolbar">
+        <input type="search" id="user-search" placeholder="Filter by email or user ID…">
+        <select id="user-filter" aria-label="Filter users">
+          <option value="all">All users</option>
+          <option value="paying">Paying only</option>
+          <option value="pro">All Pro (incl. grants)</option>
+          <option value="free">Free</option>
+          <option value="active7">Active 7d</option>
+          <option value="with_trips">Has trips</option>
+          <option value="admins">Admins</option>
+        </select>
+        <button type="button" class="btn secondary" id="export-csv">Export CSV</button>
+        <span class="count" id="users-shown"></span>
+      </div>
+      <div class="admin-table-wrap">
+        <table class="users-table">
+          <thead>
+            <tr>
+              <th class="sortable" data-sort="email">User</th>
+              <th class="sortable" data-sort="plan_tier">Plan</th>
+              <th class="num sortable" data-sort="trips_total">Trips</th>
+              <th class="num sortable" data-sort="versions_total">Versions</th>
+              <th class="num sortable" data-sort="bundle_bytes">Storage</th>
+              <th class="num sortable" data-sort="shares_live">Shares / Gal</th>
+              <th class="num sortable" data-sort="api_tokens_active">Tokens</th>
+              <th class="sortable" data-sort="last_active_at">Last active</th>
+            </tr>
+          </thead>
+          <tbody id="users-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<dialog class="detail" id="user-modal" aria-labelledby="modal-title">
+  <div class="detail-head">
+    <div>
+      <h3 id="modal-title">User</h3>
+      <div class="sub" id="modal-sub"></div>
+    </div>
+    <button type="button" class="nav-btn" id="modal-close">Close</button>
+  </div>
+  <div class="detail-body" id="modal-body"></div>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  };
+  var fmtInt = function (n) { return Number(n || 0).toLocaleString(); };
+  var fmtUsd = function (n) { return "$" + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var fmtBytes = function (b) {
+    b = Number(b || 0);
+    if (b >= 1073741824) return (b / 1073741824).toFixed(2) + " GB";
+    if (b >= 1048576) return (b / 1048576).toFixed(1) + " MB";
+    if (b >= 1024) return Math.round(b / 1024) + " KB";
+    return b + " B";
+  };
+  var fmtDate = function (s) {
+    if (!s) return "—";
+    var d = new Date(s);
+    if (isNaN(d.getTime())) return String(s);
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  };
+  var fmtRel = function (s) {
+    if (!s) return "—";
+    var ms = Date.now() - Date.parse(s);
+    if (isNaN(ms)) return "—";
+    if (ms < 60000) return "just now";
+    if (ms < 3600000) return Math.round(ms / 60000) + "m ago";
+    if (ms < 86400000) return Math.round(ms / 3600000) + "h ago";
+    if (ms < 86400000 * 30) return Math.round(ms / 86400000) + "d ago";
+    return fmtDate(s);
+  };
+
+  function api(method, path, body) {
+    return fetch(path, {
+      method: method,
+      credentials: "same-origin",
+      headers: Object.assign({ "X-Waypack": "1" }, body ? { "Content-Type": "application/json" } : {}),
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { var e = new Error(j.error || ("Request failed (" + r.status + ")")); e.status = r.status; e.body = j; throw e; }
+        return j;
+      });
+    });
+  }
+
+  var state = { days: 30, metric: "active_users", overview: null, users: [], sortKey: "last_active_at", sortDir: -1 };
+
+  function showOnly(id) {
+    ["state-loading", "state-signin", "state-forbidden", "state-error", "dash"].forEach(function (k) {
+      $(k).hidden = k !== id;
+    });
+  }
+
+  function signOut() {
+    api("POST", "/api/auth/signout").then(function () { location.reload(); });
+  }
+  $("signout").addEventListener("click", signOut);
+  $("forbid-signout").addEventListener("click", signOut);
+  $("retry-btn").addEventListener("click", boot);
+  $("refresh-btn").addEventListener("click", function () { loadAll(); });
+
+  $("dev-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    $("signin-err").hidden = true;
+    api("POST", "/api/auth/dev", { email: $("dev-email").value }).then(boot).catch(function (err) {
+      $("signin-err").textContent = err.message;
+      $("signin-err").hidden = false;
+    });
+  });
+
+  $("window-seg").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-days]");
+    if (!b) return;
+    state.days = Number(b.getAttribute("data-days"));
+    $("window-seg").querySelectorAll("button").forEach(function (x) { x.classList.toggle("active", x === b); });
+    loadAll();
+  });
+
+  $("metric-seg").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-metric]");
+    if (!b) return;
+    state.metric = b.getAttribute("data-metric");
+    $("metric-seg").querySelectorAll("button").forEach(function (x) { x.classList.toggle("active", x === b); });
+    if (state.overview) renderChart(state.overview);
+  });
+
+  function kpi(label, val, sub) {
+    return '<div class="card kpi"><span class="kpi-label">' + esc(label) + '</span><span class="kpi-val">' + esc(val) + '</span><span class="kpi-sub">' + esc(sub) + '</span></div>';
+  }
+
+  function kv(label, desc, val) {
+    return '<div class="kv"><div class="kv-k">' + esc(label) + (desc ? '<small>' + esc(desc) + '</small>' : '') + '</div><div class="kv-v">' + esc(val) + '</div></div>';
+  }
+
+  function planBadge(tier, source, isAdmin) {
+    var out = "";
+    if (tier === "free" || !tier) {
+      out += '<span class="pill free">Free</span>';
+    } else if (source === "grant" || source === "manual") {
+      out += '<span class="pill grant">Pro · ' + esc(source) + '</span>';
+    } else {
+      var src = source === "app_store" ? "App Store" : source === "stripe" ? "Stripe" : (source || "");
+      out += '<span class="pill pro">' + esc(tier === "lifetime" ? "Lifetime" : "Annual") + (src ? " · " + esc(src) : "") + '</span>';
+    }
+    if (isAdmin) out += ' <span class="pill admin">Admin</span>';
+    return out;
+  }
+
+  function renderOverview(ov) {
+    var u = ov.users, m = ov.monetization, d = ov.derived, t = ov.trips, v = ov.versions, g = ov.gallery, a = ov.agents;
+    $("updated-at").textContent = "Last " + ov.window_days + " days · updated " + new Date(ov.generated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    // Moderation alert
+    if (g.open_reports > 0) {
+      $("mod-alert").innerHTML = '<span>⚠ ' + fmtInt(g.open_reports) + ' open gallery report' + (g.open_reports === 1 ? '' : 's') + ' waiting for review (24h SLA).</span><code>node projects/waypack/services/mcp/scripts/moderation.mjs list</code>';
+      $("mod-alert").hidden = false;
+    } else {
+      $("mod-alert").hidden = true;
+    }
+
+    $("kpi-primary").innerHTML = [
+      kpi("Waypack users", fmtInt(u.total), "+" + fmtInt(u.new_7d) + " in 7d · +" + fmtInt(u.new_30d) + " in 30d"),
+      kpi("DAU / WAU / MAU", fmtInt(u.dau) + " / " + fmtInt(u.wau) + " / " + fmtInt(u.mau), d.stickiness_pct + "% DAU/MAU · " + fmtInt(u.returning_30d) + " returning"),
+      kpi("Paying / Pro users", fmtInt(m.paying_users) + " / " + fmtInt(m.pro_users), d.conversion_pct + "% paid · " + d.pro_share_pct + "% total Pro"),
+      kpi("Est. ARR + Lifetime", fmtUsd(d.est_arr_usd), fmtUsd(d.est_mrr_usd) + "/mo MRR · " + fmtUsd(d.est_lifetime_gross_usd) + " lifetime"),
+    ].join("");
+
+    $("kpi-secondary").innerHTML = [
+      kpi("Trips", fmtInt(t.total), fmtInt(t.active_upcoming) + " active · " + fmtInt(t.created_30d) + " new in 30d · " + d.avg_trips_per_user + "/user"),
+      kpi("Published versions", fmtInt(v.total), fmtInt(v.created_30d) + " in 30d · " + fmtBytes(v.bundle_bytes) + " bundles"),
+      kpi("Gallery & shares", fmtInt(g.published) + " / " + fmtInt(ov.shares.live), fmtInt(g.total_remixes + ov.shares.total_remixes) + " total remixes · " + fmtInt(ov.companions.members) + " companions"),
+      kpi("Agent tokens (30d)", fmtInt(a.tokens_used_30d) + " / " + fmtInt(a.active_tokens), fmtInt(a.uploads_30d) + " uploads (30d) · " + fmtInt(a.uploads_failed_30d) + " failed"),
+    ].join("");
+
+    // Monetization
+    $("paying-tag").textContent = fmtInt(m.paying_users) + " paying · " + fmtInt(m.pro_users) + " Pro";
+    $("monetization-list").innerHTML = [
+      kv("Stripe Annual", "Active web subscriptions", fmtInt(m.stripe.active_annual)),
+      kv("Stripe Lifetime", "One-time web Pro purchases", fmtInt(m.stripe.active_lifetime)),
+      kv("Stripe Customers / Churned", "Accounts with customer ID / inactive", fmtInt(m.stripe.customers) + " / " + fmtInt(m.stripe.expired_or_inactive)),
+      kv("App Store Annual (Prod)", "Active iOS StoreKit 2 subscriptions", fmtInt(m.app_store.active_annual)),
+      kv("App Store Lifetime (Prod)", "One-time iOS non-consumables", fmtInt(m.app_store.active_lifetime)),
+      kv("App Store Sandbox / Revoked", "Excluded from revenue totals", fmtInt(m.app_store.sandbox_active) + " / " + fmtInt(m.app_store.revoked)),
+      kv("Manual / Email Grants", "CLI grants & review/comp entitlements", fmtInt(m.manual.active_annual + m.manual.active_lifetime) + " manual · " + fmtInt(m.grants.active) + " grants"),
+      kv("Billing events (30d)", "Stripe webhooks logged", fmtInt(m.billing_events_30d)),
+    ].join("");
+    $("price-note").textContent = "Revenue estimates multiply active production rows by US list prices (" + fmtUsd(d.list_prices_usd.annual) + "/yr, " + fmtUsd(d.list_prices_usd.lifetime) + " lifetime). Check Stripe and App Store Connect for net payouts.";
+
+    // Activation funnel
+    var f = ov.funnel;
+    var base = Math.max(1, f.total_users);
+    var steps = [
+      ["Waypack users", f.total_users],
+      ["Created a trip", f.with_trip],
+      ["Published a bundle (v1+)", f.with_published_version],
+      ["Created an agent API token", f.with_api_token],
+      ["Shared, invited, or published template", f.with_share_or_gallery],
+      ["Active Pro (paid or granted)", f.pro_users],
+    ];
+    $("funnel-bars").innerHTML = steps.map(function (row) {
+      var pct = f.total_users > 0 ? Math.round((row[1] / base) * 100) : 0;
+      return '<div class="funnel-row"><div class="funnel-head"><span>' + esc(row[0]) + '</span><b>' + fmtInt(row[1]) + ' (' + pct + '%)</b></div><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></div>';
+    }).join("");
+
+    // Trips / agents / storage
+    $("product-list").innerHTML = [
+      kv("Trip status", "Ready / Processing / Failed (non-deleted)", fmtInt(t.ready) + " / " + fmtInt(t.processing) + " / " + fmtInt(t.failed)),
+      kv("Trip lifecycle", "Active upcoming / Past / Soft-deleted", fmtInt(t.active_upcoming) + " / " + fmtInt(t.past) + " / " + fmtInt(t.deleted)),
+      kv("Bundle storage", "Total across " + fmtInt(v.total) + " versions (" + d.avg_versions_per_trip + " avg/trip)", fmtBytes(v.bundle_bytes)),
+      kv("Live previews", "Unexpired drafts / published to trip", fmtInt(ov.previews.active) + " active · " + fmtInt(ov.previews.published) + " published"),
+      kv("Bookings & price snapshots", "Booked / Held / Price observations", fmtInt(ov.planning.bookings_booked) + " / " + fmtInt(ov.planning.bookings_held) + " / " + fmtInt(ov.planning.price_snapshots)),
+      kv("API tokens", "Active / Revoked (" + fmtInt(a.users_with_tokens) + " users)", fmtInt(a.active_tokens) + " / " + fmtInt(a.revoked_tokens)),
+      kv("Server map extracts", "Ready / Failed (" + fmtBytes(ov.maps.tiles_bytes) + ")", fmtInt(ov.maps.ready_extracts) + " / " + fmtInt(ov.maps.failed_extracts)),
+    ].join("");
+
+    // Gallery & moderation
+    $("gallery-list").innerHTML = [
+      kv("Gallery templates", "Published / Draft / Hidden / Moderated", fmtInt(g.published) + " / " + fmtInt(g.draft) + " / " + fmtInt(g.hidden) + " / " + fmtInt(g.moderated)),
+      kv("Gallery remixes", "Total remixes from public templates", fmtInt(g.total_remixes)),
+      kv("Direct trip shares", "Live / Revoked (" + fmtInt(ov.shares.total_remixes) + " remixes)", fmtInt(ov.shares.live) + " / " + fmtInt(ov.shares.revoked)),
+      kv("Companions", "Members across " + fmtInt(ov.companions.trips_with_companions) + " trips (" + fmtInt(ov.companions.active_invites) + " active invites)", fmtInt(ov.companions.members)),
+      kv("Open moderation reports", "Total reports all-time: " + fmtInt(g.total_reports), fmtInt(g.open_reports)),
+      kv("Author blocks", "Users hiding an author in Discover", fmtInt(g.blocks)),
+      kv("Admins", "CLI-managed rows in waypack.admins", fmtInt(u.admins)),
+    ].join("");
+
+    // Moderation queue
+    if (ov.open_report_queue && ov.open_report_queue.length) {
+      $("mod-card").hidden = false;
+      $("mod-tbody").innerHTML = ov.open_report_queue.map(function (q) {
+        return '<tr><td><a href="/trips/' + esc(q.slug) + '" target="_blank" rel="noopener">' + esc(q.title || q.slug) + '</a></td>' +
+          '<td class="num"><b>' + fmtInt(q.open_count) + '</b></td>' +
+          '<td>' + esc((q.reasons || []).join(", ")) + '</td>' +
+          '<td>' + (q.moderated ? '<span class="pill danger">Auto-hidden</span>' : '<span class="pill grant">Visible</span>') + '</td>' +
+          '<td>' + esc(fmtRel(q.latest_report_at)) + '</td></tr>';
+      }).join("");
+    } else {
+      $("mod-card").hidden = true;
+    }
+
+    // Top templates
+    if (ov.top_templates && ov.top_templates.length) {
+      $("templates-wrap").innerHTML = '<table><thead><tr><th>Template</th><th>Author</th><th class="num">Remixes</th></tr></thead><tbody>' +
+        ov.top_templates.map(function (tpl) {
+          return '<tr><td><a href="/trips/' + esc(tpl.slug) + '" target="_blank" rel="noopener">' + esc(tpl.title || tpl.slug) + '</a></td>' +
+            '<td style="color:var(--muted)">' + esc(tpl.author_email || "—") + '</td>' +
+            '<td class="num"><b>' + fmtInt(tpl.remix_count) + '</b></td></tr>';
+        }).join("") + '</tbody></table>';
+    } else {
+      $("templates-wrap").innerHTML = '<p class="empty">No published gallery templates yet.</p>';
+    }
+
+    // Recent billing events
+    if (m.recent_billing_events && m.recent_billing_events.length) {
+      $("billing-wrap").innerHTML = '<table><thead><tr><th>Event</th><th>User</th><th>When</th></tr></thead><tbody>' +
+        m.recent_billing_events.map(function (ev) {
+          return '<tr><td><code style="font-family:var(--mono);font-size:.8rem">' + esc(ev.type) + '</code></td>' +
+            '<td style="color:var(--muted)">' + esc(ev.email || ev.user_id || "—") + '</td>' +
+            '<td style="white-space:nowrap">' + esc(fmtRel(ev.received_at)) + '</td></tr>';
+        }).join("") + '</tbody></table>';
+    } else {
+      $("billing-wrap").innerHTML = '<p class="empty">No Stripe billing events recorded yet.</p>';
+    }
+
+    renderChart(ov);
+  }
+
+  function renderChart(ov) {
+    var rows = ov.daily || [];
+    if (!rows.length) {
+      $("daily-chart").innerHTML = '<p class="empty">No daily data in this window.</p>';
+      $("chart-legend").innerHTML = "";
+      return;
+    }
+    var key = state.metric;
+    var vals = rows.map(function (r) { return Number(r[key] || 0); });
+    var max = Math.max(1, Math.max.apply(null, vals));
+    var sum = vals.reduce(function (a, b) { return a + b; }, 0);
+    var W = 680, H = 180, padL = 34, padR = 10, padT = 14, padB = 26;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var gap = rows.length > 45 ? 1.5 : 3;
+    var bw = Math.max(2, (plotW - gap * (rows.length - 1)) / rows.length);
+
+    var grid = [0, 0.5, 1].map(function (t) {
+      var y = padT + plotH * (1 - t);
+      var label = Math.round(max * t);
+      return '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="var(--line)" stroke-dasharray="3 3"/>' +
+        '<text x="' + (padL - 6) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" fill="var(--muted)" font-size="10">' + label + '</text>';
+    }).join("");
+
+    var bars = rows.map(function (r, i) {
+      var v = vals[i];
+      var h = Math.max(v > 0 ? 3 : 0, (v / max) * plotH);
+      var x = padL + i * (bw + gap);
+      var y = padT + plotH - h;
+      return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="var(--accent)"><title>' + esc(r.day) + ': ' + v + '</title></rect>';
+    }).join("");
+
+    var tickStep = Math.max(1, Math.floor(rows.length / 5));
+    var labels = rows.map(function (r, i) {
+      if (i !== 0 && i !== rows.length - 1 && i % tickStep !== 0) return "";
+      var x = padL + i * (bw + gap) + bw / 2;
+      return '<text x="' + x.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--muted)" font-size="10">' + esc(r.day.slice(5)) + '</text>';
+    }).join("");
+
+    $("daily-chart").innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Daily activity chart">' + grid + bars + labels + '</svg>';
+    var titleMap = { active_users: "Daily active users", new_users: "New Waypack users", trips_created: "Trips created", versions_published: "Bundle versions published" };
+    $("chart-legend").innerHTML = '<span><span class="dot" style="background:var(--accent)"></span>' + esc(titleMap[key]) + '</span>' +
+      '<span>Peak: <b>' + fmtInt(max) + '</b></span>' +
+      (key !== "active_users" ? '<span>Window total: <b>' + fmtInt(sum) + '</b></span>' : '<span>Latest day: <b>' + fmtInt(vals[vals.length - 1]) + '</b></span>');
+  }
+
+  function filteredUsers() {
+    var q = $("user-search").value.trim().toLowerCase();
+    var mode = $("user-filter").value;
+    var now = Date.now();
+    var list = state.users.filter(function (u) {
+      if (q && String(u.email || "").toLowerCase().indexOf(q) < 0 && String(u.user_id || "").toLowerCase().indexOf(q) < 0) return false;
+      if (mode === "paying" && !u.is_paying) return false;
+      if (mode === "pro" && u.plan_tier === "free") return false;
+      if (mode === "free" && u.plan_tier !== "free") return false;
+      if (mode === "active7" && (!u.last_active_at || (now - Date.parse(u.last_active_at)) > 7 * 86400000)) return false;
+      if (mode === "with_trips" && !(u.trips_total > 0)) return false;
+      if (mode === "admins" && !u.is_admin) return false;
+      return true;
+    });
+    var k = state.sortKey, dir = state.sortDir;
+    list.sort(function (a, b) {
+      var av = a[k], bv = b[k];
+      if (k === "email" || k === "plan_tier") return String(av || "").localeCompare(String(bv || "")) * dir;
+      if (k === "last_active_at") return ((Date.parse(av || 0) || 0) - (Date.parse(bv || 0) || 0)) * dir;
+      return (Number(av || 0) - Number(bv || 0)) * dir;
+    });
+    return list;
+  }
+
+  function renderUsers() {
+    var list = filteredUsers();
+    $("users-total-tag").textContent = fmtInt(state.users.length) + " total";
+    $("users-shown").textContent = "Showing " + fmtInt(list.length) + " of " + fmtInt(state.users.length);
+    if (!list.length) {
+      $("users-tbody").innerHTML = '<tr><td colspan="8" class="empty">No matching users.</td></tr>';
+      return;
+    }
+    $("users-tbody").innerHTML = list.map(function (u) {
+      return '<tr class="clickable" data-uid="' + esc(u.user_id) + '">' +
+        '<td class="col-user" data-label="User"><strong>' + esc(u.email || u.user_id) + '</strong><div style="font-size:.76rem;color:var(--muted)">Joined ' + esc(fmtDate(u.first_seen_at)) + '</div></td>' +
+        '<td data-label="Plan">' + planBadge(u.plan_tier, u.plan_source, u.is_admin) + '</td>' +
+        '<td class="num" data-label="Trips">' + fmtInt(u.trips_total) + (u.trips_active ? ' <span style="color:var(--muted)">(' + fmtInt(u.trips_active) + ' act)</span>' : '') + '</td>' +
+        '<td class="num" data-label="Versions">' + fmtInt(u.versions_total) + '</td>' +
+        '<td class="num" data-label="Storage">' + fmtBytes(u.bundle_bytes) + '</td>' +
+        '<td class="num" data-label="Shares / Gal">' + fmtInt(u.shares_live) + ' / ' + fmtInt(u.templates_published) + '</td>' +
+        '<td class="num" data-label="Tokens">' + fmtInt(u.api_tokens_active) + '</td>' +
+        '<td data-label="Last active" style="white-space:nowrap">' + esc(fmtRel(u.last_active_at)) + '</td>' +
+        '</tr>';
+    }).join("");
+  }
+
+  $("user-search").addEventListener("input", renderUsers);
+  $("user-filter").addEventListener("change", renderUsers);
+  document.querySelectorAll("th.sortable").forEach(function (th) {
+    th.addEventListener("click", function () {
+      var k = th.getAttribute("data-sort");
+      if (state.sortKey === k) state.sortDir *= -1;
+      else { state.sortKey = k; state.sortDir = k === "email" ? 1 : -1; }
+      renderUsers();
+    });
+  });
+
+  $("export-csv").addEventListener("click", function () {
+    var rows = filteredUsers();
+    var cols = ["user_id", "email", "is_admin", "plan_tier", "plan_source", "is_paying", "first_seen_at", "last_active_at", "trips_total", "trips_active", "versions_total", "bundle_bytes", "shares_live", "templates_published", "companion_trips", "bookings_total", "api_tokens_active"];
+    var csvCell = function (v) {
+      var s = v == null ? "" : String(v);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    var csv = [cols.join(",")].concat(rows.map(function (r) { return cols.map(function (c) { return csvCell(r[c]); }).join(","); })).join("\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "waypack-users-" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  // User detail modal
+  var modal = $("user-modal");
+  $("modal-close").addEventListener("click", function () { modal.close(); });
+  modal.addEventListener("click", function (e) { if (e.target === modal) modal.close(); });
+
+  $("users-tbody").addEventListener("click", function (e) {
+    var tr = e.target.closest("tr[data-uid]");
+    if (!tr) return;
+    openUser(tr.getAttribute("data-uid"));
+  });
+
+  function openUser(uid) {
+    $("modal-title").textContent = "Loading…";
+    $("modal-sub").textContent = uid;
+    $("modal-body").innerHTML = '<p class="empty">Fetching user details…</p>';
+    modal.showModal();
+    api("GET", "/api/admin/users/" + encodeURIComponent(uid)).then(function (d) {
+      var u = d.user, c = d.counts;
+      $("modal-title").textContent = u.email || u.user_id;
+      $("modal-sub").textContent = u.user_id;
+      var html = '<div class="detail-sec" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
+        planBadge(u.plan_tier, u.plan_source, u.is_admin) +
+        (u.plan_expires_at ? '<span class="card-tag">Expires ' + esc(fmtDate(u.plan_expires_at)) + '</span>' : '') +
+        '<span class="card-tag">Auth created ' + esc(fmtDate(u.created_at)) + '</span>' +
+        '<span class="card-tag">Last sign-in ' + esc(fmtRel(u.last_sign_in_at)) + '</span>' +
+        '</div>';
+
+      html += '<div class="detail-sec"><h4>Usage summary</h4><div class="stat-chips">' +
+        '<div class="stat-chip"><b>' + fmtInt(c.trips_total) + '</b><span>Trips (' + fmtInt(c.trips_deleted) + ' del)</span></div>' +
+        '<div class="stat-chip"><b>' + fmtInt(c.versions_total) + '</b><span>Versions</span></div>' +
+        '<div class="stat-chip"><b>' + fmtBytes(c.bundle_bytes) + '</b><span>Bundles</span></div>' +
+        '<div class="stat-chip"><b>' + fmtInt(c.bookings_total) + '</b><span>Bookings</span></div>' +
+        '<div class="stat-chip"><b>' + fmtInt(c.previews_active) + '</b><span>Active drafts</span></div>' +
+        '<div class="stat-chip"><b>' + fmtInt(c.shares_live) + '</b><span>Live shares</span></div>' +
+        '<div class="stat-chip"><b>' + fmtInt(c.companion_trips) + '</b><span>Companion trips</span></div>' +
+        '<div class="stat-chip"><b>' + fmtInt(c.uploads_total) + '</b><span>Uploads</span></div>' +
+        '</div></div>';
+
+      if (d.trips && d.trips.length) {
+        html += '<div class="detail-sec"><h4>Trips (' + d.trips.length + ')</h4><div class="admin-table-wrap"><table><thead><tr><th>Title</th><th>Dates</th><th class="num">Ver</th><th class="num">Size</th><th>Status</th></tr></thead><tbody>' +
+          d.trips.map(function (t) {
+            return '<tr><td>' + esc(t.title) + '</td><td style="white-space:nowrap">' + esc(t.start_date || "—") + (t.end_date ? " → " + esc(t.end_date) : "") + '</td><td class="num">v' + fmtInt(t.current_version) + '</td><td class="num">' + fmtBytes(t.bundle_bytes) + '</td><td>' + esc(t.status) + '</td></tr>';
+          }).join("") + '</tbody></table></div></div>';
+      }
+
+      if (d.templates && d.templates.length) {
+        html += '<div class="detail-sec"><h4>Gallery templates</h4><div class="admin-table-wrap"><table><thead><tr><th>Title</th><th>Status</th><th class="num">Remixes</th></tr></thead><tbody>' +
+          d.templates.map(function (tp) {
+            return '<tr><td><a href="/trips/' + esc(tp.slug) + '" target="_blank" rel="noopener">' + esc(tp.title) + '</a></td><td>' + esc(tp.moderated_at ? "moderated" : tp.status) + '</td><td class="num">' + fmtInt(tp.remix_count) + '</td></tr>';
+          }).join("") + '</tbody></table></div></div>';
+      }
+
+      if (d.app_store_purchases && d.app_store_purchases.length) {
+        html += '<div class="detail-sec"><h4>App Store purchases</h4><div class="admin-table-wrap"><table><thead><tr><th>Product</th><th>Env</th><th>Expires</th><th>Status</th></tr></thead><tbody>' +
+          d.app_store_purchases.map(function (p) {
+            return '<tr><td>' + esc(p.product_id) + '</td><td>' + esc(p.environment) + '</td><td>' + esc(p.tier === "lifetime" ? "Lifetime" : fmtDate(p.expires_at)) + '</td><td>' + esc(p.revoked_at ? "Revoked" : "Active") + '</td></tr>';
+          }).join("") + '</tbody></table></div></div>';
+      }
+
+      if (d.api_tokens && d.api_tokens.length) {
+        html += '<div class="detail-sec"><h4>API tokens</h4><div class="admin-table-wrap"><table><thead><tr><th>Prefix</th><th>Label</th><th>Last used</th><th>Status</th></tr></thead><tbody>' +
+          d.api_tokens.map(function (tk) {
+            return '<tr><td><code style="font-family:var(--mono)">' + esc(tk.token_prefix) + '…</code></td><td>' + esc(tk.label || "—") + '</td><td>' + esc(fmtRel(tk.last_used_at)) + '</td><td>' + esc(tk.revoked_at ? "Revoked" : "Active") + '</td></tr>';
+          }).join("") + '</tbody></table></div></div>';
+      }
+
+      if (d.pro_grant) {
+        html += '<div class="detail-sec"><h4>CLI Pro grant</h4><p class="empty">Granted ' + esc(fmtDate(d.pro_grant.granted_at)) + (d.pro_grant.until ? " · until " + esc(fmtDate(d.pro_grant.until)) : " · permanent") + (d.pro_grant.note ? " · " + esc(d.pro_grant.note) : "") + '</p></div>';
+      }
+
+      $("modal-body").innerHTML = html;
+    }).catch(function (err) {
+      $("modal-body").innerHTML = '<p style="color:var(--danger)">' + esc(err.message) + '</p>';
+    });
+  }
+
+  function loadAll() {
+    $("refresh-btn").disabled = true;
+    return Promise.all([
+      api("GET", "/api/admin/overview?days=" + state.days),
+      api("GET", "/api/admin/users?limit=500"),
+    ]).then(function (both) {
+      state.overview = both[0];
+      state.users = both[1].users || [];
+      renderOverview(state.overview);
+      renderUsers();
+      showOnly("dash");
+    }).catch(function (err) {
+      if (err.status === 401) {
+        $("dev-form").hidden = !(err.body && err.body.dev_sign_in);
+        showOnly("state-signin");
+      } else if (err.status === 403) {
+        showOnly("state-forbidden");
+      } else {
+        $("err-msg").textContent = err.message;
+        showOnly("state-error");
+      }
+    }).finally(function () {
+      $("refresh-btn").disabled = false;
+    });
+  }
+
+  function boot() {
+    showOnly("state-loading");
+    api("GET", "/api/me").then(function (m) {
+      $("who").textContent = m.email || "";
+      $("signout").hidden = false;
+      if (!m.is_admin) {
+        $("forbid-email").textContent = m.email || m.user_id || "unknown account";
+        showOnly("state-forbidden");
+        return;
+      }
+      return loadAll();
+    }).catch(function (err) {
+      $("who").textContent = "";
+      $("signout").hidden = true;
+      if (err.status === 401) {
+        $("dev-form").hidden = !(err.body && err.body.dev_sign_in);
+        showOnly("state-signin");
+      } else {
+        $("err-msg").textContent = err.message;
+        showOnly("state-error");
+      }
+    });
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

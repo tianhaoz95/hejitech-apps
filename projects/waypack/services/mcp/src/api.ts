@@ -25,6 +25,7 @@ import { listShares, publicSummary, ShareError, shareByToken, shareTrip, unshare
 import { clearBlocks, reportTemplate, ReportError, type ReportInput } from "./lib/reports.js";
 import { deleteTemplate, filterCards, homeFeed, listCard, listMyTemplates, matchReasons, parseQuery, publicTemplate, publishedCards, setTemplateStatus, templateBySlug, TemplateError } from "./lib/templates.js";
 import { acceptInvite, companionTrips, createInvite, inviteSummary, listMembers, MemberError, removeMember, revokeInvite, tripAccess } from "./lib/members.js";
+import { AdminError, getAdminOverview, getAdminUserDetail, getAdminUsers, isAdmin, parseDays, parseLimit, requireAdmin } from "./lib/admin.js";
 
 const jsonErr = (status: number, error: string, extra: Record<string, unknown> = {}) => Response.json({ error, ...extra }, { status });
 
@@ -115,6 +116,9 @@ export async function handleApp(req: Request, env: Env): Promise<Response> {
   if ((path === "/settings" || path === "/settings/") && (req.method === "GET" || req.method === "HEAD")) {
     return Response.redirect(new URL("/account", req.url).toString(), 302);
   }
+  if (path === "/admin/" && (req.method === "GET" || req.method === "HEAD")) {
+    return Response.redirect(new URL("/admin", req.url).toString(), 302);
+  }
   if (path === "/api/review-sign-in" && req.method === "POST") {
     const r = await reviewSignIn(env, req, (userId) => resetReviewAccount(new Db(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY), userId));
     return Response.json(r.body, { status: r.status, headers: { "Cache-Control": "no-store" } });
@@ -169,7 +173,7 @@ async function handleUpload(req: Request, env: Env, id: string, url: URL): Promi
 }
 
 /** Authenticates the mobile app (Supabase access token), a personal API token, or the portal session cookie. */
-async function authUser(req: Request, env: Env): Promise<{ userId: string; email?: string; via: "bearer" | "cookie" } | null> {
+async function authUser(req: Request, env: Env): Promise<{ userId: string; email?: string; via: "bearer" | "cookie" | "api_token" } | null> {
   const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) {
     const s = await readSession(env.SIGNING_SECRET, req);
@@ -179,7 +183,7 @@ async function authUser(req: Request, env: Env): Promise<{ userId: string; email
   }
   if (token.startsWith("wpk_")) {
     const r = await resolveApiToken(env, token);
-    return r ? { ...r, via: "bearer" } : null;
+    return r ? { ...r, via: "api_token" } : null;
   }
   const u = await userFromAccessToken(env, token);
   return u ? { userId: u.id, email: u.email, via: "bearer" } : null;
@@ -193,15 +197,19 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const m = (re: RegExp) => path.match(re);
 
   if (path === "/api/me" && req.method === "GET") {
-    const details = await planDetails(db, user.userId, new Date(), { email: user.email });
+    const [details, ent, admin] = await Promise.all([
+      planDetails(db, user.userId, new Date(), { email: user.email }),
+      db.one<{ tier: string; expires_at: string | null; stripe_subscription_id: string | null; stripe_customer_id: string | null }>(
+        "entitlements",
+        `select=tier,expires_at,stripe_subscription_id,stripe_customer_id&user_id=${eq(user.userId)}`,
+      ),
+      user.via === "api_token" ? Promise.resolve(false) : isAdmin(db, user.userId),
+    ]);
     const plan = details.plan;
-    const ent = await db.one<{ tier: string; expires_at: string | null; stripe_subscription_id: string | null; stripe_customer_id: string | null }>(
-      "entitlements",
-      `select=tier,expires_at,stripe_subscription_id,stripe_customer_id&user_id=${eq(user.userId)}`,
-    );
     return Response.json({
       user_id: user.userId,
       email: user.email ?? null,
+      is_admin: admin,
       plan,
       expires_at: details.expires_at,
       // stripe (web, managed in the Stripe portal), app_store (managed in the person's Apple ID
@@ -212,6 +220,28 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       mcp_url: `${env.PUBLIC_URL}/mcp`,
       account_url: `${env.PUBLIC_URL}/account`,
     });
+  }
+
+  // Admin business & operations dashboard (strictly gated by waypack.admins; CLI-managed only).
+  if (path.startsWith("/api/admin/") && req.method === "GET") {
+    try {
+      await requireAdmin(db, user);
+      const noStore = { "Cache-Control": "no-store" };
+      if (path === "/api/admin/overview") {
+        return Response.json(await getAdminOverview(db, parseDays(url.searchParams.get("days"))), { headers: noStore });
+      }
+      if (path === "/api/admin/users") {
+        return Response.json({ users: await getAdminUsers(db, parseLimit(url.searchParams.get("limit"))) }, { headers: noStore });
+      }
+      const userDetail = m(/^\/api\/admin\/users\/([^/]+)$/);
+      if (userDetail) {
+        return Response.json(await getAdminUserDetail(db, decodeURIComponent(userDetail[1])), { headers: noStore });
+      }
+      return jsonErr(404, "not found");
+    } catch (e) {
+      if (e instanceof AdminError) return jsonErr(e.status, e.message);
+      throw e;
+    }
   }
 
   // The iPhone app posts every StoreKit 2 transaction it sees (after a purchase, a restore, or at

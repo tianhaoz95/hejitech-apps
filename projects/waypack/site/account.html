@@ -6,10 +6,15 @@
 <meta name="color-scheme" content="light dark">
 <title>Account · Waypack</title>
 <meta name="robots" content="noindex">
-<link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
-<link rel="icon" href="favicon.png?v=2" type="image/png" sizes="32x32">
-<link rel="icon" href="favicon.ico?v=2" sizes="any">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.png?v=2" type="image/png" sizes="32x32">
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Waypack">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="https://cdn.jsdelivr.net/npm/feedbackkit-web/dist/feedbackkit.iife.js"></script>
 <script>if(!window.FeedbackKit){document.write('<script src="/vendor/feedbackkit.iife.js"><\/script>');}</script>
 <script src="/feedback.js"></script>
@@ -179,6 +184,7 @@ dialog.lbox::backdrop { background: transparent; }
 <nav class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/img/logo.svg" alt="" width="30" height="30">Waypack</a>
   <span class="who" id="who"></span>
+  <a class="plan-chip" id="admin-link" href="/admin" hidden>Admin</a>
   <a class="plan-chip" id="plan-chip" href="#settings" hidden></a>
 </div></nav>
 
@@ -416,6 +422,7 @@ dialog.lbox::backdrop { background: transparent; }
       $("signin").hidden = true;
       $("dash").hidden = false;
       $("who").textContent = m.email || "";
+      $("admin-link").hidden = !m.is_admin;
       renderPlan();
       scrollToSection();
       loadTrips();
@@ -438,7 +445,7 @@ dialog.lbox::backdrop { background: transparent; }
       });
     }).catch(function (err) {
       if (err.status === 401) {
-        $("dash").hidden = true; $("signin").hidden = false; $("who").textContent = "";
+        $("dash").hidden = true; $("signin").hidden = false; $("who").textContent = ""; $("admin-link").hidden = true;
         $("dev-form").hidden = !(err.body && err.body.dev_sign_in);
       }
       else throw err;

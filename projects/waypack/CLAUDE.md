@@ -31,6 +31,7 @@ node apps/mobile/tool/screenshots.mjs <sim-udid|macos> <out>   # walkthrough + s
 
 node packages/cli/dist/cli.js init|preview|validate ./my-trip  # bundles without the backend
 scripts/db_migration.sh waypack <what>        # repo root, after editing supabase/schemas/waypack/
+projects/waypack/scripts/make_admin.sh <email> [--note "owner"] [--revoke] | --list [--local]   # grant/revoke /admin access (docs/ADMIN.md)
 ```
 
 Local sign-in: the dev sign-in (any email) on the portal and the agent sign-in page, local servers
@@ -46,7 +47,8 @@ waypack` (`review.env`, skill heji-review-account). App flags: `--dart-define=RE
   MCP JSON-RPC server (26 tools, `src/mcp/tools.ts`), its own OAuth 2.1 server
   (`@cloudflare/workers-oauth-provider`; `wpk_…` personal tokens as fallback), uploads and downloads,
   live previews (served from a separate origin, `PREVIEW_URL`), shared trips and the gallery, Stripe
-  billing (`/stripe/webhook`), crons, App Store purchases (`/api/appstore/transactions`, `/appstore/notifications`), and the
+  billing (`/stripe/webhook`), crons, App Store purchases (`/api/appstore/transactions`, `/appstore/notifications`),
+  the admin business dashboard (`/admin`, `/api/admin/*`, `src/lib/admin.ts`, see `docs/ADMIN.md`), and the
   static site/portal in `site/`.
 - **Database:** the `waypack` schema of the shared Supabase project (`supabase/schemas/waypack/` is
   the source; it lived in `public` until 2026-10-16). The Worker talks to PostgREST through
