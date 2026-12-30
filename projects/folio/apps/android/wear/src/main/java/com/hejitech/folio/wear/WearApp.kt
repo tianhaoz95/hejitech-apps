@@ -189,9 +189,11 @@ private fun ArtifactsListWatchScreen(
                 }
 
                 item(key = "actions") {
-                    Row(
+                    // stacked: side by side, the chips ran past a round screen's edge
+                    Column(
                         modifier = Modifier.padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         CompactChip(
                             onClick = onRefresh,
@@ -376,12 +378,14 @@ private fun WatchArtifactContentPage(
         displayMode == WatchDisplayMode.FULL_PAGE -> {
             val bmp = snapshotBitmap
             if (bmp != null) {
+                val vScroll = rememberScrollState()
+                Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(vScroll)
                         .horizontalScroll(rememberScrollState())
-                        .padding(top = 24.dp, bottom = 24.dp, start = 6.dp, end = 6.dp)
+                        .padding(top = 32.dp, bottom = 40.dp, start = roundInset(), end = roundInset())
                 ) {
                     Image(
                         bitmap = bmp,
@@ -392,6 +396,10 @@ private fun WatchArtifactContentPage(
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { zoomed = !zoomed }
                     )
+                }
+                // Wear App Quality: a scrollable view shows its scrollbar
+                EdgeFade()
+                PositionIndicator(scrollState = vScroll)
                 }
             } else {
                 Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
@@ -407,32 +415,49 @@ private fun WatchArtifactContentPage(
         }
         else -> {
             val doc = readerDoc
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 26.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Text(artifact.title, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                detail?.let { d ->
-                    Text(
-                        "v${d.head.number} · ${d.head.agent}",
-                        fontSize = 10.sp,
-                        color = WatchPalette.Accent
-                    )
-                }
-                if (doc == null || doc.blocks.isEmpty()) {
-                    Text(
-                        artifact.description.ifBlank { "This artifact has no readable text content." },
-                        fontSize = 12.sp,
-                        color = WatchPalette.SubtleText
-                    )
-                } else {
-                    for (block in doc.blocks) {
-                        ReaderBlockItem(block)
+            // One item per block in a ScalingLazyColumn: items shrink and fade toward the
+            // round edges instead of being cut off, with a round-safe side inset and a
+            // scrollbar (Wear App Quality: watch shapes, show the scrollbar).
+            val listState = rememberScalingLazyListState()
+            Box(modifier = Modifier.fillMaxSize()) {
+                ScalingLazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    autoCentering = androidx.wear.compose.foundation.lazy.AutoCenteringParams(itemIndex = 0),
+                    contentPadding = PaddingValues(horizontal = roundInset(), vertical = 30.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    item(key = "title") {
+                        Text(artifact.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    }
+                    detail?.let { d ->
+                        item(key = "meta") {
+                            Text(
+                                "v${d.head.number} · ${d.head.agent}",
+                                fontSize = 10.sp,
+                                color = WatchPalette.Accent,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    if (doc == null || doc.blocks.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                artifact.description.ifBlank { "This artifact has no readable text content." },
+                                fontSize = 12.sp,
+                                color = WatchPalette.SubtleText,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        items(doc.blocks.size) { i ->
+                            Box(modifier = Modifier.fillMaxWidth()) { ReaderBlockItem(doc.blocks[i]) }
+                        }
                     }
                 }
+                EdgeFade()
+                PositionIndicator(scalingLazyListState = listState)
             }
         }
     }
@@ -477,17 +502,28 @@ private fun ReaderBlockItem(block: ReaderBlock) {
                 .background(WatchPalette.Card)
                 .padding(6.dp)
         )
-        is ReaderBlock.Row -> Row(
+        // a wide row would split words mid-way on a watch: first cell over the rest
+        is ReaderBlock.Row -> if (block.cells.size > 3) Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(7.dp))
+                .background(WatchPalette.Card)
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+        ) {
+            Text(block.cells.first(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(block.cells.drop(1).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 10.sp, color = Color(0xFFD0D0DC))
+        } else Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(7.dp))
                 .background(WatchPalette.Card)
                 .padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             block.cells.forEachIndexed { idx, cell ->
                 Text(
                     text = cell,
+                    modifier = Modifier.weight(if (idx == 0) 1.4f else 1f),
                     fontSize = 10.sp,
                     fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (idx == 0) Color.White else Color(0xFFD0D0DC)
@@ -564,10 +600,11 @@ private fun WatchArtifactCommentsPage(artifact: ArtifactSummary, vm: WearViewMod
     }
 
     val listState = rememberScalingLazyListState()
+    Box(modifier = Modifier.fillMaxSize()) {
     ScalingLazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 26.dp),
+        contentPadding = PaddingValues(horizontal = roundInset(), vertical = 26.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         item(key = "add") {
@@ -645,6 +682,18 @@ private fun WatchArtifactCommentsPage(artifact: ArtifactSummary, vm: WearViewMod
             )
         }
     }
+    EdgeFade()
+    PositionIndicator(scalingLazyListState = listState)
+    }
+}
+
+/** Side inset that keeps text inside a round display: 14.6% of the width on round
+ *  watches (the square inscribed in the circle) (the chord near the top and bottom is what Play's "watch shapes" check flags),
+ *  a small margin on square ones. */
+@Composable
+private fun roundInset(): androidx.compose.ui.unit.Dp {
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    return if (config.isScreenRound) (config.screenWidthDp * 0.146f).dp else 8.dp
 }
 
 @Composable
@@ -747,4 +796,20 @@ private fun WatchSettingsScreen(vm: WearViewModel, state: WearUiState) {
             }
         }
     }
+}
+
+/** Fades scrolling content into black at the top and bottom, where a round display is
+ *  narrowest, so lines there dissolve instead of being cut by the screen edge. Draws only. */
+@Composable
+private fun EdgeFade() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Black, 0.17f to Color.Transparent,
+                    0.83f to Color.Transparent, 1f to Color.Black
+                )
+            )
+    )
 }
