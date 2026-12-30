@@ -283,9 +283,9 @@ struct StatusCard: View {
     }
 }
 
-/// One child's status as one compact row of four tiles (the same facts as `StatusSnapshot.line`,
+/// One child's status as one compact row of three tiles (the same facts as `StatusSnapshot.line`,
 /// which stays the VoiceOver text): last feed with a bar filling toward the next one, the breast
-/// side to start on, the last diaper, and asleep or awake. A feed or sleep under way shows live.
+/// side to start on, and the last diaper. A feed under way shows live.
 struct StatusStrip: View {
     let status: StatusSnapshot
     let now: Date
@@ -313,15 +313,6 @@ struct StatusStrip: View {
             StatTile(color: Theme.diaper, icon: "drop.fill", label: "Diaper") {
                 if let d = status.lastDiaperAt { Figures(text: dur(d)) } else { Text("–") }
             } sub: { Text(status.lastDiaperAt.map { "diaper \(clock($0))" } ?? "no diaper yet") }
-            if let since = status.sleepingSince {
-                StatTile(color: Theme.sleep, icon: "moon.zzz.fill", label: "Asleep", live: true) {
-                    Figures(text: dur(since))
-                } sub: { Text("asleep \(clock(since))") }
-            } else {
-                StatTile(color: Theme.sleep, icon: "sun.max.fill", label: "Awake") {
-                    if let w = status.lastWakeAt { Figures(text: dur(w)) } else { Text("–") }
-                } sub: { Text(status.lastWakeAt.map { "awake \(clock($0))" } ?? "no sleep yet") }
-            }
         }
         .fixedSize(horizontal: false, vertical: true)
     }

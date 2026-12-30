@@ -261,7 +261,7 @@ iframe.promo { cursor: auto; }
 .logbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 10px; }
 .logbar h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
 .statuscard.strip { background: none; padding: 0; }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .stat { --tc: var(--other); position: relative; overflow: hidden; background: color-mix(in srgb, var(--tc) 12%, color-mix(in srgb, var(--surface) 72%, transparent)); border-radius: 13px; padding: 7px 7px; min-width: 0; container-type: inline-size; }
 .stat.feed { --tc: var(--feed); } .stat.diaper { --tc: var(--diaper); } .stat.sleep { --tc: var(--sleep); }
 .stat-ic { flex: none; display: inline-grid; place-items: center; }

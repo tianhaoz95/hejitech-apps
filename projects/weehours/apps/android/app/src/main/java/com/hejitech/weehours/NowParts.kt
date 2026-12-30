@@ -209,9 +209,9 @@ fun NowStatus(model: AppModel) {
     }
 }
 
-/** One child's status as one compact row of four tiles (the iPhone's StatusStrip, the web's stat
+/** One child's status as one compact row of three tiles (the iPhone's StatusStrip, the web's stat
  *  strip): last feed with a bar filling toward the next one, the breast side to start on, the last
- *  diaper, and asleep or awake. The plain status line stays the screen reader's text. */
+ *  diaper. The plain status line stays the screen reader's text. */
 @Composable
 fun StatusStrip(st: StatusSnapshot, now: Date, feedEvery: Int?, modifier: Modifier = Modifier) {
     // captions are narrow: the clock without AM/PM ("next 11:58"), which the tile's context makes plain
@@ -242,10 +242,6 @@ fun StatusStrip(st: StatusSnapshot, now: Date, feedEvery: Int?, modifier: Modifi
         StatTile(TileColors.Feed, Icons.Default.Favorite, side?.replaceFirstChar { it.uppercase() }, "next side",
             badge = side?.let { if (it == "left") "L" else "R" }, modifier = mod)
         StatTile(TileColors.Diaper, Icons.Default.WaterDrop, st.lastDiaperAt?.let(dur), st.lastDiaperAt?.let { "diaper ${clock(it)}" } ?: "no diaper yet", modifier = mod)
-        val sleeping = st.sleepingSince
-        val woke = st.lastWakeAt
-        if (sleeping != null) StatTile(TileColors.Sleep, Icons.Default.Bedtime, dur(sleeping), "asleep ${clock(sleeping)}", live = true, modifier = mod)
-        else StatTile(TileColors.Sleep, Icons.Default.WbSunny, woke?.let(dur), woke?.let { "awake ${clock(it)}" } ?: "no sleep yet", modifier = mod)
     }
 }
 

@@ -717,15 +717,14 @@ function childStrip(s: State, childId: string): Node {
   return statStrip(status(d), now, childId, expectedFeedInterval(s.h, d, now));
 }
 
-/** One child's status as one compact row of four tiles (the same facts as statusText, which stays the
+/** One child's status as one compact row of three tiles (the same facts as statusText, which stays the
  *  screen reader's text): last feed with a bar filling toward the next one when `feedEvery` (minutes)
- *  is known, the breast side to start on, the last diaper, and asleep or awake. */
+ *  is known, the breast side to start on, and the last diaper. */
 function statStrip(st: Status, now: number, childId: string, feedEvery: number | null = null): Node {
   /** "11h53m" as big figures with small units, so the number is what the eye finds first. */
   const figures = (ms: number) => dur(ms).split(/(\d+)/).filter(Boolean).map((p) => (/^\d+$/.test(p) ? p : el("small", { class: "u" }, p)));
   const clock = (at?: number) => (at ? timeText(new Date(at).toISOString()) : "");
   const feeding = st.open_feed_since !== undefined;
-  const sleeping = st.sleeping_since !== undefined;
   const stat = (kind: string, ic: string | Node, label: string, value: (Node | string)[] | null, sub: string | Node, live = false, bar: number | null = null) =>
     el("div", { class: `stat ${kind}${live ? " live" : ""}${value ? "" : " none"}`, title: label },
       el("div", { class: "stat-v" }, typeof ic === "string" ? el("span", { class: "stat-ic" }, icon(ic)) : ic, el("span", { class: "stat-n" }, ...(value ?? ["–"])), live ? el("span", { class: "dot" }) : null),
@@ -745,10 +744,7 @@ function statStrip(st: Status, now: number, childId: string, feedEvery: number |
       : stat("feed", "bottle", t("Last feed"), st.last_feed_at ? figures(now - st.last_feed_at) : null, feedSub(), false,
         due === null ? null : Math.min(1, (now - st.last_feed_at!) / (feedEvery! * 60_000))),
     stat("feed", badge, t("Next side"), st.next_side ? [cap(sideText(st.next_side))] : null, t("next side")),
-    stat("diaper", "drop", t("Last diaper"), st.last_diaper_at ? figures(now - st.last_diaper_at) : null, st.last_diaper_at ? t("diaper {time}", { time: clock(st.last_diaper_at) }) : t("no diaper yet")),
-    sleeping
-      ? stat("sleep", "moon", t("Asleep"), figures(now - st.sleeping_since!), t("asleep {time}", { time: clock(st.sleeping_since!) }), true)
-      : stat("sleep", "sun", t("Awake"), st.last_wake_at ? figures(now - st.last_wake_at) : null, st.last_wake_at ? t("awake {time}", { time: clock(st.last_wake_at) }) : t("no sleep yet")));
+    stat("diaper", "drop", t("Last diaper"), st.last_diaper_at ? figures(now - st.last_diaper_at) : null, st.last_diaper_at ? t("diaper {time}", { time: clock(st.last_diaper_at) }) : t("no diaper yet")));
 }
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
