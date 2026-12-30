@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.*
@@ -70,6 +71,25 @@ fun WearApp(viewModel: WearViewModel) {
     }
 }
 
+/** Every screen's scrolling list, with the scrollbar Wear OS asks for: a position indicator that
+ *  shows while the list scrolls (Play's Wear quality guidelines, "Show the scrollbar"). */
+@Composable
+private fun WearList(vertical: Dp, content: ScalingLazyListScope.() -> Unit) {
+    val listState = rememberScalingLazyListState()
+    Scaffold(
+        modifier = Modifier.fillMaxSize().background(Color.Black),
+        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
+    ) {
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = vertical),
+            content = content
+        )
+    }
+}
+
 @Composable
 fun MainRemoteScreen(
     state: ToddlerState,
@@ -83,13 +103,7 @@ fun MainRemoteScreen(
     onOpenSounds: () -> Unit,
     onOpenLastPhoto: () -> Unit
 ) {
-    ScalingLazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 18.dp)
-    ) {
+    WearList(vertical = 18.dp) {
         // 1. Connection & Mode Status Bar
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -299,13 +313,7 @@ fun FaceMasksScreen(
     onSelectMask: (FaceEmojiType?) -> Unit,
     onBack: () -> Unit
 ) {
-    ScalingLazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 20.dp)
-    ) {
+    WearList(vertical = 20.dp) {
         item {
             Text(
                 text = "🎭 Face Masks",
@@ -355,13 +363,7 @@ fun SoundboardScreen(
     onPlaySound: (SoundType) -> Unit,
     onBack: () -> Unit
 ) {
-    ScalingLazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 20.dp)
-    ) {
+    WearList(vertical = 20.dp) {
         item {
             Text(
                 text = "🦆 Soundboard",
@@ -397,13 +399,7 @@ fun LastPhotoScreen(
     thumbnail: Bitmap?,
     onBack: () -> Unit
 ) {
-    ScalingLazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 18.dp)
-    ) {
+    WearList(vertical = 18.dp) {
         item {
             Text(
                 text = "🖼️ Last Photo",
