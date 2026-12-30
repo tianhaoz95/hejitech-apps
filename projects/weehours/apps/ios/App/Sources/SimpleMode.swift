@@ -25,8 +25,8 @@ struct SimpleModeView: View {
                     ForEach(babies) { b in
                         let picked = model.target == [b.id]
                         Button { model.target = [b.id] } label: {
-                            Text(b.name).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.6)
-                                .frame(maxWidth: .infinity, minHeight: 64)
+                            Text(b.name).font(.system(size: 34, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                                .frame(maxWidth: .infinity, minHeight: 76)
                                 .foregroundStyle(picked ? .white : .primary)
                                 .background(picked ? Theme.accent : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
                         }
@@ -35,27 +35,28 @@ struct SimpleModeView: View {
                     }
                 }
             } else if let b = babies.first {
-                Text(b.name).font(.largeTitle.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                Text(b.name).font(.system(size: 44, weight: .bold, design: .rounded)).frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(lastLine).font(.title3).foregroundStyle(.secondary)
+            Text(lastLine).font(.system(size: 24, weight: .medium)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("simpleLast")
             // the buttons share all the room there is: the bottle half, the diapers the rest
             Button { model.logEstimatedBottle() } label: {
-                big("Bottle", "waterbottle.fill", Theme.feed, size: 48)
+                big("Bottle", [("waterbottle.fill", Theme.feed)], Theme.feed, size: 60)
             }
             .layoutPriority(2)
             .accessibilityIdentifier("simpleBottle")
             HStack(spacing: 12) {
-                diaper("wet", "Wet", "drop.fill")
-                diaper("dirty", "Dirty", "circle.fill")
+                diaper("wet", "Wet", [Self.wet])
+                diaper("dirty", "Dirty", [Self.dirty])
             }
             .layoutPriority(1)
-            diaper("both", "Wet + dirty", "humidity.fill").layoutPriority(1)
+            diaper("both", "Wet + dirty", [Self.wet, Self.dirty]).layoutPriority(1)
             if let toast = model.toast { done(toast) }
             HStack {
                 Spacer()
-                Text("Parent").font(.footnote).foregroundStyle(.tertiary)
+                Text("Parent").font(.subheadline).foregroundStyle(.tertiary)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .contentShape(Rectangle())
                     .onLongPressGesture(minimumDuration: 2) { askingPIN = true }
@@ -78,19 +79,31 @@ struct SimpleModeView: View {
         }
     }
 
-    private func diaper(_ kind: String, _ title: String, _ icon: String) -> some View {
+    /// Wet is a blue drop, dirty a brown blob: told apart by colour as well as by word.
+    static let wet = ("drop.fill", Theme.diaper)
+    static let dirty = ("circle.fill", Color(red: 0.55, green: 0.36, blue: 0.2))
+
+    private func diaper(_ kind: String, _ title: String, _ icons: [(String, Color)]) -> some View {
         Button { model.log("diaper", ["kind": .string(kind)]) } label: {
-            big(title, icon, Theme.diaper, size: 30)
+            big(title, icons, Theme.diaper, size: 42)
         }
         .accessibilityIdentifier("simpleDiaper-\(kind)")
     }
 
-    private func big(_ title: String, _ icon: String, _ color: Color, size: CGFloat) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: size * 0.9, weight: .semibold))
-            Text(title).font(.system(size: size, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+    /// A large icon over a large word, as big as the button lets them be.
+    private func big(_ title: String, _ icons: [(String, Color)], _ color: Color, size: CGFloat) -> some View {
+        VStack(spacing: size * 0.18) {
+            HStack(spacing: size * 0.3) {
+                ForEach(icons.indices, id: \.self) { i in
+                    Image(systemName: icons[i].0).font(.system(size: size * 1.1, weight: .semibold)).foregroundStyle(icons[i].1)
+                }
+            }
+            .minimumScaleFactor(0.5)
+            Text(title).font(.system(size: size, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
+                .layoutPriority(1)
         }
-        .frame(maxWidth: .infinity, minHeight: size * 2.4, maxHeight: size * 6)
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: size * 2.6, maxHeight: size * 6)
         .foregroundStyle(color)
         .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 26))
         .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(color.opacity(0.35), lineWidth: 2))
@@ -100,12 +113,12 @@ struct SimpleModeView: View {
     /// What was just logged, big, with Undo for a wrong tap.
     private func done(_ toast: AppModel.Toast) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 34)).foregroundStyle(.green)
-            Text(toast.text).font(.title3.weight(.semibold)).lineLimit(2)
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(.green)
+            Text(toast.text).font(.system(size: 26, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
             Spacer()
             if let id = toast.undo {
                 Button { model.undo(id, together: toast.together) } label: {
-                    Text("Undo").font(.title3.bold()).padding(.horizontal, 18).padding(.vertical, 12)
+                    Text("Undo").font(.system(size: 26, weight: .bold)).padding(.horizontal, 22).padding(.vertical, 14)
                         .background(Color(.tertiarySystemFill), in: Capsule())
                 }
                 .accessibilityIdentifier("simpleUndo")

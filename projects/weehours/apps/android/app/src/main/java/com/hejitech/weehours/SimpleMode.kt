@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.AlertDialog
@@ -100,47 +101,47 @@ fun SimpleModeScreen(model: AppModel) {
                         val on = b.id == picked.id
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.weight(1f).heightIn(min = 64.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 76.dp)
                                 .background(if (on) WeeColors.Amber else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
                                 .combinedClickable(onClick = { model.selectOnlyBaby(b.id) })
                                 .testTag("simpleChild-${b.name}")
                         ) {
-                            Text(b.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            Text(b.name, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                                  color = if (on) Color.White else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
             } else {
-                Text(picked.name, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(picked.name, fontSize = 44.sp, fontWeight = FontWeight.Bold)
             }
             if (last.isNotEmpty()) {
-                Text(last, fontSize = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("simpleLast"))
+                Text(last, fontSize = 23.sp, lineHeight = 30.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("simpleLast"))
             }
-            BigButton("Bottle", Icons.Default.LocalDrink, WeeColors.FeedOrange, 46, Modifier.weight(2f).testTag("simpleBottle")) {
+            BigButton("Bottle", listOf(Icons.Default.LocalDrink to WeeColors.FeedOrange), WeeColors.FeedOrange, 58, Modifier.weight(2f).testTag("simpleBottle")) {
                 model.logEstimatedBottle(listOf(picked.id))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
-                BigButton("Wet", Icons.Default.WaterDrop, WeeColors.DiaperGreen, 30, Modifier.weight(1f).testTag("simpleDiaper-wet")) {
+                BigButton("Wet", listOf(WET), WeeColors.DiaperGreen, 40, Modifier.weight(1f).testTag("simpleDiaper-wet")) {
                     model.logDiaper(kind = "wet", babyId = picked.id)
                 }
-                BigButton("Dirty", Icons.Default.WaterDrop, WeeColors.DiaperGreen, 30, Modifier.weight(1f).testTag("simpleDiaper-dirty")) {
+                BigButton("Dirty", listOf(DIRTY), WeeColors.DiaperGreen, 40, Modifier.weight(1f).testTag("simpleDiaper-dirty")) {
                     model.logDiaper(kind = "dirty", babyId = picked.id)
                 }
             }
-            BigButton("Wet + dirty", Icons.Default.WaterDrop, WeeColors.DiaperGreen, 30, Modifier.weight(1f).testTag("simpleDiaper-both")) {
+            BigButton("Wet + dirty", listOf(WET, DIRTY), WeeColors.DiaperGreen, 40, Modifier.weight(1f).testTag("simpleDiaper-both")) {
                 model.logDiaper(kind = "both", babyId = picked.id)
             }
             toast?.let { text ->
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().testTag("simpleDone")) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF34A853), modifier = Modifier.size(34.dp))
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF34A853), modifier = Modifier.size(44.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(text, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         lastEvent?.let { e ->
                             Button(onClick = {
                                 if (e.fields["group"] != null) model.undoGroup(e.id) else model.undoEvent(e.id)
                                 model.clearToast()
-                            }, modifier = Modifier.testTag("simpleUndo")) { Text("Undo", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                            }, modifier = Modifier.heightIn(min = 60.dp).testTag("simpleUndo")) { Text("Undo", fontSize = 25.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -166,7 +167,7 @@ fun SimpleModeScreen(model: AppModel) {
 private fun ParentHold(onHeld: () -> Unit) {
     Text(
         "Parent",
-        fontSize = 13.sp,
+        fontSize = 15.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
         modifier = Modifier
             .padding(4.dp)
@@ -177,21 +178,27 @@ private fun ParentHold(onHeld: () -> Unit) {
     )
 }
 
+/** Wet is a blue drop, dirty a brown blob: told apart by colour as well as by word. */
+private val WET = Icons.Default.WaterDrop to Color(0xFF3D8FD1)
+private val DIRTY = Icons.Default.Circle to Color(0xFF8C5C33)
+
+/** A large icon over a large word. */
 @Composable
-private fun BigButton(title: String, icon: ImageVector, color: Color, size: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun BigButton(title: String, icons: List<Pair<ImageVector, Color>>, color: Color, size: Int, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(26.dp)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.fillMaxWidth().fillMaxHeight().heightIn(min = (size * 2.2).dp)
+        modifier = modifier.fillMaxWidth().fillMaxHeight().heightIn(min = (size * 2.6).dp)
             .background(color.copy(alpha = 0.14f), shape)
             .border(BorderStroke(2.dp, color.copy(alpha = 0.35f)), shape)
             .combinedClickable(onClick = onClick)
             .semantics { contentDescription = title }
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size((size * 0.95).dp))
-            Spacer(Modifier.width(12.dp))
-            Text(title, fontSize = size.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((size * 0.15).dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy((size * 0.3).dp)) {
+                icons.forEach { (icon, tint) -> Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size((size * 1.15).dp)) }
+            }
+            Text(title, fontSize = size.sp, fontWeight = FontWeight.ExtraBold, color = color, maxLines = 1)
         }
     }
 }

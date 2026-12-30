@@ -1162,8 +1162,10 @@ function simpleView(s: State): Node {
   const ago = (ms: number) => `${timeText(new Date(ms).toISOString())} (${now - ms < 60_000 ? t("just now") : t("{d} ago", { d: dur(now - ms) })})`;
   const feedEnds = d.sessions.filter((x) => x.kind !== "sleep").map((x) => x.end ?? x.start).filter((x): x is number => x !== undefined);
   const diapers = d.effective.filter((e) => e.type === "diaper" && d.status.get(e.id) === "active").map((e) => Date.parse(e.occurred_at));
-  const big = (cls: string, ic: string, label: string, run: () => unknown, attrs: Record<string, string> = {}) =>
-    el("button", { type: "button", class: `simple-btn ${cls}`, onclick: () => void run(), ...attrs }, icon(ic), el("span", {}, label));
+  // a large icon over a large word; wet is a blue drop, dirty a brown blob
+  const blob = () => el("span", { class: "simple-blob", "aria-hidden": "true" });
+  const big = (cls: string, icons: Node[], label: string, run: () => unknown) =>
+    el("button", { type: "button", class: `simple-btn ${cls}`, onclick: () => void run() }, el("span", { class: "simple-icons" }, ...icons), el("span", {}, label));
   return el("div", { class: "simple" },
     list.length > 1
       ? el("div", { class: "simple-kids", role: "group", "aria-label": t("Log for") },
@@ -1174,11 +1176,11 @@ function simpleView(s: State): Node {
       ...[feedEnds.length ? t("Last feed {time}", { time: ago(Math.max(...feedEnds)) }) : null,
           diapers.length ? t("Last diaper {time}", { time: ago(Math.max(...diapers)) }) : null]
         .filter((x): x is string => !!x).flatMap((x, i) => (i ? [el("br"), x] : [x]))),
-    big("feed bottle", "bottle", t("Bottle"), () => logEstimatedBottle(s, child.id)),
+    big("feed bottle", [icon("bottle")], t("Bottle"), () => logEstimatedBottle(s, child.id)),
     el("div", { class: "simple-row" },
-      big("diaper", "drop", t("Wet"), () => log("diaper", { kind: "wet" })),
-      big("diaper", "drop", t("Dirty"), () => log("diaper", { kind: "dirty" }))),
-    big("diaper", "drop", t("Wet + dirty"), () => log("diaper", { kind: "both" })),
+      big("diaper", [icon("drop")], t("Wet"), () => log("diaper", { kind: "wet" })),
+      big("diaper", [blob()], t("Dirty"), () => log("diaper", { kind: "dirty" }))),
+    big("diaper", [icon("drop"), blob()], t("Wet + dirty"), () => log("diaper", { kind: "both" })),
     el("div", { class: "simple-foot" }, parentHold(() => leaveSheet(draw))));
 }
 
