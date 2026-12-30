@@ -72,6 +72,14 @@ Link previews (og.ts) take screenshots with Cloudflare Browser Rendering: the `b
 `wrangler.jsonc` (production). Without it previews fall back to the plain card (`public/og.png`,
 rendered by `brand/render-icons.mjs`).
 
+Admin dashboard (`/admin/`, see `docs/ADMIN.md` and decisions #21): push migrations first
+(`supabase db push`), then grant admin access manually from the CLI (never from the web):
+
+```sh
+projects/folio/scripts/make_admin.sh <your-email> --note "owner"
+projects/folio/scripts/make_admin.sh --list
+```
+
 ## 4. Releases
 
 `scripts/cut_release.sh folio --dry-run`, then `scripts/cut_release.sh folio`: bumps

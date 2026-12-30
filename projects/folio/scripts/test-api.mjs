@@ -876,6 +876,56 @@ await step("link previews: link artifacts unfurl with their title and a picture;
   await call(`/api/artifacts/${slug}`, { method: "PATCH", auth: owner, body: { visibility: "private" } });
 });
 
+await step("admin dashboard: restricted to folio.admins, reports users and usage", async () => {
+  const meBefore = (await call("/api/me", { auth: owner })).body;
+  assert.equal(meBefore.is_admin, false);
+  // Unauthenticated -> 401; signed-in non-admin -> 403; agent token -> 401.
+  assert.equal((await call("/api/admin/overview")).status, 401);
+  assert.equal((await call("/api/admin/overview", { auth: owner })).status, 403);
+  assert.equal((await call("/api/admin/users", { auth: owner })).status, 403);
+  assert.equal((await call("/api/admin/overview", { auth: DEV_TOKEN })).status, 401);
+  // Grant admin via service_role (same write make_admin.sh does).
+  const grantRes = await fetch(`${supabase}/rest/v1/admins?on_conflict=user_id`, {
+    method: "POST",
+    headers: {
+      apikey: SERVICE,
+      Authorization: `Bearer ${SERVICE}`,
+      "Accept-Profile": "folio",
+      "Content-Profile": "folio",
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates",
+    },
+    body: JSON.stringify({ user_id: meBefore.id, note: "test-api" }),
+  });
+  assert.ok(grantRes.ok, `grant admin failed: ${grantRes.status}`);
+  try {
+    const meAfter = (await call("/api/me", { auth: owner })).body;
+    assert.equal(meAfter.is_admin, true);
+    const ov = await call("/api/admin/overview?days=30", { auth: owner });
+    assert.equal(ov.status, 200, ov.text);
+    assert.ok(ov.body.users.total >= 1);
+    assert.ok(ov.body.users.admins >= 1);
+    assert.equal(ov.body.daily_series.length, 30);
+    assert.equal(ov.body.usage.monthly_series.length, 6);
+    const users = await call("/api/admin/users", { auth: owner });
+    assert.equal(users.status, 200, users.text);
+    assert.ok(users.body.users.some((u) => u.user_id === meBefore.id && u.is_admin === true));
+    const detail = await call(`/api/admin/users/${meBefore.id}`, { auth: owner });
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.body.user.user_id, meBefore.id);
+    assert.equal(detail.body.monthly_history.length, 6);
+    assert.equal((await call("/api/admin/users/not-a-uuid", { auth: owner })).status, 400);
+    // MCP never exposes admin tools.
+    assert.ok(!(await claude.rpc("tools/list")).body.result.tools.some((t) => /admin/.test(t.name)));
+  } finally {
+    await fetch(`${supabase}/rest/v1/admins?user_id=eq.${meBefore.id}`, {
+      method: "DELETE",
+      headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Accept-Profile": "folio", "Content-Profile": "folio" },
+    });
+  }
+  assert.equal((await call("/api/me", { auth: owner })).body.is_admin, false);
+});
+
 await step("leaving, and deleting a person's data", async () => {
   await call(`/api/artifacts/${slug}/members/${shared.userId}`, { method: "DELETE", auth: other });
   assert.equal((await shared.otherAgent.toolError("get_artifact", { artifact: slug })).error, "not_found");

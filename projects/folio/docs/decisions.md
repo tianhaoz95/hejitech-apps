@@ -110,4 +110,14 @@
     title. The picture is a 1200×630 Browser Rendering screenshot of the version, cached in the bucket
     at `<artifact>/og-v<n>.png` (deleted with the artifact), and `/og/<slug>/<n>.png` URLs change with
     each version so unfurl caches refresh.
+21. **Admin business dashboard (`/admin/`), manual CLI grants only (2026-12-30).** Admin access is
+    stored in `folio.admins` (keyed by `auth.users.id`, RLS `service_role` only) and granted or
+    revoked strictly via `projects/folio/scripts/make_admin.sh` — never via the web UI, REST API, or
+    MCP. All business, monetization, usage, funnel, agent-ecosystem, per-user, and ops metrics are
+    computed inside three `security definer` Postgres RPCs (`folio.admin_overview`,
+    `folio.admin_users`, `folio.admin_user_detail`) so each `/api/admin/*` request stays at one
+    subrequest (respecting Cloudflare Workers' 50-subrequest cap) and strictly scopes "Folio users"
+    to accounts that have interacted with `folio.*` tables rather than the shared HEJI `auth.users`
+    pool. Production purchases are separated from sandbox tests and comped `pro_grants`; `/api/me`
+    and `/api/admin/*` are excluded from monthly usage counting. Full developer guide: `docs/ADMIN.md`.
 

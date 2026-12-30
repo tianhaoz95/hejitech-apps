@@ -47,6 +47,7 @@ import {
   getData,
   searchArtifacts,
 } from "./service.ts";
+import { getAdminOverview, getAdminUserDetail, getAdminUsers, isAdmin, requireAdmin } from "./admin.ts";
 import { checkout, offers, portal, StripeError } from "./billing.ts";
 import { recordTransactions } from "./appstore.ts";
 import { FREE, planFor, PRO_LIMITS } from "./plan.ts";
@@ -96,7 +97,7 @@ async function route(req: Request, env: Env, url: URL, ctx?: ExecutionContext): 
   }
 
   const user = await supabaseUser(env, req);
-  if (user) {
+  if (user && path !== "/api/me" && !path.startsWith("/api/admin/")) {
     const p = recordUsage(db, user.id, "api");
     if (ctx) ctx.waitUntil(p);
     else void p;
@@ -119,7 +120,24 @@ async function route(req: Request, env: Env, url: URL, ctx?: ExecutionContext): 
   // ---------------------------------------------------------------- artifacts
   if (path === "/api/me" && method === "GET") {
     const u = need();
-    return reply({ id: u.id, email: u.email ?? null });
+    return reply({ id: u.id, email: u.email ?? null, is_admin: await isAdmin(db, u.id) });
+  }
+
+  // ---------------------------------------------------------------- admin dashboard (folio.admins only)
+  if (path === "/api/admin/overview" && method === "GET") {
+    await requireAdmin(db, user);
+    const days = url.searchParams.get("days") ? Number(url.searchParams.get("days")) : 30;
+    return reply(await getAdminOverview(db, days));
+  }
+  if (path === "/api/admin/users" && method === "GET") {
+    await requireAdmin(db, user);
+    const limit = url.searchParams.get("limit") ? Number(url.searchParams.get("limit")) : 500;
+    return reply(await getAdminUsers(db, limit));
+  }
+  const admUser = path.match(/^\/api\/admin\/users\/([^/]+)$/);
+  if (admUser && method === "GET") {
+    await requireAdmin(db, user);
+    return reply(await getAdminUserDetail(db, decodeURIComponent(admUser[1])));
   }
   if (path === "/api/artifacts" && method === "GET") {
     need();

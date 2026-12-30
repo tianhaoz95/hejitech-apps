@@ -21,13 +21,14 @@ Live at https://folio.hejitech.workers.dev.
     `index.ts`: OAuth 2.1 (`@cloudflare/workers-oauth-provider`), `fol_` tokens, routing.
   - Pages (Vite multi-page, partials in `src/partials/`): `/` landing, `/app/` dashboard,
     `/a/<slug>` workspace (`artifact.ts`; the Worker serves `a/index.html` for every `/a/…`),
-    `/connect/`, `/settings/`, `/login/`, `/oauth/consent/`, `/invite/#fiv_…`, privacy, terms, help.
+    `/connect/`, `/settings/`, `/admin/` (admin-only business & usage dashboard, `src/admin.ts`),
+    `/login/`, `/oauth/consent/`, `/invite/#fiv_…`, privacy, terms, help.
     `push.ts`: APNs notifications for events (from `logEvent` via `setNotifier`); `review.ts` +
     `demo.ts`: App Review's demo sign-in, reset to demo artifacts on every sign-in.
     Folio Pro: `pro-config.ts`, `billing.ts` (Stripe, `proStatus`), `appstore.ts` (Apple's JWS),
     `plan.ts` (free vs Pro limits, enforced in service.ts); `webhooks.ts` (people's signed webhooks,
     also from `setNotifier`); `og.ts` (link previews: OG tags on `/a/`, `/og/<slug>/<n>.png` via
-    Browser Rendering); `/pro/` page (`src/pro.ts`). Vitest in `services/web/test/`.
+    Browser Rendering); `admin.ts` (admin auth guard & `/api/admin/*` business analytics); `/pro/` page (`src/pro.ts`). Vitest in `services/web/test/`.
 - `apps/ios/` (XcodeGen `project.yml`; `Folio.xcodeproj` is generated and ignored): the iPhone app.
   - `FolioKit/` (Swift package, `swift test`): Supabase sign-in without the SDK (`Auth.swift`, a
     backend file), the session in the Keychain group shared with the extension (`SessionVault`),
@@ -48,9 +49,11 @@ Live at https://folio.hejitech.workers.dev.
   - Google Play: app "Folio: Agent Artifacts" (`com.hejitech.folio`, Play app ID 4974712200658491770), internal testing
     (phone `internal`, watch `wear:internal`, testers "HEJI owner"), shipped by `folio-play-internal.yml` on each `folio-v` release.
     Upload key in `~/Credentials/folio/` and the `FOLIO_ANDROID_*` secrets; versionName is `services/web/package.json`'s. Skill: `heji-google-play`.
-- Database: `supabase/schemas/folio/schema.sql` (schema + bucket `folio`), seed
+- Database: `supabase/schemas/folio/schema.sql` (schema + bucket `folio`), `billing.sql` (Folio Pro),
+  `admin.sql` (`folio.admins` + admin analytics RPCs), seed
   `supabase/seeds/folio.sql` (folio-dev@example.com / `folio-dev`, token `fol_dev_local_token`,
   artifact `seedpage2`).
+- `scripts/make_admin.sh`: manual CLI to grant, revoke, or list Folio admins (`--local` for local stack; see `docs/ADMIN.md`).
 - `scripts/test-api.mjs`: end-to-end test (two agents, conflicts, suggestions, sharing, render
   security, OAuth). `scripts/browser-check.mjs`: headless Chromium run of the web app with
   screenshots (`SCHEME=dark` for dark mode).
@@ -67,6 +70,7 @@ npm run dev:worker -w @folio/web                # 127.0.0.1:8801, email sign-in 
 node projects/folio/scripts/test-api.mjs
 node projects/folio/scripts/browser-check.mjs <slug> <out-dir>
 projects/folio/scripts/dev-env.sh               # .dev.vars: local service key + throwaway APNs key
+projects/folio/scripts/make_admin.sh <email> [--local] [--revoke] | --list   # grant/revoke/list admins
 # iPhone app
 (cd projects/folio/apps/ios/FolioKit && swift test)
 (cd projects/folio/apps/ios && xcodegen generate)   # then build scheme App; Debug launch args:
@@ -108,6 +112,13 @@ resets it to the demo artifacts). Locally the Worker sends pushes to `test-api.m
   webhooks (#19, people only, never agents), link previews (#20, link artifacts only).
 - Roles: owner (everything), editor (edit, review), viewer (read, comment, suggest). `link`
   visibility makes anyone a viewer (signed-out visitors read only). Agents can't delete artifacts.
+- **Admin dashboard** (decisions #21, full guide in `docs/ADMIN.md`): `/admin/` shows business,
+  monetization, usage, agent-ecosystem, per-user, and operational metrics. Access is controlled
+  exclusively by `folio.admins` (granted manually via `scripts/make_admin.sh`, never via UI/API/MCP).
+  Aggregations run inside `service_role` Postgres RPCs (`supabase/schemas/folio/admin.sql`) scoped to
+  users who touched `folio.*` (never all of shared `auth.users`), staying within Workers' 50-subrequest
+  limit. `/api/me` returns `is_admin` to toggle the header link, and `/api/me` + `/api/admin/*` are
+  excluded from `recordUsage`.
 
 ## Pitfalls
 
@@ -123,6 +134,7 @@ resets it to the demo artifacts). Locally the Worker sends pushes to `test-api.m
 - The `/a/…` rewrite strips conditional headers: a 304 from ASSETS rewritten to 200 was a blank page.
 - Upsert rows to `blobs` with uniform keys: PostgREST nulls missing columns (`in_storage` is not null).
 - Slugs use `23456789abcdefghijkmnpqrstuvwxyz` (no 0/1/l/o): seed or test slugs outside it don't resolve.
+- Don't import from `src/worker/*` in browser files (`src/*.ts`): `tsconfig.json` excludes `src/worker` (Worker globals like `KVNamespace`/`Fetcher` fail browser `tsc`). Keep browser API response types local (e.g. `src/admin.ts`, `src/settings.ts`).
 
 ## Releasing
 
