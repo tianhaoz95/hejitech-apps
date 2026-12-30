@@ -22,7 +22,7 @@ import { editSheet, nursingSheet } from "./logedit.ts";
 import { teeth, toothAge, toothChart, toothColor, toothStates } from "./logteeth.ts";
 import { householdView, setupView } from "./loghousehold.ts";
 import { avatarEl } from "./logavatars.ts";
-import { checkReminders, planReminders } from "./logreminders.ts";
+import { checkReminders, expectedFeedInterval, planReminders } from "./logreminders.ts";
 import { dayRows, delta, rhythm, rhythmOn, type Mark } from "./logrhythm.ts";
 import { leaveSheet, parentHold, simpleOn, usualBottleLength } from "./logsimple.ts";
 
@@ -696,7 +696,7 @@ function statusCard(s: State, dAll: Derived) {
   const onDuty = dAll.duty?.caregiver ?? null;
   const many = targets(s).length > 1;
   const one = targets(s)[0];
-  const lines = !many && one && !isExpected(one) ? [statStrip(status(derive(s.events, one.id)), Date.now(), one.id)]
+  const lines = !many && one && !isExpected(one) ? [childStrip(s, one.id)]
     : targets(s).map((c) => el("div", { class: "status-line", "data-child": c.id },
       many ? el("span", { class: "who" }, `${c.name} `) : null,
       el("span", {}, statusText(status(derive(s.events, c.id)), Date.now()))));
@@ -710,8 +710,16 @@ function statusCard(s: State, dAll: Derived) {
       el("span", {}, String(note.fields.transcript ?? ""))) : null);
 }
 
-/** One child's status as four glanceable figures (the same facts as statusText, which stays the screen reader's text). */
-function statStrip(st: Status, now: number, childId: string): Node {
+/** The strip for a child now, with the gap its next feed is shown against. */
+function childStrip(s: State, childId: string): Node {
+  const d = derive(s.events, childId);
+  const now = Date.now();
+  return statStrip(status(d), now, childId, expectedFeedInterval(s.h, d, now));
+}
+
+/** One child's status as four glanceable figures (the same facts as statusText, which stays the screen reader's text).
+ *  Last feed carries a bar filling toward the next one when `feedEvery` (minutes) is known. */
+function statStrip(st: Status, now: number, childId: string, feedEvery: number | null = null): Node {
   /** "11h53m" as big figures with small units, so the number is what the eye finds first. */
   const figures = (ms: number) => dur(ms).split(/(\d+)/).filter(Boolean).map((p) => (/^\d+$/.test(p) ? p : el("small", { class: "u" }, p)));
   /** "{d} ago" in the current language, with the duration as figures and the rest small and muted. */
@@ -721,19 +729,29 @@ function statStrip(st: Status, now: number, childId: string): Node {
     return [before ? el("small", { class: "w" }, before) : "", ...figures(now - at), after ? el("small", { class: "w" }, after) : ""];
   };
   const clock = (at?: number) => (at ? timeText(new Date(at).toISOString()) : "");
-  const stat = (kind: string, ic: string, label: string, value: (Node | string)[] | null, sub: string, live = false) =>
+  const feeding = st.open_feed_since !== undefined;
+  const sleeping = st.sleeping_since !== undefined;
+  const stat = (kind: string, ic: string, label: string, value: (Node | string)[] | null, sub: string | Node, live = false, bar: number | null = null) =>
     el("div", { class: `stat ${kind}${live ? " live" : ""}${value ? "" : " none"}` },
       el("div", { class: "stat-l" }, el("span", { class: "stat-ic" }, icon(ic)), el("span", {}, label)),
       el("div", { class: "stat-v" }, ...(value ?? ["–"])),
-      el("div", { class: "stat-s" }, live ? el("span", { class: "dot" }) : null, sub || "\u00a0"));
-  const feeding = st.open_feed_since !== undefined;
-  const sleeping = st.sleeping_since !== undefined;
+      el("div", { class: "stat-s" }, live ? el("span", { class: "dot" }) : null, sub || "\u00a0"),
+      bar === null ? null : el("div", { class: `stat-bar${bar >= 1 ? " due" : ""}`, role: "presentation" }, el("span", { style: `width: ${Math.max(3, Math.round(bar * 100))}%` })));
+  // what's next for a feed: the time it's due, or how long ago it came due
+  const due = !feeding && st.last_feed_at !== undefined && feedEvery ? st.last_feed_at + feedEvery * 60_000 : null;
+  const feedSub = (): string | Node => {
+    if (due === null) return st.last_feed_at ? clock(st.last_feed_at) : t("None yet");
+    if (now < due) return t("Next ~{time}", { time: clock(due) });
+    return el("b", { class: "stat-due" }, now - due < 600_000 ? t("Next feed due") : t("Due {d} ago", { d: dur(now - due) }));
+  };
+
   const since = (at: number) => t("since {time}", { time: clock(at) });
   return el("div", { class: "stats", "data-child": childId, role: "group", "aria-label": statusText(st, now) },
     feeding
       ? stat("feed", "timer", t("Feeding"), figures(now - st.open_feed_since!), since(st.open_feed_since!), true)
-      : stat("feed", "bottle", t("Last feed"), st.last_feed_at ? ago(st.last_feed_at) : null, st.last_feed_at ? clock(st.last_feed_at) : t("None yet")),
-    stat("feed", "heart", t("Next side"), st.next_side ? [cap(sideText(st.next_side))] : null, st.next_side ? t("breast") : ""),
+      : stat("feed", "bottle", t("Last feed"), st.last_feed_at ? ago(st.last_feed_at) : null, feedSub(), false,
+        due === null ? null : Math.min(1, (now - st.last_feed_at!) / (feedEvery! * 60_000))),
+    stat("feed", "heart", t("Next side"), st.next_side ? [el("span", { class: "side-badge", "aria-hidden": "true" }, st.next_side === "left" ? "L" : st.next_side === "right" ? "R" : "•"), cap(sideText(st.next_side))] : null, st.next_side ? t("breast") : ""),
     stat("diaper", "drop", t("Last diaper"), st.last_diaper_at ? ago(st.last_diaper_at) : null, st.last_diaper_at ? clock(st.last_diaper_at) : t("None yet")),
     sleeping
       ? stat("sleep", "moon", t("Asleep"), figures(now - st.sleeping_since!), since(st.sleeping_since!), true)
@@ -1273,6 +1291,7 @@ setInterval(() => {
   for (const line of document.querySelectorAll<HTMLElement>(".status-line[data-child]")) {
     line.lastElementChild!.textContent = statusText(status(derive(s.events, line.dataset.child!)), Date.now());
   }
+  for (const strip of document.querySelectorAll<HTMLElement>(".stats[data-child]")) strip.replaceWith(childStrip(s, strip.dataset.child!));
   if (s.tab === "now") { const r = document.querySelector(".rhythm"); if (r) r.replaceWith(rhythmCard(s, derive(s.events)) ?? ""); }
   remind();
 }, 30_000);

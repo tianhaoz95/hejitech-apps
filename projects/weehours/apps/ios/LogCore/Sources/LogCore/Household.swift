@@ -423,6 +423,14 @@ public enum ReminderPlanner {
         let median = gaps[gaps.count / 2]
         return Int((median / 15).rounded() * 15)
     }
+
+    /// The gap Now shows the next feed against: the household's "feed every" (the adapted one when
+    /// that's on and known), else this child's usual gap from the last 3 days; nil when neither.
+    public static func expectedFeedInterval(log: DerivedLog, reminders: ReminderSettings, now: Date) -> Int? {
+        let usual = suggestedFeedInterval(log: log, now: now)
+        if let every = reminders.feedEveryMinutes, every > 0 { return reminders.adaptive ? (usual ?? every) : every }
+        return usual
+    }
 }
 
 // MARK: - Export

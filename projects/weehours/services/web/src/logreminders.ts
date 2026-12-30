@@ -4,7 +4,7 @@
 // "still going?" nudge when a bottle, nursing, daytime nap or timed activity runs past its norm (spec
 // sessionReminders, remindAfterMinutes). Nothing fires while someone else is on duty, or inside this
 // caregiver's quiet hours unless someone is on duty.
-import { derive, registry, status, typeSpec, type LogEvent } from "@weehours/core";
+import { derive, registry, status, typeSpec, type Derived, type LogEvent } from "@weehours/core";
 import { dur, sideText, t } from "./logi18n.ts";
 import { isExpected, open, type Child, type Household } from "./logmodel.ts";
 
@@ -32,6 +32,17 @@ export interface Reminder {
 
 const minutesOfDay = (at: number) => { const d = new Date(at); return d.getHours() * 60 + d.getMinutes(); };
 const within = (m: number, start: number, end: number) => (start > end ? m >= start || m < end : m >= start && m < end);
+
+/** The gap Now shows the next feed against (ReminderPlanner.expectedFeedInterval): the household's
+ *  "feed every" (the adapted one when that's on and known), else the child's usual gap from the last
+ *  3 days; null when neither. */
+export function expectedFeedInterval(h: Household, d: Derived, now: number): number | null {
+  const r = reminderSettings(h);
+  const starts = d.sessions.filter((s) => (s.kind === "bottle" || s.kind === "breast") && s.start).map((s) => s.start!);
+  const usual = suggestedFeedInterval(starts, now);
+  if (r.feed_every_minutes && r.feed_every_minutes > 0) return r.adaptive ? usual ?? r.feed_every_minutes : r.feed_every_minutes;
+  return usual;
+}
 
 /** Median gap between feed starts over the last 3 days, rounded to 15 min (ReminderPlanner.suggestedFeedInterval). */
 export function suggestedFeedInterval(starts: number[], now: number): number | null {

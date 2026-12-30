@@ -469,6 +469,15 @@ object ReminderPlanner {
         return if (s > e) (m >= s || m < e) else (m >= s && m < e)
     }
 
+    /** The gap Now shows the next feed against: the household's "feed every" (the adapted one when
+     *  that's on and known), else this child's usual gap from the last 3 days; null when neither. */
+    fun expectedFeedInterval(log: DerivedLog, reminders: ReminderSettings, now: Date): Int? {
+        val usual = suggestedFeedInterval(log, now)
+        val every = reminders.feedEveryMinutes
+        if (every != null && every > 0) return if (reminders.adaptive) (usual ?: every) else every
+        return usual
+    }
+
     fun suggestedFeedInterval(log: DerivedLog, now: Date): Int? {
         val starts = log.sessions
             .filter { it.kind == Session.Kind.BOTTLE || it.kind == Session.Kind.BREAST }

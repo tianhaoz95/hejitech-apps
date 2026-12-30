@@ -1,6 +1,11 @@
 package com.hejitech.weehours
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -68,6 +73,7 @@ import com.hejitech.weehours.core.Session
 import com.hejitech.weehours.core.StatusSnapshot
 import java.text.SimpleDateFormat
 import java.util.Date
+import androidx.compose.ui.text.withStyle
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.max
@@ -182,7 +188,12 @@ fun NowStatus(model: AppModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (shown.size == 1) {
+        if (shown.size == 1 && !shown[0].isExpected) {
+            val b = shown[0]
+            val st = model.status(b.id, now)
+            val every = com.hejitech.weehours.core.ReminderPlanner.expectedFeedInterval(model.derived(b.id), model.household.reminders, now)
+            StatusStrip(st, now, every, Modifier.semantics(mergeDescendants = true) { contentDescription = model.statusLine(b.id, now) })
+        } else if (shown.size == 1) {
             Text(model.statusLine(shown[0].id, now), style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp), fontWeight = FontWeight.SemiBold)
         } else {
             shown.forEach { b ->
@@ -194,6 +205,96 @@ fun NowStatus(model: AppModel) {
                 }
             }
         }
+    }
+}
+
+/** One child's status as four glanceable tiles (the iPhone's StatusStrip, the web's stat strip): last
+ *  feed with a bar filling toward the next one, the breast side to start on, the last diaper, and
+ *  asleep or awake. The plain status line stays the screen reader's text. */
+@Composable
+fun StatusStrip(st: StatusSnapshot, now: Date, feedEvery: Int?, modifier: Modifier = Modifier) {
+    val clock = { d: Date -> java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(d) }
+    val dur = { from: Date -> StatusSnapshot.duration((now.time - from.time) / 1000.0) }
+    val ago = { from: Date? -> if (from == null) null else if (now.time - from.time < 60_000) "just now" else dur(from) + " ago" }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+            val mod = Modifier.weight(1f).fillMaxHeight()
+            val open = st.openFeedSince
+            val last = st.lastFeedAt
+            when {
+                open != null -> StatTile(TileColors.Feed, Icons.Default.Timer, "Feeding", dur(open), "since ${clock(open)}", live = true, modifier = mod)
+                last != null -> {
+                    val due = feedEvery?.let { Date(last.time + it * 60_000L) }
+                    val progress = feedEvery?.let { ((now.time - last.time) / (it * 60_000.0)).toFloat().coerceIn(0f, 1f) }
+                    val overdue = due != null && !now.before(due)
+                    val sub = when {
+                        due == null -> clock(last)
+                        overdue && now.time - due.time < 600_000 -> "Next feed due"
+                        overdue -> "Due ${dur(due)} ago"
+                        else -> "Next ~${clock(due)}"
+                    }
+                    StatTile(TileColors.Feed, Icons.Default.LocalDrink, "Last feed", ago(last), sub, subAlert = overdue, progress = progress, modifier = mod)
+                }
+                else -> StatTile(TileColors.Feed, Icons.Default.LocalDrink, "Last feed", null, "None yet", modifier = mod)
+            }
+            val side = st.nextSide
+            StatTile(TileColors.Feed, Icons.Default.Favorite, "Next side", side?.replaceFirstChar { it.uppercase() },
+                if (side != null) "breast" else "No nursing yet", badge = side?.let { if (it == "left") "L" else "R" }, modifier = mod)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+            val mod = Modifier.weight(1f).fillMaxHeight()
+            StatTile(TileColors.Diaper, Icons.Default.WaterDrop, "Last diaper", ago(st.lastDiaperAt), st.lastDiaperAt?.let(clock) ?: "None yet", modifier = mod)
+            val sleeping = st.sleepingSince
+            val woke = st.lastWakeAt
+            if (sleeping != null) StatTile(TileColors.Sleep, Icons.Default.Bedtime, "Asleep", dur(sleeping), "since ${clock(sleeping)}", live = true, modifier = mod)
+            else StatTile(TileColors.Sleep, Icons.Default.WbSunny, if (woke == null) "Sleep" else "Awake", woke?.let(dur), woke?.let { "since ${clock(it)}" } ?: "None yet", modifier = mod)
+        }
+    }
+}
+
+/** A tile: tinted icon and label, the big value (digits big, units small), a small line and an optional bar. */
+@Composable
+private fun StatTile(color: Color, icon: ImageVector, label: String, value: String?, sub: String,
+                     modifier: Modifier = Modifier, live: Boolean = false, subAlert: Boolean = false,
+                     progress: Float? = null, badge: String? = null) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.12f)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
+            }
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (badge != null) {
+                Box(Modifier.size(30.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+                    Text(badge, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            Text(figures(value ?: "–"), fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (live) Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+            Text(sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                 fontWeight = if (subAlert) FontWeight.SemiBold else FontWeight.Normal,
+                 color = if (subAlert) TileColors.Accent else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (progress != null) {
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(color.copy(alpha = 0.22f))) {
+                Box(Modifier.fillMaxWidth(progress.coerceAtLeast(0.03f)).height(5.dp).clip(CircleShape)
+                    .background(if (progress >= 1f) TileColors.Accent else color))
+            }
+        }
+    }
+}
+
+/** "2h40m ago" with the digits big and the rest small, so the number is what the eye finds first. */
+private fun figures(text: String) = androidx.compose.ui.text.buildAnnotatedString {
+    Regex("\\d+|\\D+").findAll(text).forEach { m ->
+        if (m.value[0].isDigit()) append(m.value)
+        else withStyle(androidx.compose.ui.text.SpanStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray)) { append(m.value) }
     }
 }
 
