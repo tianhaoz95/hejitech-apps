@@ -45,10 +45,21 @@ data class WhatsNewRelease(val version: String, val month: String, val notes: Li
  * version either one leaves out).
  */
 object WhatsNew {
-    const val CURRENT_VERSION = "1.2.14"
+    const val CURRENT_VERSION = "1.2.15"
     private const val SEEN = "whats_new_seen"
 
     val releases = listOf(
+        WhatsNewRelease(
+            version = "1.2.15",
+            month = "December 2026",
+            notes = listOf(
+                WhatsNewNoteItem(
+                    emoji = "⌚",
+                    title = "Watch Remote Polish",
+                    text = "The Wear OS watch remote now shows a scrollbar while you scroll its lists, so you always know where you are."
+                ),
+            ),
+        ),
         WhatsNewRelease(
             version = "1.2.14",
             month = "December 2026",
