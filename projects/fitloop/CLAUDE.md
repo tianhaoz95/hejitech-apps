@@ -11,6 +11,7 @@ things are the way they are: `docs/decisions.md` (read it before changing behavi
 ```sh
 npm run test:fitloop && npm run typecheck:fitloop     # core (validator, day state, settings, glasses) + plugin
 npm run build:fitloop                                 # web (WEB_ALLOW_LOCAL=1 without production env) + glasses
+projects/fitloop/scripts/make_admin.sh <email> [--note "owner"] [--revoke] | --list [--local]   # grant/revoke /admin/ access (docs/ADMIN.md)
 
 # local stack: `supabase start` from the repo root (seed: athlete@example.com / fitloop-dev, plan v1)
 echo "SUPABASE_SERVICE_ROLE_KEY=<local service key>" > projects/fitloop/services/web/.dev.vars
@@ -48,7 +49,8 @@ local stack), `-reviewSignIn` (the App Review sign-in path), `-screen today|plan
   `get_plan_guide` serves; bump `GUIDE_VERSION` with a rule change), `glasses.ts` (screens laid out
   in pixels by `font.ts`, 9 lines in a bordered frame, and the R1 `Navigator`). Change behaviour there, with a test.
 - **Worker** (`services/web/src/worker`): `api.ts` (session / glasses token / pairing; every write
-  checked with core), `review.ts` (App Review's demo account: `/api/review-sign-in` resets it to
+  checked with core), `admin.ts` (admin business dashboard at `/admin/` and `/api/admin/*`, gated by
+  `fitloop.admins`, see `docs/ADMIN.md`), `review.ts` (App Review's demo account: `/api/review-sign-in` resets it to
   core's `demoPlan` / `demoSettings` and mints a Supabase session), `mcp.ts` (17 tools, each with annotations; `agent_access` switches enforced
   here), `store.ts` (db, tokens, plan versions, `today()`), `index.ts` (OAuth provider). Service key
   only here; clients read their own rows through RLS.

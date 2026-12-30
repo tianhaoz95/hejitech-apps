@@ -1,0 +1,24 @@
+{
+  "name": "FitLoop",
+  "short_name": "FitLoop",
+  "description": "Your AI agent writes your fitness and nutrition plan; FitLoop tracks check-ins across iPhone, Watch, web and Even G2 glasses.",
+  "start_url": "/today/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f8f5",
+  "theme_color": "#1f8a4c",
+  "icons": [
+    {
+      "src": "/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import {
 import { checkout, fromBrowser, offers, portal, proRequired, proStatus, StripeError } from "./billing.ts";
 import { recordTransactions } from "./appstore.ts";
 import { freshProStatus, PlayError, recordPlayPurchases } from "./play.ts";
+import { AdminError, getAdminOverview, getAdminUserDetail, getAdminUsers, isAdmin, parseDays, parseLimit, requireAdmin } from "./admin.ts";
 
 /** What a signed-in account can still do without Pro on the web: delete its data. */
 const OPEN_WITHOUT_PRO = new Set(["/api/account"]);
@@ -194,6 +195,28 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
       return reply({ url: path.endsWith("checkout") ? await checkout(env, db, user, body.plan) : await portal(env, db, user) });
     } catch (e) {
       if (e instanceof StripeError) return reply({ error: e.message }, e.status);
+      throw e;
+    }
+  }
+  if (path === "/api/admin/me" && req.method === "GET") {
+    return reply({ is_admin: who.via === "session" ? await isAdmin(db, who.userId) : false });
+  }
+  if (path.startsWith("/api/admin/") && req.method === "GET") {
+    try {
+      await requireAdmin(db, who);
+      if (path === "/api/admin/overview") {
+        return reply(await getAdminOverview(db, parseDays(url.searchParams.get("days"))));
+      }
+      if (path === "/api/admin/users") {
+        return reply({ users: await getAdminUsers(db, parseLimit(url.searchParams.get("limit"))) });
+      }
+      const userMatch = path.match(/^\/api\/admin\/users\/([^/]+)$/);
+      if (userMatch) {
+        return reply(await getAdminUserDetail(db, decodeURIComponent(userMatch[1])));
+      }
+      return reply({ error: "not found" }, 404);
+    } catch (e) {
+      if (e instanceof AdminError) return reply({ error: e.message }, e.status);
       throw e;
     }
   }

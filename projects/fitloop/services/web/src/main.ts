@@ -15,5 +15,16 @@ async function header() {
   document.querySelectorAll<HTMLAnchorElement>(".site-header nav a").forEach((a) => {
     if (a.pathname.split("/")[1] === here) a.setAttribute("aria-current", "page");
   });
+  if (s) {
+    try {
+      const res = await fetch("/api/admin/me", { headers: { Authorization: `Bearer ${s.access_token}` } });
+      if (res.ok) {
+        const body = (await res.json()) as { is_admin?: boolean };
+        if (body.is_admin) document.querySelectorAll<HTMLElement>("[data-admin]").forEach((n) => (n.hidden = false));
+      }
+    } catch {
+      // Non-fatal: admin link stays hidden.
+    }
+  }
 }
 void header();

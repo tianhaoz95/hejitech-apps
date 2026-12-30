@@ -12,6 +12,7 @@ const pages = {
   progress: "progress/index.html",
   feedback: "feedback/index.html",
   settings: "settings/index.html",
+  admin: "admin/index.html",
   consent: "oauth/consent/index.html",
   privacy: "privacy/index.html",
   terms: "terms/index.html",

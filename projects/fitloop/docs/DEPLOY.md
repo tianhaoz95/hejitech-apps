@@ -70,6 +70,17 @@ with a service account that has this app's "View financial data" and "Manage ord
 subscriptions" in Play Console: `PLAY_SA_EMAIL` and `PLAY_SA_KEY` (both secrets, from the shared
 `~/Credentials/heji-play-publisher.json`: client_email and private_key). Granted and set 2026-12-11.
 
+### Admin dashboard (`/admin/`)
+
+Business and product metrics (users, DAU/WAU/MAU, Stripe/App Store/Play revenue mix, plans,
+check-ins by surface, agent feedback response rate, vitals/glasses/tokens, user directory) live at
+`/admin/` and are gated strictly by `fitloop.admins`. Manage admins only via CLI (see `docs/ADMIN.md`):
+
+```sh
+projects/fitloop/scripts/make_admin.sh you@example.com --note "owner"
+projects/fitloop/scripts/make_admin.sh --list
+```
+
 ## 4. iPhone and Watch apps
 
 1. App Store Connect (the owner): a new app record for `com.hejitech.fitloop` (category Health &
