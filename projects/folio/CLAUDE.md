@@ -91,8 +91,9 @@ resets it to the demo artifacts). Locally the Worker sends pushes to `test-api.m
   otherwise 409 `stale` with the newer versions and conflicting paths. Never silently overwrite.
 - **Suggestions** are stored ops against a base; accept = the same rebase rules. Previews render
   live at `/r/<slug>/s<n>/…` without committing.
-- **Attribution**: the agent's declared `agent` arg, else the MCP `clientInfo` saved per
-  `Mcp-Session-Id` (KV, 30 days), else the OAuth client name or token name. Web changes: "Web".
+- **Attribution**: the agent's declared `agent` arg, else the MCP `clientInfo` carried signed
+  inside the `Mcp-Session-Id` (`mcp-session.ts`; never a KV write per connection: the account shares
+  1,000 a day), else the OAuth client name or token name. Web changes: "Web".
 - **Rendering is untrusted content.** Every `/r/` response has `Content-Security-Policy: sandbox …`
   without `allow-same-origin`, so artifact scripts run in an opaque origin even when opened directly
   and can't read Folio's session. Private artifacts need an HMAC key (12 h, hour-aligned) in the

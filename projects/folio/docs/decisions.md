@@ -27,7 +27,7 @@
 4. **Suggestions are first-class**, not comments with code: stored ops on a base version, previewable
    live, accepted with the same rebase rules, revisable by their author. Viewers can suggest.
 5. **Attribution without trusting much:** the agent may name itself (`agent`, `model` args); else
-   Folio uses the MCP client's `clientInfo` (kept per `Mcp-Session-Id`), else the OAuth client or
+   Folio uses the MCP client's `clientInfo` (carried signed in the `Mcp-Session-Id`), else the OAuth client or
    token name. It is a label for people, not an authorization boundary: access always comes from the
    person the agent acts for.
 6. **Artifact content is untrusted.** Rendered with a CSP sandbox (opaque origin, no Folio cookies or

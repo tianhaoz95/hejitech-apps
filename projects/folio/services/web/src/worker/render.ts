@@ -17,7 +17,7 @@ import { b64url, sha256, type Db, type Env } from "./store.ts";
 
 const TTL = 12 * 3600;
 
-async function macKey(env: Env): Promise<CryptoKey> {
+export async function macKey(env: Pick<Env, "RENDER_SECRET" | "SUPABASE_SERVICE_ROLE_KEY">): Promise<CryptoKey> {
   const secret = env.RENDER_SECRET || `folio-render:${await sha256(env.SUPABASE_SERVICE_ROLE_KEY)}`;
   return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
