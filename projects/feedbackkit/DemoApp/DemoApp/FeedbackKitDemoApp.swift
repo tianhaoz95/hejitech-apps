@@ -31,6 +31,10 @@ struct FeedbackKitDemoApp: App {
         // Settings itself re-applies FeedbackKit.theme immediately when the
         // picker's selection changes — this line only covers app startup.
         FeedbackKit.theme = DemoBranding.current.theme
+
+        // Tester sessions: Settings > Beta testing takes an invite code made in the
+        // dashboard. Nothing is recorded until a tester turns a level on.
+        TesterSessions.shared.activate()
     }
 
     var body: some Scene {

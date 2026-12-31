@@ -307,7 +307,7 @@ Nothing is recorded unless all three are true: it's a beta build (TestFlight or 
 | Level | What it shares |
 |---|---|
 | 1. Activity trace | Taps, scrolls, screens, timing and freezes while the app is open. No pictures, and nothing typed or read. |
-| 2. Screen video | A recording the tester starts, up to 5 minutes, and watches before sending. Optional voice. |
+| 2. Screen video | A recording the tester starts, up to 5 minutes, and watches before sending. Optional voice. With "Always record" on (off by default), every session is recorded without sound, as one still after each action rather than smooth video, and sent over Wi-Fi when the tester leaves the app, with no review. |
 
 A red dot or timer shows whenever something is being recorded. Videos are deleted after 14 days, traces after 90.
 

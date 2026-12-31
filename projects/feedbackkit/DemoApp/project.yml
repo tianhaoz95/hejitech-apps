@@ -31,6 +31,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # Lets FeedbackKit's composer offer "Take Photo" (the SDK hides it without this key).
         NSCameraUsageDescription: "Take a photo to attach to your feedback."
+        # Lets a tester add their voice to a screen video (Settings > Beta testing).
+        NSMicrophoneUsageDescription: "Record your voice with a test session's video, if you turn that on."
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations:

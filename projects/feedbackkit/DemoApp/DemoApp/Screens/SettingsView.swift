@@ -32,6 +32,8 @@ struct SettingsView: View {
 
                 triggersSection
 
+                testerSection
+
                 versionSection
             }
             .navigationTitle("Settings")
@@ -59,6 +61,19 @@ struct SettingsView: View {
                 }
             }
             .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder private var testerSection: some View {
+        if TesterSessions.isBetaBuild {
+            Section {
+                NavigationLink { TesterSessionsView().testerScreen("beta-testing") } label: {
+                    Label("Beta testing", systemImage: "testtube.2")
+                }
+                .testerTarget("beta-testing")
+            } footer: {
+                Text("Share how you use the app with an invite code from the dashboard's Sessions tab.")
+            }
         }
     }
 

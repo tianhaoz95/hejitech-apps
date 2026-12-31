@@ -15,10 +15,13 @@ final class TouchObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
     }
 
     private let onTouch: (Touch) -> Void
+    /// A finger went down or up.
+    private let onContact: (Bool) -> Void
     private var start: (point: CGPoint, time: TimeInterval, target: TouchTarget?)?
     private weak var tracked: UITouch?
 
-    init(onTouch: @escaping (Touch) -> Void) {
+    init(onContact: @escaping (Bool) -> Void = { _ in }, onTouch: @escaping (Touch) -> Void) {
+        self.onContact = onContact
         self.onTouch = onTouch
         super.init(target: nil, action: nil)
         cancelsTouchesInView = false
@@ -34,6 +37,7 @@ final class TouchObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         guard tracked == nil, let touch = touches.first, let window = view as? UIWindow else { return }
         tracked = touch
+        onContact(true)
         let point = touch.location(in: window)
         // Looked up now: by the time the finger lifts, the tap may have replaced the screen.
         start = (point, touch.timestamp, TouchTarget.find(at: point, in: window))
@@ -43,6 +47,7 @@ final class TouchObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finish(touches) }
 
     override func reset() {
+        if tracked != nil { onContact(false) }
         start = nil
         tracked = nil
     }

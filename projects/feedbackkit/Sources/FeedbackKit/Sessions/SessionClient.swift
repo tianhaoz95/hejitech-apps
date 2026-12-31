@@ -86,7 +86,19 @@ struct SessionClient: Sendable {
         request.httpMethod = "PUT"
         request.timeoutInterval = 300
         request.setValue("video/mp4", forHTTPHeaderField: "Content-Type")
-        let (_, answer) = try await transfer { try await session.upload(for: request, fromFile: video) }
+        // Frequent and nobody asked for each one: not on the tester's mobile data.
+        if record.isAutomatic == true {
+            request.allowsExpensiveNetworkAccess = false
+            request.allowsConstrainedNetworkAccess = false
+        }
+        let answer: URLResponse
+        do {
+            (_, answer) = try await session.upload(for: request, fromFile: video)
+        } catch let error as URLError where error.networkUnavailableReason != nil {
+            throw SessionClientError.unavailable   // kept for Wi-Fi; other sessions can still go
+        } catch {
+            throw SessionClientError.offline
+        }
         try Self.check(answer)
         _ = try await post(Body(action: "uploaded", projectKey: projectKey, code: code, record: record))
     }

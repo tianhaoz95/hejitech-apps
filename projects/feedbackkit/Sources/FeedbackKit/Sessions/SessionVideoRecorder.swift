@@ -5,7 +5,7 @@ import ReplayKit
 /// Records the app's own screen with ReplayKit (iOS asks the person before every recording) into a
 /// small H.264 file: at most 720 points wide, ~15 frames a second, ~800 kbit/s, so five minutes is
 /// about 30 MB. App sound is never recorded; the microphone only when the tester turned it on.
-final class SessionVideoRecorder: @unchecked Sendable {
+final class SessionVideoRecorder: VideoRecording, @unchecked Sendable {
     enum Failure: Error { case unavailable, declined, noFrames, writing }
 
     static let maxSeconds: TimeInterval = 300
@@ -59,6 +59,10 @@ final class SessionVideoRecorder: @unchecked Sendable {
             RPScreenRecorder.shared().stopCapture { _ in done.resume() }
         }
         RPScreenRecorder.shared().isMicrophoneEnabled = false
+        return try await finish()
+    }
+
+    func finish() async throws -> TimeInterval {
         let writer: AVAssetWriter? = queue.sync {
             guard let writer = self.writer, !self.failed, writer.status == .writing else { return nil }
             self.video?.markAsFinished()
@@ -72,7 +76,8 @@ final class SessionVideoRecorder: @unchecked Sendable {
         return duration.seconds
     }
 
-    private func append(_ buffer: CMSampleBuffer, _ type: RPSampleBufferType) {
+    /// Called on `queue` while recording.
+    func append(_ buffer: CMSampleBuffer, _ type: RPSampleBufferType) {
         guard !failed, CMSampleBufferDataIsReady(buffer) else { return }
         let time = CMSampleBufferGetPresentationTimeStamp(buffer)
         switch type {

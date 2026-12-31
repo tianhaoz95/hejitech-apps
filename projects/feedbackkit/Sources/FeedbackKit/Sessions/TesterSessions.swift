@@ -10,7 +10,8 @@ import UIKit
 /// - **Activity trace**: taps, screens and timing while the app is open. No pictures, no text.
 /// - **Screen video**: recordings the tester starts, reviews and sends one by one, up to five
 ///   minutes, optionally with their voice. Taps are recorded along with a video, so an agent can
-///   find the moments that matter.
+///   find the moments that matter. "Always record" instead films the app's own windows whenever
+///   it's open, without sound, and sends each video when the tester leaves the app.
 ///
 /// Nothing is recorded until all of these are true: the build is a beta (`isBetaBuild`), the tester
 /// entered an invite code from the dashboard, and they turned a level on. While anything is
@@ -34,6 +35,7 @@ public final class TesterSessions: ObservableObject {
     @Published public private(set) var isTraceEnabled: Bool
     @Published public private(set) var isVideoEnabled: Bool
     @Published public private(set) var isVoiceEnabled: Bool
+    @Published public private(set) var isAlwaysRecording: Bool
     @Published private(set) var activity: Activity = .idle
     @Published private(set) var pending: [SessionRecord] = []
     @Published private(set) var isUploading = false
@@ -59,6 +61,7 @@ public final class TesterSessions: ObservableObject {
         static let trace = "com.feedbackkit.tester.trace"
         static let video = "com.feedbackkit.tester.video"
         static let voice = "com.feedbackkit.tester.voice"
+        static let always = "com.feedbackkit.tester.always"
     }
 
     private let defaults: UserDefaults
@@ -72,7 +75,7 @@ public final class TesterSessions: ObservableObject {
     private var current: SessionRecord?
     private var startUptime: TimeInterval = 0
     private var screens: [(id: UUID, name: String)] = []
-    private var recorder: SessionVideoRecorder?
+    private var recorder: VideoRecording?
     private var videoLimit: Task<Void, Never>?
     private var transcriptions: [UUID: Task<Void, Never>] = [:]
     private var uploadTask: Task<Void, Never>?
@@ -88,6 +91,7 @@ public final class TesterSessions: ObservableObject {
         isTraceEnabled = defaults.bool(forKey: Key.trace)
         isVideoEnabled = defaults.bool(forKey: Key.video)
         isVoiceEnabled = defaults.bool(forKey: Key.voice)
+        isAlwaysRecording = defaults.bool(forKey: Key.always)
     }
 
     // MARK: Setup
@@ -144,11 +148,12 @@ public final class TesterSessions: ObservableObject {
         await stopVideo(keep: false)
         endTrace(keep: false)
         uploadTask?.cancel()
-        for key in [Key.code, Key.name, Key.trace, Key.video, Key.voice] { defaults.removeObject(forKey: key) }
+        for key in [Key.code, Key.name, Key.trace, Key.video, Key.voice, Key.always] { defaults.removeObject(forKey: key) }
         testerName = nil
         isTraceEnabled = false
         isVideoEnabled = false
         isVoiceEnabled = false
+        isAlwaysRecording = false
         store.deleteAll()
         refreshPending()
     }
@@ -157,7 +162,7 @@ public final class TesterSessions: ObservableObject {
         guard isJoined || !on else { return }
         defaults.set(on, forKey: Key.trace)
         isTraceEnabled = on
-        if on { startTraceIfNeeded() } else { endTrace(keep: true); upload() }
+        if on { startIfNeeded() } else { endTrace(keep: true); upload() }
     }
 
     func setVideoEnabled(_ on: Bool) {
@@ -165,6 +170,15 @@ public final class TesterSessions: ObservableObject {
         defaults.set(on, forKey: Key.video)
         isVideoEnabled = on
         if !on, case .video = activity { Task { await stopVideo(keep: true) } } else { showIndicator() }
+        if on { startIfNeeded() }
+    }
+
+    /// Turning it off ends the running video, which the tester then reviews like one of their own.
+    func setAlwaysRecording(_ on: Bool) {
+        guard isJoined || !on else { return }
+        defaults.set(on, forKey: Key.always)
+        isAlwaysRecording = on
+        if on { startIfNeeded() } else if current?.isAutomatic == true { Task { await stopVideo(keep: true) } }
     }
 
     func setVoiceEnabled(_ on: Bool) {
@@ -205,6 +219,7 @@ public final class TesterSessions: ObservableObject {
         guard current != nil, let screen = screenName,
               current?.events.last(where: { $0.type == .screen })?.screen != screen else { return }
         record(.screen)
+        (recorder as? WindowRecorder)?.activity(settle: 0.5)
     }
 
     private func record(
@@ -222,7 +237,7 @@ public final class TesterSessions: ObservableObject {
         if session.events.count % 20 == 0 { try? store.save(session) }
         if session.events.count >= Self.maxEvents, session.mode == .trace {
             endTrace(keep: true)
-            startTraceIfNeeded()
+            startIfNeeded()
             upload()
         }
     }
@@ -239,6 +254,8 @@ public final class TesterSessions: ObservableObject {
         case .drag(let dir, let vertical, let held): (kind, direction, ms) = (vertical ? .scroll : .swipe, dir, held)
         }
         record(kind, at: touch.began, x: touch.x, y: touch.y, target: touch.target, ms: ms, dir: direction)
+        // A scroll glides on after the finger lifts; a tap usually starts a shorter transition.
+        (recorder as? WindowRecorder)?.activity(settle: kind == .scroll || kind == .swipe ? 1.2 : 0.5)
     }
 
     private func watchWindows() {
@@ -247,7 +264,10 @@ public final class TesterSessions: ObservableObject {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         for window in windows where !(window is SessionIndicatorWindow) && !(window is CaptureIndicatorWindow)
             && window.windowLevel < .statusBar && !watchers.contains(where: { $0.window.value === window }) {
-            let observer = TouchObserver { [weak self] touch in self?.touched(touch) }
+            let observer = TouchObserver(
+                onContact: { [weak self] down in (self?.recorder as? WindowRecorder)?.contact(down) },
+                onTouch: { [weak self] touch in self?.touched(touch) }
+            )
             window.addGestureRecognizer(observer)
             watchers.append((Weak(window), observer))
         }
@@ -281,6 +301,17 @@ public final class TesterSessions: ObservableObject {
         return session
     }
 
+    /// The video if the tester wants every session filmed, else the trace.
+    private func startIfNeeded() {
+        guard isActivated, isJoined, UIApplication.shared.applicationState != .background else { return }
+        if isVideoEnabled, isAlwaysRecording {
+            guard activity == .idle || activity == .trace else { return }
+            Task { await startVideo(automatic: true) }
+        } else {
+            startTraceIfNeeded()
+        }
+    }
+
     private func startTraceIfNeeded() {
         guard isActivated, isJoined, isTraceEnabled, activity == .idle,
               UIApplication.shared.applicationState != .background else { return }
@@ -309,12 +340,14 @@ public final class TesterSessions: ObservableObject {
             startVideo: isVideoEnabled ? { [weak self] in Task { await self?.startVideo() } } : nil,
             stop: { [weak self] in
                 guard let self else { return }
-                if case .video = self.activity { Task { await self.stopVideo(keep: true) } } else { self.setTraceEnabled(false) }
+                if self.current?.isAutomatic == true {
+                    self.setAlwaysRecording(false)
+                } else if case .video = self.activity { Task { await self.stopVideo(keep: true) } } else { self.setTraceEnabled(false) }
             }
         )
         switch activity {
         case .trace: indicator.show(.trace, actions: actions)
-        case .video(let since): indicator.show(.video(since: since), actions: actions)
+        case .video(let since): indicator.show(current?.isAutomatic == true ? .always : .video(since: since), actions: actions)
         default: break
         }
     }
@@ -343,9 +376,10 @@ public final class TesterSessions: ObservableObject {
     // MARK: Video
 
     /// iOS asks the tester to allow each recording. The trace pauses and its events go with the video.
-    func startVideo() async {
+    /// An automatic one films the app's own windows, so there's nothing to ask.
+    func startVideo(automatic: Bool = false) async {
         guard isActivated, isJoined, isVideoEnabled, activity == .idle || activity == .trace else { return }
-        guard SessionVideoRecorder.isAvailable else {
+        guard automatic || SessionVideoRecorder.isAvailable else {
             message = "Screen recording isn't available right now. Stop any other recording or screen mirroring, then try again."
             return
         }
@@ -353,10 +387,13 @@ public final class TesterSessions: ObservableObject {
         activity = .startingVideo
         message = nil
         begin(.video)
+        current?.isAutomatic = automatic ? true : nil
         guard let id = current?.id, let session = current else { return }
         do {
             try store.save(session)   // makes the folder the video is written to
-            let recorder = SessionVideoRecorder(url: store.videoURL(id), voice: isVoiceEnabled)
+            let recorder: VideoRecording = automatic
+                ? WindowRecorder(url: store.videoURL(id))
+                : SessionVideoRecorder(url: store.videoURL(id), voice: isVoiceEnabled)
             self.recorder = recorder
             try await recorder.start { [weak self] hostTime in
                 Task { @MainActor in self?.alignToVideo(id, hostTime) }
@@ -370,17 +407,17 @@ public final class TesterSessions: ObservableObject {
             case .declined: message = nil   // they said no; nothing to explain
             default: message = "The recording couldn't start. Try again."
             }
-            startTraceIfNeeded()
+            startTraceIfNeeded()   // not the video again: it would fail in a loop
             return
         }
         activity = .video(since: Date())
         showIndicator()
         videoLimit = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(SessionVideoRecorder.maxSeconds * 1_000_000_000))
-            if !Task.isCancelled { await self?.stopVideo(keep: true) }
+            if !Task.isCancelled { await self?.stopVideo(keep: true, sendNow: automatic) }
         }
         // Left the app while iOS was asking.
-        if UIApplication.shared.applicationState == .background { await stopVideo(keep: true) }
+        if UIApplication.shared.applicationState == .background { await stopVideo(keep: true, sendNow: automatic) }
     }
 
     /// Makes the video's first frame time zero. Earlier events (the consent dialog) become 0.
@@ -397,7 +434,8 @@ public final class TesterSessions: ObservableObject {
         current = session
     }
 
-    func stopVideo(keep: Bool) async {
+    /// `sendNow` is for automatic videos the tester didn't stop themselves; the rest are reviewed.
+    func stopVideo(keep: Bool, sendNow: Bool = false) async {
         guard case .video = activity, let recorder else { return }
         activity = .finishingVideo
         videoLimit?.cancel()
@@ -409,20 +447,23 @@ public final class TesterSessions: ObservableObject {
         let seconds = try? await recorder.stop()
         self.recorder = nil
         activity = .idle
+        let isAutomatic = session?.isAutomatic == true
         if var session {
-            if keep, let seconds {
+            if keep, let seconds, !(sendNow && session.isEmpty) {
                 session.durationMs = Int(seconds * 1000)
-                session.state = .review
+                session.state = sendNow ? .queued : .review
                 try? store.save(session)
-                if isVoiceEnabled { transcribe(session.id) }
+                if sendNow { store.trim() }
+                if isVoiceEnabled, !isAutomatic { transcribe(session.id) }
             } else {
                 store.delete(session.id)
-                if keep { message = "The recording couldn't be saved. Try again." }
+                if keep, !isAutomatic { message = "The recording couldn't be saved. Try again." }
             }
         }
         refreshPending()
-        if keep, seconds != nil, let session, UIApplication.shared.applicationState == .active { presentReview(session.id) }
-        startTraceIfNeeded()
+        if sendNow { upload() }
+        if keep, !sendNow, seconds != nil, let session, UIApplication.shared.applicationState == .active { presentReview(session.id) }
+        startIfNeeded()
     }
 
     private func transcribe(_ id: UUID) {
@@ -523,7 +564,7 @@ public final class TesterSessions: ObservableObject {
     // MARK: App lifecycle
 
     private func enteredForeground() {
-        startTraceIfNeeded()
+        startIfNeeded()
         upload()
         guard isJoined, let code = defaults.string(forKey: Key.code), let client = client(code: code) else { return }
         // A tester removed in the dashboard stops being recorded the next time the app opens.
@@ -537,7 +578,10 @@ public final class TesterSessions: ObservableObject {
     }
 
     private func enteredBackground() {
-        if case .video = activity { Task { await stopVideo(keep: true) } }
+        if case .video = activity {
+            let automatic = current?.isAutomatic == true
+            Task { await stopVideo(keep: true, sendNow: automatic) }
+        }
         endTrace(keep: true)
         upload()
     }

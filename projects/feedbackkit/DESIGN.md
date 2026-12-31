@@ -863,10 +863,16 @@ propose changes. iPhone only.
   `testerTarget`, never by its label. *Screen video*: started by the tester each
   time (iOS asks too), at most 5 minutes, watched before it's sent or deleted,
   with an optional voice track the app can transcribe on the phone
-  (`transcriber`). A video carries its own trace, so agents jump to moments
+  (`transcriber`). Its *Always record* option (off by default) films every
+  session instead: the app draws its own windows (`WindowRecorder`), so iOS has
+  nothing to ask. Drawing stalls the app for 50–80 ms, so it waits until no
+  finger is down and the screen has settled: the screen after each action, not
+  smooth video. No sound, 5-minute parts, sent on leaving the app over Wi-Fi
+  without a review; stopping from the dot turns it off and lets the tester delete that
+  part. A video carries its own trace, so agents jump to moments
   instead of watching it.
-- **Always visible.** A red dot (trace) or a REC timer (video) floats over the
-  app; its menu marks a moment, adds a note, and stops the recording.
+- **Always visible.** A red dot (trace), a REC timer (video) or a solid red dot
+  (always record) floats over the app; its menu marks a moment, adds a note, and stops the recording.
 - **One endpoint**, `POST /functions/v1/test-sessions` (`worker/src/handlers/
   test-sessions.ts`): `join`, `upload`, `uploaded`. Events are checked field by
   field (`_shared/sessions.ts`), unknown ones dropped, and a summary with

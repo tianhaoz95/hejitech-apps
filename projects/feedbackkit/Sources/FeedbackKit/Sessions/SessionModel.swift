@@ -63,10 +63,12 @@ struct SessionRecord: Codable, Equatable, Identifiable, Sendable {
     var environment: FeedbackEnvironment
     var events: [SessionEvent]
     var note: String?
+    /// Made by "Always record": sent without a review, its video on Wi-Fi only.
+    var isAutomatic: Bool?
 
     /// Nothing worth a reviewer's time: the app was opened and closed again.
     var isEmpty: Bool {
-        mode == .trace && !events.contains { [.tap, .longPress, .scroll, .swipe, .mark, .event].contains($0.type) }
+        (mode == .trace || isAutomatic == true) && !events.contains { [.tap, .longPress, .scroll, .swipe, .mark, .event].contains($0.type) }
     }
 }
 

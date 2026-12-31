@@ -3,8 +3,9 @@ import Foundation
 /// Sessions on disk: one folder each, `session.json` plus `session.mp4` for a video. In Application
 /// Support (not Caches, which iOS may empty before a recording is sent), left out of backups.
 struct SessionStore: @unchecked Sendable {
-    /// Traces kept while they can't be sent. Videos only leave by being sent or deleted.
+    /// Kept while they can't be sent. Videos the tester made themselves only leave by being sent or deleted.
     static let maxQueuedTraces = 50
+    static let maxAutomaticVideos = 20
 
     let directory: URL
 
@@ -43,19 +44,27 @@ struct SessionStore: @unchecked Sendable {
     }
 
     /// At launch: a trace the app died in is still worth sending. A video it died in has no usable
-    /// file, and the tester never got to review it, so it's deleted.
+    /// file: an automatic one is sent as its trace, one the tester would have reviewed is deleted.
     func recoverAfterLaunch() {
         for var record in all() where record.state == .recording {
-            if record.mode == .video || record.isEmpty {
+            if record.isEmpty || (record.mode == .video && record.isAutomatic != true) {
                 delete(record.id)
             } else {
+                record.mode = .trace
+                try? FileManager.default.removeItem(at: videoURL(record.id))
                 record.state = .queued
                 record.durationMs = max(record.durationMs, record.events.last?.t ?? 0)
                 try? save(record)
             }
         }
-        let traces = all().filter { $0.mode == .trace && $0.state == .queued }
-        for record in traces.dropLast(Self.maxQueuedTraces) { delete(record.id) }
+        trim()
+    }
+
+    /// Drops the oldest unsent sessions, so a phone that's never on Wi-Fi doesn't fill up.
+    func trim() {
+        let queued = all().filter { $0.state == .queued }
+        for record in queued.filter({ $0.mode == .trace }).dropLast(Self.maxQueuedTraces) { delete(record.id) }
+        for record in queued.filter({ $0.mode == .video && $0.isAutomatic == true }).dropLast(Self.maxAutomaticVideos) { delete(record.id) }
     }
 
     static let encoder: JSONEncoder = {

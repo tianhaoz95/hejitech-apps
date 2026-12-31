@@ -64,6 +64,10 @@ public struct TesterSessionsView: View {
             Toggle("Screen video", isOn: Binding(get: { sessions.isVideoEnabled }, set: { sessions.setVideoEnabled($0) }))
                 .accessibilityIdentifier("tester-video")
             if sessions.isVideoEnabled {
+                Toggle("Always record", isOn: Binding(get: { sessions.isAlwaysRecording }, set: { sessions.setAlwaysRecording($0) }))
+                    .accessibilityIdentifier("tester-always")
+            }
+            if sessions.isVideoEnabled, !sessions.isAlwaysRecording {
                 Toggle("Include my voice", isOn: Binding(get: { sessions.isVoiceEnabled }, set: { sessions.setVoiceEnabled($0) }))
                     .disabled(isRecording)
                     .accessibilityIdentifier("tester-voice")
@@ -79,8 +83,12 @@ public struct TesterSessionsView: View {
             Text("Level 2")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("You start each recording, up to 5 minutes, and watch it before deciding to send or delete it. It shows everything in the app, plus your taps. A red timer shows while recording.")
-                if sessions.isVideoEnabled, sessions.isVoiceEnabled {
+                if sessions.isVideoEnabled, sessions.isAlwaysRecording {
+                    Text("Records everything the app shows, plus your taps, whenever it's open. Each video is sent when you leave the app, over Wi-Fi, without asking you first. No sound. A solid red dot shows while recording. To keep something private, tap the dot and choose Stop: you can then delete that video, and Always record turns off.")
+                } else {
+                    Text("You start each recording, up to 5 minutes, and watch it before deciding to send or delete it. It shows everything in the app, plus your taps. A red timer shows while recording.")
+                }
+                if sessions.isVideoEnabled, sessions.isVoiceEnabled, !sessions.isAlwaysRecording {
                     Text("Say what you're trying to do and what bothers you. It's the most useful part.")
                 }
                 problem

@@ -2,10 +2,10 @@
 import UIKit
 
 /// Always on screen while a session is being recorded: a small dot for the trace, a red REC timer
-/// for video. In its own window above the app's (sheets included), it only takes touches on itself.
+/// for a video the tester started, a solid red dot when every session is recorded. In its own window above the app's (sheets included), it only takes touches on itself.
 @MainActor
 final class SessionIndicator {
-    enum Mode: Equatable { case trace, video(since: Date) }
+    enum Mode: Equatable { case trace, video(since: Date), always }
 
     struct Actions {
         var mark: () -> Void
@@ -136,7 +136,6 @@ private final class SessionPill: UIView {
         let small = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
         menuButton.setImage(UIImage(systemName: "record.circle", withConfiguration: small), for: .normal)
         menuButton.showsMenuAsPrimaryAction = true
-        menuButton.accessibilityLabel = "Test session is recording your taps. Options"
         markButton.setImage(UIImage(systemName: "flag.fill", withConfiguration: small), for: .normal)
         markButton.accessibilityLabel = "Mark this moment"
         markButton.tintColor = .white
@@ -188,6 +187,23 @@ private final class SessionPill: UIView {
                 actions.stop()
             })
             menuButton.menu = UIMenu(title: "Test session: your taps are being recorded", children: items)
+            menuButton.accessibilityLabel = "Test session is recording your taps. Options"
+        case .always:
+            // Compact: it's there all the time, and a timer would cover what's being tested.
+            backgroundColor = .systemRed
+            layer.borderColor = UIColor.white.withAlphaComponent(0.6).cgColor
+            menuButton.tintColor = .white
+            menuButton.isHidden = false
+            [time, markButton, stopButton].forEach { $0.isHidden = true }
+            stack.isLayoutMarginsRelativeArrangement = false
+            menuButton.menu = UIMenu(title: "The screen is being recorded, and sent when you leave the app", children: [
+                UIAction(title: "Mark this moment", image: UIImage(systemName: "flag")) { _ in actions.mark() },
+                UIAction(title: "Mark with a note…", image: UIImage(systemName: "square.and.pencil")) { _ in actions.markWithNote() },
+                UIAction(title: "Stop and review this one", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in
+                    actions.stop()
+                },
+            ])
+            menuButton.accessibilityLabel = "The screen is being recorded. Options"
         case .video(let since):
             backgroundColor = .systemRed
             layer.borderColor = UIColor.white.withAlphaComponent(0.6).cgColor
