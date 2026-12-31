@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.34"
+    static let currentVersion = "1.2.35"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,21 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.35",
+            date: "December 2026",
+            tagline: "Timeline summary fix",
+            features: [],
+            improvementsAndFixes: [
+                WhatsNewItem(
+                    icon: "bolt.heart.fill",
+                    tint: .red,
+                    title: "Cluster feeding no longer covers the totals",
+                    description: "In the Timeline's day summary, the cluster feeding line could be drawn on top of the diaper count when the totals wrapped onto a third row. It now sits below them.",
+                    kind: .fix
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.34",
             date: "December 2026",

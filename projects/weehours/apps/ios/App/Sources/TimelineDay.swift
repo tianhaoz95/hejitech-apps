@@ -401,30 +401,35 @@ struct DaySummary: View {
 }
 
 /// Lays children out left to right, wrapping onto new lines.
+/// Chips left to right, wrapping onto new lines. Sizing and placing wrap at the same width (the
+/// width offered), so the height reported is the height drawn: placing against the bounds it was
+/// given (the measured width, rounded) once wrapped one more chip than measured, and the next row
+/// (cluster feeding on the Timeline) was drawn over it.
 struct FlowRow: Layout {
     var spacing: CGFloat = 8
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
+    private func origins(_ subviews: Subviews, width: CGFloat) -> (points: [CGPoint], size: CGSize) {
+        var points: [CGPoint] = []
         var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
         for s in subviews {
             let size = s.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width { y += line + spacing; x = 0; line = 0 }
+            if x > 0, x + size.width > width + 0.5 { y += line + spacing; x = 0; line = 0 }
+            points.append(CGPoint(x: x, y: y))
             x += size.width + spacing
             line = max(line, size.height)
             widest = max(widest, x - spacing)
         }
-        return CGSize(width: min(widest, width), height: y + line)
+        return (points, CGSize(width: min(widest, width), height: y + line))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        origins(subviews, width: proposal.width ?? .infinity).size
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX { y += line + spacing; x = bounds.minX; line = 0 }
-            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            line = max(line, size.height)
+        let laid = origins(subviews, width: proposal.width ?? bounds.width)
+        for (s, p) in zip(subviews, laid.points) {
+            s.place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), proposal: ProposedViewSize(s.sizeThatFits(.unspecified)))
         }
     }
 }
