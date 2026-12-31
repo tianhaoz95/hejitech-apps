@@ -2,8 +2,8 @@ import FolioKit
 import StoreKit
 import SwiftUI
 
-/// Folio Pro (docs/decisions.md #17). Folio stays free for everything people do with their agents;
-/// Pro raises the account's limits (25 → 1,000 artifacts, 10 → 25 MB per version) and adds
+/// Folio Pro (docs/decisions.md #17, #22). Every agent, review and sharing feature is free;
+/// Pro raises the account's limits (10 → 1,000 artifacts, 100 → unlimited saves a month, 10 → 25 MB per version) and adds
 /// webhooks. Limits live on the server, so a purchase here is handed to the account: StoreKit 2 buys
 /// with the signed-in user's id as `appAccountToken`, the Worker verifies the signed transaction
 /// and Pro then holds on the web and for every agent too. The web sells the same plan with Stripe.
@@ -161,7 +161,7 @@ struct ProView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("When Folio becomes your workspace")
                 .font(.title2.weight(.bold))
-            Text("Everything you do with your agents stays free. Pro is for keeping more of it, larger pages, and routines that answer comments the moment they land.")
+            Text("Every agent, review and sharing feature is in the free plan. Pro is for more artifacts, more saves, larger pages, and routines that answer comments the moment they land.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -169,7 +169,7 @@ struct ProView: View {
     /// How much of the free plan this account uses.
     private var usage: some View {
         let used = model.pro?.artifacts ?? model.artifacts.filter { $0.role == .owner }.count
-        let cap = model.pro?.free?.artifacts ?? 25
+        let cap = model.pro?.free?.artifacts ?? 10
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Your artifacts").font(.subheadline.weight(.semibold))
@@ -189,7 +189,8 @@ struct ProView: View {
         let mb = { (n: Int?) in n.map { "\($0 / 1_048_576) MB" } ?? "–" }
         return VStack(spacing: 0) {
             compareRow("", "Free", "Pro", header: true)
-            compareRow("Artifacts you own", "\(free?.artifacts ?? 25)", (pro?.artifacts ?? 1000).formatted())
+            compareRow("Artifacts you own", "\(free?.artifacts ?? 10)", (pro?.artifacts ?? 1000).formatted())
+            compareRow("Saves a month", "\(free?.monthlySaves ?? 100)", "No limit")
             compareRow("Largest version", mb(free?.versionBytes ?? 10_485_760), mb(pro?.versionBytes ?? 26_214_400))
             compareRow("Webhooks", "–", "\(pro?.webhooks ?? 10)")
             compareRow("Agents, review, search", "✓", "✓")
@@ -287,6 +288,7 @@ struct ProView: View {
     private var fineprint: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Yearly renews automatically at the price shown unless you cancel at least 24 hours before the end of the period; your Apple Account is charged within 24 hours before renewal. Cancel any time in Settings › your name › Subscriptions. The free week, when offered, is once per Apple Account; it ends when you buy. Lifetime is a one-time purchase. Pro applies to your Folio account on every device and on the web.")
+            Text("AI agents are changing fast, and so is how people use them, so prices and plan limits may change to keep Folio reliable.")
             HStack(spacing: 14) {
                 Link("Terms of Use", destination: Self.eula)
                 Link("Privacy Policy", destination: model.config.site.appendingPathComponent("privacy/"))

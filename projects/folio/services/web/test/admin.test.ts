@@ -218,7 +218,7 @@ describe("admin analytics enrichment", () => {
       last_active_at: "2026-12-30T00:00:00Z",
       is_admin: false,
       plan: { pro: false, source: null, tier: null, environment: null, until: null, had_purchase: false, grant_note: null },
-      artifacts_owned: 20, // 80% of FREE.artifacts (25)
+      artifacts_owned: 8, // 80% of FREE.artifacts (10)
       artifacts_link: 5,
       artifacts_shared_in: 1,
       favorites: 3,

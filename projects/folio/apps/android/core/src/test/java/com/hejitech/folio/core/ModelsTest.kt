@@ -63,7 +63,10 @@ class ModelsTest {
                 "artifacts": 5,
                 "favorite_artifacts": 2,
                 "artifacts_limit": 25,
-                "versions": 14
+                "versions": 14,
+                "saves": 80,
+                "saves_limit": 100,
+                "limits_start": "2027-02-01T00:00:00.000Z"
               }
             }
         """.trimIndent()
@@ -73,6 +76,8 @@ class ModelsTest {
         assertTrue(s.retentionLocked)
         assertEquals(0.05f, s.usage.storageRatio, 0.001f)
         assertEquals(0.2f, s.usage.artifactsRatio, 0.001f)
+        assertEquals(0.8f, s.usage.savesRatio, 0.001f)
+        assertEquals(0f, s.usage.copy(savesLimit = null).savesRatio, 0.001f)
     }
 
     @Test

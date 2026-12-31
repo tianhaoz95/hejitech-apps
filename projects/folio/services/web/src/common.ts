@@ -12,3 +12,6 @@ export async function requireSession(root: HTMLElement, onSignedIn: () => void, 
   root.replaceChildren(wrap);
   return null;
 }
+
+/** A UTC day in words, e.g. "February 1, 2027". */
+export const longDay = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });

@@ -50,7 +50,7 @@ import {
 import { getAdminOverview, getAdminUserDetail, getAdminUsers, isAdmin, requireAdmin } from "./admin.ts";
 import { checkout, offers, portal, StripeError } from "./billing.ts";
 import { recordTransactions } from "./appstore.ts";
-import { FREE, planFor, PRO_LIMITS } from "./plan.ts";
+import { FREE, freeLimitsStart, planFor, PRO_LIMITS } from "./plan.ts";
 import { recordUsage } from "./retention.ts";
 import { createWebhook, deleteWebhook, listWebhooks, testWebhook, WEBHOOK_KINDS } from "./webhooks.ts";
 import { admin, BUCKET, json, PREFIX, randomToken, sha256, supabaseUser, type Env } from "./store.ts";
@@ -97,7 +97,9 @@ async function route(req: Request, env: Env, url: URL, ctx?: ExecutionContext): 
   }
 
   const user = await supabaseUser(env, req);
-  if (user && path !== "/api/me" && !path.startsWith("/api/admin/")) {
+  // An open page asks for news every 5 seconds; that isn't the person using their requests.
+  const polling = path.endsWith("/events") && url.searchParams.has("after");
+  if (user && !polling && path !== "/api/me" && !path.startsWith("/api/admin/")) {
     const p = recordUsage(db, user.id, "api");
     if (ctx) ctx.waitUntil(p);
     else void p;
@@ -176,6 +178,7 @@ async function route(req: Request, env: Env, url: URL, ctx?: ExecutionContext): 
       limits,
       free: FREE,
       pro_limits: PRO_LIMITS,
+      limits_start: status.pro ? null : freeLimitsStart(),
       artifacts: count ?? 0,
       // The iPhone app sells through the App Store; only the web shows Stripe's prices.
       offers: req.headers.get("X-Folio-Client") === "iPhone" ? [] : await offers(env).catch(() => []),

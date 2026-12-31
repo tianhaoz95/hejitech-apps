@@ -75,6 +75,18 @@ struct SettingsView: View {
                             detail: usage.favorite_artifacts > 0 ? "\(usage.favorite_artifacts) favorited (protected)" : "Owned artifacts",
                             ratio: usage.artifactsRatio
                         )
+                        if let saves = usage.saves {
+                            UsageMeterRow(
+                                title: "Saves",
+                                value: usage.saves_limit.map { "\(saves.formatted()) / \($0.formatted())" } ?? saves.formatted(),
+                                detail: "New versions this month. Live data doesn't count.",
+                                ratio: usage.savesRatio
+                            )
+                        }
+                        if let start = usage.limits_start {
+                            Text("The free plan's limits start \(start.formatted(.dateTime.month(.wide).day().year())). Nothing you have will be deleted.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     } header: {
                         Text("Usage · Monthly (\(Self.formatPeriod(usage)))")
                     }
@@ -90,7 +102,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Storage & retention")
                     } footer: {
-                        Text("The free plan keeps your newest artifacts and the latest versions of each, and removes older ones automatically. Favorites are never deleted, but their old versions are trimmed.")
+                        Text("The free plan keeps the latest versions of each artifact and removes older ones automatically. Your artifacts are never deleted to make room.")
                     }
                 } else {
                 Section {

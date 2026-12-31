@@ -1,6 +1,6 @@
 // Settings: your plan, appearance, connected agents (OAuth grants), agent tokens, webhooks (Pro),
 // and deleting everything Folio keeps.
-import { api, copyText, el, requireSession, spinner, timeAgo, toast } from "./common.ts";
+import { longDay, api, copyText, el, requireSession, spinner, timeAgo, toast } from "./common.ts";
 import { getTheme, THEME_OPTIONS } from "./theme.ts";
 
 const root = document.getElementById("app")!;
@@ -24,6 +24,11 @@ interface UsageSummary {
   favorite_artifacts: number;
   artifacts_limit: number;
   versions: number;
+  saves: number;
+  /** null with Pro. */
+  saves_limit: number | null;
+  /** Free plan: when its limits start, while that's ahead. */
+  limits_start: string | null;
 }
 
 interface AccountSettingsResponse {
@@ -105,8 +110,18 @@ function buildUsageSection(usage: UsageSummary): HTMLElement {
         `Owned artifacts${favNote}`,
         usage.artifacts,
         usage.artifacts_limit
+      ),
+      usageMeter(
+        "Saves (this month)",
+        usage.saves_limit === null ? usage.saves.toLocaleString() : `${usage.saves.toLocaleString()} / ${usage.saves_limit.toLocaleString()}`,
+        "New versions of your artifacts, by you or any agent. Live data updates don't count.",
+        usage.saves,
+        usage.saves_limit ?? 0
       )
-    )
+    ),
+    usage.limits_start
+      ? el("p", { class: "muted small" }, `The free plan's limits start on ${longDay(usage.limits_start)}. Nothing you have will be deleted. `, el("a", { href: "/pro/" }, "Compare plans"))
+      : el("span", {})
   );
 }
 
@@ -202,7 +217,7 @@ async function render() {
       "p",
       { class: "muted small" },
       locked
-        ? "The free plan keeps your newest artifacts and the latest versions of each, and removes older ones automatically. Favorites are never deleted, but their old versions are trimmed. Folio Pro lets you choose, or keep everything."
+        ? "The free plan keeps the latest versions of each artifact and removes older ones automatically. Your artifacts are never deleted to make room. Folio Pro lets you choose, or keep everything."
         : "Automatically trim older artifacts and versions to save space. Leave blank to keep everything. Favorites are never deleted, but their old versions are trimmed."
     ),
     el(

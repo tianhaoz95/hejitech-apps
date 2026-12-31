@@ -78,7 +78,7 @@
 
 ## 0.3.0 (2026-11-22, owner picked from five suggestions: search, webhooks, Pro, link previews)
 
-17. **Folio Pro raises limits; it doesn't gate features people already use.** Free: 25 artifacts,
+17. *(Numbers and artifact pruning replaced by #22.)* **Folio Pro raises limits; it doesn't gate features people already use.** Free: 25 artifacts,
     10 MB per version, no webhooks. Pro: 1,000 artifacts, 25 MB per version, 10 webhooks. Everything
     else (agents, history, review, search, live data, sharing, previews) stays free. The artifact
     owner's plan counts, whoever edits; a 402 `pro_required` says what and links to `/pro/`. Free accounts
@@ -120,4 +120,15 @@
     to accounts that have interacted with `folio.*` tables rather than the shared HEJI `auth.users`
     pool. Production purchases are separated from sandbox tests and comped `pro_grants`; `/api/me`
     and `/api/admin/*` are excluded from monthly usage counting. Full developer guide: `docs/ADMIN.md`.
-
+22. **Free plan: 10 artifacts and 100 saves a month (2026-12-31, owner's pick).** Replaces #17's 25
+    artifacts and unlimited saves. A save is anything that adds a version (create, edit, restore,
+    fork, accepted suggestion) and counts for the artifact's owner, whoever makes it; `commit_version`
+    counts it in `monthly_usage.saves`. Reading, comments, suggestions and `set_data` don't count, which
+    steers busy agents to live data. 100 MB of storage and 5,000 requests a month, until now only
+    shown, are enforced too: storage when a save adds files (not live data, at most 256 KB each),
+    requests only on agents' tool calls, never on the web or apps. The page's 5-second polling no
+    longer counts as requests. Artifacts are never deleted to make room any more: past the limit,
+    creating is a 402. Everyone gets notice first: `FREE_LIMITS_FROM` (wrangler.jsonc, production
+    2027-02-01) starts enforcement; until then the limits are shown (web notice, meters, `plan_note` to
+    agents from 80%) and the old 25 artifacts apply. The Pro page and terms say prices and limits may
+    change, because how agents use Folio changes fast (owner, 2026-12-31).

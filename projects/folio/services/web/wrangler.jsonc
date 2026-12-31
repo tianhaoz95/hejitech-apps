@@ -17,6 +17,8 @@
   },
   "vars": {
     "PUBLIC_URL": "http://127.0.0.1:8801",
+    // When the free plan's limits start (plan.ts); already on locally so the tests meet them.
+    "FREE_LIMITS_FROM": "2026-01-01T00:00:00Z",
     "SUPABASE_URL": "http://127.0.0.1:55421",
     // The demo anon key every local `supabase start` ships with.
     "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0",
@@ -36,6 +38,7 @@
       "workers_dev": true,
       "vars": {
         "PUBLIC_URL": "https://folio.hejitech.workers.dev",
+        "FREE_LIMITS_FROM": "2027-02-01T00:00:00Z",
         "SUPABASE_URL": "https://jitdzllkxfhlrxxvljhp.supabase.co",
         "SUPABASE_ANON_KEY": "sb_publishable_lZSe_L4Wd0Sw01h25eixzQ_vLU7FPP8"
       },

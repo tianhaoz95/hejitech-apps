@@ -59,6 +59,8 @@ public struct ProStatus: Codable, Hashable, Sendable {
         public var artifacts: Int
         public var versionBytes: Int
         public var webhooks: Int
+        /// New versions a month; nil means no fixed limit (or an older server).
+        public var monthlySaves: Int?
     }
     public var pro: Bool
     /// app_store, stripe or grant; nil without Pro.
@@ -124,7 +126,16 @@ public struct UsageSummary: Codable, Hashable, Sendable {
     public var favorite_artifacts: Int
     public var artifacts_limit: Int
     public var versions: Int
+    /// New versions this month (nil from an older server) and the plan's limit (nil: no fixed limit).
+    public var saves: Int?
+    public var saves_limit: Int?
+    /// Free plan: when its limits start, while that's ahead.
+    public var limits_start: Date?
 
+    public var savesRatio: Double {
+        guard let saves, let limit = saves_limit, limit > 0 else { return 0 }
+        return min(1, Double(saves) / Double(limit))
+    }
     public var storageRatio: Double {
         storage_limit_bytes > 0 ? min(1, Double(storage_bytes) / Double(storage_limit_bytes)) : 0
     }

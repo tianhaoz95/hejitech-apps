@@ -129,8 +129,15 @@ data class UsageSummary(
     val artifacts: Int = 0,
     @SerialName("favorite_artifacts") val favoriteArtifacts: Int = 0,
     @SerialName("artifacts_limit") val artifactsLimit: Int = 0,
-    val versions: Int = 0
+    val versions: Int = 0,
+    /** New versions this month; null from an older server. */
+    val saves: Int? = null,
+    /** Null with Pro: no fixed limit. */
+    @SerialName("saves_limit") val savesLimit: Int? = null,
+    /** Free plan: when its limits start, while that's ahead. */
+    @SerialName("limits_start") val limitsStart: String? = null
 ) {
+    val savesRatio: Float get() = savesLimit?.takeIf { it > 0 }?.let { ((saves ?: 0).toDouble() / it).coerceIn(0.0, 1.0).toFloat() } ?: 0f
     val storageRatio: Float get() = if (storageLimitBytes > 0) (storageBytes.toDouble() / storageLimitBytes).coerceIn(0.0, 1.0).toFloat() else 0f
     val requestsRatio: Float get() = if (requestsLimit > 0) (requests.toDouble() / requestsLimit).coerceIn(0.0, 1.0).toFloat() else 0f
     val artifactsRatio: Float get() = if (artifactsLimit > 0) (artifacts.toDouble() / artifactsLimit).coerceIn(0.0, 1.0).toFloat() else 0f

@@ -234,6 +234,8 @@ create table folio.monthly_usage (
   requests bigint not null default 0,
   api_requests bigint not null default 0,
   mcp_requests bigint not null default 0,
+  -- Versions added to artifacts this person owns, whoever saved them (commit_version counts).
+  saves bigint not null default 0,
   updated_at timestamptz not null default now(),
   primary key (user_id, period)
 );
@@ -311,6 +313,7 @@ language plpgsql security definer set search_path = folio as $$
 declare
   v_head integer;
   v_next integer;
+  v_owner uuid;
 begin
   select head_version into v_head from artifacts where id = p_artifact for update;
   if not found then
@@ -322,7 +325,9 @@ begin
   v_next := v_head + 1;
   insert into versions (artifact_id, number, parent, manifest, message, author_id, agent, model, via, kind, suggestion_id, restored_from)
   values (p_artifact, v_next, nullif(v_head, 0), p_manifest, coalesce(p_message, ''), p_author, p_agent, p_model, p_via, p_kind, p_suggestion, p_restored_from);
-  update artifacts set head_version = v_next, updated_at = now() where id = p_artifact;
+  update artifacts set head_version = v_next, updated_at = now() where id = p_artifact returning owner_id into v_owner;
+  insert into monthly_usage (user_id, period, saves) values (v_owner, to_char(now() at time zone 'UTC', 'YYYY-MM'), 1)
+  on conflict (user_id, period) do update set saves = monthly_usage.saves + 1, updated_at = now();
   return v_next;
 end;
 $$;
@@ -359,9 +364,9 @@ $$;
 revoke all on function folio.next_suggestion_number(uuid) from public, anon, authenticated;
 grant execute on function folio.next_suggestion_number(uuid) to service_role;
 
--- Atomically increments a user's monthly request counter ('api' or 'mcp').
+-- Atomically increments a user's monthly request counter ('api' or 'mcp') and returns the month's total.
 create or replace function folio.record_usage(p_user uuid, p_period text, p_kind text, p_count integer default 1)
-returns void
+returns bigint
 language sql security definer set search_path = folio as $$
   insert into monthly_usage (user_id, period, requests, api_requests, mcp_requests, updated_at)
   values (
@@ -377,6 +382,7 @@ language sql security definer set search_path = folio as $$
     api_requests = monthly_usage.api_requests + case when p_kind = 'api' then p_count else 0 end,
     mcp_requests = monthly_usage.mcp_requests + case when p_kind = 'mcp' then p_count else 0 end,
     updated_at = now()
+  returning requests
 $$;
 revoke all on function folio.record_usage(uuid, text, text, integer) from public, anon, authenticated;
 grant execute on function folio.record_usage(uuid, text, text, integer) to service_role;
@@ -394,3 +400,14 @@ language sql stable security definer set search_path = folio as $$
 $$;
 revoke all on function folio.user_storage_stats(uuid) from public, anon, authenticated;
 grant execute on function folio.user_storage_stats(uuid) to service_role;
+
+-- What the plan check before a save needs, in one call: the month's saves and the bytes stored.
+create or replace function folio.owner_usage(p_user uuid, p_period text)
+returns table (saves bigint, storage_bytes bigint)
+language sql stable security definer set search_path = folio as $$
+  select
+    coalesce((select u.saves from monthly_usage u where u.user_id = p_user and u.period = p_period), 0),
+    (select s.storage_bytes from user_storage_stats(p_user) s)
+$$;
+revoke all on function folio.owner_usage(uuid, text) from public, anon, authenticated;
+grant execute on function folio.owner_usage(uuid, text) to service_role;

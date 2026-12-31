@@ -87,6 +87,20 @@ fun SettingsScreen(
                             detail = "${usage.artifacts} / ${usage.artifactsLimit}",
                             ratio = usage.artifactsRatio
                         )
+                        usage.saves?.let { saves ->
+                            UsageMeter(
+                                label = "Saves (live data doesn't count)",
+                                detail = usage.savesLimit?.let { "$saves / $it" } ?: "$saves",
+                                ratio = usage.savesRatio
+                            )
+                        }
+                        usage.limitsStart?.let { start ->
+                            Text(
+                                "The free plan's limits start ${start.take(10)}. Nothing you have will be deleted.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -96,7 +110,7 @@ fun SettingsScreen(
                 SettingsCard(title = "Automatic retention") {
                   if (state.accountSettings?.retentionLocked == true) {
                     Text(
-                        "The free plan keeps your newest artifacts and the latest versions of each, and removes older ones automatically. Favorites are never deleted, but their old versions are trimmed.",
+                        "The free plan keeps the latest versions of each artifact and removes older ones automatically. Your artifacts are never deleted to make room.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -176,8 +190,8 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                if (pro?.pro == true) "Up to 1,000 artifacts, 25 MB versions, and webhooks."
-                                else "Up to 25 artifacts, with every agent, suggestion, comment and share.",
+                                if (pro?.pro == true) "Up to 1,000 artifacts, no fixed limit on saves, 25 MB versions, and webhooks."
+                                else "Up to 10 artifacts and 100 saves a month, with every agent, suggestion, comment and share. Limits may change to keep Folio reliable as agents change.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -10,7 +10,7 @@ import { handleNotification } from "./appstore.ts";
 import { handleStripeWebhook } from "./billing.ts";
 import { handleOg, withPreview } from "./og.ts";
 import { setNotifier } from "./service.ts";
-import { setSiteUrl } from "./plan.ts";
+import { setFreeLimitsFrom, setSiteUrl } from "./plan.ts";
 import { recordUsage } from "./retention.ts";
 import { deliverEvent } from "./webhooks.ts";
 import { admin, json, PREFIX, resolveAgentToken, supabaseUser, type Env as BaseEnv } from "./store.ts";
@@ -31,8 +31,9 @@ const mcpHandler = {
     const props = ctx.props;
     if (!props?.userId) return new Response("unauthorized", { status: 401 });
     const db = admin(env);
-    ctx.waitUntil(recordUsage(db, props.userId, "mcp"));
-    const caller: Caller = { userId: props.userId, via: props.via, connection: props.connection ?? (props.via === "token" ? "Agent token" : "Agent") };
+    const requests = recordUsage(db, props.userId, "mcp");
+    ctx.waitUntil(requests);
+    const caller: Caller = { userId: props.userId, via: props.via, connection: props.connection ?? (props.via === "token" ? "Agent token" : "Agent"), requests };
     return handleMcp(req, caller, db, env);
   },
 };
@@ -197,6 +198,7 @@ function getProvider(env: Env): OAuthProvider<Env> {
 export default {
   fetch: (req: Request, env: Env, ctx: ExecutionContext) => {
     setSiteUrl(env.PUBLIC_URL);
+    setFreeLimitsFrom(env.FREE_LIMITS_FROM);
     setNotifier((e) => Promise.all([notifyEvent(env, admin(env), e), deliverEvent(env, admin(env), e)]));
     return getProvider(env).fetch(req, env, ctx);
   },

@@ -143,6 +143,16 @@ const claude = mcpClient(DEV_TOKEN, "claude-code");
 const gemini = mcpClient(DEV_TOKEN, "gemini-cli");
 let slug;
 
+const rest = (path, init = {}) =>
+  fetch(`${supabase}/rest/v1/${path}`, {
+    ...init,
+    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Profile": "folio", "Accept-Profile": "folio", "Content-Type": "application/json", Prefer: "resolution=merge-duplicates", ...(init.headers ?? {}) },
+  });
+const grantPro = (email) => rest("pro_grants", { method: "POST", body: JSON.stringify({ email, note: "test-api" }) });
+const revokePro = (email) => rest(`pro_grants?email=eq.${encodeURIComponent(email)}`, { method: "DELETE" });
+// The seed developer makes more artifacts than the free plan allows; that plan has its own step below.
+await grantPro("folio-dev@example.com");
+
 await step("public pages, status and OAuth metadata", async () => {
   for (const p of ["/", "/connect/", "/login/", "/privacy/", "/terms/", "/support/", "/a/abcdefgh"]) {
     const r = await fetch(`${site}${p}`);
@@ -692,13 +702,6 @@ await step("RLS: members read rows through PostgREST, others don't", async () =>
 });
 
 // ---- search, waiting for activity, Pro, webhooks, link previews (0.3.0)
-const rest = (path, init = {}) =>
-  fetch(`${supabase}/rest/v1/${path}`, {
-    ...init,
-    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Profile": "folio", "Accept-Profile": "folio", "Content-Type": "application/json", Prefer: "resolution=merge-duplicates", ...(init.headers ?? {}) },
-  });
-const grantPro = (email) => rest("pro_grants", { method: "POST", body: JSON.stringify({ email, note: "test-api" }) });
-const revokePro = (email) => rest(`pro_grants?email=eq.${encodeURIComponent(email)}`, { method: "DELETE" });
 
 await step("search: titles, descriptions and file contents, phrases, excerpts", async () => {
   const word = `zebrafish${Date.now()}`;
@@ -762,7 +765,8 @@ await step("Pro: free limits with a 402 and a link; a grant lifts them; one answ
   const free = await makeUser(email, "free-pass-1");
   const pro0 = await call("/api/pro", { auth: free });
   assert.equal(pro0.body.pro, false);
-  assert.equal(pro0.body.limits.artifacts, 25);
+  assert.equal(pro0.body.limits.artifacts, 10);
+  assert.equal(pro0.body.limits.monthlySaves, 100);
   assert.equal(pro0.body.limits.webhooks, 0);
   // One version larger than the free plan's 10 MB needs Pro.
   const big = Buffer.alloc(5.5 * 1024 * 1024, 7).toString("base64");
@@ -770,22 +774,65 @@ await step("Pro: free limits with a 402 and a link; a grant lifts them; one answ
   assert.equal(tooBig.status, 402, tooBig.text.slice(0, 200));
   assert.equal(tooBig.body.code, "pro_required");
   assert.ok(tooBig.body.url.endsWith("/pro/"));
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 10; i++) {
     const r = await call("/api/artifacts", { method: "POST", auth: free, body: { title: `Note ${i}`, files: [{ path: "index.html", content: `<p>${i}</p>` }] } });
     assert.equal(r.status, 201, r.text);
   }
-  // The free retention preset keeps the newest 25 (decisions #17): a 26th replaces the oldest.
+  // Past the free limit creating is refused and nothing is deleted (decisions #22).
   const over = await call("/api/artifacts", { method: "POST", auth: free, body: { title: "One more", files: [{ path: "index.html", content: "<p>26</p>" }] } });
-  assert.equal(over.status, 201, over.text);
+  assert.equal(over.status, 402, over.text);
   const kept = (await call("/api/artifacts", { auth: free })).body;
-  assert.equal(kept.length, 25);
-  assert.ok(!kept.some((a) => a.title === "Note 0"), "the oldest artifact was pruned");
-  assert.ok(kept.some((a) => a.title === "One more"));
+  assert.equal(kept.length, 10);
+  assert.ok(kept.some((a) => a.title === "Note 0"), "the oldest artifact is still there");
+  // 100 saves a month, creating included; the refused ones don't count, and live data never does.
+  const slug10 = kept[0].slug;
+  const edit = (v, n) => call(`/api/artifacts/${slug10}/edits`, { method: "POST", auth: free, body: { base_version: v, ops: [{ op: "write", path: "index.html", content: `<p>edit ${n}</p>` }] } });
+  const myId = (await call("/api/me", { auth: free })).body.id;
+  const agent = mcpClient((await call("/api/tokens", { method: "POST", auth: free, body: { name: "Free agent" } })).body.token, "free-agent");
+  await agent.init();
+  // 100 MB stored: a save that adds files is refused.
+  const filler = `blobs?artifact_id=eq.${kept[0].id}&hash=eq.filler`;
+  assert.equal((await rest("blobs", { method: "POST", body: JSON.stringify({ artifact_id: kept[0].id, hash: "filler", size: 100 * 1024 * 1024, text: "", in_storage: false }) })).status, 201);
+  const noRoom = await edit(1, "no room");
+  assert.equal(noRoom.status, 402, noRoom.text);
+  assert.match(noRoom.body.error, /100 MB/);
+  await rest(filler, { method: "DELETE" });
+  for (let v = 1; v <= 90; v++) {
+    if (v === 75) {
+      const r = await agent.tool("edit_artifact", { artifact: slug10, base_version: v, ops: [{ op: "write", path: "index.html", content: "<p>by an agent</p>" }] });
+      assert.match(r.artifact.plan_note, /85 of 100 saves/);
+      continue;
+    }
+    const r = await edit(v, v);
+    assert.ok(r.status < 300, `edit ${v}: ${r.text}`);
+  }
+  const usage = (await call("/api/settings", { auth: free })).body.usage;
+  assert.equal(usage.saves, 100);
+  assert.equal(usage.saves_limit, 100);
+  assert.equal(usage.limits_start, null);
+  const last = await agent.toolError("edit_artifact", { artifact: slug10, base_version: 91, ops: [{ op: "write", path: "index.html", content: "<p>agent</p>" }] });
+  assert.equal(last.error, "pro_required", "agents meet the same limit");
+  await agent.tool("set_data", { artifact: slug10, data: { n: 1 } }); // live data still works
+  const full = await edit(91, "too many");
+  assert.equal(full.status, 402, full.text);
+  assert.equal(full.body.code, "pro_required");
+  assert.equal((await call(`/api/artifacts/${slug10}`, { auth: free })).body.head.number, 91, "reading still works, and nothing was saved");
+  // An open page's polling isn't the person's requests.
+  const before = (await call("/api/settings", { auth: free })).body.usage.requests;
+  for (let i = 0; i < 5; i++) await call(`/api/artifacts/${slug10}/events?after=1`, { auth: free });
+  await new Promise((r) => setTimeout(r, 500));
+  assert.ok((await call("/api/settings", { auth: free })).body.usage.requests <= before + 2, "polling doesn't count");
+  // Past 5,000 requests agents wait for next month; the web still works.
+  await rest(`monthly_usage?user_id=eq.${myId}`, { method: "PATCH", body: JSON.stringify({ requests: 5000 }) });
+  assert.match((await agent.toolError("list_artifacts")).message, /5,000 requests a month/);
+  assert.equal((await call("/api/artifacts", { auth: free })).status, 200);
   assert.equal((await grantPro(email)).status, 201);
+  assert.equal((await agent.tool("list_artifacts")).artifacts.length, 10);
   const pro1 = await call("/api/pro", { auth: free });
   assert.equal(pro1.body.pro, true);
   assert.equal(pro1.body.source, "grant");
-  assert.equal(pro1.body.artifacts, 25);
+  assert.equal(pro1.body.artifacts, 10);
+  assert.ok((await edit(91, "with Pro")).status < 300, "Pro lifts the saves limit");
   assert.equal((await call("/api/artifacts", { method: "POST", auth: free, body: { title: "One more", files: [{ path: "index.html", content: "<p>26</p>" }] } })).status, 201);
   assert.equal((await call("/api/artifacts", { method: "POST", auth: free, body: { title: "Big", files: [{ path: "index.html", content: "<p>big</p>" }, { path: "a.bin", base64: big }, { path: "b.bin", base64: big }] } })).status, 201);
   await revokePro(email);
@@ -847,6 +894,7 @@ await step("webhooks: people only, Pro only, signed deliveries, agents' changes 
     assert.equal(hits.length, before);
     assert.equal((await call(`/api/webhooks/${made.body.id}`, { method: "DELETE", auth: owner })).status, 200);
     assert.equal((await call("/api/webhooks", { auth: owner })).body.webhooks.length, 0);
+    await grantPro(me.email); // for the steps after this one
   } finally {
     recv.close();
   }
@@ -935,6 +983,7 @@ await step("leaving, and deleting a person's data", async () => {
   const d = await call(`/api/artifacts/${slug}`, { method: "DELETE", auth: owner });
   assert.equal(d.status, 200);
   assert.equal((await call(`/api/artifacts/${slug}`, { auth: owner })).status, 404);
+  await revokePro("folio-dev@example.com");
 });
 
 console.log(`\n${passed} checks passed.`);

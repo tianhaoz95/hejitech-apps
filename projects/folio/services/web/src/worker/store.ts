@@ -7,6 +7,8 @@ export interface Env {
   ASSETS: Fetcher;
   /** This site's origin; the MCP resource is `${PUBLIC_URL}/mcp`. */
   PUBLIC_URL: string;
+  /** When the free plan's limits start (plan.ts); unset: they already apply. */
+  FREE_LIMITS_FROM?: string;
   SUPABASE_URL: string;
   /** Publishable (anon) key: validates users' Supabase sessions. */
   SUPABASE_ANON_KEY: string;

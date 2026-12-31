@@ -55,7 +55,7 @@ Keep an artifact private, send a view-only link, or invite editors and viewers. 
 
 Pages from agents run in a sandbox, so what one agent wrote can't act as you. Connecting an agent takes a computer or another AI app; see folio.hejitech.workers.dev/connect.
 
-Folio is free for up to 25 artifacts, with every agent, suggestion, comment and share included.
+Folio is free for up to 10 artifacts and 100 saves a month, with every agent, suggestion, comment and share included. AI agents are changing fast, and so is how people use them, so prices and plan limits may change to keep Folio reliable.
 
 ## Data safety notes (from the Android code, 2026-12-10)
 

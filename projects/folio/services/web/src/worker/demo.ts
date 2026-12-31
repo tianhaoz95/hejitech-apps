@@ -103,6 +103,8 @@ export async function resetDemo(db: Db, userId: string): Promise<void> {
   }
   const { error } = await db.from("purchases").delete().eq("user_id", userId);
   if (error) throw new Error(`delete purchases: ${error.message}`);
+  // A fresh month too, so earlier reviews never use up the free plan's saves.
+  await db.from("monthly_usage").delete().eq("user_id", userId);
   // Every seeded change below checks the plan; it's the free plan throughout, so ask once.
   cacheProStatus(db);
   const quiet = (a: ReturnType<typeof agentActor>) => ({ ...a, quiet: true });

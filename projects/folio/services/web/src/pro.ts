@@ -1,9 +1,9 @@
 // Folio Pro on the web: what the plan is, what it adds, and buying it with Stripe Checkout (or
 // managing a web subscription in Stripe's portal). The iPhone app sells the same plan through the
 // App Store; either purchase unlocks Pro for the whole account (GET /api/pro is the one answer).
-import { api, el, requireSession, spinner, toast } from "./common.ts";
+import { api, el, longDay, requireSession, spinner, toast } from "./common.ts";
 
-interface Limits { artifacts: number; versionBytes: number; webhooks: number }
+interface Limits { artifacts: number; versionBytes: number; webhooks: number; storageBytes: number; monthlyRequests: number; monthlySaves: number | null }
 interface Pro {
   pro: boolean;
   source: "app_store" | "stripe" | "grant" | null;
@@ -15,6 +15,8 @@ interface Pro {
   free: Limits;
   pro_limits: Limits;
   artifacts: number;
+  /** Free plan: when its limits start, while that's ahead. */
+  limits_start: string | null;
   offers: { plan: "annual" | "lifetime"; price: string; interval: "year" | null; trial_days: number }[];
 }
 
@@ -44,6 +46,9 @@ async function render() {
       "tbody",
       {},
       row("Artifacts you own", String(p.free.artifacts), p.pro_limits.artifacts.toLocaleString()),
+      row("Saves a month (new versions)", String(p.free.monthlySaves), "No fixed limit"),
+      row("Storage", mb(p.free.storageBytes), `${p.pro_limits.storageBytes / 1024 ** 3} GB`),
+      row("Requests a month", p.free.monthlyRequests.toLocaleString(), p.pro_limits.monthlyRequests.toLocaleString()),
       row("One version, all files", mb(p.free.versionBytes), mb(p.pro_limits.versionBytes)),
       row("Webhooks for your routines", "—", `${p.pro_limits.webhooks}`),
       row("Agents, history, suggestions, comments, search, live data, sharing", "✓", "✓")
@@ -89,9 +94,11 @@ async function render() {
       "div",
       { class: "page" },
       el("h1", {}, "Folio Pro"),
-      el("p", { class: "muted" }, `Folio is free for everything you do with your agents. Pro is for when it becomes your workspace: more artifacts, larger ones, and webhooks so your own routines answer comments as they come in. You own ${p.artifacts} artifact${p.artifacts === 1 ? "" : "s"}.`),
+      el("p", { class: "muted" }, `Every agent, review and sharing feature is in the free plan. Pro is for when it becomes your workspace: more artifacts, more saves, larger pages, and webhooks so your own routines answer comments as they come in. You own ${p.artifacts} artifact${p.artifacts === 1 ? "" : "s"}.`),
       status,
       el("section", { class: "section", style: "margin-top: 32px" }, el("h2", {}, "What Pro adds"), table),
+      p.limits_start ? el("p", { class: "small" }, `The free plan's limits start on ${longDay(p.limits_start)}. Nothing you have will be deleted.`) : el("span", {}),
+      el("p", { class: "muted small" }, "AI agents are changing fast, and so is how people use them, so prices and plan limits may change to keep Folio reliable."),
       el("p", { class: "muted small" }, "Payments by Stripe. ", el("a", { href: "/terms/" }, "Terms"), " · ", el("a", { href: "/privacy/" }, "Privacy"))
     )
   );

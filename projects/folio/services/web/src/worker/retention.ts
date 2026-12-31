@@ -3,7 +3,7 @@
 // Favorite artifacts (starred by their owner) are never deleted automatically, but their old versions
 // are trimmed like any other's. Free accounts get the fixed FREE_RETENTION preset; Pro sets its own.
 import type { Manifest } from "@folio/core";
-import { FREE_RETENTION, planFor } from "./plan.ts";
+import { FREE_RETENTION, freeLimitsStart, planFor } from "./plan.ts";
 import { BUCKET, type Db } from "./store.ts";
 
 export interface RetentionSettings {
@@ -25,6 +25,11 @@ export interface UsageSummary {
   favorite_artifacts: number;
   artifacts_limit: number;
   versions: number;
+  /** New versions this month on artifacts they own; saves_limit is null with Pro. */
+  saves: number;
+  saves_limit: number | null;
+  /** Free plan: when its limits start being enforced, while that's ahead. */
+  limits_start: string | null;
 }
 
 export const MAX_RETENTION_VALUE = 10_000;
@@ -165,22 +170,22 @@ export async function pruneAllUserVersions(db: Db, userId: string, defaultMaxVer
   return total;
 }
 
-/** Fire-and-forget increment of the user's monthly API or MCP request counter. */
-export async function recordUsage(db: Db, userId: string, kind: "api" | "mcp"): Promise<void> {
+/** Counts one API or MCP request; resolves to the month's total, or null when counting failed (never throws). */
+export async function recordUsage(db: Db, userId: string, kind: "api" | "mcp"): Promise<number | null> {
   const { period } = currentPeriod();
-  await db.rpc("record_usage", { p_user: userId, p_period: period, p_kind: kind, p_count: 1 }).then(
-    () => undefined,
-    () => undefined
+  return db.rpc("record_usage", { p_user: userId, p_period: period, p_kind: kind, p_count: 1 }).then(
+    ({ data }) => (data == null ? null : Number(data)),
+    () => null
   );
 }
 
 /** Computes storage and monthly request usage against the user's current plan limits. */
 export async function getUsageSummary(db: Db, userId: string, email?: string): Promise<UsageSummary> {
   const { period, period_start, period_end } = currentPeriod();
-  const [{ limits }, statsRes, usageRes] = await Promise.all([
+  const [{ status, limits }, statsRes, usageRes] = await Promise.all([
     planFor(db, userId, email),
     db.rpc("user_storage_stats", { p_user: userId }),
-    db.from("monthly_usage").select("requests, api_requests, mcp_requests").eq("user_id", userId).eq("period", period).maybeSingle(),
+    db.from("monthly_usage").select("requests, api_requests, mcp_requests, saves").eq("user_id", userId).eq("period", period).maybeSingle(),
   ]);
   const statsRow = Array.isArray(statsRes.data) ? statsRes.data[0] : statsRes.data;
   return {
@@ -197,5 +202,8 @@ export async function getUsageSummary(db: Db, userId: string, email?: string): P
     favorite_artifacts: Number(statsRow?.favorite_count ?? 0),
     artifacts_limit: limits.artifacts,
     versions: Number(statsRow?.version_count ?? 0),
+    saves: Number(usageRes.data?.saves ?? 0),
+    saves_limit: limits.monthlySaves,
+    limits_start: status.pro ? null : freeLimitsStart(),
   };
 }

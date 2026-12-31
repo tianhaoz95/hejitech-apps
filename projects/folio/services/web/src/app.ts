@@ -1,5 +1,5 @@
 // The dashboard: your artifacts and the ones shared with you, recent activity, and a blank new one.
-import { agentBadge, api, el, requireSession, spinner, timeAgo, toast } from "./common.ts";
+import { agentBadge, api, el, longDay, requireSession, spinner, timeAgo, toast } from "./common.ts";
 import { filesToEntries } from "./upload.ts";
 
 const root = document.getElementById("app")!;
@@ -66,11 +66,51 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+interface PlanUsage {
+  artifacts: number;
+  artifacts_limit: number;
+  saves: number;
+  saves_limit: number | null;
+  limits_start: string | null;
+}
+
+const NOTICE_KEY = "folio.freeLimitsNotice";
+
+/** Free plan only: the limits before they start (until dismissed), then a heads-up from 80% of the month's saves. */
+function planNotice(u: PlanUsage | undefined): HTMLElement | null {
+  if (!u || u.saves_limit === null) return null;
+  const pro = el("a", { href: "/pro/" }, "Compare plans");
+  if (u.limits_start) {
+    if (localStorage.getItem(NOTICE_KEY) === u.limits_start) return null;
+    const start = u.limits_start;
+    const box = el(
+      "div",
+      { class: "panel flat row", role: "status", style: "margin-bottom: 16px" },
+      el("div", {}, el("strong", {}, `The free plan changes on ${longDay(start)}`), el("div", { class: "muted small" }, `It will include ${u.artifacts_limit} artifacts and ${u.saves_limit} saves a month. Nothing you have will be deleted. `, pro)),
+      el("span", { class: "spacer" }),
+      el("button", { class: "btn secondary small", type: "button", onclick: () => { localStorage.setItem(NOTICE_KEY, start); box.remove(); } }, "Got it")
+    );
+    return box;
+  }
+  if (u.saves < u.saves_limit * 0.8) return null;
+  const out = u.saves >= u.saves_limit;
+  return el(
+    "div",
+    { class: "panel flat", role: "status", style: "margin-bottom: 16px" },
+    el("strong", {}, out ? "You've used this month's free saves" : `${u.saves} of ${u.saves_limit} free saves used this month`),
+    el("div", { class: "muted small" }, out ? "You can still open, share and comment on everything. Saving works again next month, or now with Folio Pro. " : "Live data updates don't count. ", pro)
+  );
+}
+
 async function render() {
   const s = await requireSession(root, render);
   if (!s) return;
   root.replaceChildren(spinner());
-  const [items, events] = await Promise.all([api<Summary[]>("/api/artifacts"), api<Ev[]>("/api/activity")]);
+  const [items, events, acct] = await Promise.all([
+    api<Summary[]>("/api/artifacts"),
+    api<Ev[]>("/api/activity"),
+    api<{ usage: PlanUsage }>("/api/settings").catch(() => null),
+  ]);
 
   let items_ = items;
   const tagBar = el("div", { class: "tag-bar", hidden: true });
@@ -326,10 +366,12 @@ async function render() {
       : el("div", { class: "empty" }, "Activity from you and your agents shows up here.")
   );
 
+  const notice = planNotice(acct?.usage);
   root.replaceChildren(
     el(
       "div",
       { class: "page" },
+      ...(notice ? [notice] : []),
       el("div", { class: "page-head" }, el("h1", {}, "Artifacts"), el("span", { class: "spacer" }), search, importBtn, importInput, create),
       tagBar,
       favSection,

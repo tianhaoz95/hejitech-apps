@@ -29,10 +29,11 @@ import {
   type Visibility,
   type WorkingFile,
 } from "@folio/core";
-import { FREE, FREE_RETENTION, planFor, proUrl } from "./plan.ts";
+import { FREE, FREE_RETENTION, freeArtifactCap, freeLimitsOn, freeLimitsStart, planFor, proUrl, startDay } from "./plan.ts";
 import { PRO } from "./pro-config.ts";
 import type { PushEvent } from "./push.ts";
 import {
+  currentPeriod,
   effectiveRetention,
   getUsageSummary,
   getUserSettings,
@@ -87,6 +88,8 @@ export interface ArtifactRow {
   max_versions: number | null;
   created_at: string;
   updated_at: string;
+  /** Set after a save when the owner is close to the free plan's monthly limit. Not a column. */
+  plan_note?: string;
 }
 
 export interface VersionRow {
@@ -236,8 +239,40 @@ async function checkVersionSize(db: Db, ownerId: string, manifest: Manifest): Pr
   }
 }
 
+interface Room {
+  saves: number;
+  bytesLeft: number;
+}
+
+/** Before a save: refuses it when the owner's free month is used up; else what is left of the plan. */
+async function ownerRoom(db: Db, ownerId: string, actor: Actor): Promise<Room> {
+  const open = { saves: 0, bytesLeft: Infinity };
+  if (actor.quiet) return open; // the demo account's seeding (demo.ts counts subrequests)
+  const { data, error } = await db.rpc("owner_usage", { p_user: ownerId, p_period: currentPeriod().period }).maybeSingle();
+  if (error || !data) {
+    console.error("owner usage", error?.message);
+    return open; // never lose someone's work because counting failed
+  }
+  const row = data as { saves: number; storage_bytes: number };
+  const room = { saves: Number(row.saves), bytesLeft: FREE.storageBytes - Number(row.storage_bytes) };
+  if (freeLimitsOn() && room.saves >= FREE.monthlySaves && !(await planFor(db, ownerId)).status.pro) {
+    throw proNeeded(
+      `The owner's free plan includes ${FREE.monthlySaves} saves a month and they're used up until ${startDay(currentPeriod().period_end)}. Reading, comments, suggestions and live data (set_data) still work.`
+    );
+  }
+  return room;
+}
+
+/** After a save: a heads-up from 80% of the free plan's saves on. */
+async function planNote(db: Db, a: ArtifactRow, room: Room): Promise<void> {
+  const used = room.saves + 1;
+  if (used < FREE.monthlySaves * 0.8 || (await planFor(db, a.owner_id)).status.pro) return;
+  const start = freeLimitsStart();
+  a.plan_note = `The owner's free plan has used ${used} of ${FREE.monthlySaves} saves this month${start ? ` (enforced from ${startDay(start)})` : ""}. For data that changes often, use set_data: it doesn't count as a save. ${PRO.name} has no fixed limit: ${proUrl()}`;
+}
+
 /** Stores the contents of changed files and returns the manifest of the whole file set. */
-async function saveBlobs(db: Db, artifactId: string, files: Record<string, WorkingFile>, ownerId: string): Promise<Manifest> {
+async function saveBlobs(db: Db, artifactId: string, files: Record<string, WorkingFile>, ownerId: string, room: Room): Promise<Manifest> {
   const manifest: Manifest = {};
   const fresh: { hash: string; size: number; text?: string; bytes?: Uint8Array; type: string }[] = [];
   for (const [path, f] of Object.entries(files)) {
@@ -255,6 +290,10 @@ async function saveBlobs(db: Db, artifactId: string, files: Record<string, Worki
   if (!fresh.length) return manifest;
   const { data: have } = await db.from("blobs").select("hash").eq("artifact_id", artifactId).in("hash", [...new Set(fresh.map((f) => f.hash))]);
   const existing = new Set((have ?? []).map((r) => r.hash as string));
+  const added = [...new Map(fresh.filter((f) => !existing.has(f.hash)).map((f) => [f.hash, f.size])).values()].reduce((n, size) => n + size, 0);
+  if (added > room.bytesLeft && freeLimitsOn() && !(await planFor(db, ownerId)).status.pro) {
+    throw proNeeded(`This doesn't fit in the ${FREE.storageBytes / 1024 / 1024} MB the owner's free plan stores. Delete artifacts you no longer need to make room.`);
+  }
   const seen = new Set<string>();
   const rows: Record<string, unknown>[] = [];
   for (const f of fresh) {
@@ -457,11 +496,11 @@ export async function createArtifact(
     await pruneUserArtifacts(db, actor.userId, Math.max(0, settings.max_artifacts - 1), (id) => deleteArtifactRow(db, id));
   }
   const { count } = await db.from("artifacts").select("id", { count: "exact", head: true }).eq("owner_id", actor.userId);
-  if ((count ?? 0) >= FREE.artifacts) {
+  if ((count ?? 0) >= freeArtifactCap()) {
     const { status, limits } = await planFor(db, actor.userId);
-    if ((count ?? 0) >= limits.artifacts) {
+    if (!status.pro || (count ?? 0) >= limits.artifacts) {
       if (status.pro) throw new FolioError(422, "limits", `You have ${count} artifacts, the most one person can own. Delete some first.`);
-      throw proNeeded(`You have ${count} artifacts, the most the free plan keeps (${FREE.artifacts}). Delete some, or get Pro for up to ${LIMITS.artifacts}.`);
+      throw proNeeded(`You have ${count} artifacts; the free plan allows up to ${freeArtifactCap()}. Delete some, or get Pro for up to ${LIMITS.artifacts}.`);
     }
   }
   let built: { files: Record<string, WorkingFile>; changed: string[] };
@@ -470,6 +509,7 @@ export async function createArtifact(
   } catch (e) {
     throw new FolioError(422, "op_failed", (e as Error).message);
   }
+  const room = await ownerRoom(db, actor.userId, actor);
   const title = clampText(input.title, LIMITS.title) || titleFromHtml(built.files) || "Untitled";
   const visibility: Visibility = input.visibility === "link" ? "link" : "private";
   const tags = normalizeTags(input.tags);
@@ -495,12 +535,13 @@ export async function createArtifact(
   }
   if (!row) throw new FolioError(500, "database", "couldn't pick a unique link; try again.");
   try {
-    const manifest = await saveBlobs(db, row.id, built.files, row.owner_id);
+    const manifest = await saveBlobs(db, row.id, built.files, row.owner_id, room);
     const version = await commit(db, row, 0, manifest, actor, {
       message: clampText(input.message, LIMITS.message) || (input.forkedFrom ? "Forked" : "Created"),
       kind: input.forkedFrom ? "fork" : "create",
     });
     await logEvent(db, row.id, actor, "created", `Created "${title}" with ${Object.keys(manifest).sort().join(", ")}`, { version });
+    if (!actor.quiet) await planNote(db, row, room);
     return { a: row, version };
   } catch (e) {
     await deleteArtifactRow(db, row.id);
@@ -518,12 +559,14 @@ export async function editArtifact(
   const ops = parseOpsOrThrow(input.ops);
   const base = Number(input.base_version);
   const r = await applyRebased(db, a, base, ops);
-  const manifest = await saveBlobs(db, a.id, r.files, a.owner_id);
+  const room = await ownerRoom(db, a.owner_id, actor);
+  const manifest = await saveBlobs(db, a.id, r.files, a.owner_id, room);
   const head = await loadVersion(db, a, r.onto);
   if (sameManifest(manifest, head.manifest)) throw new FolioError(422, "no_change", "That edit leaves every file as it is; nothing to save.");
   const message = clampText(input.message, LIMITS.message) || describeOps(ops);
   const version = await commit(db, a, r.onto, manifest, actor, { message, kind: "edit" });
   await logEvent(db, a.id, actor, "edited", `v${version}: ${message}`, { version });
+  if (!actor.quiet) await planNote(db, a, room);
   return { a, version, changed: changedPaths(head.manifest, manifest), ...(r.rebased ? { rebased_from: base } : {}) };
 }
 
@@ -532,12 +575,14 @@ export async function restoreVersion(db: Db, actor: Actor, ref: unknown, number:
   const old = await loadVersion(db, a, Number(number));
   const head = await loadVersion(db, a, a.head_version);
   if (sameManifest(old.manifest, head.manifest)) throw new FolioError(422, "no_change", `Version ${old.number} is the same as the current version.`);
+  const room = await ownerRoom(db, a.owner_id, actor);
   const version = await commit(db, a, a.head_version, old.manifest, actor, {
     message: clampText(message, LIMITS.message) || `Restored version ${old.number}`,
     kind: "restore",
     restoredFrom: old.number,
   });
   await logEvent(db, a.id, actor, "restored", `v${version}: restored version ${old.number}`, { version });
+  await planNote(db, a, room);
   return { a, version };
 }
 
@@ -1039,7 +1084,8 @@ export async function reviewSuggestion(
     return { a, suggestion: data as SuggestionRow };
   }
   const r = await applyRebased(db, a, s.base_version, s.ops);
-  const manifest = await saveBlobs(db, a.id, r.files, a.owner_id);
+  const room = await ownerRoom(db, a.owner_id, actor);
+  const manifest = await saveBlobs(db, a.id, r.files, a.owner_id, room);
   const head = await loadVersion(db, a, r.onto);
   if (sameManifest(manifest, head.manifest)) throw new FolioError(422, "no_change", `Suggestion #${s.number} changes nothing on the current version (already applied?). Reject or withdraw it instead.`);
   const version = await commit(db, a, r.onto, manifest, actor, {
@@ -1050,6 +1096,7 @@ export async function reviewSuggestion(
   const { data, error } = await db.from("suggestions").update({ status: "accepted", result_version: version, ...resolution }).eq("id", s.id).select("*").single();
   fail(error, "update the suggestion");
   await logEvent(db, a.id, actor, "suggestion_accepted", `#${s.number} ${s.title} → v${version}`, { version, suggestion_number: s.number });
+  await planNote(db, a, room);
   return { a, suggestion: data as SuggestionRow, version };
 }
 
@@ -1483,7 +1530,7 @@ export async function updateAccountSettings(
 ): Promise<{ retention: RetentionSettings; retention_locked: boolean; usage: UsageSummary; pruned: { artifacts: number; versions: number } }> {
   if (!(await planFor(db, userId, email)).status.pro) {
     throw proNeeded(
-      `The free plan keeps your newest ${FREE_RETENTION.max_artifacts} artifacts and the last ${FREE_RETENTION.max_versions} versions of each.`
+      `The free plan keeps the last ${FREE_RETENTION.max_versions} versions of every artifact.`
     );
   }
   const current = await getUserSettings(db, userId);

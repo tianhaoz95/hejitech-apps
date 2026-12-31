@@ -107,10 +107,12 @@ resets it to the demo artifacts). Locally the Worker sends pushes to `test-api.m
   `folio.artifact_data`, outside the history (no version, no event, no notification). Pages read it at
   `.folio/data.json` (render.ts, same key rules, `no-store`); `.folio/` is reserved in `normalizePath`.
   Forks copy it; the export zip includes it. 256 KB.
-- **Pro** (decisions #17): limits, not features. Free 25 artifacts / 10 MB per version / no
+- **Pro** (decisions #17, #22): limits, not features. Free 10 artifacts / 100 saves a month / 10 MB per version / no
   webhooks; Pro 1,000 / 25 MB / 10. The owner's plan counts; 402 `pro_required` links to `/pro/`.
   `scripts/grant_pro.sh folio <email>` gives it free. Search (#18), `wait_for_activity` and
   webhooks (#19, people only, never agents), link previews (#20, link artifacts only).
+  Free limits start at `FREE_LIMITS_FROM` (wrangler.jsonc; production 2027-02-01, until then 25 artifacts
+  and only shown). `commit_version` counts saves; `ownerRoom` (service.ts) and `checkRequests` (mcp.ts) refuse.
 - Roles: owner (everything), editor (edit, review), viewer (read, comment, suggest). `link`
   visibility makes anyone a viewer (signed-out visitors read only). Agents can't delete artifacts.
 - **Admin dashboard** (decisions #21, full guide in `docs/ADMIN.md`): `/admin/` shows business,
