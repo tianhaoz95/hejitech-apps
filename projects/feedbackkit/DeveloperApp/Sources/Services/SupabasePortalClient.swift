@@ -17,6 +17,11 @@ public enum PortalWriteError: LocalizedError {
     }
 }
 
+/// The server no longer accepts the saved sign-in, and it couldn't be renewed.
+public struct PortalSessionExpiredError: LocalizedError {
+    public var errorDescription: String? { "Your sign-in is no longer valid. Please sign in again." }
+}
+
 @MainActor
 public final class SupabasePortalClient: ObservableObject {
     public static let shared = SupabasePortalClient()
@@ -27,6 +32,9 @@ public final class SupabasePortalClient: ObservableObject {
     public static let defaultLocalUrl = "http://127.0.0.1:55421"
     public static let defaultLocalFunctionsUrl = "http://127.0.0.1:8801"
     public static let defaultLocalAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
+    /// The Supabase project FeedbackKit ran on until December 2026. Addresses and sessions saved
+    /// back then don't work on the current one.
+    nonisolated static let retiredProjectRef = "gpucoladcyvijefdjudf"
     public static let dbSchema = "feedbackkit"
     public static let screenshotBucket = "feedbackkit"
 
@@ -59,6 +67,9 @@ public final class SupabasePortalClient: ObservableObject {
 
     @Published public var currentSession: PortalUserSession?
 
+    /// Why the user is back on the sign-in screen, when it wasn't their choice.
+    @Published public private(set) var sessionNotice: String?
+
     // In-memory demo state for interactive offline triage
     private var demoProjects: [PortalProject] = DemoData.sampleProjects
     private var demoFeedback: [PortalFeedbackItem] = DemoData.sampleFeedbackItems
@@ -75,6 +86,10 @@ public final class SupabasePortalClient: ObservableObject {
     // MARK: - Init
 
     public init() {
+        if Self.isRetired(url: UserDefaults.standard.string(forKey: "portal_supabase_url")) {
+            UserDefaults.standard.removeObject(forKey: "portal_supabase_url")
+            UserDefaults.standard.removeObject(forKey: "portal_anon_key")
+        }
         let storedUrl = UserDefaults.standard.string(forKey: "portal_supabase_url")
         let storedKey = UserDefaults.standard.string(forKey: "portal_anon_key")
 
@@ -110,6 +125,11 @@ public final class SupabasePortalClient: ObservableObject {
         } else if let token = KeychainHelper.loadString(key: "access_token"),
            let userId = KeychainHelper.loadString(key: "user_id"),
            let email = KeychainHelper.loadString(key: "email") {
+            guard !Self.isRetired(accessToken: token) else {
+                KeychainHelper.clearAll()
+                self.sessionNotice = "FeedbackKit moved to a new server. Please sign in again."
+                return
+            }
             let refresh = KeychainHelper.loadString(key: "refresh_token") ?? ""
             let avatar = KeychainHelper.loadString(key: "avatar_url")
             let username = KeychainHelper.loadString(key: "github_username")
@@ -124,10 +144,26 @@ public final class SupabasePortalClient: ObservableObject {
         }
     }
 
+    nonisolated static func isRetired(url: String?) -> Bool {
+        url?.contains(retiredProjectRef) == true
+    }
+
+    /// Whether the retired server issued this token (its `iss` claim is that server's address).
+    nonisolated static func isRetired(accessToken: String) -> Bool {
+        let parts = accessToken.components(separatedBy: ".")
+        guard parts.count == 3 else { return false }
+        var payload = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while payload.count % 4 != 0 { payload.append("=") }
+        guard let data = Data(base64Encoded: payload),
+              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return isRetired(url: claims["iss"] as? String)
+    }
+
     // MARK: - Auth
 
     public func signIn(session: PortalUserSession) {
         self.currentSession = session
+        self.sessionNotice = nil
         self.isDemoMode = false
         KeychainHelper.saveString(key: "access_token", value: session.accessToken)
         KeychainHelper.saveString(key: "refresh_token", value: session.refreshToken)
@@ -166,6 +202,7 @@ public final class SupabasePortalClient: ObservableObject {
 
     public func enableDemoMode() {
         self.isDemoMode = true
+        self.sessionNotice = nil
         self.demoProjects = DemoData.sampleProjects
         self.demoFeedback = DemoData.sampleFeedbackItems
         self.demoTemplates = DemoData.samplePromptTemplates
@@ -189,6 +226,8 @@ public final class SupabasePortalClient: ObservableObject {
             guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
                 return
             }
+            // Signed out, or refreshed, while this was on its way.
+            guard currentSession?.accessToken == token else { return }
             if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 let email = (json["email"] as? String) ?? self.currentSession?.email ?? ""
                 let userId = (json["id"] as? String) ?? self.currentSession?.userId ?? ""
@@ -264,43 +303,63 @@ public final class SupabasePortalClient: ObservableObject {
         return request
     }
 
-    public func refreshSession() async throws -> Bool {
-        guard let refresh = currentSession?.refreshToken, !refresh.isEmpty, !isDemoMode else {
-            return false
-        }
-        guard var components = URLComponents(string: supabaseUrl) else { return false }
+    private enum RefreshOutcome {
+        case refreshed
+        /// The server refused the refresh token: only signing in again helps.
+        case rejected
+        /// Offline, a server error or a wrong API key: the session may still be good.
+        case unavailable
+    }
+
+    private var refreshInFlight: Task<RefreshOutcome, Never>?
+
+    /// Refresh tokens are single-use, so requests that fail together share one refresh.
+    private func refreshSession() async -> RefreshOutcome {
+        if let refreshInFlight { return await refreshInFlight.value }
+        let task = Task { await performRefresh() }
+        refreshInFlight = task
+        defer { refreshInFlight = nil }
+        return await task.value
+    }
+
+    private func performRefresh() async -> RefreshOutcome {
+        guard let session = currentSession, !session.refreshToken.isEmpty,
+              var components = URLComponents(string: supabaseUrl) else { return .unavailable }
         components.path = (components.path == "/" ? "" : components.path) + "/auth/v1/token"
         components.queryItems = [URLQueryItem(name: "grant_type", value: "refresh_token")]
-        guard let url = components.url else { return false }
+        guard let url = components.url else { return .unavailable }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        let bodyData = try JSONSerialization.data(withJSONObject: ["refresh_token": refresh])
-        request.httpBody = bodyData
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["refresh_token": session.refreshToken])
 
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
-            return false
-        }
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse else { return .unavailable }
+        // Signed out, or in as someone else, while this was on its way.
+        guard currentSession?.refreshToken == session.refreshToken else { return .unavailable }
+        // 401 here means a wrong API key, not a bad session.
+        if http.statusCode == 400 || http.statusCode == 403 { return .rejected }
+        guard (200...299).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let accessToken = json["access_token"] as? String else { return .unavailable }
 
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let newAccessToken = json["access_token"] as? String {
-            let newRefreshToken = (json["refresh_token"] as? String) ?? refresh
-            let existing = self.currentSession
-            let updated = PortalUserSession(
-                accessToken: newAccessToken,
-                refreshToken: newRefreshToken,
-                userId: existing?.userId ?? "",
-                email: existing?.email ?? "",
-                avatarUrl: existing?.avatarUrl,
-                githubUsername: existing?.githubUsername
-            )
-            self.signIn(session: updated)
-            return true
-        }
-        return false
+        signIn(session: PortalUserSession(
+            accessToken: accessToken,
+            refreshToken: (json["refresh_token"] as? String) ?? session.refreshToken,
+            userId: session.userId,
+            email: session.email,
+            avatarUrl: session.avatarUrl,
+            githubUsername: session.githubUsername
+        ))
+        return .refreshed
+    }
+
+    /// Back to the sign-in screen, which says why.
+    private func expireSession() {
+        signOut()
+        sessionNotice = PortalSessionExpiredError().errorDescription
     }
 
     func executeRequest(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -309,19 +368,36 @@ public final class SupabasePortalClient: ObservableObject {
             throw URLError(.badServerResponse)
         }
 
-        if httpResponse.statusCode == 401 && !isDemoMode && currentSession?.refreshToken.isEmpty == false {
-            if let refreshed = try? await refreshSession(), refreshed {
-                var retryRequest = request
-                let newToken = currentSession?.accessToken ?? anonKey
-                retryRequest.setValue("Bearer \(newToken)", forHTTPHeaderField: "Authorization")
-                let (retryData, retryResponse) = try await URLSession.shared.data(for: retryRequest)
-                if let retryHttp = retryResponse as? HTTPURLResponse {
-                    return (retryData, retryHttp)
-                }
+        let sentAuthorization = request.value(forHTTPHeaderField: "Authorization")
+        guard httpResponse.statusCode == 401, !isDemoMode,
+              sentAuthorization != "Bearer \(anonKey)" else { return (data, httpResponse) }
+
+        // Another request may have refreshed, or ended, the session meanwhile.
+        guard let session = currentSession else { throw PortalSessionExpiredError() }
+        if sentAuthorization == "Bearer \(session.accessToken)" {
+            if session.refreshToken.isEmpty {
+                // Signed in with a pasted token. PGRST30x: PostgREST refused the token itself.
+                guard String(decoding: data, as: UTF8.self).contains("PGRST30") else { return (data, httpResponse) }
+                expireSession()
+                throw PortalSessionExpiredError()
+            }
+            switch await refreshSession() {
+            case .refreshed:
+                break
+            case .rejected:
+                if currentSession?.refreshToken == session.refreshToken { expireSession() }
+                throw PortalSessionExpiredError()
+            case .unavailable:
+                return (data, httpResponse)
             }
         }
 
-        return (data, httpResponse)
+        guard let token = currentSession?.accessToken else { throw PortalSessionExpiredError() }
+        var retryRequest = request
+        retryRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (retryData, retryResponse) = try await URLSession.shared.data(for: retryRequest)
+        guard let retryHttp = retryResponse as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (retryData, retryHttp)
     }
 
     // MARK: - Projects
@@ -350,7 +426,7 @@ public final class SupabasePortalClient: ObservableObject {
 
         let (data, httpResponse) = try await executeRequest(request)
         guard (200...299).contains(httpResponse.statusCode) else {
-            throw URLError(.badServerResponse)
+            throw PortalAPIError.from(data: data, status: httpResponse.statusCode)
         }
 
         let decoder = JSONDecoder()

@@ -41,6 +41,8 @@ struct FeedbackPortalMacApp: App {
             }
             .onChange(of: client.currentSession?.userId, initial: true) {
                 PortalDogfood.updateUser(client.currentSession)
+                // Also covers a session the server ended.
+                if client.currentSession == nil { appState.resetForSignOut() }
             }
         }
         .defaultSize(width: 1280, height: 820)

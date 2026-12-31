@@ -8,6 +8,8 @@ export const DEFAULT_API_URL = "https://jitdzllkxfhlrxxvljhp.supabase.co";
 export const DEFAULT_ANON_KEY = "sb_publishable_lZSe_L4Wd0Sw01h25eixzQ_vLU7FPP8";
 /** The hosted FeedbackKit Worker serving `/functions/v1/*`; override with FEEDBACKKIT_FUNCTIONS_URL. */
 export const DEFAULT_FUNCTIONS_URL = "https://feedback-kit.hejitech.workers.dev";
+/** The Supabase project FeedbackKit ran on until December 2026; logins saved back then are dead. */
+const RETIRED_PROJECT_REF = "gpucoladcyvijefdjudf";
 export const DB_SCHEMA = "feedbackkit" as const;
 
 /** What an access token is, from `access_token_info()` (0025_access_tokens_and_previews.sql). */
@@ -105,6 +107,10 @@ export async function getAuthenticatedClient(): Promise<SupabaseClient> {
 
   const credentials = loadCredentials();
   if (!credentials) throw new NotLoggedInError();
+  if (credentials.supabaseUrl.includes(RETIRED_PROJECT_REF)) {
+    clearCredentials();
+    throw new NotLoggedInError("FeedbackKit moved to a new server, so the saved login no longer works");
+  }
 
   const client = createClient(credentials.supabaseUrl, credentials.supabaseAnonKey, {
     db: { schema: DB_SCHEMA },

@@ -2,7 +2,9 @@ import Foundation
 import Security
 
 public enum KeychainHelper {
+    /// Tests get their own items, so they can't touch the session of an installed Portal.
     private static let serviceName = "com.feedbackkit.developer.session"
+        + (ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil ? "" : ".tests")
 
     public static func save(key: String, data: Data) {
         let query: [String: Any] = [

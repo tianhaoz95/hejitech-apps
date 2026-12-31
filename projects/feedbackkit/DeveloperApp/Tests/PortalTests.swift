@@ -1056,3 +1056,120 @@ final class PortalWriteChecksTests: XCTestCase {
         XCTAssertNil(state.actionErrorMessage)
     }
 }
+
+/// What happens when the server doesn't accept the saved sign-in.
+@MainActor
+final class PortalSessionTests: XCTestCase {
+    /// Not the shared one: the app hosting the tests would switch screens with it.
+    private var client: SupabasePortalClient!
+    private var savedDemoMode: Any?
+
+    override func setUp() async throws {
+        savedDemoMode = UserDefaults.standard.object(forKey: "portal_demo_mode")
+        client = SupabasePortalClient()
+        client.isDemoMode = false
+        StubURLProtocol.requests = []
+        URLProtocol.registerClass(StubURLProtocol.self)
+        client.currentSession = PortalUserSession(accessToken: "old", refreshToken: "refresh-old", userId: "u", email: "e")
+    }
+
+    override func tearDown() async throws {
+        client.signOut()
+        URLProtocol.unregisterClass(StubURLProtocol.self)
+        StubURLProtocol.handler = nil
+        UserDefaults.standard.set(savedDemoMode, forKey: "portal_demo_mode")
+    }
+
+    /// Refuses the token "old"; `refresh` is the answer to a refresh.
+    private func stub(refresh: (status: Int, body: String)) {
+        StubURLProtocol.handler = { request in
+            if request.url?.path.hasSuffix("/auth/v1/token") == true { return refresh }
+            if request.value(forHTTPHeaderField: "Authorization") == "Bearer old" {
+                return (401, #"{"code":"PGRST301","message":"No suitable key or wrong key type"}"#)
+            }
+            return (200, "[]")
+        }
+    }
+
+    private var refreshes: Int {
+        StubURLProtocol.requests.filter { $0.url?.path.hasSuffix("/auth/v1/token") == true }.count
+    }
+
+    func testASessionTheServerRefusesEndsAtTheSignInScreen() async {
+        stub(refresh: (400, #"{"code":400,"msg":"Refresh token is not valid"}"#))
+        do {
+            _ = try await client.fetchProjects()
+            XCTFail("Must throw")
+        } catch {
+            XCTAssertTrue(error is PortalSessionExpiredError, "\(error)")
+        }
+        XCTAssertNil(client.currentSession)
+        XCTAssertNotNil(client.sessionNotice)
+    }
+
+    func testAServerErrorOrWrongKeyWhileRefreshingKeepsTheSession() async {
+        for status in [401, 429, 503] {
+            stub(refresh: (status, ""))
+            _ = try? await client.fetchProjects()
+            XCTAssertEqual(client.currentSession?.accessToken, "old", "\(status)")
+        }
+    }
+
+    func testRequestsThatFailTogetherShareOneRefresh() async throws {
+        stub(refresh: (200, #"{"access_token":"new","refresh_token":"refresh-new"}"#))
+        let client = client!
+        async let first = client.fetchProjects()
+        async let second = client.fetchProjects()
+        async let third = client.fetchProjects()
+        _ = try await (first, second, third)
+        XCTAssertEqual(refreshes, 1)
+        XCTAssertEqual(client.currentSession?.refreshToken, "refresh-new")
+    }
+
+    func testARefusedPastedTokenSignsOut() async {
+        stub(refresh: (500, ""))
+        client.currentSession = PortalUserSession(accessToken: "old", refreshToken: "", userId: "u", email: "e")
+        _ = try? await client.fetchProjects()
+        XCTAssertNil(client.currentSession)
+        XCTAssertEqual(refreshes, 0)
+    }
+
+    func testRecognizesTheRetiredServer() {
+        func token(_ iss: String) -> String {
+            let payload = Data(#"{"iss":"\#(iss)","sub":"u"}"#.utf8).base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+            return "h.\(payload).s"
+        }
+        let retired = "https://\(SupabasePortalClient.retiredProjectRef).example/auth/v1"
+        XCTAssertTrue(SupabasePortalClient.isRetired(accessToken: token(retired)))
+        XCTAssertFalse(SupabasePortalClient.isRetired(accessToken: token(SupabasePortalClient.defaultProdUrl + "/auth/v1")))
+        XCTAssertFalse(SupabasePortalClient.isRetired(accessToken: "not-a-jwt"))
+        XCTAssertFalse(SupabasePortalClient.isRetired(url: nil))
+    }
+
+    func testASavedSessionFromTheRetiredServerAsksToSignInAgain() throws {
+        let payload = Data(#"{"iss":"https://\#(SupabasePortalClient.retiredProjectRef).example/auth/v1"}"#.utf8).base64EncodedString()
+        KeychainHelper.saveString(key: "access_token", value: "h.\(payload).s")
+        KeychainHelper.saveString(key: "user_id", value: "u")
+        KeychainHelper.saveString(key: "email", value: "e")
+        try XCTSkipIf(KeychainHelper.loadString(key: "access_token") == nil, "No keychain in this environment")
+
+        let fresh = SupabasePortalClient()
+        XCTAssertNil(fresh.currentSession)
+        XCTAssertNotNil(fresh.sessionNotice)
+        XCTAssertNil(KeychainHelper.loadString(key: "access_token"))
+    }
+
+    func testASavedRetiredServerIsReplaced() {
+        let defaults = UserDefaults.standard
+        let saved = ["portal_supabase_url", "portal_anon_key"].map { ($0, defaults.string(forKey: $0)) }
+        defer { saved.forEach { defaults.set($0.1, forKey: $0.0) } }
+        defaults.set("https://\(SupabasePortalClient.retiredProjectRef).example", forKey: "portal_supabase_url")
+        defaults.set("retired-key", forKey: "portal_anon_key")
+
+        let fresh = SupabasePortalClient()
+        XCTAssertEqual(fresh.supabaseUrl, SupabasePortalClient.defaultProdUrl)
+        XCTAssertEqual(fresh.anonKey, SupabasePortalClient.defaultProdAnonKey)
+    }
+}

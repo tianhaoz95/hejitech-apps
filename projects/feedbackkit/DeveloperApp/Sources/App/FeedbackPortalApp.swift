@@ -32,6 +32,8 @@ struct FeedbackPortalApp: App {
             .onAppear(perform: installTriggers)
             .onChange(of: client.currentSession?.userId, initial: true) {
                 PortalDogfood.updateUser(client.currentSession)
+                // Also covers a session the server ended.
+                if client.currentSession == nil { appState.resetForSignOut() }
             }
             .onOpenURL { url in
                 handleIncomingURL(url)

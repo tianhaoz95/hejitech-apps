@@ -99,6 +99,14 @@ public struct LoginView: View {
                     }
                     .padding(.horizontal, 24)
 
+                    if errorMessage == nil, let notice = client.sessionNotice {
+                        Label(notice, systemImage: "info.circle.fill")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    }
+
                     if let err = errorMessage {
                         HStack(spacing: 6) {
                             Image(systemName: "xmark.circle.fill")

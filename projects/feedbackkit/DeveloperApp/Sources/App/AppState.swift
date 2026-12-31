@@ -174,6 +174,8 @@ public final class AppState: ObservableObject {
             } else {
                 self.feedbackItems = []
             }
+        } catch is PortalSessionExpiredError {
+            // The sign-in screen is up and says why.
         } catch {
             self.errorMessage = error.localizedDescription
         }
@@ -295,6 +297,7 @@ public final class AppState: ObservableObject {
         currentOrganization = nil
         notifications = []
         unreadNotificationCount = 0
+        errorMessage = nil
         PortalBadge.set(0)
         UserDefaults.standard.removeObject(forKey: Self.currentOrganizationIdKey)
     }
