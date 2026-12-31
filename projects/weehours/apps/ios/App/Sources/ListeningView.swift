@@ -50,7 +50,7 @@ struct ListeningView: View {
                         Text("“\(model.liveTranscript)”")
                             .font(.title3.weight(.semibold))
                             .multilineTextAlignment(.center)
-                            .accessibilityIdentifier("liveTranscript")
+                            .named("liveTranscript")
                         if !chips.isEmpty {
                             HStack(spacing: 6) {
                                 ForEach(chips, id: \.self) { chip in
@@ -106,10 +106,10 @@ struct ListeningView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Done, log it")
-                .accessibilityIdentifier("voiceDone")
+                .named("voiceDone")
                 Button("Cancel", role: .cancel) { model.cancelVoice() }
                     .font(.headline).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("voiceCancel")
+                    .named("voiceCancel")
                     .padding(.bottom, 24)
             }
         }

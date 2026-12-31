@@ -109,7 +109,7 @@ struct RhythmCompare: View {
                 if zoomed {
                     Button("Reset zoom") { withAnimation(.snappy) { zoom = 1; lo = 0 } }
                         .font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent).buttonStyle(.borderless)
-                        .accessibilityIdentifier("rhythmResetZoom")
+                        .named("rhythmResetZoom")
                 }
                 if !live {
                     Button("Today") { go(-back) }
@@ -132,7 +132,7 @@ struct RhythmCompare: View {
         .accessibilityAction(named: "Zoom out") { zoomBy(0.5) }
         .onReceive(tick) { now = $0 }
         .sensoryFeedback(.selection, trigger: back)
-        .accessibilityIdentifier("rhythmCompare")
+        .named("rhythmCompare")
     }
 
     private func clampLo(_ x: Double) -> Double { min(max(0, 1 - 1 / zoom), max(0, x)) }

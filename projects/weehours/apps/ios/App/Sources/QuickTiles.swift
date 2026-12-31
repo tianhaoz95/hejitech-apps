@@ -1,3 +1,4 @@
+import FeedbackKit
 import LogCore
 import SwiftUI
 
@@ -172,7 +173,7 @@ struct QuickTileView: View {
                            action: { model.log("feed.breast.finish", for: ids) },
                            backdate: { at in model.log("feed.breast.finish", at: at, for: ids) },
                            since: c.nursing.compactMap(\.1.start).max() ?? .distantPast)
-                .accessibilityIdentifier("finishNursingTile")
+                .named("finishNursingTile")
                 .liveCamera(c.starts(c.nursing), color: Theme.feed)
             }
             if !c.idle.isEmpty, !(single && !c.nursing.isEmpty) { startNursing(c.idle) }
@@ -192,8 +193,8 @@ struct QuickTileView: View {
                      icon: "fork.knife", color: Theme.feed)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("solidsTile")
-            .sheet(isPresented: $sheet) { SolidsSheet().presentationDetents([.medium, .large]) }
+            .named("solidsTile")
+            .sheet(isPresented: $sheet) { SolidsSheet().testerScreen("solids").presentationDetents([.medium, .large]) }
         case "diaper":
             Menu {
                 ForEach(["wet", "dirty", "both", "dry"], id: \.self) { k in
@@ -227,7 +228,7 @@ struct QuickTileView: View {
                     Tile(title: "Pumped", subtitle: "amount & stash", icon: "drop.triangle.fill", color: Theme.other)
                 }
                 .buttonStyle(.plain)
-                .sheet(isPresented: $sheet) { PumpSheet().presentationDetents([.medium]) }
+                .sheet(isPresented: $sheet) { PumpSheet().testerScreen("pump").presentationDetents([.medium]) }
             } else {
                 ActionTile(title: "Pumped", subtitle: "both sides", icon: "drop.triangle.fill", color: Theme.other,
                            action: { model.log("pump", ["side": .string("both")], for: Array(c.targets.prefix(1))) },
@@ -241,8 +242,8 @@ struct QuickTileView: View {
                          icon: Growth.icon(type), color: Theme.growth)
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("growthTile-\(type)")
-                .sheet(isPresented: $sheet) { GrowthSheet(type: type, babies: model.targetBabies).presentationDetents([.medium, .large]) }
+                .named("growthTile-\(type)")
+                .sheet(isPresented: $sheet) { GrowthSheet(type: type, babies: model.targetBabies).testerScreen("growth-entry").presentationDetents([.medium, .large]) }
                 .onAppear {   // automation: `-screen growth` opens the weight sheet (screenshots)
                     if type == "weight", model.screen == "growth" { model.screen = "home"; sheet = true }
                 }
@@ -268,7 +269,7 @@ struct QuickTileView: View {
                  icon: "waterbottle.fill", color: Theme.feed)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("finishBottleTile")
+        .named("finishBottleTile")
         .sheet(isPresented: Binding { bottleEnd != nil } set: { if !$0 { bottleEnd = nil } }) {
             if let b = bottleEnd {
                 NavigationStack {
@@ -284,7 +285,7 @@ struct QuickTileView: View {
                             TextField("ml", text: $bottleMl)
                                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                                 .focused($mlFocused)
-                                .accessibilityIdentifier("bottleFinishMl")
+                                .named("bottleFinishMl")
                             Text("ml").foregroundStyle(.secondary)
                         }
                         if h.trackMilkStash {
@@ -307,9 +308,11 @@ struct QuickTileView: View {
                                 model.log("feed.bottle.finish", fields, at: at, for: b.ids)
                                 bottleEnd = nil
                             }
+                            .named("bottleFinishLog")
                         }
                     }
                 }
+                .testerScreen("finish-bottle")
                 .presentationDetents([.height(h.trackMilkStash ? 400 : 340)])
             }
         }
@@ -341,7 +344,7 @@ struct QuickTileView: View {
         } label: {
             Tile(title: "Start nursing", subtitle: sideText(idle), icon: "heart.fill", color: Theme.feed)
         }
-        .accessibilityIdentifier("startNursingTile")
+        .named("startNursingTile")
     }
 
     /// `side` nil: each child on their own next side.

@@ -28,7 +28,7 @@ struct SyncBadge: View {
                     .background(Color.orange, in: Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("syncBadge")
+            .named("syncBadge")
         }
     }
 }
@@ -78,7 +78,7 @@ struct SyncSheet: View {
                             syncing = true
                             Task { await model.syncNow(); syncing = false }
                         }
-                        .accessibilityIdentifier("syncNow")
+                        .named("syncNow")
                     }
                 }
             }
@@ -127,7 +127,7 @@ struct ShiftNoteCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(red: 1.0, green: 0.86, blue: 0.40).opacity(0.28), in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(red: 0.90, green: 0.72, blue: 0.20).opacity(0.5), lineWidth: 1))
-        .accessibilityIdentifier("shiftNoteCard")
+        .named("shiftNoteCard")
     }
 }
 
@@ -145,7 +145,7 @@ struct ShiftNoteSheet: View {
                 Section {
                     TextField("Fussy at 1am, extra wipes in the top drawer…", text: $text, axis: .vertical)
                         .lineLimit(3...6)
-                        .accessibilityIdentifier("shiftNoteText")
+                        .named("shiftNoteText")
                     Button {
                         if dictating { stop() } else { start() }
                     } label: {
@@ -214,7 +214,7 @@ struct PartnerPulse: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
             .onAppear { withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true } }
-            .accessibilityIdentifier("partnerPulse")
+            .named("partnerPulse")
         }
     }
 
@@ -364,7 +364,7 @@ struct MemberView: View {
                                 Text("Caregiver").tag(Caregiver.Access.caregiver)
                             }
                             .pickerStyle(.segmented)
-                            .accessibilityIdentifier("memberAccess")
+                            .named("memberAccess")
                         } header: { Text("Access") } footer: {
                             Text(c.level == .caregiver
                                  ? "A caregiver can always log, finish what someone else started and fill in missing details. Choose what else they may do."
@@ -383,7 +383,7 @@ struct MemberView: View {
                                             Text(p.detail).font(.caption).foregroundStyle(.secondary)
                                         }
                                     }
-                                    .accessibilityIdentifier("perm-\(p.rawValue)")
+                                    .named("perm-\(p.rawValue)")
                                 }
                             } header: { Text("They may also") }
                         }

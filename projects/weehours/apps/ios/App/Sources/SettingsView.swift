@@ -1,3 +1,4 @@
+import FeedbackKit
 import AuthenticationServices
 import CoreImage.CIFilterBuiltins
 import LogCore
@@ -57,7 +58,7 @@ struct SettingsView: View {
                                     .background(Theme.color(for: "pump"), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                             }
                         }
-                        .accessibilityIdentifier("trackMilkStash")
+                        .named("trackMilkStash")
                     }
                     Picker("Quick feed starts", selection: $draft.defaultFeed) {
                         Text("Bottle").tag("bottle")
@@ -86,7 +87,7 @@ struct SettingsView: View {
                                 draft.reminders.feedEveryMinutes = nil
                             }
                         }
-                    )).accessibilityIdentifier("toggleFeedReminders")
+                    )).named("toggleFeedReminders")
                     .disabled(!model.can(.settings))
 
                     if draft.reminders.feedEveryMinutes != nil {
@@ -94,7 +95,7 @@ struct SettingsView: View {
                         Toggle("Adapt feed interval to last 3 days", isOn: $draft.reminders.adaptive).disabled(!model.can(.settings))
                         if let due = nextFeedDue {
                             LabeledContent("Next feed due", value: due.formatted(date: .omitted, time: .shortened))
-                                .accessibilityIdentifier("nextFeedDue")
+                                .named("nextFeedDue")
                         }
                     }
 
@@ -126,7 +127,7 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle("Lock Screen Live Activity", isOn: $liveActivitiesEnabled)
-                        .accessibilityIdentifier("toggleLiveActivities")
+                        .named("toggleLiveActivities")
                         .onChange(of: liveActivitiesEnabled) { _, on in
                             if !on {
                                 SessionActivities.endAll()
@@ -137,9 +138,9 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle("Group feeds and sleeps", isOn: $groupSessions)
-                        .accessibilityIdentifier("groupSessions")
+                        .named("groupSessions")
                     Toggle("Today vs yesterday on Now", isOn: $nowRhythm)
-                        .accessibilityIdentifier("nowRhythm")
+                        .named("nowRhythm")
                 } header: { Text("Timeline") } footer: {
                     Text("Grouping shows a finished feed or sleep as one entry with its length; search and the Audit view always show every entry. Today vs yesterday puts today's and yesterday's feeds, diapers and sleep side by side at the top of Now.")
                 }
@@ -147,12 +148,12 @@ struct SettingsView: View {
                     ForEach(model.household.caregivers) { c in
                         if c.id == model.me {
                             NavigationLink { ProfileEditor(caregiver: c) } label: { MemberRow(caregiver: c, me: true) }
-                                .accessibilityIdentifier("settings-me")
+                                .named("settings-me")
                         } else if model.localOnly {
                             MemberRow(caregiver: c, me: false)
                         } else {
-                            NavigationLink { MemberView(id: c.id) } label: { MemberRow(caregiver: c, me: false) }
-                                .accessibilityIdentifier("settings-member-\(c.name)")
+                            NavigationLink { MemberView(id: c.id).testerScreen("settings-member") } label: { MemberRow(caregiver: c, me: false) }
+                                .accessibilityIdentifier("settings-member-\(c.name)").testerTarget("settings-member")
                         }
                     }
                     if model.localOnly {
@@ -170,7 +171,7 @@ struct SettingsView: View {
                             }
                             .frame(maxWidth: .infinity)
                         }
-                        NavigationLink { CaregiverPassView() } label: {
+                        NavigationLink { CaregiverPassView().testerScreen("caregiver-pass") } label: {
                             Label("Temporary caregiver pass", systemImage: "qrcode.viewfinder")
                         }
                     }
@@ -183,8 +184,8 @@ struct SettingsView: View {
                 }
                 Section {
                     Button { showingSimpleSetup = true } label: { Label("Simple mode…", systemImage: "square.grid.2x2.fill") }
-                        .accessibilityIdentifier("settings-simpleMode")
-                        .sheet(isPresented: $showingSimpleSetup) { SimpleModeSetup() }
+                        .named("settings-simpleMode")
+                        .sheet(isPresented: $showingSimpleSetup) { SimpleModeSetup().testerScreen("simple-mode-setup") }
                 } header: { Text("Simple mode") } footer: {
                     Text("A few huge buttons and nothing else, for a grandparent or sitter. A bottle is one tap. Leaving it takes a PIN you choose. This iPhone only.")
                 }
@@ -192,7 +193,7 @@ struct SettingsView: View {
                     Picker("Night screen", selection: $nightMode) {
                         ForEach(NightMode.allCases) { Text($0.title).tag($0) }
                     }
-                    .accessibilityIdentifier("nightMode")
+                    .named("nightMode")
                     if nightMode == .scheduled {
                         DatePicker("From", selection: $nightFrom.asTime, displayedComponents: .hourAndMinute)
                         DatePicker("Until", selection: $nightTo.asTime, displayedComponents: .hourAndMinute)
@@ -208,32 +209,32 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle("Hide the Speak button", isOn: $hideSpeak)
-                        .accessibilityIdentifier("settings-hideSpeak")
-                    NavigationLink { TabOrderView() } label: { Text("Tab bar order") }
-                        .accessibilityIdentifier("settings-tabOrder")
+                        .named("settings-hideSpeak")
+                    NavigationLink { TabOrderView().testerScreen("settings-tabs") } label: { Text("Tab bar order") }
+                        .named("settings-tabOrder")
                 } footer: {
                     Text(hideSpeak
                          ? "The mic is gone from the tab bar and the night screen, so it can't be tapped by mistake. Siri, widgets, the Action Button and your watch still log by voice. This iPhone only."
                          : "Put Now, Timeline, Speak and Settings in the order you want, for example Speak under your thumb. Hide the Speak button if you keep tapping it by mistake.")
                 }
                 Section {
-                    NavigationLink { WatchSettingsView() } label: { Label("Apple Watch", systemImage: "applewatch") }
-                        .accessibilityIdentifier("settings-watch")
-                    NavigationLink { GlassesSettingsView() } label: { Label("Even G2 glasses", systemImage: "eyeglasses") }
-                        .accessibilityIdentifier("settings-glasses")
+                    NavigationLink { WatchSettingsView().testerScreen("settings-watch") } label: { Label("Apple Watch", systemImage: "applewatch") }
+                        .named("settings-watch")
+                    NavigationLink { GlassesSettingsView().testerScreen("settings-glasses") } label: { Label("Even G2 glasses", systemImage: "eyeglasses") }
+                        .named("settings-glasses")
                 }
                 Section {
                     Picker("Language", selection: $voiceLanguage) {
                         ForEach(VoiceLanguage.allCases) { Text($0.title).tag($0) }
                     }
-                    .accessibilityIdentifier("voiceLanguage")
+                    .named("voiceLanguage")
                     .onChange(of: voiceLanguage) {
                         Task { await model.prepareVoiceLanguage() }
                         requestTranslation(for: voiceLanguage)
                     }
                     if voiceLanguage.translates { SpeechModelRow() }
-                    Toggle("Quick capture", isOn: $quickCapture).accessibilityIdentifier("quickCapture")
-                    Toggle("Auto-log when you stop speaking", isOn: $autoStopVoice).accessibilityIdentifier("autoStopVoice")
+                    Toggle("Quick capture", isOn: $quickCapture).named("quickCapture")
+                    Toggle("Auto-log when you stop speaking", isOn: $autoStopVoice).named("autoStopVoice")
                     #if DEBUG
                     Picker("Decision model", selection: Binding(get: { model.decisionBackend }, set: { model.decisionBackend = $0 })) {
                         ForEach(DecisionBackend.allCases) { Text($0.rawValue).tag($0) }
@@ -248,7 +249,7 @@ struct SettingsView: View {
                 }
                 Section {
                     if !model.localOnly {
-                        NavigationLink { AgentsView() } label: { Label("AI agents (MCP)", systemImage: "sparkles") }
+                        NavigationLink { AgentsView().testerScreen("settings-agents") } label: { Label("AI agents (MCP)", systemImage: "sparkles") }
                     }
                     // checked with allows(), not requirePro(): opening the paywall while drawing
                     // Settings redrew it forever and froze the app (killed by iOS on the phone)
@@ -265,6 +266,14 @@ struct SettingsView: View {
                         .onChange(of: shakeToReport) { _, on in Feedback.apply(enabled: on) }
                 } footer: {
                     Text("Shake your iPhone to send the developer a screenshot and a note.")
+                }
+                if TesterSessions.isBetaBuild {
+                    Section {
+                        NavigationLink { TesterSessionsView().testerScreen("beta-testing") } label: { Label("Beta testing", systemImage: "testtube.2") }
+                            .named("settings-betaTesting")
+                    } footer: {
+                        Text("Invited testers can share how they use Wee Hours. Off unless you turn it on.")
+                    }
                 }
                 Section {
                     Button { showingWhatsNew = true } label: { Label("What's New in Wee Hours", systemImage: "sparkles") }
@@ -293,7 +302,7 @@ struct SettingsView: View {
                                     draft = model.household
                                     editingChild = nil
                                 }
-                            })
+                            }).testerScreen("settings-child")
             }
             .sheet(item: $newChild) { child in
                 AddChildSheet(child: child, household: draft) { added in
@@ -302,10 +311,10 @@ struct SettingsView: View {
                     h.babies.append(added)
                     draft = h
                     Task { await model.save(h) }
-                }
+                }.testerScreen("add-child")
             }
             // household settings apply right away (child edits save when returning from ChildEditor)
-            .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
+            .sheet(isPresented: $showingWhatsNew) { WhatsNewView().testerScreen("whats-new") }
             // picking Español or 中文 asks iOS for its translation (the system's own download sheet)
             .translationTask(translationRequest) { session in try? await session.prepareTranslation() }
             .onAppear { if !loaded { draft = model.household; loaded = true } }
@@ -336,15 +345,15 @@ struct SettingsView: View {
 
     @ViewBuilder private var accessSection: some View {
         Section {
-            NavigationLink { PaywallView() } label: {
+            NavigationLink { PaywallView().testerScreen("paywall") } label: {
                 HStack {
                     Label("Wee Hours Pro", systemImage: "checkmark.seal.fill")
                     Spacer()
                     Text(Self.describe(model.entitlement?.access(now: Date()))).foregroundStyle(.secondary)
                 }
             }
-            .accessibilityIdentifier("pro-row")
-            .accessibilityIdentifier("settings-plus")
+            .named("pro-row")
+            .named("settings-plus")
         }
     }
 
@@ -369,7 +378,7 @@ struct SettingsView: View {
                     }
                 }
                 .tint(.primary)
-                .accessibilityIdentifier("settings-child-\(b.name)")
+                .accessibilityIdentifier("settings-child-\(b.name)").testerTarget("settings-child")
             }
             if model.can(.settings) {
                 Button {
@@ -438,7 +447,7 @@ struct SettingsView: View {
                         .background(Theme.color(for: type), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
             }
-            .accessibilityIdentifier("category-\(c.id)")
+            .named("category-\(c.id)")
         }
     }
 
@@ -464,7 +473,7 @@ struct AddChildSheet: View {
 
     var body: some View {
         NavigationStack {
-            ChildEditor(baby: $child, household: household, isNew: true)
+            ChildEditor(baby: $child, household: household, isNew: true).testerScreen("settings-child")
                 .navigationTitle("New child")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -477,7 +486,7 @@ struct AddChildSheet: View {
                             dismiss()
                         }
                         .disabled(name.isEmpty)
-                        .accessibilityIdentifier("addChild")
+                        .named("addChild")
                     }
                 }
         }
@@ -499,7 +508,7 @@ struct BirthFields: View {
                 baby.birthDate = baby.birthDate ?? Date()
             }
         }))
-        .accessibilityIdentifier("childExpected")
+        .named("childExpected")
         if baby.isExpected {
             DatePicker("Due", selection: Binding(get: { baby.dueDate ?? Date() }, set: { baby.dueDate = $0 }),
                        in: Date().addingTimeInterval(-30 * 86_400)..., displayedComponents: .date)
@@ -526,7 +535,7 @@ struct ChildEditor: View {
     var body: some View {
         Form {
             Section {
-                TextField("Name", text: $baby.name).accessibilityIdentifier("childName")
+                TextField("Name", text: $baby.name).named("childName")
                 BirthFields(baby: $baby)
             } footer: {
                 if baby.isExpected {
@@ -539,7 +548,7 @@ struct ChildEditor: View {
                         baby.dueDate = nil
                         baby.birthDate = Date()
                     }
-                    .accessibilityIdentifier("babyArrived")
+                    .named("babyArrived")
                 } footer: {
                     Text("Sets today as the birth date (change it above). Movements before birth stay in the log.")
                 }
@@ -597,7 +606,7 @@ struct ChildEditor: View {
                     Section {
                         Button(deleting ? "Deleting…" : "Delete child", role: .destructive) { confirmDelete = true }
                             .disabled(deleting)
-                            .accessibilityIdentifier("deleteChild")
+                            .named("deleteChild")
                     } footer: {
                         Text("Permanently removes this child's profile, logged entries and photos for everyone in the household. This cannot be undone.")
                     }
@@ -647,12 +656,12 @@ struct ProfileEditor: View {
                 Section("Avatar") { AvatarPicker(caregiver: me) }
             }
             Section {
-                TextField("Your name", text: $name).accessibilityIdentifier("profileName")
+                TextField("Your name", text: $name).named("profileName")
             } header: { Text("Name") } footer: {
                 Text("How you appear to the rest of the household, on entries you log and in reminders.")
             }
             Section {
-                TextField("Optional, e.g. Mom, Dad, Nanny", text: $role).accessibilityIdentifier("profileRole")
+                TextField("Optional, e.g. Mom, Dad, Nanny", text: $role).named("profileRole")
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(Self.roles, id: \.self) { r in
@@ -821,7 +830,7 @@ struct SpeechModelRow: View {
             HStack { ProgressView(value: p).frame(width: 60); Text("Downloading speech model… \(Int(p * 100))%") }
         } else {
             Button("Download speech model (216 MB, Wi-Fi)") { Task { await model.prepareVoiceLanguage() } }
-                .accessibilityIdentifier("downloadSpeechModel")
+                .named("downloadSpeechModel")
             if let e = speech.error { Text(e).font(.caption).foregroundStyle(.red) }
         }
     }
@@ -908,7 +917,7 @@ struct AgentsView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .accessibilityIdentifier("copyMcpURL")
+                        .named("copyMcpURL")
                     }
                     Text(model.mcpURL)
                         .font(.caption.monospaced())
@@ -931,7 +940,7 @@ struct AgentsView: View {
                             Spacer()
                             Button("Rename") { startRename(.grant(g)) }
                                 .buttonStyle(.borderless)
-                                .accessibilityIdentifier("renameGrant-\(g.id)")
+                                .accessibilityIdentifier("renameGrant-\(g.id)").testerTarget("renameGrant")
                             Button("Disconnect", role: .destructive) { Task { await model.revokeGrant(g) } }
                                 .buttonStyle(.borderless)
                         }
@@ -989,7 +998,7 @@ struct AgentsView: View {
                         if t.revokedAt == nil {
                             Button("Rename") { startRename(.token(t)) }
                                 .buttonStyle(.borderless)
-                                .accessibilityIdentifier("renameToken-\(t.id.uuidString)")
+                                .accessibilityIdentifier("renameToken-\(t.id.uuidString)").testerTarget("renameToken")
                             Button("Revoke", role: .destructive) { Task { await model.revoke(t) } }
                                 .buttonStyle(.borderless)
                         } else {

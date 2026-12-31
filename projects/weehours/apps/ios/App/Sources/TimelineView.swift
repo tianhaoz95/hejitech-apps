@@ -1,3 +1,4 @@
+import FeedbackKit
 import LogCore
 import SwiftUI
 
@@ -268,7 +269,7 @@ struct TimelineView: View {
                 HourSheet(cell: cell) { e in
                     hourCell = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = e }
-                }
+                }.testerScreen("timeline-hour")
                 .presentationDetents([.medium, .large])
             }
             .searchable(text: $search, prompt: "Search medicines, notes, foods…")
@@ -286,7 +287,7 @@ struct TimelineView: View {
                         Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     }
                     .accessibilityLabel(filtering ? "Filter, on" : "Filter")
-                    .accessibilityIdentifier("timelineFilter")
+                    .named("timelineFilter")
                     Menu {
                         Picker("View", selection: $density) {
                             ForEach(TimelineDensity.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
@@ -299,11 +300,11 @@ struct TimelineView: View {
                         Image(systemName: density.icon)
                     }
                     .accessibilityLabel("View: \(density.title)")
-                    .accessibilityIdentifier("timelineDensity")
+                    .named("timelineDensity")
                 }
             }
-            .sheet(item: $editing) { e in EditEventView(event: e) }
-            .fullScreenCover(item: $viewing) { PhotoViewer($0) }
+            .sheet(item: $editing) { e in EditEventView(event: e).testerScreen("edit-entry") }
+            .fullScreenCover(item: $viewing) { PhotoViewer($0).testerScreen("photo") }
             .navigationDestination(isPresented: $showingGallery) { PhotoGalleryView(child: child) }
         }
     }
@@ -781,7 +782,7 @@ struct DiaperDetails: View {
                             .background(on ? Theme.diaper : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("diaperKind-\(key)")
+                    .named("diaperKind-\(key)")
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
@@ -801,14 +802,14 @@ struct DiaperDetails: View {
                                 .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier("stool-\(c.rawValue)")
+                            .named("stool-\(c.rawValue)")
                         }
                     }
                     if let color, color.isFlagged(ageDays: ageDays) {
                         Label("\(color.label) stool is on the stool colour cards pediatricians give out as a colour to call them about.",
                               systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote).foregroundStyle(.orange)
-                            .accessibilityIdentifier("stoolFlag")
+                            .named("stoolFlag")
                     }
                 }
                 .padding(.vertical, 4)
@@ -862,7 +863,7 @@ struct HourGrid: View {
             }
         }
         .padding(.vertical, 4)
-        .accessibilityIdentifier("hourGrid")
+        .named("hourGrid")
     }
 
     static func hourLabel(_ h: Int) -> String {
@@ -936,10 +937,10 @@ struct NursingStepsSection: View {
                         if steps[i].side == "both" { Text("Both").tag("both") }
                     }
                     .pickerStyle(.segmented)
-                    .accessibilityIdentifier("nursingSide-\(i)")
+                    .named("nursingSide-\(i)")
                     if i == 0 {
                         DatePicker("At", selection: timeBinding(0), in: ...max(Date(timeIntervalSince1970: 0), (finishValue ?? Date()).addingTimeInterval(-60)))
-                            .accessibilityIdentifier("nursingStart")
+                            .named("nursingStart")
                     } else {
                         DatePicker("At", selection: timeBinding(i), in: start...latest)
                     }
@@ -952,10 +953,10 @@ struct NursingStepsSection: View {
                 let mid = last.at.addingTimeInterval(max(0, until.timeIntervalSince(last.at)) / 2)
                 steps.append(NursingStep(side: last.side == "left" ? "right" : "left", at: mid))
             } label: { Label("Add a switch", systemImage: "arrow.left.arrow.right") }
-            .accessibilityIdentifier("nursingAddSwitch")
+            .named("nursingAddSwitch")
             if finishId != nil {
                 DatePicker("Finished", selection: finishBinding, in: start...max(start, Date()))
-                    .accessibilityIdentifier("nursingFinish")
+                    .named("nursingFinish")
             }
         } header: {
             Text("Feed")
@@ -987,7 +988,7 @@ struct NursingCompositionBar: View {
             .padding(.top, 2)
             .accessibilityElement()
             .accessibilityLabel(stretches.map { "\($0.side) \(StatusSnapshot.duration($0.seconds))" }.joined(separator: ", then "))
-            .accessibilityIdentifier("nursingComposition")
+            .named("nursingComposition")
         }
     }
 }

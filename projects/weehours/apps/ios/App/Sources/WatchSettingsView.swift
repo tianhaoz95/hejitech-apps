@@ -83,7 +83,7 @@ struct WatchSettingsView: View {
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
-                .accessibilityIdentifier("watchStartMode")
+                .named("watchStartMode")
             } header: { Text("Watch app opens in") } footer: {
                 Text("Tilt mode logs with the arm wearing the watch, while the other one holds the baby: tilt your wrist so the ball rolls into an action, hold it there for a second, then double pinch your thumb and index finger. Either screen has a button to switch to the other.")
             }
@@ -96,7 +96,7 @@ struct WatchSettingsView: View {
                         Text("Nothing").tag("")
                         ForEach(choices, id: \.self) { Label(WatchCompassSettings.label($0), systemImage: WatchCompassSettings.icon($0)).tag($0) }
                     }
-                    .accessibilityIdentifier("watchCompass-\(d.rawValue)")
+                    .named("watchCompass-\(d.rawValue)")
                 }
             } header: { Text("Tilt directions") } footer: {
                 Text("A diaper or a bottle logged this way doesn't ask anything on the watch: its kind or amount waits on Now under Needs details. Double pinch needs Apple Watch Series 9, Ultra 2 or later; on other watches, tap Log.")
@@ -192,7 +192,7 @@ struct NeedsDetailsCard: View {
                     }
                     .controlSize(.small)
                 }
-                .accessibilityIdentifier("needsDetails-\(e.type)")
+                .named("needsDetails-\(e.type)")
             }
         }
         .padding()

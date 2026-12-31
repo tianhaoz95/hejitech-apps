@@ -1,3 +1,4 @@
+import FeedbackKit
 import LogCore
 import SwiftUI
 
@@ -93,14 +94,14 @@ struct CareTile: View {
                 Button { entering = true } label: { Label("Open \(type.label.lowercased())…", systemImage: "square.and.pencil") }
             }
         }
-        .accessibilityIdentifier("careTile-\(type.id)")
+        .named("careTile-\(type.id)")
         .sheet(isPresented: $entering) {
             if type.id == "doctor_visit" {
-                DoctorVisitSheet().presentationDetents([.large])
+                DoctorVisitSheet().testerScreen("doctor-visit").presentationDetents([.large])
             } else if type.id == "teething" {
-                TeethingSheet().presentationDetents([.large])
+                TeethingSheet().testerScreen("teething").presentationDetents([.large])
             } else {
-                CareSheet(type: type).presentationDetents([.medium, .large])
+                CareSheet(type: type).testerScreen("care-entry").presentationDetents([.medium, .large])
             }
         }
     }
@@ -231,7 +232,7 @@ struct CareSheet: View {
                         dismiss()
                     }
                     .disabled(!complete)
-                    .accessibilityIdentifier("careLog")
+                    .named("careLog")
                 }
             }
         }
@@ -260,7 +261,7 @@ struct CareSheet: View {
         default:
             TextField(f.label ?? f.key.capitalized, text: text)
                 .focused($focused, equals: f.key)
-                .accessibilityIdentifier("careField-\(f.key)")
+                .named("careField-\(f.key)")
         }
     }
 
@@ -397,7 +398,7 @@ struct DoctorVisitSheet: View {
                         model.log("doctor_visit", f, at: at)
                         dismiss()
                     }
-                    .accessibilityIdentifier("doctorVisitLog")
+                    .named("doctorVisitLog")
                 }
             }
         }

@@ -45,7 +45,7 @@ struct MainView: View {
     var body: some View {
         if simpleMode {
             // nothing else to open: no tabs, sheets, voice or night screen until the parent PIN
-            SimpleModeView().tint(Theme.accent).transition(.opacity)
+            SimpleModeView().testerScreen("simple-mode").tint(Theme.accent).transition(.opacity)
         } else {
             full
         }
@@ -61,11 +61,11 @@ struct MainView: View {
                 Tab("More", systemImage: "ellipsis", value: model.screen) {
                     NavigationStack {
                         switch model.screen {
-                        case "paywall": PaywallView()
-                        case "watch": WatchSettingsView()
-                        case "glasses": GlassesSettingsView()
+                        case "paywall": PaywallView().testerScreen("paywall")
+                        case "watch": WatchSettingsView().testerScreen("settings-watch")
+                        case "glasses": GlassesSettingsView().testerScreen("settings-glasses")
                         case "acknowledgements": AcknowledgementsView()
-                        default: AgentsView()
+                        default: AgentsView().testerScreen("settings-agents")
                         }
                     }
                 }
@@ -77,13 +77,13 @@ struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: TabOrder.changed)) { _ in shownOrder = tabOrder }
         .onChange(of: model.screen) { if shownOrder != tabOrder { shownOrder = tabOrder } }
         .sheet(item: $model.reviewing) { capture in
-            ReviewSheet(capture: capture).presentationDetents([.medium, .large])
+            ReviewSheet(capture: capture).testerScreen("review-entry").presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
-        .sheet(item: $model.photoTarget) { AddPhotosSheet(entry: $0) }
-        .overlay { if showingHUD { NightHUD(tint: nightTint) { withAnimation(.snappy) { model.closeNightScreen() } }.transition(.opacity) } }
+        .sheet(isPresented: $showingWhatsNew) { WhatsNewView().testerScreen("whats-new") }
+        .sheet(item: $model.photoTarget) { AddPhotosSheet(entry: $0).testerScreen("add-photos") }
+        .overlay { if showingHUD { NightHUD(tint: nightTint) { withAnimation(.snappy) { model.closeNightScreen() } }.testerScreen("night-screen").transition(.opacity) } }
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 64) }
-        .overlay { if model.recording { ListeningView().transition(.opacity) } }
+        .overlay { if model.recording { ListeningView().testerScreen("listening").transition(.opacity) } }
         .animation(.easeInOut(duration: 0.25), value: model.recording)
         .preferredColorScheme(nightOn || showingHUD ? .dark : nil)
         .onReceive(minute) { clock = $0 }
@@ -135,7 +135,7 @@ struct HomeView: View {
                     } else if !layout.isEmpty {
                         Button("Reset") { withAnimation(.snappy) { layout = "" } }
                             .accessibilityLabel("Reset to default order")
-                            .accessibilityIdentifier("arrangeReset")
+                            .named("arrangeReset")
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -145,14 +145,14 @@ struct HomeView: View {
                     if arranging {
                         Button("Done") { withAnimation(.snappy) { arranging = false } }
                             .fontWeight(.semibold)
-                            .accessibilityIdentifier("arrangeDone")
+                            .named("arrangeDone")
                     } else {
                         moreMenu
                     }
                 }
             }
-            .sheet(isPresented: $showingSync) { SyncSheet().presentationDetents([.medium, .large]) }
-            .sheet(item: $editing) { e in EditEventView(event: e) }
+            .sheet(isPresented: $showingSync) { SyncSheet().testerScreen("sync").presentationDetents([.medium, .large]) }
+            .sheet(item: $editing) { e in EditEventView(event: e).testerScreen("edit-entry") }
             .refreshable {
                 refreshing = true
                 await model.syncNow()
@@ -218,15 +218,15 @@ struct HomeView: View {
     private var moreMenu: some View {
         Menu {
             Button { withAnimation(.snappy) { arranging = true } } label: { Label("Arrange Now", systemImage: "arrow.up.arrow.down") }
-                .accessibilityIdentifier("arrangeNow")
+                .named("arrangeNow")
             // whenever the night screen is on in Settings, here to open it, at any hour
             if nightMode != .off {
                 Button { withAnimation(.snappy) { model.openNightScreen() } } label: { Label("Night screen", systemImage: "moon.fill") }
-                    .accessibilityIdentifier("openNightScreen")
+                    .named("openNightScreen")
             }
         } label: { Image(systemName: "ellipsis") }
         .accessibilityLabel("More")
-        .accessibilityIdentifier("nowMore")
+        .named("nowMore")
     }
 
     /// The shown children's names; folded, the ones being logged for. Four or more: the household.
@@ -268,12 +268,12 @@ struct StatusCard: View {
                                                                                reminders: model.household.reminders, now: now))
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(status.line(now: now))
-                        .accessibilityIdentifier("statusLine")
+                        .named("statusLine")
                 } else {
                     Text(status?.line(now: now, expecting: one?.isExpected ?? false) ?? "…")
                         .font(.title3.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("statusLine")
+                        .named("statusLine")
                 }
             }
         }
@@ -412,13 +412,13 @@ struct DutyButtons: View {
         let mine = onDuty != nil && onDuty == model.me
         Button { showingNote = true } label: { Image(systemName: "square.and.pencil") }
             .accessibilityLabel("Leave a note for the next shift")
-            .accessibilityIdentifier("shiftNoteButton")
-            .sheet(isPresented: $showingNote) { ShiftNoteSheet().presentationDetents([.medium]) }
+            .named("shiftNoteButton")
+            .sheet(isPresented: $showingNote) { ShiftNoteSheet().testerScreen("shift-note").presentationDetents([.medium]) }
         // its own sheet: the card on Now can sit anywhere the household arranged it, or off screen
         if model.shiftSummary() != nil {
             Button { showingSummary = true } label: { Image(systemName: "list.clipboard") }
                 .accessibilityLabel("Shift summary")
-                .accessibilityIdentifier("shiftSummaryButton")
+                .named("shiftSummaryButton")
                 .sheet(isPresented: $showingSummary) {
                     SwiftUI.TimelineView(.periodic(from: .now, by: 60)) { ctx in
                         if let shift = model.shiftSummary(now: ctx.date) {
@@ -436,7 +436,7 @@ struct DutyButtons: View {
         }
         .accessibilityLabel(mine ? "You're on duty. Hand off"
             : onDuty == nil ? "Nobody on duty. I've got it" : "\(model.household.caregiverName(onDuty)) is on duty. I've got it")
-        .accessibilityIdentifier("dutyButton")
+        .named("dutyButton")
     }
 }
 
@@ -490,7 +490,7 @@ struct ShiftDigestCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.accent.opacity(0.25), lineWidth: 1))
-        .accessibilityIdentifier("shiftDigestCard")
+        .named("shiftDigestCard")
     }
 
     private func statChip(icon: String, color: Color, label: String) -> some View {
@@ -579,9 +579,9 @@ struct MilkStashCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
         .sheet(isPresented: $showingPumpSheet) {
-            PumpSheet().presentationDetents([.medium])
+            PumpSheet().testerScreen("pump").presentationDetents([.medium])
         }
-        .accessibilityIdentifier("milkStashCard")
+        .named("milkStashCard")
     }
 
     private func expiryLabel(_ batch: MilkStash.Batch) -> String {
@@ -698,7 +698,7 @@ struct LogForBar: View {
             .background(on ? color : .clear, in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("logFor-\(title)")
+        .accessibilityIdentifier("logFor-\(title)").testerTarget("log-for")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -735,7 +735,7 @@ struct ReviewBanner: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Discard “\(c.transcript ?? "")”")
-                    .accessibilityIdentifier("discardReview")
+                    .named("discardReview")
                 }
             }
             ForEach(model.log.duplicates, id: \.duplicate) { flag in
@@ -785,6 +785,7 @@ struct Tile: View {
         .padding()
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
         .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
+        .testerTarget("tile: \(title)")   // titles are fixed words; names only go in the subtitle
     }
 }
 
@@ -842,10 +843,11 @@ struct ActionTile: View {
                         backdate?(customTime)
                         pickingTime = false
                     }
-                    .accessibilityIdentifier("pickTimeLog")
+                    .named("pickTimeLog")
                 }
             }
         }
+        .testerScreen("pick-time")
         .presentationDetents([.height(240)])
     }
 
@@ -993,7 +995,7 @@ struct SolidsSheet: View {
                         model.log("feed.solids", fields, at: at)
                         dismiss()
                     }
-                    .accessibilityIdentifier("solidsLog")
+                    .named("solidsLog")
                 }
             }
         }
@@ -1025,7 +1027,7 @@ struct ToastView: View {
                    !SystemType.all.contains(e.type) || e.type == SystemType.note, model.can(.photos) {
                     Button { model.photoTarget = e } label: { Image(systemName: "camera.fill") }
                         .accessibilityLabel("Add photos")
-                        .accessibilityIdentifier("toastAddPhotos")
+                        .named("toastAddPhotos")
                 }
                 if let id = toast.undo { Button(toast.together ? "Undo all" : "Undo") { model.undo(id, together: toast.together) }.bold() }
                 if let reopen = toast.reopen { Button(reopen.action) { model.reopen(reopen) }.bold() }
@@ -1038,7 +1040,7 @@ struct ToastView: View {
                 try? await Task.sleep(for: .seconds(10))     // undo window
                 if model.toast?.id == toast.id { withAnimation { model.toast = nil } }
             }
-            .accessibilityIdentifier("toast")
+            .named("toast")
         }
     }
 }
@@ -1075,7 +1077,7 @@ struct ReviewSheet: View {
                 Section {
                     Button("None of these · keep as a note") { model.dismiss(capture) }
                     Button("Discard this recording", role: .destructive) { model.discard(capture) }
-                        .accessibilityIdentifier("discardRecording")
+                        .named("discardRecording")
                 } footer: {
                     Text("Discard logs nothing, not even a note.")
                 }
@@ -1151,7 +1153,7 @@ struct SwitchPills: View {
                     .background(c.on ? c.color : .clear, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("switch-\(c.label)")
+                .accessibilityIdentifier("switch-\(c.label)").testerTarget("switch-child")
                 .accessibilityAddTraits(c.on ? .isSelected : [])
             }
         }
@@ -1217,7 +1219,7 @@ struct TabOrderView: View {
             Section {
                 ForEach(TabOrder.decode(tabOrder)) { item in
                     Label(item.title, systemImage: item.icon)
-                        .accessibilityIdentifier("tabOrder-\(item.rawValue)")
+                        .named("tabOrder-\(item.rawValue)")
                 }
                 .onMove { from, to in
                     var items = TabOrder.decode(tabOrder)

@@ -255,7 +255,7 @@ struct PaywallView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.roundedRectangle(radius: 16))
-                    .accessibilityIdentifier("buy-pro")
+                    .named("buy-pro")
                     Text(selected == .lifetime ? "One payment, for your whole household." : "Renews every \(selected == .monthly ? "month" : "year"). Cancel anytime.")
                         .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 }
@@ -279,7 +279,7 @@ struct PaywallView: View {
 
             HStack {
                 Button(store.busy == "restore" ? "Restoring…" : "Restore Purchases") { Task { await store.restore() } }
-                    .accessibilityIdentifier("restore-purchases")
+                    .named("restore-purchases")
                 Spacer()
                 Link("Terms of Use", destination: Self.eula)
                 Spacer()
@@ -332,7 +332,7 @@ struct PaywallView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("buy-\(plan.rawValue)")
+        .named("buy-\(plan.rawValue)")
     }
 
     private func cta(_ plan: Plan, _ p: Product) -> String {

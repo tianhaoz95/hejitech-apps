@@ -122,11 +122,11 @@ struct NightHUD: View {
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .overlay(Capsule().strokeBorder(color.opacity(0.4)))
                 }
-                .accessibilityIdentifier("nightExit")
+                .named("nightExit")
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(statusLine).font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("nightStatus")
+                    .named("nightStatus")
                 if let since = q.since {
                     Text(since, style: .timer).font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
                 }
@@ -138,7 +138,7 @@ struct NightHUD: View {
                 Menu {
                     ForEach(["wet", "dirty", "both"], id: \.self) { k in Button(k.capitalized) { model.log("diaper", ["kind": .string(k)]) } }
                 } label: { tile("Diaper", "wet · dirty · both", "humidity.fill") }
-                .accessibilityIdentifier("nightDiaper")
+                .named("nightDiaper")
                 if !q.asleep.isEmpty {
                     Button { model.log("sleep.end", for: q.asleep) } label: { tile("Woke up", "end sleep", "sun.max.fill") }
                 } else {
@@ -167,7 +167,7 @@ struct NightHUD: View {
         })
         .sensoryFeedback(.success, trigger: model.toast?.id)
         .onReceive(tick) { now = $0 }
-        .accessibilityIdentifier("nightHUD")
+        .named("nightHUD")
     }
 
     private var statusLine: String {
@@ -188,7 +188,7 @@ struct NightHUD: View {
             Button { model.log("feed.breast.finish", for: q.nursing) } label: { tile("Finish nursing", q.nursingSide.map { "on \($0)" } ?? "", "heart.fill") }
         } else if h.enabled.contains("bottle") {
             Button { model.log("feed.bottle.start", for: q.idle) } label: { tile("Bottle", "start", "waterbottle.fill") }
-                .accessibilityIdentifier("nightBottle")
+                .named("nightBottle")
         } else {
             Button { model.startNursing(q.idle) } label: { tile("Nurse", sideText, "heart.fill") }
         }

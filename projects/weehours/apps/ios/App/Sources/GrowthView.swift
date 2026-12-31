@@ -1,3 +1,4 @@
+import FeedbackKit
 import LogCore
 import SwiftUI
 
@@ -100,7 +101,7 @@ struct GrowthSheet: View {
                                 Text(Growth.unit(type)).foregroundStyle(.secondary)
                             }
                         } label: { Text(babies.count > 1 ? b.name : Growth.title(type)) }
-                        .accessibilityIdentifier("growth-\(type)-\(b.name)")
+                        .accessibilityIdentifier("growth-\(type)-\(b.name)").testerTarget("growth-\(type)-child")
                     }
                 } footer: {
                     Text(babies.count > 1 ? "Fill in who you measured; empty fields are skipped." : "You can also say it: “\(example)”.")

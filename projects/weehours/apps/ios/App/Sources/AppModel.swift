@@ -1,3 +1,4 @@
+import FeedbackKit
 import AuthenticationServices
 import BackgroundTasks
 import Foundation
@@ -94,6 +95,10 @@ final class AppModel: ObservableObject {
     let speechModels = SpeechModelHolder.shared
     private let recorder = Recorder()
     private let transcriber = WhisperTranscriber()
+    /// Writes down what a beta tester says over a screen video, on this phone.
+    var transcribeSession: @Sendable (URL) async throws -> [SpokenLine] {
+        { [transcriber] url in try await transcriber.commentary(fileURL: url).map { SpokenLine(time: $0.time, text: $0.text) } }
+    }
     private(set) var backend: SupabaseClient
     private(set) var service: LogService?
     private var watch: WatchBridge?

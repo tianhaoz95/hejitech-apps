@@ -1,3 +1,4 @@
+import FeedbackKit
 import ImageIO
 import LogCore
 import Photos
@@ -432,14 +433,14 @@ struct AddPhotoButtons: View {
 
     private var cameraButton: some View {
         Button { camera = true } label: { Label("Take photo", systemImage: "camera.fill") }
-            .accessibilityIdentifier("takePhoto")
+            .named("takePhoto")
     }
 
     private var library: some View {
         PhotosPicker(selection: $picked, maxSelectionCount: nil, selectionBehavior: .ordered, matching: .images) {
             Label("Choose photos", systemImage: "photo.on.rectangle.angled")
         }
-        .accessibilityIdentifier("choosePhotos")
+        .named("choosePhotos")
     }
 }
 
@@ -470,7 +471,7 @@ struct LiveCameraButton: View {
             .buttonStyle(.plain)
             .padding(8)
             .accessibilityLabel("Take photo")
-            .accessibilityIdentifier("liveCamera")
+            .named("liveCamera")
             .fullScreenCover(isPresented: $camera) {
                 CameraPicker { data in
                     if let data { model.attachPhotos([data], to: entries); PhotoLibrarySaver.save(data) }
@@ -596,7 +597,7 @@ struct PhotoGalleryView: View {
             .padding()
         }
         .navigationTitle("Photos")
-        .fullScreenCover(item: $viewing) { PhotoViewer($0) }
+        .fullScreenCover(item: $viewing) { PhotoViewer($0).testerScreen("photo") }
     }
 }
 
@@ -659,8 +660,8 @@ struct OngoingPhotosCard: View {
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
-            .fullScreenCover(item: $viewing) { PhotoViewer($0) }
-            .accessibilityIdentifier("ongoingPhotos")
+            .fullScreenCover(item: $viewing) { PhotoViewer($0).testerScreen("photo") }
+            .named("ongoingPhotos")
         }
     }
 }
@@ -690,7 +691,7 @@ struct EntryPhotosSection: View {
         } footer: {
             Text("Shared with your household. Pictures you take here are also saved to your Photos library.")
         }
-        .fullScreenCover(item: $viewing) { PhotoViewer($0) }
+        .fullScreenCover(item: $viewing) { PhotoViewer($0).testerScreen("photo") }
     }
 }
 

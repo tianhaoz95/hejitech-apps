@@ -32,7 +32,7 @@ struct ReleaseHistoryItem: Identifiable {
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
-    static let currentVersion = "1.2.35"
+    static let currentVersion = "1.2.36"
     static let lastSeenVersionKey = "last_seen_whats_new_version"
 
     /// After an update, not on a fresh install: `markSeen()` runs during sign-in and setup.
@@ -45,6 +45,20 @@ struct WhatsNewView: View {
     }
 
     static let releases: [ReleaseHistoryItem] = [
+        ReleaseHistoryItem(
+            version: "1.2.36",
+            date: "December 2026",
+            tagline: "Help shape Wee Hours",
+            features: [
+                WhatsNewItem(
+                    icon: "testtube.2",
+                    tint: Theme.accent,
+                    title: "Share how you use the app",
+                    description: "For invited testers of the beta. In Settings → Beta testing, enter your code and turn on either level: an activity trace (what you tap and how long things take, without pictures or text), or screen videos, which you start and check yourself or leave on Always record. Both are off until you turn them on, and a red dot shows whenever something is being recorded.",
+                    kind: .feature
+                ),
+            ]
+        ),
         ReleaseHistoryItem(
             version: "1.2.35",
             date: "December 2026",

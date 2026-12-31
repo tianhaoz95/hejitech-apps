@@ -78,7 +78,7 @@ struct GlassesSettingsView: View {
                             .opacity(left > 0 ? 1 : 0.3)
                             .textSelection(.enabled)
                             .accessibilityLabel("Pairing code \(p.code.map(String.init).joined(separator: " "))")
-                            .accessibilityIdentifier("glassesCode")
+                            .named("glassesCode")
                         Text(left > 0 ? "Expires in \(left / 60):\(String(format: "%02d", left % 60))" : "Expired: get a new code")
                             .font(.footnote).foregroundStyle(left > 0 ? Color.secondary : Color.orange)
                     }
@@ -97,7 +97,7 @@ struct GlassesSettingsView: View {
                 }
             }
             .disabled(asking)
-            .accessibilityIdentifier("glassesGetCode")
+            .named("glassesGetCode")
         } header: { Text("Pair glasses") } footer: {
             Text("1. In the Even Realities app, install Wee Hours from the Even Hub and open it.\n2. Tap Get pairing code here and type the 6 digits on the glasses' page. The code works once, for ten minutes.\nEach caregiver can pair their own glasses; entries are logged under their name.")
         }

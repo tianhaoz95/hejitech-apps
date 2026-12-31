@@ -1,3 +1,4 @@
+import FeedbackKit
 import LogCore
 import SwiftUI
 
@@ -13,7 +14,7 @@ struct BabyMovedTile: View {
         ActionTile(title: "Baby moved", subtitle: today == 0 ? "tap when you feel one" : "\(today) today", icon: "hand.point.up.left.fill", color: Theme.bump,
                    action: { model.log("movement", for: babies) },
                    backdate: { at in model.log("movement", at: at, for: babies) })
-            .accessibilityIdentifier("babyMoved")
+            .named("babyMoved")
     }
 }
 
@@ -27,9 +28,9 @@ struct CountKicksTile: View {
             Tile(title: "Count kicks", subtitle: lastCountText, icon: "timer", color: Theme.bump)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("countKicks")
+        .named("countKicks")
         .sheet(isPresented: $counting) {
-            KickCountSheet(babies: babies).presentationDetents([.large])
+            KickCountSheet(babies: babies).testerScreen("kick-count").presentationDetents([.large])
         }
     }
 
@@ -86,7 +87,7 @@ struct KickCountSheet: View {
                     }
                     .buttonStyle(.plain)
                     .sensoryFeedback(.impact, trigger: count)
-                    .accessibilityIdentifier("kickCountTap")
+                    .named("kickCountTap")
                 }
                 RecentCounts(babies: babies)
                 Spacer(minLength: 0)

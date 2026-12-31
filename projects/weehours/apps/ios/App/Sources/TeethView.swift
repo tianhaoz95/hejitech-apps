@@ -84,7 +84,7 @@ struct ToothChart: View {
                     .accessibilityLabel(t.label)
                     .accessibilityValue(stateText(states[t.key] ?? .none))
                     .accessibilityAddTraits(selected?.wrappedValue == t.key ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityIdentifier("tooth-\(t.key)")
+                    .named("tooth-\(t.key)")
             }
             VStack(spacing: 2) {
                 Text("Upper").font(.caption2.weight(.semibold))
@@ -273,11 +273,11 @@ struct TeethingSheet: View {
                     if state == .none {
                         Button { log(t, "coming") } label: { Text("Coming in").frame(maxWidth: .infinity) }
                             .buttonStyle(.bordered)
-                            .accessibilityIdentifier("toothComing")
+                            .named("toothComing")
                     }
                     Button { log(t, "erupted") } label: { Text("Came through").frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("toothErupted")
+                        .named("toothErupted")
                 }
                 if case .coming = state {
                     Button(role: .destructive) { remove(t) } label: { Label("Remove this tooth's entries", systemImage: "trash") }
@@ -299,7 +299,7 @@ struct TeethingSheet: View {
                 dismiss()
             } label: { Text("Log teething now").frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("teethingNow")
+                .named("teethingNow")
         }
     }
 

@@ -21,7 +21,7 @@ struct DayBar: View {
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(Color(.tertiarySystemFill), in: Capsule())
             }
-            .accessibilityIdentifier("timelineDay")
+            .named("timelineDay")
             Button { shift(1) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }
                 .disabled(isToday)
                 .accessibilityLabel("Next day")
@@ -106,7 +106,7 @@ struct DayStrip: View {
         .onAppear { scroll(marks: marks, animated: false) }
         .onChange(of: day) { scroll(marks: self.marks, animated: true) }
         .onReceive(tick) { now = $0 }
-        .accessibilityIdentifier("dayStrip")
+        .named("dayStrip")
     }
 
     // MARK: drawing
@@ -270,7 +270,7 @@ struct DaySummary: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("daySummary")
+            .named("daySummary")
             FlowRow(spacing: 14) {
                 count("waterbottle.fill", Theme.feed, "\(t.feeds)")
                 if t.ml > 0 { count("drop.fill", Theme.feed, "\(Int(t.ml)) ml") }

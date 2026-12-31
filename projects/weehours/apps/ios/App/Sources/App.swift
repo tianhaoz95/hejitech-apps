@@ -16,11 +16,18 @@ struct WeeHoursApp: App {
         _model = StateObject(wrappedValue: model)
         AppModel.registerBackgroundTasks(model)
         WeeHoursShortcuts.updateAppShortcutParameters()
-        FeedbackKit.configure(.init(
-            endpointURL: URL(string: "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback")!,
-            projectKey: "pk_604687441a09f75c25677351ae4829367812"
-        ))
+        var endpoint = "https://feedback-kit.hejitech.workers.dev/functions/v1/ingest-feedback"
+        var projectKey = "pk_604687441a09f75c25677351ae4829367812"
+        #if DEBUG
+        // Launch arguments: -feedbackEndpoint <url> -feedbackProject <key>, to test against a local server
+        endpoint = UserDefaults.standard.string(forKey: "feedbackEndpoint") ?? endpoint
+        projectKey = UserDefaults.standard.string(forKey: "feedbackProject") ?? projectKey
+        #endif
+        FeedbackKit.configure(.init(endpointURL: URL(string: endpoint)!, projectKey: projectKey))
         Feedback.apply(enabled: Feedback.isEnabled)
+        // Invited beta testers can share sessions. Does nothing in App Store builds or without a code.
+        TesterSessions.shared.transcriber = model.transcribeSession
+        TesterSessions.shared.activate()
     }
 
     var body: some Scene {
@@ -76,8 +83,8 @@ struct RootView: View {
         Group {
             switch model.phase {
             case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .signedOut: SignInView()
-            case .needsHousehold: HouseholdSetupView()
+            case .signedOut: SignInView().testerScreen("sign-in")
+            case .needsHousehold: HouseholdSetupView().testerScreen("household-setup")
             case .ready: MainView()
             }
         }
@@ -207,7 +214,7 @@ struct SignInView: View {
                     Label("Use without an account", systemImage: "iphone").frame(maxWidth: .infinity, minHeight: 40)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityIdentifier("localOnly")
+                .named("localOnly")
                 Text("Everything stays on this iPhone: logging, voice, reminders, widgets and the watch. Sign in later to sync with your partner; your log comes with you.")
                     .font(.footnote).foregroundStyle(.secondary)
                 HStack(spacing: 16) {
@@ -310,6 +317,12 @@ struct HouseholdSetupView: View {
             .navigationTitle("Set up")
         }
     }
+}
+
+extension View {
+    /// Names a control for the UI tests and for beta testers' sessions. Tester sessions leave the
+    /// phone, so a name that includes a child's or caregiver's needs a fixed `testerTarget` instead.
+    func named(_ id: String) -> some View { accessibilityIdentifier(id).testerTarget(id) }
 }
 
 /// Shake to report a problem (FeedbackKit). On by default; Settings turns it off, which also stops

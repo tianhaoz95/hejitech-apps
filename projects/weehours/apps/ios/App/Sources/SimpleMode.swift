@@ -1,3 +1,4 @@
+import FeedbackKit
 import LogCore
 import SwiftUI
 
@@ -31,7 +32,7 @@ struct SimpleModeView: View {
                                 .background(picked ? Theme.accent : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
                         }
                         .accessibilityAddTraits(picked ? .isSelected : [])
-                        .accessibilityIdentifier("simpleChild-\(b.name)")
+                        .accessibilityIdentifier("simpleChild-\(b.name)").testerTarget("simpleChild")
                     }
                 }
             } else if let b = babies.first {
@@ -40,13 +41,13 @@ struct SimpleModeView: View {
             Text(lastLine).font(.system(size: 24, weight: .medium)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("simpleLast")
+                .named("simpleLast")
             // the buttons share all the room there is: the bottle half, the diapers the rest
             Button { model.logEstimatedBottle() } label: {
                 big("Bottle", [("waterbottle.fill", Theme.feed)], Theme.feed, size: 60)
             }
             .layoutPriority(2)
-            .accessibilityIdentifier("simpleBottle")
+            .named("simpleBottle")
             HStack(spacing: 12) {
                 diaper("wet", "Wet", [Self.wet])
                 diaper("dirty", "Dirty", [Self.dirty])
@@ -63,7 +64,7 @@ struct SimpleModeView: View {
                     .accessibilityLabel("Parent: hold to leave simple mode")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { askingPIN = true }
-                    .accessibilityIdentifier("simpleParent")
+                    .named("simpleParent")
             }
         }
         .buttonStyle(.plain)
@@ -75,7 +76,7 @@ struct SimpleModeView: View {
                 guard entered == pin else { return false }
                 withAnimation(.snappy) { on = false }
                 return true
-            }
+            }.testerScreen("simple-mode-pin")
         }
     }
 
@@ -87,7 +88,7 @@ struct SimpleModeView: View {
         Button { model.log("diaper", ["kind": .string(kind)]) } label: {
             big(title, icons, Theme.diaper, size: 42)
         }
-        .accessibilityIdentifier("simpleDiaper-\(kind)")
+        .named("simpleDiaper-\(kind)")
     }
 
     /// A large icon over a large word, as big as the button lets them be.
@@ -121,7 +122,7 @@ struct SimpleModeView: View {
                     Text("Undo").font(.system(size: 26, weight: .bold)).padding(.horizontal, 22).padding(.vertical, 14)
                         .background(Color(.tertiarySystemFill), in: Capsule())
                 }
-                .accessibilityIdentifier("simpleUndo")
+                .named("simpleUndo")
             }
         }
         .padding(16)
@@ -130,7 +131,7 @@ struct SimpleModeView: View {
             try? await Task.sleep(for: .seconds(10))
             if model.toast?.id == toast.id { withAnimation { model.toast = nil } }
         }
-        .accessibilityIdentifier("simpleDone")
+        .named("simpleDone")
     }
 
     /// "Last feed 2:10 PM (1h 20m ago) · Last diaper …" for the picked child.
@@ -197,7 +198,7 @@ struct PINField: View {
                 let digits = String(v.filter(\.isNumber).prefix(4))
                 if digits != v { entry = digits }
             }
-            .accessibilityIdentifier("pinField")
+            .named("pinField")
     }
 }
 
@@ -241,7 +242,7 @@ struct SimpleModeSetup: View {
                     }
                     .bold()
                     .disabled(first.count != 4 || second.count != 4)
-                    .accessibilityIdentifier("simpleStart")
+                    .named("simpleStart")
                 }
             }
         }

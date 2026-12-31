@@ -485,7 +485,7 @@ private struct Arranging: ViewModifier {
                 .accessibilityHint("Hold, then drag to move it")
                 .accessibilityAction(named: "Move up") { nudge(-1) }
                 .accessibilityAction(named: "Move down") { nudge(1) }
-                .accessibilityIdentifier("arrange-\(item.raw)")
+                .named("arrange-\(item.raw)")
         } else {
             content
         }

@@ -30,8 +30,9 @@ packages:
     url: https://github.com/argmaxinc/argmax-oss-swift
     from: 1.1.0
   FeedbackKit:
+    # A prerelease with tester sessions; `from:` never picks those up.
     url: https://github.com/tianhaoz95/feedback-kit
-    from: 1.0.62
+    exactVersion: 1.1.0-beta.1
 
 targets:
   App:
@@ -72,7 +73,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         AppGroup: $(APP_GROUP)
-        NSMicrophoneUsageDescription: Speak a log entry. Audio is transcribed on this iPhone and never uploaded.
+        NSMicrophoneUsageDescription: Speak a log entry. Audio is transcribed on this iPhone and never uploaded, unless you turn on voice in a beta tester's screen video.
         NSCameraUsageDescription: Take photos of the moment and attach them to an entry. They're shared with your household.
         NSPhotoLibraryAddUsageDescription: Save the photos you take in Wee Hours to your Photos library too.
         NSSupportsLiveActivities: true

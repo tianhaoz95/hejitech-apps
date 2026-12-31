@@ -374,6 +374,18 @@ actor WhisperTranscriber: Transcriber {
         return DecodingOptions(task: .transcribe, language: language.rawValue, promptTokens: p.tokenizer?.encode(text: prompt))
     }
 
+    /// A beta tester's own commentary on a screen video: plain speech with times, not log entries,
+    /// so without the baby vocabulary.
+    func commentary(fileURL: URL) async throws -> [(time: TimeInterval, text: String)] {
+        let language = VoiceLanguage.current
+        let p = try await loaded(for: language)
+        let options = DecodingOptions(task: .transcribe, language: language.rawValue, skipSpecialTokens: true)
+        return try await p.transcribe(audioPath: fileURL.path, decodeOptions: options)
+            .flatMap(\.segments)
+            .map { (TimeInterval($0.start), $0.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            .filter { !$0.1.isEmpty && !$0.1.hasPrefix("[") && !$0.1.hasPrefix("(") }   // "[BLANK_AUDIO]", "(music)"
+    }
+
     /// For the voice pipeline: English text, whatever the phone's voice language.
     func transcribe(fileURL: URL) async throws -> String {
         try await transcribeSpoken(fileURL: fileURL).english
