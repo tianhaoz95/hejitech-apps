@@ -251,6 +251,13 @@ Tools exposed:
 | `list_releases` | Release readiness: each build's fixes verified / awaiting / reopened, with a ready / waiting / blocked verdict |
 | `get_docs` | FeedbackKit's own documentation — no `topic` lists topics, e.g. `sdk`/`dashboard`/`cli`/`mcp`; with `topic` returns that topic's full content. Doesn't require being logged in. |
 | `update_feedback_status` | Mark a feedback item's status, e.g. `resolved` after fixing it |
+| `list_test_sessions` / `get_test_session` | What invited testers did in a beta build: a timeline of taps, screens and timing, with possible friction |
+| `get_session_frames` | Frames of a session's screen video at chosen moments (needs `ffmpeg`) |
+| `propose_improvement` | Propose a UI/UX improvement, pointing at the moments that show it |
+| `list_improvements` / `complete_improvement` | What the team accepted or rejected, and recording an accepted one as built |
+| `mark_session_reviewed` | Leave a session out of the next review |
+
+The session tools need a member's login (`feedbackkit login`), not an access token.
 
 The write tools are deliberately narrow: an agent can claim a report, post
 progress, ask the reporter a question and link its fix, but it can't mark a

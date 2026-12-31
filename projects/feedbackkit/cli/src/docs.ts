@@ -295,6 +295,55 @@ The project key is a routing key, not a secret — it can only ever *create* fee
 | attachment | An optional extra file (iOS/macOS only). |`,
   },
   {
+    slug: "sessions",
+    title: "Tester sessions (iOS)",
+    summary: "Let invited beta testers share how they use your iPhone app, and let an agent propose improvements from it.",
+    content: `# Tester sessions (iOS)
+
+Invited testers can share how they use a beta build. An agent reads the sessions and proposes improvements; you accept or reject them in the dashboard, under your project's **Sessions** tab.
+
+Nothing is recorded unless all three are true: it's a beta build (TestFlight or development, never the App Store), the tester entered an invite code, and they turned on a level themselves.
+
+| Level | What it shares |
+|---|---|
+| 1. Activity trace | Taps, scrolls, screens, timing and freezes while the app is open. No pictures, and nothing typed or read. |
+| 2. Screen video | A recording the tester starts, up to 5 minutes, and watches before sending. Optional voice. |
+
+A red dot or timer shows whenever something is being recorded. Videos are deleted after 14 days, traces after 90.
+
+## Add it to your app
+
+Needs the package at \`1.1.0-beta.1\` exactly.
+
+\`\`\`swift
+FeedbackKit.configure(...)            // as before
+TesterSessions.shared.activate()      // at launch
+
+// In your settings screen:
+if TesterSessions.isBetaBuild {
+    NavigationLink("Beta testing") { TesterSessionsView() }
+}
+\`\`\`
+
+Name what testers touch, or a trace only says where the finger was. Use fixed names, never someone's data:
+
+\`\`\`swift
+Button("Save", action: save).testerTarget("save-entry")
+EditSheet().testerScreen("edit-entry")     // sheets and overlays; FeedbackKit.currentScreen covers the rest
+TesterSessions.track("entry-saved")        // optional: something that happened
+\`\`\`
+
+For voice, add \`NSMicrophoneUsageDescription\`, and set \`TesterSessions.shared.transcriber\` if your app can turn speech into text on the phone.
+
+## Invite a tester
+
+Dashboard → your project → **Sessions** → **Testers** → **Create code**. The code is shown once. **Remove** stops that tester at once.
+
+## Review with an agent
+
+Ask it to "review the new FeedbackKit tester sessions and propose UI improvements" (the \`review-sessions\` skill). It needs \`feedbackkit login\`, not an access token, and \`ffmpeg\` to look at video frames. It can't accept its own proposals.`,
+  },
+  {
     slug: "web-sdk",
     title: "Web SDK",
     summary: "Add FeedbackKit to a website (npm `feedbackkit-web` or a script tag): triggers, screen names, logs, allowed origins.",

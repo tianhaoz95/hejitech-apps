@@ -53,7 +53,13 @@ public enum FeedbackKit {
     /// back to auto-detection on iOS if left nil, but has no such fallback on
     /// macOS or watchOS (see `EnvironmentInfo`), so it's worth setting there
     /// in particular.
-    public static var currentScreen: String?
+    public static var currentScreen: String? {
+        didSet {
+            #if os(iOS)
+            if currentScreen != oldValue { TesterSessions.screenChanged() }
+            #endif
+        }
+    }
 
     /// Customizes the feedback screen's primary/secondary accent colors to
     /// match the host app's branding. Set any time before `present(from:)`/

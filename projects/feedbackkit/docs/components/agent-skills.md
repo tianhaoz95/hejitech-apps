@@ -24,6 +24,7 @@ Agent Skills provide AI coding assistants (such as Antigravity, Claude Code, Cur
 7. **`setup-release-loop`**: Wires a repository's releases into the closed loop — GitHub linking, agent hand-off, CI release token, build announcements, build-number fixes, beta-on-push (with templates).
 8. **`fix-feedback`** (workflow): An agent fixes a report end to end and links it with a `FeedbackKit:` commit trailer.
 9. **`promote-release`** (workflow): Reads release readiness (`feedbackkit releases` / MCP `list_releases`) and records promotions.
+10. **`review-sessions`** (workflow): Reviews what invited testers did in a beta build, proposes improvements, and builds the ones the team accepts.
 
 The SDK setup skills (1–5) each include a "close the loop" step enabling `enableFixVerification`.
 

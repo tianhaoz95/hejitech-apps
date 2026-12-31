@@ -847,6 +847,41 @@ days after a report arrives (`free_media_to_expire()`, run by
 Indie has a 25 GB fair-use cap, past which `report_admission()` tells
 ingestion to keep a report's text but not its media.
 
+## 12. Tester sessions: improvements without reports
+
+Reports need someone to stop and describe a problem. Tester sessions record how
+a few trusted testers use a beta build, so an agent can find what's awkward and
+propose changes. iPhone only.
+
+- **Three gates, all needed**: a beta build (`TesterSessions.isBetaBuild`: the
+  sandbox receipt; App Store builds do nothing), an invite code, and the
+  tester's own switch. Codes (`testers`) are made in the dashboard, shown once,
+  stored as a hash, and revoked at once.
+- **Two levels, two switches, both off after joining.** *Activity trace*: taps,
+  scrolls, screens, timing and freezes while the app is open, sent on leaving
+  it. No pictures or text: a control is known by the developer's own
+  `testerTarget`, never by its label. *Screen video*: started by the tester each
+  time (iOS asks too), at most 5 minutes, watched before it's sent or deleted,
+  with an optional voice track the app can transcribe on the phone
+  (`transcriber`). A video carries its own trace, so agents jump to moments
+  instead of watching it.
+- **Always visible.** A red dot (trace) or a REC timer (video) floats over the
+  app; its menu marks a moment, adds a note, and stops the recording.
+- **One endpoint**, `POST /functions/v1/test-sessions` (`worker/src/handlers/
+  test-sessions.ts`): `join`, `upload`, `uploaded`. Events are checked field by
+  field (`_shared/sessions.ts`), unknown ones dropped, and a summary with
+  possible friction (repeated taps, quick returns, freezes, marks) is computed
+  there. Videos go straight to storage with a signed URL.
+- **Friction is a hint, not a verdict**: a pause may be a phone put down.
+- **Agents propose, people decide.** `session_improvements` go proposed →
+  accepted/rejected in the dashboard → done. The MCP tools have no way to
+  accept, and `complete_improvement` refuses anything not accepted. Sessions
+  need a member's login; access tokens can't read them.
+- **Retention** (`cleanup-previews`, daily): videos 14 days, traces 90.
+
+SwiftUI's `accessibilityIdentifier` can't be read inside the app (iOS builds
+those elements only for an accessibility tool), hence `testerTarget`.
+
 ## Repo layout
 
 ```
@@ -898,8 +933,8 @@ scripts/               setup.sh, run-ios.sh, start-web.sh — see README.md
 - **Web capture can't see cross-origin pixels.** DOM rendering leaves
   cross-origin iframes, CORS-less images and non-preserved WebGL canvases
   blank (§1b); `mode: "display"` is the escape hatch, at the cost of a
-  prompt. There's also no session replay — a web report is a moment, not a
-  recording — by design, for privacy and payload size.
+  prompt. There's also no session replay on the web — a web report is a moment,
+  not a recording. The iPhone SDK records invited testers only (§12).
 - **Local Supabase requires Docker**, which this environment didn't have
   installed — see README.md for the one manual prerequisite.
 - **`feedbackkit login` needs a browser reachable from wherever the CLI

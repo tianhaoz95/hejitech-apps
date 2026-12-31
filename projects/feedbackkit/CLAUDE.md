@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## In the HEJI monorepo (read first)
 
 FeedbackKit lives in `projects/feedbackkit/` of `tianhaoz95/hejitech-apps` (moved from
-`tianhaoz95/feedback-kit` on 2026-10-16, with its history; that repo is archived). Read the root
+`tianhaoz95/feedback-kit` on 2026-10-16, with its history; that repo now only serves the SDK packages). Read the root
 `CLAUDE.md` too. Paths in this file are relative to `projects/feedbackkit/`, and where it names a
 workflow such as `sdk-ci.yml`, the file is now `.github/workflows/feedbackkit-sdk-ci.yml` at the
 repo root (local action: `.github/actions/feedbackkit-setup-cli`). Every workflow runs its steps in
@@ -23,7 +23,7 @@ repo root (local action: `.github/actions/feedbackkit-setup-cli`). Every workflo
 - **Backend**: FeedbackKit runs on the shared HEJI Supabase project (`backend.env`: `BACKEND=shared`,
   schema `feedbackkit`, bucket `feedbackkit`), with its declarative schema in the repo root's
   `supabase/schemas/feedbackkit/` and migrations in `supabase/migrations/*_feedbackkit_*.sql`. Its
-  15 HTTP endpoints (`/functions/v1/*`) live in its Cloudflare Worker (`worker/`, deployed alongside
+  16 HTTP endpoints (`/functions/v1/*`) live in its Cloudflare Worker (`worker/`, deployed alongside
   the static dashboard via `scripts/deploy-dashboard.sh` / Cloudflare Workers Builds).
 - **Docs** (`docs/`, VitePress) are built by the root `.github/workflows/pages.yml` into the HEJI
   site at https://tianhaoz95.github.io/hejitech-apps/feedbackkit/.
@@ -34,8 +34,10 @@ repo root (local action: `.github/actions/feedbackkit-setup-cli`). Every workflo
   team-wide `ASC_*`, `APPLE_TEAM_ID`, `DEV_SIGNING_P12_*` (the Apple Development identity the
   TestFlight scripts archive with) and `MAC_SIGNING_P12_*` (Developer ID); npm publishing uses the
   team-wide `NPM_TOKEN`, shared by every npm package this repo publishes.
-- **Swift Package / CocoaPods / JitPack** resolve from a repository root, so they still point at the
-  archived `tianhaoz95/feedback-kit` (versions up to 1.0.62). The npm packages (and the Tauri
+- **Swift Package / CocoaPods / JitPack** resolve from a repository root, so they still point at
+  `tianhaoz95/feedback-kit`, whose workflows are all disabled. Stable versions end at 1.0.62;
+  `1.1.0-beta.1` adds tester sessions (DESIGN.md §12) and is a prerelease so apps with `from:`
+  don't get it unasked. To publish: copy `Sources/`, `Tests/` and `Package.swift` there, commit, tag. The npm packages (and the Tauri
   crate on crates.io) keep publishing from here.
 
 ## What this is

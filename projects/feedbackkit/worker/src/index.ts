@@ -1,4 +1,4 @@
-// FeedbackKit Cloudflare Worker: serves the 15 `/functions/v1/*` backend
+// FeedbackKit Cloudflare Worker: serves the 16 `/functions/v1/*` backend
 // endpoints (moved off Supabase Edge Functions when joining the shared HEJI
 // Supabase project) and falls back to the static SPA dashboard (`ASSETS`).
 import type { Env } from "./env.ts";
@@ -18,6 +18,7 @@ import { handleReporterUpdates } from "./handlers/reporter-updates.ts";
 import { handleSendPush } from "./handlers/send-push.ts";
 import { handleStripeWebhook } from "./handlers/stripe-webhook.ts";
 import { handleSyncBillingSeats } from "./handlers/sync-billing-seats.ts";
+import { handleTestSessions } from "./handlers/test-sessions.ts";
 
 type Handler = (req: Request, env: Env) => Response | Promise<Response>;
 
@@ -37,6 +38,7 @@ const FUNCTIONS: Record<string, Handler> = {
   "send-push": handleSendPush,
   "stripe-webhook": handleStripeWebhook,
   "sync-billing-seats": (req) => handleSyncBillingSeats(req),
+  "test-sessions": handleTestSessions,
 };
 
 export default {

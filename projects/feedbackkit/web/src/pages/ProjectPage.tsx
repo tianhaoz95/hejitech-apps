@@ -21,6 +21,7 @@ import {
   ArrowLeftIcon,
   ChevronDownIcon,
   ExternalLinkIcon,
+  EyeIcon,
   FilterIcon,
   GitHubIcon,
   InboxIcon,
@@ -46,6 +47,7 @@ import { AllowedOriginsCard } from "@/components/AllowedOriginsCard";
 import { AgentDispatchCard } from "@/components/AgentDispatchCard";
 import { DeliveryModeCard } from "@/components/DeliveryModeCard";
 import { ReleasesPanel } from "@/components/ReleasesPanel";
+import { TestSessionsPanel } from "@/components/TestSessionsPanel";
 import { AccessTokensCard } from "@/components/AccessTokensCard";
 import { FixLoopPanel } from "@/components/FixLoopPanel";
 import { LoopChecklist } from "@/components/LoopChecklist";
@@ -59,7 +61,7 @@ import { ImageOverlay } from "@/components/ImageOverlay";
 import { useAfterPreviews } from "@/lib/useAfterPreviews";
 import { platformOf } from "@/lib/platform";
 
-type TabKey = "feedback" | "releases" | "settings" | "sdk" | "agent";
+type TabKey = "feedback" | "sessions" | "releases" | "settings" | "sdk" | "agent";
 
 const TABS: {
   id: TabKey;
@@ -68,6 +70,7 @@ const TABS: {
   icon: typeof InboxIcon | typeof SettingsIcon | typeof LayersIcon;
 }[] = [
   { id: "feedback", label: "Feedback", icon: InboxIcon },
+  { id: "sessions", label: "Sessions", icon: EyeIcon },
   { id: "releases", label: "Releases", icon: LayersIcon },
   { id: "settings", label: "Settings", icon: SettingsIcon },
   { id: "sdk", label: "SDK setup", shortLabel: "SDK", icon: TerminalIcon },
@@ -299,7 +302,7 @@ export function ProjectPage() {
   const activeTab: TabKey =
     tabParam === "settings" || tabParam === "github" || tabParam === "template"
       ? "settings"
-      : tabParam === "sdk" || tabParam === "agent" || tabParam === "releases"
+      : tabParam === "sdk" || tabParam === "agent" || tabParam === "releases" || tabParam === "sessions"
       ? tabParam
       : "feedback";
 
@@ -2077,6 +2080,8 @@ export function ProjectPage() {
           />
         </div>
       )}
+
+      {activeTab === "sessions" && <TestSessionsPanel projectId={project.id} />}
 
       {activeTab === "releases" && (
         <ReleasesPanel

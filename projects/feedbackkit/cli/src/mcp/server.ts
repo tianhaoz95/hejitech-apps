@@ -21,6 +21,7 @@ import {
   fetchDeliveryMode,
 } from "../loop.js";
 import type { FeedbackItem } from "../types.js";
+import { registerSessionTools } from "./sessionTools.js";
 
 const STATUS_ENUM = z.enum(["new", "in_progress", "resolved", "wont_fix"]);
 const FIX_STAGE_ENUM = z.enum(["agent_working", "pr_open", "merged", "shipped", "verified", "reopened"]);
@@ -525,6 +526,8 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     },
     ({ feedback_id, png_path, caption }) => attachPreviewHandler({ feedback_id, path: png_path, caption }),
   );
+
+  registerSessionTools(server, projectId);
 
   return server;
 }

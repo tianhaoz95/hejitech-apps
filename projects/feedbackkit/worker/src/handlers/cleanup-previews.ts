@@ -54,6 +54,32 @@ export async function handleCleanupPreviews(req: Request, env: Env): Promise<Res
       mediaExpired += due.length;
     }
 
+    // Tester sessions: videos are kept 14 days, traces 90.
+    let sessionVideos = 0;
+    const videoCutoff = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
+    for (let round = 0; round < 10; round++) {
+      const { data: due, error } = await admin
+        .from("test_sessions")
+        .select("id, video_path")
+        .not("video_path", "is", null)
+        .lt("received_at", videoCutoff)
+        .limit(100);
+      if (error) return json({ error: "query_failed", message: error.message }, 500);
+      if (!due?.length) break;
+      const { error: removeError } = await admin.storage.from(SCREENSHOT_BUCKET).remove(due.map((d) => d.video_path as string));
+      if (removeError) return json({ error: "remove_failed", message: removeError.message, sessionVideos }, 500);
+      const { error: updateError } = await admin
+        .from("test_sessions")
+        .update({ video_path: null, video_state: "expired" })
+        .in("id", due.map((d) => d.id));
+      if (updateError) return json({ error: "update_failed", message: updateError.message, sessionVideos }, 500);
+      sessionVideos += due.length;
+    }
+    const { count: sessions } = await admin
+      .from("test_sessions")
+      .delete({ count: "exact" })
+      .lt("received_at", new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString());
+
     const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
     const { count: tokens } = await admin
       .from("access_tokens")
@@ -61,7 +87,7 @@ export async function handleCleanupPreviews(req: Request, env: Env): Promise<Res
       .not("feedback_id", "is", null)
       .lt("expires_at", dayAgo);
 
-    return json({ expired, media_expired: mediaExpired, deleted_tokens: tokens ?? 0 }, 200);
+    return json({ expired, media_expired: mediaExpired, deleted_tokens: tokens ?? 0, session_videos: sessionVideos, sessions: sessions ?? 0 }, 200);
   } catch (err) {
     console.error("cleanup-previews error:", err);
     return json({ error: "internal_error", message: err instanceof Error ? err.message : String(err) }, 500);

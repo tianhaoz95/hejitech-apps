@@ -286,6 +286,60 @@ create table feedbackkit.access_tokens (
 create index access_tokens_project_idx on feedbackkit.access_tokens(project_id, created_at desc);
 create index access_tokens_parent_idx on feedbackkit.access_tokens(parent_id);
 
+-- Tester sessions: what an invited, opted-in tester did in the app (an event trace, optionally with
+-- a screen video), for a coding agent to review. DESIGN.md "Tester sessions".
+create table feedbackkit.testers (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references feedbackkit.projects(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 80),
+  code_hash text not null unique,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz,
+  revoked_at timestamptz
+);
+create index testers_project_idx on feedbackkit.testers(project_id, created_at desc);
+
+create table feedbackkit.test_sessions (
+  id uuid primary key,
+  project_id uuid not null references feedbackkit.projects(id) on delete cascade,
+  tester_id uuid references feedbackkit.testers(id) on delete set null,
+  mode text not null check (mode in ('trace', 'video')),
+  started_at timestamptz not null,
+  duration_ms integer not null check (duration_ms >= 0),
+  environment jsonb not null default '{}'::jsonb,
+  events jsonb not null default '[]'::jsonb,
+  event_count integer not null default 0,
+  summary jsonb not null default '{}'::jsonb,
+  note text,
+  video_path text,
+  video_bytes bigint,
+  video_state text not null default 'none' check (video_state in ('none', 'pending', 'ready', 'expired')),
+  received_at timestamptz not null default now(),
+  reviewed_at timestamptz
+);
+create index test_sessions_project_idx on feedbackkit.test_sessions(project_id, started_at desc);
+create index test_sessions_received_idx on feedbackkit.test_sessions(received_at);
+create index test_sessions_tester_idx on feedbackkit.test_sessions(tester_id);
+
+create table feedbackkit.session_improvements (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references feedbackkit.projects(id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 200),
+  detail text not null default '' check (char_length(detail) <= 8000),
+  category text not null default 'friction' check (category in ('friction', 'layout', 'speed', 'wording', 'missing', 'bug')),
+  impact text not null default 'medium' check (impact in ('high', 'medium', 'low')),
+  evidence jsonb not null default '[]'::jsonb,
+  status text not null default 'proposed' check (status in ('proposed', 'accepted', 'rejected', 'done')),
+  proposed_by text,
+  decision_note text,
+  result text,
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  done_at timestamptz
+);
+create index session_improvements_project_idx on feedbackkit.session_improvements(project_id, status, created_at desc);
+
 -- ---------------------------------------------------------------------- views
 
 create view feedbackkit.release_readiness
@@ -2098,6 +2152,36 @@ create trigger stamp_free_since
 
 -- ----------------------------------------------------------------------- RLS
 
+-- A tester's invite code is shown once and stored hashed, like an access token. 12 characters of a
+-- 32-letter alphabet without look-alikes (60 bits), so it can be typed from another screen.
+create function feedbackkit.create_tester(p_project_id uuid, p_name text)
+returns text
+language plpgsql
+security definer
+set search_path = feedbackkit
+as $$
+declare
+  v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  v_bytes bytea := extensions.gen_random_bytes(12);
+  v_code text := '';
+begin
+  -- member_can_write_project only asks about read-only seats: it's true for anyone on an unlimited
+  -- plan, so membership is checked here too.
+  if not exists (
+    select 1 from feedbackkit.projects
+    where id = p_project_id and organization_id in (select feedbackkit.auth_organization_ids())
+  ) or not feedbackkit.member_can_write_project(p_project_id) then
+    raise exception 'You can''t add testers to this project.' using errcode = '42501';
+  end if;
+  for i in 0..11 loop
+    v_code := v_code || substr(v_alphabet, (get_byte(v_bytes, i) % 32) + 1, 1);
+  end loop;
+  insert into feedbackkit.testers (project_id, name, code_hash, created_by)
+  values (p_project_id, trim(p_name), encode(extensions.digest(v_code, 'sha256'), 'hex'), auth.uid());
+  return substr(v_code, 1, 4) || '-' || substr(v_code, 5, 4) || '-' || substr(v_code, 9, 4);
+end;
+$$;
+
 alter table feedbackkit.organizations enable row level security;
 alter table feedbackkit.memberships enable row level security;
 alter table feedbackkit.projects enable row level security;
@@ -2116,6 +2200,9 @@ alter table feedbackkit.github_user_tokens enable row level security;
 alter table feedbackkit.analytics_events enable row level security;
 alter table feedbackkit.feedback_watchers enable row level security;
 alter table feedbackkit.access_tokens enable row level security;
+alter table feedbackkit.testers enable row level security;
+alter table feedbackkit.test_sessions enable row level security;
+alter table feedbackkit.session_improvements enable row level security;
 
 create policy "members can read their orgs"
   on feedbackkit.organizations for select
@@ -2305,6 +2392,31 @@ create policy "members can revoke access tokens in their orgs"
   with check (project_id in (select id from feedbackkit.projects where organization_id in (select feedbackkit.auth_organization_ids())));
 
 -- Restrictive read-only-member policies (0029_downgrade_pause).
+create policy "members can read testers in their orgs"
+  on feedbackkit.testers for select to authenticated
+  using (project_id in (select id from feedbackkit.projects where organization_id in (select feedbackkit.auth_organization_ids())));
+create policy "members can revoke testers in their orgs"
+  on feedbackkit.testers for update to authenticated
+  using (project_id in (select id from feedbackkit.projects where organization_id in (select feedbackkit.auth_organization_ids())))
+  with check (project_id in (select id from feedbackkit.projects where organization_id in (select feedbackkit.auth_organization_ids())));
+create policy "members can read sessions in their orgs"
+  on feedbackkit.test_sessions for select to authenticated
+  using (project_id in (select id from feedbackkit.projects where organization_id in (select feedbackkit.auth_organization_ids())));
+create policy "members can mark sessions reviewed in their orgs"
+  on feedbackkit.test_sessions for update to authenticated
+  using (project_id in (select id from feedbackkit.projects where organization_id in (select feedbackkit.auth_organization_ids())))
+  with check (project_id in (select id from feedbackkit.projects where organization_id in (select feedbackkit.auth_organization_ids())));
+create policy "members can manage improvements in their orgs"
+  on feedbackkit.session_improvements for all to authenticated
+  using (project_id in (select id from feedbackkit.projects where organization_id in (select feedbackkit.auth_organization_ids())))
+  with check (project_id in (select id from feedbackkit.projects where organization_id in (select feedbackkit.auth_organization_ids())));
+
+create policy "read-only members can't update" on feedbackkit.testers as restrictive for update to authenticated using (feedbackkit.member_can_write_project(project_id));
+create policy "read-only members can't update" on feedbackkit.test_sessions as restrictive for update to authenticated using (feedbackkit.member_can_write_project(project_id));
+create policy "read-only members can't insert" on feedbackkit.session_improvements as restrictive for insert to authenticated with check (feedbackkit.member_can_write_project(project_id));
+create policy "read-only members can't update" on feedbackkit.session_improvements as restrictive for update to authenticated using (feedbackkit.member_can_write_project(project_id));
+create policy "read-only members can't delete" on feedbackkit.session_improvements as restrictive for delete to authenticated using (feedbackkit.member_can_write_project(project_id));
+
 create policy "read-only members can't insert" on feedbackkit.projects as restrictive for insert to authenticated with check (feedbackkit.member_can_write(organization_id));
 create policy "read-only members can't update" on feedbackkit.projects as restrictive for update to authenticated using (feedbackkit.member_can_write(organization_id));
 create policy "read-only members can't delete" on feedbackkit.projects as restrictive for delete to authenticated using (feedbackkit.member_can_write(organization_id));
@@ -2366,6 +2478,14 @@ grant select, insert, update, delete on feedbackkit.analytics_events to authenti
 grant insert on feedbackkit.analytics_events to anon;
 grant select, insert, update, delete on feedbackkit.feedback_watchers to authenticated, service_role;
 grant select, insert, update, delete on feedbackkit.access_tokens to authenticated, service_role;
+-- Members see testers but not their code hashes, and change only what they own: revoking, reviewing.
+grant select (id, project_id, name, created_by, created_at, last_seen_at, revoked_at) on feedbackkit.testers to authenticated;
+grant update (name, revoked_at) on feedbackkit.testers to authenticated;
+grant select, insert, update, delete on feedbackkit.testers to service_role;
+grant select on feedbackkit.test_sessions to authenticated;
+grant update (reviewed_at) on feedbackkit.test_sessions to authenticated;
+grant select, insert, update, delete on feedbackkit.test_sessions to service_role;
+grant select, insert, update, delete on feedbackkit.session_improvements to authenticated, service_role;
 
 grant select on feedbackkit.release_readiness to anon, authenticated, service_role;
 grant select on feedbackkit.release_tokens to authenticated, service_role;
@@ -2483,3 +2603,6 @@ grant execute on function feedbackkit.delete_my_account() to authenticated, serv
 
 revoke all on function feedbackkit.my_sole_organization_storage_paths() from public;
 grant execute on function feedbackkit.my_sole_organization_storage_paths() to authenticated, service_role;
+
+revoke all on function feedbackkit.create_tester(uuid, text) from public;
+grant execute on function feedbackkit.create_tester(uuid, text) to authenticated, service_role;
