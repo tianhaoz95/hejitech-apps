@@ -132,6 +132,13 @@ public struct UsageSummary: Codable, Hashable, Sendable {
     /// Free plan: when its limits start, while that's ahead.
     public var limits_start: Date?
 
+    /// "February 1, 2027". In UTC, the limits' own day: in the US the phone's zone would say January 31.
+    public static func longDay(_ date: Date, locale: Locale = .current) -> String {
+        var style = Date.FormatStyle(date: .long, time: .omitted, locale: locale)
+        style.timeZone = .gmt
+        return date.formatted(style)
+    }
+
     public var savesRatio: Double {
         guard let saves, let limit = saves_limit, limit > 0 else { return 0 }
         return min(1, Double(saves) / Double(limit))

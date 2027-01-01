@@ -84,7 +84,7 @@ struct SettingsView: View {
                             )
                         }
                         if let start = usage.limits_start {
-                            Text("The free plan's limits start \(start.formatted(.dateTime.month(.wide).day().year())). Nothing you have will be deleted.")
+                            Text("The free plan's limits start \(UsageSummary.longDay(start)). None of your artifacts will be deleted.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     } header: {

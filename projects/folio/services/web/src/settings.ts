@@ -120,7 +120,7 @@ function buildUsageSection(usage: UsageSummary): HTMLElement {
       )
     ),
     usage.limits_start
-      ? el("p", { class: "muted small" }, `The free plan's limits start on ${longDay(usage.limits_start)}. Nothing you have will be deleted. `, el("a", { href: "/pro/" }, "Compare plans"))
+      ? el("p", { class: "muted small" }, `The free plan's limits start on ${longDay(usage.limits_start)}. None of your artifacts will be deleted. `, el("a", { href: "/pro/" }, "Compare plans"))
       : el("span", {})
   );
 }

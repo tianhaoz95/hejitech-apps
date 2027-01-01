@@ -3,7 +3,7 @@ import SwiftUI
 /// What's New: `scripts/cut_release.sh folio` refuses an iPhone release until `currentVersion` and
 /// the first `releases` entry describe it.
 enum WhatsNew {
-    static let currentVersion = "0.3.9"
+    static let currentVersion = "0.3.10"
 
     struct Release: Identifiable {
         let version: String
@@ -12,6 +12,10 @@ enum WhatsNew {
     }
 
     static let releases: [Release] = [
+        Release(version: "0.3.10", items: [
+            ("square.stack", "The free plan is changing", "From February 1, 2027, the free plan holds 10 artifacts and 100 saves a month. Every agent, review and sharing feature stays included, and your artifacts are never deleted to make room."),
+            ("gauge.with.dots.needle.33percent", "See your saves", "Settings now counts this month's saves: each new version, whether you or an agent made it. Reading, comments, open suggestions and live data don't count."),
+        ]),
         Release(version: "0.3.9", items: [
             ("applewatch", "Easier reading on round watches", "Artifacts on your watch now stay inside a round screen, fade at the edges, show a scrollbar while you scroll, and wide tables read as one card per row."),
         ]),
@@ -48,7 +52,7 @@ enum WhatsNew {
             ("text.magnifyingglass", "Search inside artifacts", "Search now looks through every file of your artifacts, not just their titles. Matches show the file and the words around them. Your agents can search the same way, so \"the page with the Q3 numbers\" finds it."),
             ("link", "Links that show what they are", "A view-only link pasted into Messages, Slack or a doc now shows the artifact's title and a picture of the page. Private artifacts still show nothing but Folio's name."),
             ("ear", "Agents that answer right away", "Ask your agent to stay and it answers your comments as you leave them, here or on the web, without checking every few minutes."),
-            ("seal", "Folio Pro", "Everything you do with your agents stays free. Pro keeps up to 1,000 artifacts instead of 25, takes larger pages, and sends webhooks to your own routines. Buy it here or on the web; it works everywhere you sign in."),
+            ("seal", "Folio Pro", "Every agent, review and sharing feature is in the free plan. Pro keeps up to 1,000 artifacts, takes larger pages, and sends webhooks to your own routines. Buy it here or on the web; it works everywhere you sign in."),
         ]),
         Release(version: "0.2.7", items: [
             ("rectangle.grid.1x2", "A more compact home", "Your list now opens with what matters today: how many suggestions wait for you, what changed today and how many comments are open. Then what to review and which agent asked, your favorites as chips, and everything else in tighter rows by day, so far more fits on the screen."),

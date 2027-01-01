@@ -5,6 +5,9 @@ import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.time.format.FormatStyle
+import java.time.ZoneOffset
 
 @Serializable
 enum class Role {
@@ -429,6 +432,12 @@ object FolioDate {
         val days = delta / 86_400
         if (days < 30) return "${days}d"
         return "${days / 30}mo"
+    }
+
+    /** "February 1, 2027". In UTC, the limits' own day: in the US the phone's zone would say January 31. */
+    fun longDay(raw: String, locale: Locale = Locale.getDefault()): String {
+        val instant = parse(raw) ?: return raw.take(10)
+        return DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).withZone(ZoneOffset.UTC).format(instant)
     }
 
     fun formatBytes(bytes: Long): String {

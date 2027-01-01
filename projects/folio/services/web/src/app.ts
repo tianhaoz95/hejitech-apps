@@ -86,7 +86,7 @@ function planNotice(u: PlanUsage | undefined): HTMLElement | null {
     const box = el(
       "div",
       { class: "panel flat row", role: "status", style: "margin-bottom: 16px" },
-      el("div", {}, el("strong", {}, `The free plan changes on ${longDay(start)}`), el("div", { class: "muted small" }, `It will include ${u.artifacts_limit} artifacts and ${u.saves_limit} saves a month. Nothing you have will be deleted. `, pro)),
+      el("div", {}, el("strong", {}, `The free plan changes on ${longDay(start)}`), el("div", { class: "muted small" }, `It will include ${u.artifacts_limit} artifacts and ${u.saves_limit} saves a month. None of your artifacts will be deleted. `, pro)),
       el("span", { class: "spacer" }),
       el("button", { class: "btn secondary small", type: "button", onclick: () => { localStorage.setItem(NOTICE_KEY, start); box.remove(); } }, "Got it")
     );

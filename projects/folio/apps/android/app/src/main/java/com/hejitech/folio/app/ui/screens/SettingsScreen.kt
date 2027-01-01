@@ -96,7 +96,7 @@ fun SettingsScreen(
                         }
                         usage.limitsStart?.let { start ->
                             Text(
-                                "The free plan's limits start ${start.take(10)}. Nothing you have will be deleted.",
+                                "The free plan's limits start ${FolioDate.longDay(start)}. None of your artifacts will be deleted.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

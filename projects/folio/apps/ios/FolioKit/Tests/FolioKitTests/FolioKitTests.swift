@@ -10,6 +10,11 @@ final class FolioKitTests: XCTestCase {
         XCTAssertNil(FolioDate.parse("yesterday"))
     }
 
+    func testLimitsStartReadsAsItsOwnDayInEveryTimeZone() {
+        let start = Date(timeIntervalSince1970: 1_801_440_000) // 2027-02-01T00:00:00Z
+        XCTAssertEqual(UsageSummary.longDay(start, locale: Locale(identifier: "en_US")), "February 1, 2027")
+    }
+
     func testDecodesArtifactListAndSuggestionDetail() throws {
         let list = """
         [{"id":"a1","slug":"abc23","title":"Trip","description":"","visibility":"private","role":"owner","head_version":3,

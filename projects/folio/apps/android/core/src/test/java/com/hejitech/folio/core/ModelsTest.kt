@@ -78,6 +78,7 @@ class ModelsTest {
         assertEquals(0.2f, s.usage.artifactsRatio, 0.001f)
         assertEquals(0.8f, s.usage.savesRatio, 0.001f)
         assertEquals(0f, s.usage.copy(savesLimit = null).savesRatio, 0.001f)
+        assertEquals("February 1, 2027", FolioDate.longDay(s.usage.limitsStart!!, java.util.Locale.US))
     }
 
     @Test

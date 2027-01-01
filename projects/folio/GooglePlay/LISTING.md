@@ -113,6 +113,11 @@ outside payment for digital features is against Google Play's Payments policy (o
 external-offers programs): before production either sell Pro with Play Billing or remove the Upgrade
 button and that wording from the Android app. The listing text above mentions only the free plan.
 
+## Release notes (500), 0.3.10
+
+• The free plan is changing. From February 1, 2027 it holds 10 artifacts and 100 saves a month. Every agent, review and sharing feature stays included, and your artifacts are never deleted to make room.
+• Settings now counts this month's saves: each new version, whether you or an agent made it. Reading, comments, open suggestions and live data don't count.
+
 ## Release notes (500), first production release
 
 Folio is on Google Play, with its Wear OS app.

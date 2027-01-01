@@ -10,12 +10,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 object WhatsNew {
-    const val CURRENT_VERSION = "0.3.8"
+    const val CURRENT_VERSION = "0.3.10"
 
     data class Item(val title: String, val text: String)
     data class Release(val version: String, val items: List<Item>)
 
     val releases = listOf(
+        Release(
+            version = "0.3.10",
+            items = listOf(
+                Item(
+                    "The free plan is changing",
+                    "From February 1, 2027, the free plan holds 10 artifacts and 100 saves a month. Every agent, review and sharing feature stays included, and your artifacts are never deleted to make room."
+                ),
+                Item(
+                    "See your saves",
+                    "Settings now counts this month's saves: each new version, whether you or an agent made it. Reading, comments, open suggestions and live data don't count."
+                )
+            )
+        ),
+        Release(
+            version = "0.3.9",
+            items = listOf(
+                Item(
+                    "Easier reading on round watches",
+                    "Artifacts on your watch now stay inside a round screen, show a scrollbar while you scroll, and wide tables read as one card per row."
+                )
+            )
+        ),
         Release(
             version = "0.3.8",
             items = listOf(

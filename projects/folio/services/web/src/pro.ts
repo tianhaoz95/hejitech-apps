@@ -97,7 +97,7 @@ async function render() {
       el("p", { class: "muted" }, `Every agent, review and sharing feature is in the free plan. Pro is for when it becomes your workspace: more artifacts, more saves, larger pages, and webhooks so your own routines answer comments as they come in. You own ${p.artifacts} artifact${p.artifacts === 1 ? "" : "s"}.`),
       status,
       el("section", { class: "section", style: "margin-top: 32px" }, el("h2", {}, "What Pro adds"), table),
-      p.limits_start ? el("p", { class: "small" }, `The free plan's limits start on ${longDay(p.limits_start)}. Nothing you have will be deleted.`) : el("span", {}),
+      p.limits_start ? el("p", { class: "small" }, `The free plan's limits start on ${longDay(p.limits_start)}. None of your artifacts will be deleted.`) : el("span", {}),
       el("p", { class: "muted small" }, "AI agents are changing fast, and so is how people use them, so prices and plan limits may change to keep Folio reliable."),
       el("p", { class: "muted small" }, "Payments by Stripe. ", el("a", { href: "/terms/" }, "Terms"), " · ", el("a", { href: "/privacy/" }, "Privacy"))
     )
