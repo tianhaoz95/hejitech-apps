@@ -31,9 +31,16 @@ const mcpHandler = {
     const props = ctx.props;
     if (!props?.userId) return new Response("unauthorized", { status: 401 });
     const db = admin(env);
-    const requests = recordUsage(db, props.userId, "mcp");
-    ctx.waitUntil(requests);
-    const caller: Caller = { userId: props.userId, via: props.via, connection: props.connection ?? (props.via === "token" ? "Agent token" : "Agent"), requests };
+    const caller: Caller = {
+      userId: props.userId,
+      via: props.via,
+      connection: props.connection ?? (props.via === "token" ? "Agent token" : "Agent"),
+      countRequest: () => {
+        const total = recordUsage(db, props.userId, "mcp");
+        ctx.waitUntil(total);
+        return total;
+      },
+    };
     return handleMcp(req, caller, db, env);
   },
 };
@@ -182,7 +189,9 @@ function getProvider(env: Env): OAuthProvider<Env> {
     scopesSupported: ["mcp", "offline_access"],
     requiredScopes: ["mcp"],
     resourceMetadata: { resource, authorization_servers: [env.PUBLIC_URL], resource_name: "Folio" },
-    accessTokenTTL: 3600,
+    // A day, not an hour: every renewal is 2 KV writes, and the account shares 1,000 a day across all
+    // products (decisions #23). Disconnecting an agent deletes its tokens, whatever their age.
+    accessTokenTTL: 86400,
     refreshTokenTTL: 90 * 86400,
     resolveExternalToken: async ({ token, env: e }) => {
       if (!token.startsWith(PREFIX.agent)) return null;

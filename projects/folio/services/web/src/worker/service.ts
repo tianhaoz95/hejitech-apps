@@ -44,7 +44,7 @@ import {
   type RetentionSettings,
   type UsageSummary,
 } from "./retention.ts";
-import { BUCKET, emailsFor, PREFIX, randomToken, sha256, type Db } from "./store.ts";
+import { BUCKET, emailsFor, ogKey, PREFIX, randomToken, sha256, watchKey, type Db } from "./store.ts";
 
 /** Sends iPhone notifications and webhooks for events (set per request by the Worker; tests leave it unset). */
 let notifier: ((e: PushEvent) => Promise<unknown>) | null = null;
@@ -639,13 +639,31 @@ export async function updateArtifact(
 }
 
 async function deleteArtifactRow(db: Db, id: string): Promise<void> {
-  const { data } = await db.from("blobs").select("hash").eq("artifact_id", id).eq("in_storage", true);
-  const paths = (data ?? []).map((r) => `${id}/${r.hash}`);
-  // Link-preview pictures (og.ts) live beside the blobs.
-  const { data: shots } = await db.storage.from(BUCKET).list(id, { search: "og-", limit: 1000 });
-  for (const f of shots ?? []) paths.push(`${id}/${f.name}`);
-  for (let i = 0; i < paths.length; i += 100) await db.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+  // Everything stored for it: large files, link-preview and watch pictures (ogKey, watchKey in store.ts).
+  for (;;) {
+    const { data } = await db.storage.from(BUCKET).list(id, { limit: 1000 });
+    const paths = (data ?? []).map((f) => `${id}/${f.name}`);
+    if (!paths.length) break;
+    const { error } = await db.storage.from(BUCKET).remove(paths);
+    if (error || paths.length < 1000) break;
+  }
   await db.from("artifacts").delete().eq("id", id);
+}
+
+/** Deletes many artifacts in a few calls: one at a time, a busy account would pass the Worker's 50 subrequests. */
+export async function deleteArtifactRows(db: Db, rows: Pick<ArtifactRow, "id" | "head_version">[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += 100) {
+    const part = rows.slice(i, i + 100);
+    const ids = part.map((r) => r.id);
+    const { data: blobs, error: blobError } = await db.from("blobs").select("artifact_id, hash").in("artifact_id", ids).eq("in_storage", true).limit(10000);
+    fail(blobError, "list files");
+    // Pictures are named after versions, so they needn't be listed; removing a missing one is fine.
+    const paths = (blobs ?? []).map((b) => `${b.artifact_id}/${b.hash}`);
+    for (const r of part) for (let n = 1; n <= r.head_version; n++) paths.push(ogKey(r.id, n), watchKey(r.id, n));
+    for (let j = 0; j < paths.length; j += 1000) await db.storage.from(BUCKET).remove(paths.slice(j, j + 1000));
+    const { error } = await db.from("artifacts").delete().in("id", ids);
+    fail(error, "delete artifacts");
+  }
 }
 
 export async function deleteArtifact(db: Db, actor: Actor, ref: unknown): Promise<{ deleted: string }> {
@@ -1567,8 +1585,9 @@ export async function updateAccountSettings(
 
 /** Deletes everything Folio keeps for a person (never the shared auth user). */
 export async function deleteAccountData(db: Db, userId: string): Promise<void> {
-  const { data } = await db.from("artifacts").select("id").eq("owner_id", userId);
-  for (const r of data ?? []) await deleteArtifactRow(db, r.id as string);
+  const { data, error: listError } = await db.from("artifacts").select("id, head_version").eq("owner_id", userId);
+  fail(listError, "list artifacts");
+  await deleteArtifactRows(db, (data ?? []) as Pick<ArtifactRow, "id" | "head_version">[]);
   for (const t of ["members", "access_tokens", "push_devices", "favorites", "webhooks", "user_settings", "monthly_usage"]) {
     const { error } = await db.from(t).delete().eq("user_id", userId);
     fail(error, `delete ${t}`);

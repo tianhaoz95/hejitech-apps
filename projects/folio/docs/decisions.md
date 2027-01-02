@@ -132,3 +132,10 @@
     2027-02-01) starts enforcement; until then the limits are shown (web notice, meters, `plan_note` to
     agents from 80%) and the old 25 artifacts apply. The Pro page and terms say prices and limits may
     change, because how agents use Folio changes fast (owner, 2026-12-31).
+23. **Lean on shared quotas (2027-01-01).** The account's free Cloudflare plan (1,000 KV writes and
+    100,000 Worker requests a day) is shared by every product, and 8 people's agents used up the KV
+    writes. Besides naming clients in the session id instead of KV: access tokens last a day, not an
+    hour (each renewal is 2 KV writes; disconnecting an agent still deletes them at once); an open page
+    checks for news every 5 s only while it's in use, then 15 s, then once a minute after 10 quiet
+    minutes (`src/poll.ts`); and `mcp_requests` counts tool calls only, not connecting or listing
+    tools, which some clients repeat before every call.

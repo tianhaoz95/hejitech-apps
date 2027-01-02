@@ -3,6 +3,7 @@
 // activity feed so changes other agents make show up while you watch.
 import { agentBadge, agentHue, api, ApiError, copyText, currentSession, download, el, signInView, spinner, timeAgo, toast } from "./common.ts";
 import { diffView, type FileDiff } from "./diffview.ts";
+import { POLL_MS, pollDelay } from "./poll.ts";
 import { filesToEntries } from "./upload.ts";
 
 const root = document.getElementById("app")!;
@@ -1120,11 +1121,32 @@ async function refresh(quiet = false) {
   void loadFrame();
 }
 
+let lastActive = Date.now();
+let lastPoll = 0;
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Checks for news at the pace poll.ts gives; a hidden tab doesn't check at all. */
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  if (document.hidden) return;
+  const wait = Math.max(0, lastPoll + pollDelay(Date.now() - lastActive) - Date.now());
+  pollTimer = setTimeout(() => void poll().finally(schedulePoll), wait);
+}
+
+/** Someone is using the page: if it had slowed down, check soon and go back to the quick pace. */
+function wake() {
+  const slow = pollDelay(Date.now() - lastActive) !== POLL_MS.active;
+  lastActive = Date.now();
+  if (slow) schedulePoll();
+}
+
 async function poll() {
+  lastPoll = Date.now();
   if (document.hidden || !state.data) return;
   try {
     const r = await api<{ head_version: number; events: Ev[] }>(`${base()}/events?after=${state.lastEvent}`);
     if (!r.events.length) return;
+    lastActive = Date.now();
     state.lastEvent = r.events[r.events.length - 1].id;
     await refresh();
     if (!state.editing) void drawSide();
@@ -1156,7 +1178,18 @@ async function start() {
   );
   setUrl();
   await drawSide();
-  setInterval(poll, 5000);
-  document.addEventListener("visibilitychange", () => !document.hidden && void poll());
+  lastPoll = Date.now();
+  schedulePoll();
+  for (const type of ["pointerdown", "keydown", "scroll"]) document.addEventListener(type, wake, { capture: true, passive: true });
+  // Clicks inside the framed page don't reach this document, but they take its focus.
+  window.addEventListener("blur", wake);
+  window.addEventListener("focus", wake);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      lastActive = Date.now();
+      lastPoll = 0;
+    }
+    schedulePoll();
+  });
 }
 void start();

@@ -11,7 +11,7 @@ import puppeteer from "@cloudflare/puppeteer";
 import { SLUG_RE } from "@folio/core";
 import { renderBase } from "./render.ts";
 import type { ArtifactRow } from "./service.ts";
-import { BUCKET, type Db, type Env } from "./store.ts";
+import { BUCKET, ogKey, type Db, type Env } from "./store.ts";
 
 const W = 1200;
 const H = 630;
@@ -171,7 +171,7 @@ export async function handleOg(req: Request, env: Env, db: Db, url: URL): Promis
   const a = m ? await linkArtifact(db, m[1]).catch(() => null) : null;
   if (!a) return fallback(env, req);
   const version = Math.min(Number(m![2]) || a.head_version, a.head_version);
-  const key = `${a.id}/og-v${version}.png`;
+  const key = ogKey(a.id, version);
   const cached = await db.storage.from(BUCKET).download(key).catch(() => ({ data: null }));
   if (cached.data) return png(await cached.data.arrayBuffer(), "public, max-age=86400");
   try {

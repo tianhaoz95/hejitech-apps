@@ -106,5 +106,8 @@ describe("retention helpers", () => {
     expect(deletedVersions).toEqual([1]);
     expect(deletedBlobs).toEqual(["h1", "hbin"]);
     expect(removedStorage).toContain("a1/hbin");
+    // The dropped version's pictures, under the names og.ts and /snapshot store them.
+    expect(removedStorage).toContain("a1/og-v1.png");
+    expect(removedStorage).toContain("a1/watch-v1.png");
   });
 });

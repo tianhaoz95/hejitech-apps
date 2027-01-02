@@ -39,6 +39,10 @@ export interface Env {
 export const SCHEMA = "folio";
 export const BUCKET = "folio";
 
+/** Where a version's pictures live, beside the artifact's blobs: link preview (og.ts) and watch page. */
+export const ogKey = (artifactId: string, version: number) => `${artifactId}/og-v${version}.png`;
+export const watchKey = (artifactId: string, version: number) => `${artifactId}/watch-v${version}.png`;
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Db = SupabaseClient<any, any, any>;
 

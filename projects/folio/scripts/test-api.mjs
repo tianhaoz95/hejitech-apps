@@ -822,6 +822,15 @@ await step("Pro: free limits with a 402 and a link; a grant lifts them; one answ
   for (let i = 0; i < 5; i++) await call(`/api/artifacts/${slug10}/events?after=1`, { auth: free });
   await new Promise((r) => setTimeout(r, 500));
   assert.ok((await call("/api/settings", { auth: free })).body.usage.requests <= before + 2, "polling doesn't count");
+  // Nor is an agent connecting again and listing its tools; each tool call is one.
+  const mcpCount = async () => (await call("/api/settings", { auth: free })).body.usage.mcp_requests;
+  const counted = await mcpCount();
+  for (let i = 0; i < 3; i++) await agent.init();
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(await mcpCount(), counted, "connecting doesn't count");
+  await agent.tool("list_artifacts");
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(await mcpCount(), counted + 1, "a tool call counts once");
   // Past 5,000 requests agents wait for next month; the web still works.
   await rest(`monthly_usage?user_id=eq.${myId}`, { method: "PATCH", body: JSON.stringify({ requests: 5000 }) });
   assert.match((await agent.toolError("list_artifacts")).message, /5,000 requests a month/);

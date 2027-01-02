@@ -53,7 +53,7 @@ import { recordTransactions } from "./appstore.ts";
 import { FREE, freeLimitsStart, planFor, PRO_LIMITS } from "./plan.ts";
 import { recordUsage } from "./retention.ts";
 import { createWebhook, deleteWebhook, listWebhooks, testWebhook, WEBHOOK_KINDS } from "./webhooks.ts";
-import { admin, BUCKET, json, PREFIX, randomToken, sha256, supabaseUser, type Env } from "./store.ts";
+import { admin, BUCKET, json, PREFIX, randomToken, sha256, supabaseUser, watchKey, type Env } from "./store.ts";
 import { SERVER_VERSION, TOOLS } from "./mcp.ts";
 
 const cors = {
@@ -270,7 +270,7 @@ async function route(req: Request, env: Env, url: URL, ctx?: ExecutionContext): 
     if (sub === "/snapshot" && method === "GET") {
       const { a } = await access(db, actor, ref, "read");
       const v = await loadVersion(db, a, num("version") ?? null);
-      const key = `${a.id}/watch-v${v.number}.png`;
+      const key = watchKey(a.id, v.number);
       const cached = await db.storage.from(BUCKET).download(key).catch(() => ({ data: null }));
       if (cached.data) {
         return new Response(await cached.data.arrayBuffer(), {

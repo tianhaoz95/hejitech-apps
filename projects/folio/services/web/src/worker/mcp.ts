@@ -56,8 +56,11 @@ export interface Caller {
   via: "oauth" | "token";
   /** The OAuth client's registered name or the token's name. */
   connection: string;
-  /** Resolves to the month's request count including this one (null: unknown). */
-  requests?: Promise<number | null>;
+  /**
+   * Counts one tool call and resolves to the month's total including it (null: unknown). Connecting,
+   * pings and listing tools aren't counted: some clients do all of that again before every call.
+   */
+  countRequest?: () => Promise<number | null>;
 }
 
 const cors = {
@@ -784,7 +787,8 @@ const proSeen = new Map<string, number>();
 
 /** Past the free plan's monthly requests, agents' tool calls wait for next month; the web and apps never do. */
 async function checkRequests(db: Db, caller: Caller): Promise<void> {
-  const used = freeLimitsOn() ? await caller.requests : null;
+  const counted = caller.countRequest?.() ?? null;
+  const used = freeLimitsOn() ? await counted : null;
   if (used == null || used <= FREE.monthlyRequests || (proSeen.get(caller.userId) ?? 0) > Date.now()) return;
   if ((await planFor(db, caller.userId)).status.pro) {
     proSeen.set(caller.userId, Date.now() + 5 * 60_000);

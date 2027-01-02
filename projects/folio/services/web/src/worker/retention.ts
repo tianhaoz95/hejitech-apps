@@ -4,7 +4,7 @@
 // are trimmed like any other's. Free accounts get the fixed FREE_RETENTION preset; Pro sets its own.
 import type { Manifest } from "@folio/core";
 import { FREE_RETENTION, freeLimitsStart, planFor } from "./plan.ts";
-import { BUCKET, type Db } from "./store.ts";
+import { BUCKET, ogKey, watchKey, type Db } from "./store.ts";
 
 export interface RetentionSettings {
   max_artifacts: number | null;
@@ -146,7 +146,7 @@ export async function pruneArtifactVersions(db: Db, artifactId: string, maxVersi
   }
 
   // Best-effort cleanup of cached watch/OG snapshots for dropped versions.
-  const snapPaths = dropNumbers.flatMap((n) => [`${artifactId}/watch-v${n}.png`, `${artifactId}/og-${n}.png`]);
+  const snapPaths = dropNumbers.flatMap((n) => [watchKey(artifactId, n), ogKey(artifactId, n)]);
   for (let i = 0; i < snapPaths.length; i += 100) {
     await db.storage.from(BUCKET).remove(snapPaths.slice(i, i + 100)).catch(() => undefined);
   }
