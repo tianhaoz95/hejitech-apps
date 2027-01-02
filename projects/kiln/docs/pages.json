@@ -4,20 +4,13 @@
     {
       "text": "Kiln",
       "items": [
-        {
-          "text": "Overview",
-          "link": ""
-        },
-        {
-          "text": "Origami site ↗",
-          "link": "https://origami.hejitech.workers.dev/",
-          "target": "_blank"
-        },
-        {
-          "text": "Decisions",
-          "link": "decisions"
-        }
+        { "text": "Overview", "link": "" },
+        { "text": "Design System ↗", "link": "design-system/index.html", "target": "_blank" },
+        { "text": "Decisions", "link": "decisions" }
       ]
     }
-  ]
+  ],
+  "static": {
+    "design-system": "../packages/design-system/dist-showcase"
+  }
 }

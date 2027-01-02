@@ -106,6 +106,7 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
     var sheet by remember { mutableStateOf<String?>(null) } // "model" | "log"
     var restarted by remember { mutableStateOf(false) }
     val theme by kiln.settings.theme.collectAsState()
+    val mood by kiln.settings.mood.collectAsState()
     val phoneStatus by kiln.phoneModel.status.collectAsState()
     val status by kiln.runtime.status.collectAsState()
     var resumes by remember { mutableIntStateOf(0) }
@@ -213,6 +214,8 @@ fun SettingsScreen(kiln: Kiln, onBack: () -> Unit, onEditHome: () -> Unit, reque
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 ThemeMode.entries.forEach { m -> ThemePreview(m, theme == m.name, Modifier.weight(1f, fill = false).widthIn(max = 220.dp)) { kiln.settings.setTheme(m.name) } }
             }
+            Divider()
+            MoodRow(OrigamiMood.of(mood)) { kiln.settings.setMood(it.id) }
             Divider()
             SizeRow()
         }
@@ -430,11 +433,52 @@ private fun ModelCard(
     }
 }
 
-/** A tiny phone screen in the theme's colors; System is half light, half dark. */
+@Composable
+private fun MoodRow(active: OrigamiMood, onPick: (OrigamiMood) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("Mood", color = K.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text("Accent & architectural paper tone across the OS and plugins.", color = K.dim, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.recessed).border(1.dp, K.line, RoundedCornerShape(10.dp)).padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            OrigamiMood.entries.forEach { m ->
+                val selected = m == active
+                val dotColor = when (m) {
+                    OrigamiMood.Mono -> Color(0xFFFF4526)
+                    OrigamiMood.Cobalt -> Color(0xFF2563EB)
+                    OrigamiMood.Jade -> Color(0xFF0F766E)
+                }
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (selected) K.panel else Color.Transparent)
+                        .then(if (selected) Modifier.border(1.dp, K.line, RoundedCornerShape(7.dp)) else Modifier)
+                        .clickable { onPick(m) }
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                    Text(
+                        " ${m.label}",
+                        color = if (selected) K.text else K.dim,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A tiny phone screen in Origami's Studio Light and Obsidian Dark colors; System splits diagonally. */
 @Composable
 private fun ThemePreview(m: ThemeMode, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val light = Color(0xFFEAF2FA) to Color.White
-    val dark = Color(0xFF0F1A30) to Color(0xFF22324F)
+    val light = OrigamiTokens.Light.canvas to OrigamiTokens.Light.sheet
+    val dark = OrigamiTokens.Dark.canvas to OrigamiTokens.Dark.lifted
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1.5f)
@@ -618,20 +662,23 @@ private fun GlassSheetBody(onClose: () -> Unit, content: @Composable () -> Unit)
     var drag by remember { mutableFloatStateOf(0f) }
     val closeAt = with(LocalDensity.current) { 120.dp.toPx() }
     androidx.activity.compose.BackHandler(onBack = onClose)
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 760.dp).fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(if (K.palette.dark) Color(0xFF18253F) else Color(0xFFF7FAFD))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 18.dp),
-        ) {
-            Box(
-                Modifier.fillMaxWidth().height(28.dp).pointerInput(Unit) {
-                    detectVerticalDragGestures(onDragEnd = { if (drag > closeAt) onClose(); drag = 0f }, onDragCancel = { drag = 0f }) { _, dy -> drag = (drag + dy).coerceAtLeast(0f) }
-                },
-                contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(K.dim.copy(alpha = 0.4f))) }
-            content()
+    Box(Modifier.fillMaxSize().background(K.scrim).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
+        OrigamiSheetUnfold(Modifier.align(Alignment.BottomCenter)) {
+            Column(
+                Modifier.widthIn(max = 760.dp).fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
+                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(K.overlay)
+                    .border(1.dp, K.lineStrong, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 18.dp),
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(28.dp).pointerInput(Unit) {
+                        detectVerticalDragGestures(onDragEnd = { if (drag > closeAt) onClose(); drag = 0f }, onDragCancel = { drag = 0f }) { _, dy -> drag = (drag + dy).coerceAtLeast(0f) }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(K.dim.copy(alpha = 0.35f))) }
+                content()
+            }
         }
     }
 }

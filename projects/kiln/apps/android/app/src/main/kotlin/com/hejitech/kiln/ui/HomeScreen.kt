@@ -96,29 +96,48 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
 
-/** Home's background: a sky, pale by day and navy by night (the Origami paper boat's ground). */
+/** Home's architectural canvas: studio alabaster by day, matte obsidian carbon by night. */
 val homeBrush: Brush
-    get() = if (K.palette.dark) Brush.verticalGradient(listOf(Color(0xFF1D2D50), Color(0xFF131F38), Color(0xFF0C1426)))
-    else Brush.verticalGradient(listOf(Color(0xFFD6E7F6), Color(0xFFE6F0F9), Color(0xFFF3F1EA)))
+    get() = if (K.palette.dark) {
+        Brush.verticalGradient(listOf(K.bg, K.recessed, K.bg))
+    } else {
+        Brush.verticalGradient(listOf(K.bg, K.recessed.copy(alpha = 0.7f), K.bg))
+    }
 
-/** A sheet of paper: what the widgets, cards and buttons are cut from. */
-val glass: Color get() = if (K.palette.dark) Color(0xFF1B2A47) else Color.White
+/** A crisp architectural paper sheet: what widgets, cards and buttons are cut from. */
+val glass: Color get() = K.panel
 
-/** The crisp shade under a sheet, as if it were folded up off the page. */
-val fold: Color get() = if (K.palette.dark) Color(0xFF08101F) else Color(0xFFBCD1E6)
+/** The subtle directional shade beneath a lifted paper sheet. */
+val fold: Color get() = K.foldShade
 
 /**
- * A paper surface: a hard 3 dp fold shade under it, then the sheet. Use in place of
- * `.clip(shape).background(glass)`; put clickable and padding after it.
+ * A contemporary Origami paper surface: subtle layered contact shadow beneath,
+ * crisp surface fill, and a whisper-thin 1 dp hairline crease border.
  */
-fun Modifier.paper(corner: Dp, color: Color? = null): Modifier = drawBehind {
-    val r = if (corner == Dp.Infinity) size.minDimension / 2 else corner.toPx()
-    drawRoundRect(fold, topLeft = Offset(0f, 3.dp.toPx()), size = size, cornerRadius = CornerRadius(r))
-}.clip(if (corner == Dp.Infinity) CircleShape else RoundedCornerShape(corner)).background(color ?: glass)
+fun Modifier.paper(corner: Dp, color: Color? = null): Modifier {
+    val shape = if (corner == Dp.Infinity) CircleShape else RoundedCornerShape(corner)
+    return drawBehind {
+        val r = if (corner == Dp.Infinity) size.minDimension / 2 else corner.toPx()
+        val shadowColor = if (K.palette.dark) Color.Black.copy(alpha = 0.42f) else Color(0x1209090B)
+        val contactColor = if (K.palette.dark) Color.Black.copy(alpha = 0.28f) else Color(0x0A09090B)
+        drawRoundRect(
+            color = shadowColor,
+            topLeft = Offset(0f, 3.dp.toPx()),
+            size = size,
+            cornerRadius = CornerRadius(r),
+        )
+        drawRoundRect(
+            color = contactColor,
+            topLeft = Offset(0f, 1.dp.toPx()),
+            size = size,
+            cornerRadius = CornerRadius(r),
+        )
+    }.clip(shape).background(color ?: glass).border(1.dp, K.line, shape)
+}
 
-/** Plugins have no colour of their own yet: one from a fixed set, stable per id. */
+/** Stable contemporary pigment accents per plugin id. */
 fun pluginTint(id: String): Color {
-    val set = listOf(0xFFF2735A, 0xFF5BA36B, 0xFF4C86D8, 0xFFC9A227, 0xFF3BA7C9, 0xFFC95A8D, 0xFF8A6BD1)
+    val set = listOf(0xFFFF4526, 0xFF2563EB, 0xFF0F766E, 0xFFD97706, 0xFF7C3AED, 0xFFDB2777, 0xFF0284C7)
     return Color(set[Math.floorMod(id.hashCode(), set.size)])
 }
 

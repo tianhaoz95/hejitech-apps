@@ -144,44 +144,52 @@ fun StatusDot(s: RuntimeStatus) {
     Box(Modifier.size(9.dp).graphicsLayer { alpha = a?.value ?: 1f }.clip(CircleShape).background(color))
 }
 
-/** The system approval sheet: Kiln asks the person, outside any web surface. */
+/** The system approval sheet: Origami asks the person, unfolding smoothly above every surface. */
 @Composable
 fun ApprovalSheet(a: Approval, onAnswer: (String?) -> Unit) {
     Box(Modifier.fillMaxSize().background(K.scrim).clickable(enabled = false) {}, contentAlignment = Alignment.BottomCenter) {
-        Column(
-            Modifier.systemBarsPadding().readable(600.dp).padding(10.dp).clip(RoundedCornerShape(18.dp)).background(K.panel)
-                .border(1.dp, K.ember.copy(alpha = 0.6f), RoundedCornerShape(18.dp)).padding(18.dp),
-        ) {
-            Text("KILN · ${a.who.uppercase()}", color = K.ember, fontFamily = K.mono, fontSize = 11.sp, letterSpacing = 1.sp)
-            Spacer(Modifier.height(8.dp))
-            Text(a.title, color = K.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            // Details can be long (a plan to approve): they scroll, the choices stay in reach.
-            Column(Modifier.heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                a.details.forEach { d ->
-                    Spacer(Modifier.height(6.dp))
-                    Row { Text("·  ", color = K.dim); Text(d, color = K.dim, fontSize = 14.sp) }
+        OrigamiSheetUnfold {
+            Column(
+                Modifier.systemBarsPadding().readable(600.dp).padding(12.dp).clip(RoundedCornerShape(OrigamiTokens.Radii.lg)).background(K.overlay)
+                    .border(1.dp, K.lineStrong, RoundedCornerShape(OrigamiTokens.Radii.lg)).padding(20.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(K.signal))
+                    Text("ORIGAMI · ${a.who.uppercase()}", color = K.dim, fontFamily = K.mono, fontSize = 11.sp, letterSpacing = 0.8.sp)
                 }
-            }
-            a.toggle?.let { t ->
-                var on by remember(a.id) { mutableStateOf(t.value) }
-                Row(
-                    Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(K.panel2)
-                        .clickable { on = !on; t.value = on }.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(t.label, color = K.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Switch(on)
+                Spacer(Modifier.height(10.dp))
+                Text(a.title, color = K.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+                // Details can be long (a plan to approve): they scroll, the choices stay in reach.
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    a.details.forEach { d ->
+                        Spacer(Modifier.height(6.dp))
+                        Row { Text("·  ", color = K.dim); Text(d, color = K.dim, fontSize = 14.sp) }
+                    }
                 }
-            }
-            Spacer(Modifier.height(16.dp))
-            a.choices.forEach { c ->
-                Text(
-                    c.label,
-                    color = when { c.primary -> K.onEmber; c.destructive -> K.bad; else -> K.text },
-                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (c.primary) K.ember else K.panel2).clickable { onAnswer(c.id) }.padding(14.dp),
-                )
+                a.toggle?.let { t ->
+                    var on by remember(a.id) { mutableStateOf(t.value) }
+                    Row(
+                        Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(OrigamiTokens.Radii.md)).background(K.recessed)
+                            .border(1.dp, K.line, RoundedCornerShape(OrigamiTokens.Radii.md))
+                            .clickable { on = !on; t.value = on }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(t.label, color = K.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Switch(on)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                a.choices.forEach { c ->
+                    Text(
+                        c.label,
+                        color = when { c.primary -> K.onEmber; c.destructive -> K.bad; else -> K.text },
+                        fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(OrigamiTokens.Radii.md))
+                            .background(if (c.primary) K.ember else K.recessed)
+                            .then(if (!c.primary) Modifier.border(1.dp, K.line, RoundedCornerShape(OrigamiTokens.Radii.md)) else Modifier)
+                            .clickable { onAnswer(c.id) }.padding(14.dp),
+                    )
+                }
             }
         }
     }
@@ -196,11 +204,32 @@ private fun chip(kiln: Kiln, e: com.hejitech.kiln.broker.AuditEntry): String {
     return "$who · ${Capabilities.label(e.grant)}"
 }
 
-/** A plain on/off switch, drawn by Kiln (Material's needs a theme the shell doesn't use). */
+/** An Origami pill switch with spatial spring thumb physics. */
 @Composable
 fun Switch(on: Boolean) {
-    Box(Modifier.size(width = 42.dp, height = 25.dp).clip(CircleShape).background(if (on) K.ember else K.line), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box(Modifier.padding(3.dp).size(19.dp).clip(CircleShape).background(Color.White))
+    val thumbOffset by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (on) 19.dp else 2.dp,
+        animationSpec = origamiSpatialSpring(),
+        label = "ori-switch",
+    )
+    val trackBg = if (on) K.ember else K.recessed
+    val thumbColor = if (on) K.onEmber else K.overlay
+    Box(
+        Modifier
+            .size(width = 42.dp, height = 24.dp)
+            .clip(CircleShape)
+            .background(trackBg)
+            .border(1.dp, if (on) Color.Transparent else K.lineStrong, CircleShape),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .padding(start = thumbOffset)
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(thumbColor)
+                .border(0.5.dp, K.line, CircleShape),
+        )
     }
 }
 

@@ -106,6 +106,14 @@ class SettingsStore(context: Context) {
         theme.value = mode
     }
 
+    /** Color mood: "mono", "cobalt" or "jade" (ui.OrigamiMood), observed by the shell & plugins. */
+    val mood = MutableStateFlow(prefs.getString("mood", null) ?: "mono")
+
+    fun setMood(id: String) {
+        prefs.edit().putString("mood", id).apply()
+        mood.value = id
+    }
+
     var lastSessionId: String?
         get() = prefs.getString("lastSessionId", null)
         set(v) { prefs.edit().putString("lastSessionId", v).apply() }

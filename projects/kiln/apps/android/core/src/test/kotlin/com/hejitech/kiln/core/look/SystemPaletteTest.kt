@@ -19,10 +19,9 @@ class SystemPaletteTest {
 
     @Test fun accentIsOrigamisCoral() {
         val primary = SystemPalette.colors().getValue("system_accent1_600")
-        assertTrue(abs(SystemPalette.hueOf(primary) - SystemPalette.hueOf(0xD9543E)) < 3)
-        assertTrue("coral should stay colourful", SystemPalette.chromaOf(primary) > 40)
+        assertTrue(abs(SystemPalette.hueOf(primary) - SystemPalette.hueOf(0xFF4526)) < 3)
+        assertTrue("signal vermilion should stay colourful", SystemPalette.chromaOf(primary) > 40)
         val paper = SystemPalette.colors().getValue("system_neutral1_50")
-        assertTrue("paper is a quiet blue", SystemPalette.chromaOf(paper) in 2.0..8.0)
-        assertTrue(abs(SystemPalette.hueOf(paper) - SystemPalette.hueOf(0x4C86D8)) < 5)
+        assertTrue("paper is a crisp architectural neutral", SystemPalette.chromaOf(paper) <= 4.0)
     }
 }

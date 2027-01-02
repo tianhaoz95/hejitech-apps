@@ -1,60 +1,79 @@
 /*
- * Origami's plugin kit: the paper look of the OS, for the surfaces the agent builds.
+ * Origami's plugin kit (v2 — Architectural Paper Design System):
  * Served at https://kit.kiln.local/origami.css and linked into every plugin page before the
- * plugin's own styles. The colours are variables Origami sets from its live theme
+ * plugin's own styles. Colours are variables Origami sets from @kiln/design-system's live theme
  * (<html data-theme="light|dark">, changed in place when the person switches), so never hard-code
  * a colour: use var(--o-…). Every class starts with "o-". Decision #45.
  */
 
 :root {
-  --o-radius: 14px;
-  --o-radius-lg: 18px;
+  --o-radius: 12px;
+  --o-radius-sm: 8px;
+  --o-radius-lg: 16px;
+  --o-radius-pill: 9999px;
   --o-gap: 12px;
   --o-pad: 16px;
-  --o-font: system-ui, Roboto, "Segoe UI", sans-serif;
-  --o-mono: ui-monospace, "Roboto Mono", monospace;
-  --o-shadow: 0 3px 0 var(--o-fold);
+  --o-font: "Inter", system-ui, -apple-system, Roboto, "Segoe UI", sans-serif;
+  --o-mono: "JetBrains Mono", ui-monospace, "Roboto Mono", monospace;
+  --o-ease-spatial: cubic-bezier(0.22, 1.08, 0.36, 1);
+  --o-ease-effects: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --o-dur-fast: 170ms;
+  --o-dur-fold: 360ms;
+  --o-shadow: 0 1px 2px var(--o-fold), 0 6px 16px -6px var(--o-fold);
+  --o-shadow-lifted: 0 2px 6px var(--o-fold), 0 14px 28px -10px var(--o-fold);
   color-scheme: light dark;
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
-/* ---- Base: bare elements already look like Origami ---- */
+/* ---- Base: bare elements already look like contemporary Origami ---- */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; min-height: 100vh;
   background: var(--o-bg); color: var(--o-text);
-  font: 400 16px/1.45 var(--o-font);
+  font: 400 15.5px/1.5 var(--o-font);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color .25s, color .25s;
+  transition: background-color .22s var(--o-ease-effects), color .22s var(--o-ease-effects);
 }
-:where(h1) { font-size: 28px; font-weight: 600; letter-spacing: -0.4px; margin: 0 0 4px; }
-:where(h2) { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
-:where(h3) { font-size: 16px; font-weight: 600; margin: 0 0 2px; }
+:where(h1) { font-size: 28px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.1; margin: 0 0 4px; }
+:where(h2) { font-size: 20px; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 4px; }
+:where(h3) { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 2px; }
 :where(p) { margin: 0 0 8px; }
-:where(a) { color: var(--o-accent); }
+:where(a) { color: var(--o-accent); text-underline-offset: 3px; }
 :where(hr) { border: 0; height: 1px; background: var(--o-line); margin: 12px 0; }
+
 :where(button) {
-  font: 600 16px/1 var(--o-font); color: var(--o-text); cursor: pointer;
-  min-height: 48px; padding: 0 20px; border: 0; border-radius: var(--o-radius);
+  font: 500 15px/1 var(--o-font); color: var(--o-text); cursor: pointer;
+  letter-spacing: -0.01em;
+  min-height: 44px; padding: 0 18px;
+  border: 1px solid var(--o-line); border-radius: var(--o-radius-sm);
   background: var(--o-paper); box-shadow: var(--o-shadow);
-  transition: transform .08s, box-shadow .08s, background-color .25s;
+  transition: transform var(--o-dur-fast) var(--o-ease-spatial),
+              box-shadow var(--o-dur-fast) var(--o-ease-effects),
+              background-color var(--o-dur-fast) var(--o-ease-effects),
+              border-color var(--o-dur-fast) var(--o-ease-effects);
 }
-:where(button):active { transform: translateY(2px); box-shadow: 0 1px 0 var(--o-fold); }
-:where(button):disabled { opacity: .45; pointer-events: none; }
+:where(button):active { transform: scale(0.98); }
+:where(button):disabled { opacity: .42; pointer-events: none; }
+
 :where(input:not([type=checkbox], [type=radio], [type=range]), select, textarea) {
-  font: 400 16px/1.3 var(--o-font); color: var(--o-text);
-  min-height: 48px; width: 100%; padding: 12px 14px;
-  background: var(--o-paper); border: 1.5px solid var(--o-line); border-radius: var(--o-radius);
+  font: 400 15.5px/1.35 var(--o-font); color: var(--o-text);
+  min-height: 46px; width: 100%; padding: 11px 14px;
+  background: var(--o-paper); border: 1px solid var(--o-line); border-radius: var(--o-radius-sm);
   outline: none;
+  transition: border-color var(--o-dur-fast) var(--o-ease-effects), box-shadow var(--o-dur-fast) var(--o-ease-effects);
 }
-:where(input, select, textarea):focus { border-color: var(--o-accent); }
+:where(input, select, textarea):focus {
+  border-color: var(--o-accent);
+  box-shadow: 0 0 0 3px var(--o-accent-soft);
+}
 :where(input, textarea)::placeholder { color: var(--o-faint); }
 :where(input[type=checkbox], input[type=radio], input[type=range], progress) { accent-color: var(--o-accent); }
 
 /* ---- Layout ---- */
-/* The page: padded, held to a readable width on tablets, a column. */
 .o-page { max-width: 720px; margin: 0 auto; padding: var(--o-pad); display: flex; flex-direction: column; gap: var(--o-gap); min-height: 100vh; }
 .o-page.wide { max-width: 1100px; }
 .o-stack { display: flex; flex-direction: column; gap: var(--o-gap); }
@@ -63,100 +82,181 @@ body {
 .o-grow { flex: 1; min-width: 0; }
 .o-grid { display: grid; gap: var(--o-gap); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 .o-center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--o-gap); }
-.o-bottom { margin-top: auto; } /* pushes the main action to the bottom of an o-page */
+.o-bottom { margin-top: auto; }
 
 /* ---- Type ---- */
-.o-title { font-size: 28px; font-weight: 600; letter-spacing: -0.4px; line-height: 1.15; }
+.o-title { font-size: 26px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.12; }
 .o-sub, .o-dim { color: var(--o-dim); font-size: 14px; }
 .o-sub:empty { display: none; }
-.o-faint { color: var(--o-faint); font-size: 13px; }
-.o-label { /* a section's name, like "Made by Origami" on Home */
+.o-faint { color: var(--o-faint); font-size: 12.5px; }
+.o-label {
   display: flex; align-items: center; gap: 6px;
-  color: var(--o-brand); font-size: 13px; font-weight: 600; letter-spacing: .1px; margin: 8px 4px 0;
+  color: var(--o-dim); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+  margin: 8px 4px 0;
 }
-.o-big { /* the one number that matters: time left, a count */
-  font-size: 64px; font-weight: 300; letter-spacing: -2px; line-height: 1;
+.o-big {
+  font-size: 60px; font-weight: 600; letter-spacing: -0.05em; line-height: 1;
   font-variant-numeric: tabular-nums; color: var(--o-text);
 }
 .o-big.tint { color: var(--o-tint); }
-.o-value { font-size: 28px; font-weight: 600; color: var(--o-tint); font-variant-numeric: tabular-nums; line-height: 1.1; }
-.o-mono { font-family: var(--o-mono); font-size: 13px; }
+.o-value { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; color: var(--o-tint); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.o-mono { font-family: var(--o-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
-/* ---- Paper ---- */
-.o-card { background: var(--o-paper); border-radius: var(--o-radius); box-shadow: var(--o-shadow); padding: var(--o-pad); transition: background-color .25s; }
-.o-card.flat { box-shadow: none; background: var(--o-paper-2); }
+/* ---- Paper Sheets ---- */
+.o-card {
+  background: var(--o-paper);
+  border: 1px solid var(--o-line);
+  border-radius: var(--o-radius);
+  box-shadow: var(--o-shadow);
+  padding: var(--o-pad);
+  transition: background-color .22s var(--o-ease-effects),
+              transform var(--o-dur-fast) var(--o-ease-spatial),
+              box-shadow var(--o-dur-fast) var(--o-ease-effects);
+}
+.o-card.flat { box-shadow: none; background: var(--o-paper-2); border-color: var(--o-line); }
 .o-card.tap { cursor: pointer; }
-.o-card.tap:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--o-fold); }
+.o-card.tap:active { transform: scale(0.985); }
+
+/* ---- Origami 3D Folding Transitions (Plugins) ---- */
+.o-unfold {
+  transform-origin: top center;
+  animation: oUnfold var(--o-dur-fold) var(--o-ease-spatial) both;
+}
+@keyframes oUnfold {
+  from { opacity: 0; transform: perspective(900px) rotateX(-20deg) translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: perspective(900px) rotateX(0deg) translateY(0) scale(1); }
+}
+
+details.o-fold {
+  background: var(--o-paper);
+  border: 1px solid var(--o-line);
+  border-radius: var(--o-radius);
+  box-shadow: var(--o-shadow);
+  overflow: hidden;
+}
+details.o-fold > summary {
+  list-style: none; cursor: pointer; padding: 14px 16px;
+  font-weight: 600; font-size: 14.5px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+details.o-fold > summary::-webkit-details-marker { display: none; }
+details.o-fold > summary::after {
+  content: ""; width: 8px; height: 8px;
+  border-right: 1.75px solid var(--o-dim); border-bottom: 1.75px solid var(--o-dim);
+  transform: rotate(45deg); transition: transform var(--o-dur-fold) var(--o-ease-spatial);
+}
+details.o-fold[open] > summary::after { transform: rotate(225deg); }
+details.o-fold[open] > :not(summary) {
+  border-top: 1px solid var(--o-line);
+  padding: 14px 16px;
+  transform-origin: top center;
+  animation: oUnfold var(--o-dur-fold) var(--o-ease-spatial) both;
+}
 
 /* ---- Buttons ---- */
-.o-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.o-btn.primary { background: var(--o-accent); color: var(--o-on-accent); }
-.o-btn.quiet { background: transparent; box-shadow: none; color: var(--o-accent); }
+.o-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 500; }
+.o-btn.primary { background: var(--o-accent); color: var(--o-on-accent); border-color: transparent; }
+.o-btn.quiet { background: transparent; border-color: transparent; box-shadow: none; color: var(--o-accent); }
 .o-btn.danger { color: var(--o-bad); }
-/* On paper, a plain button is cut from the second tone so it doesn't vanish into the card. */
-:where(.o-card, .o-list) :where(button:not(.primary, .quiet, .o-chip, .o-seg > button)) { background: var(--o-paper-2); }
+:where(.o-card, .o-list) :where(button:not(.primary, .quiet, .o-chip, .o-seg > button)) { background: var(--o-paper-2); box-shadow: none; }
 .o-btn.block { width: 100%; }
-.o-btn.big { min-height: 56px; font-size: 18px; border-radius: var(--o-radius-lg); }
-.o-btn.round { width: 64px; height: 64px; min-height: 0; padding: 0; border-radius: 50%; font-size: 24px; }
-.o-btn.round.big { width: 84px; height: 84px; font-size: 30px; }
-.o-btn.small { min-height: 36px; padding: 0 14px; font-size: 14px; border-radius: 10px; }
+.o-btn.big { min-height: 52px; font-size: 16px; font-weight: 600; border-radius: var(--o-radius); }
+.o-btn.round { width: 60px; height: 60px; min-height: 0; padding: 0; border-radius: 50%; font-size: 22px; }
+.o-btn.round.big { width: 78px; height: 78px; font-size: 28px; }
+.o-btn.small { min-height: 34px; padding: 0 12px; font-size: 13.5px; border-radius: var(--o-radius-sm); }
 
-/* ---- Lists (like Settings): rows on one card, hairlines between ---- */
-.o-list { background: var(--o-paper); border-radius: var(--o-radius); box-shadow: var(--o-shadow); padding: 0 var(--o-pad); }
+/* ---- Lists (rows on one sheet, whisper-thin creases between) ---- */
+.o-list {
+  background: var(--o-paper);
+  border: 1px solid var(--o-line);
+  border-radius: var(--o-radius);
+  box-shadow: var(--o-shadow);
+  padding: 0 var(--o-pad);
+}
 .o-item { display: flex; align-items: center; gap: 12px; }
-.o-list > .o-item { min-height: 56px; padding: 10px 0; }
-/* A row inside a row (a <label class="o-item"> in a <div class="o-item">): it fills it, no padding of its own. */
+.o-list > .o-item { min-height: 54px; padding: 10px 0; }
 .o-item > .o-item { flex: 1; min-width: 0; }
 .o-list > .o-item + .o-item { border-top: 1px solid var(--o-line); }
 .o-item .o-grow > :first-child { font-weight: 500; }
 .o-item.done .o-grow > :first-child { color: var(--o-faint); text-decoration: line-through; }
 
 /* ---- Controls ---- */
-.o-check { /* <input type="checkbox" class="o-check"> : a round tick */
-  appearance: none; flex: none; width: 26px; height: 26px; margin: 0; border-radius: 50%;
-  border: 2px solid var(--o-line); background: transparent; cursor: pointer; display: grid; place-content: center;
+.o-check {
+  appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border-radius: 6px;
+  border: 1.5px solid var(--o-line); background: var(--o-paper); cursor: pointer; display: grid; place-content: center;
+  transition: background-color var(--o-dur-fast), border-color var(--o-dur-fast);
 }
 .o-check:checked { background: var(--o-accent); border-color: var(--o-accent); }
-.o-check:checked::after { content: ""; width: 10px; height: 6px; border: 2.5px solid var(--o-on-accent); border-top: 0; border-right: 0; transform: translateY(-1px) rotate(-45deg); }
-.o-switch { /* <input type="checkbox" class="o-switch"> */
-  appearance: none; flex: none; width: 52px; height: 32px; margin: 0; border-radius: 16px; position: relative; cursor: pointer;
-  background: var(--o-paper-2); border: 1.5px solid var(--o-line); transition: background-color .2s;
+.o-check:checked::after { content: ""; width: 9px; height: 5px; border: 2px solid var(--o-on-accent); border-top: 0; border-right: 0; transform: translateY(-1px) rotate(-45deg); }
+
+.o-switch {
+  appearance: none; flex: none; width: 46px; height: 26px; margin: 0; border-radius: var(--o-radius-pill);
+  position: relative; cursor: pointer;
+  background: var(--o-paper-2); border: 1px solid var(--o-line);
+  transition: background-color var(--o-dur-fast) var(--o-ease-effects), border-color var(--o-dur-fast);
 }
-.o-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 23px; height: 23px; border-radius: 50%; background: var(--o-faint); transition: transform .2s, background-color .2s; }
-.o-switch:checked { background: var(--o-accent); border-color: var(--o-accent); }
+.o-switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--o-paper); box-shadow: 0 1px 3px var(--o-fold);
+  transition: transform var(--o-dur-fold) var(--o-ease-spatial), background-color var(--o-dur-fast);
+}
+.o-switch:checked { background: var(--o-accent); border-color: transparent; }
 .o-switch:checked::after { transform: translateX(20px); background: var(--o-on-accent); }
-.o-seg { /* a segmented choice: <div class="o-seg"><button aria-pressed="true">…</button>…</div> */
-  display: flex; gap: 4px; padding: 4px; background: var(--o-paper-2); border-radius: var(--o-radius);
+
+.o-seg {
+  display: flex; gap: 3px; padding: 3px;
+  background: var(--o-paper-2); border: 1px solid var(--o-line); border-radius: 10px;
 }
-.o-seg > button { flex: 1; min-height: 40px; box-shadow: none; background: transparent; color: var(--o-dim); font-size: 15px; padding: 0 10px; border-radius: 10px; }
-.o-seg > button[aria-pressed="true"] { background: var(--o-paper); color: var(--o-text); box-shadow: 0 2px 0 var(--o-fold); }
-.o-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border-radius: 17px; background: var(--o-paper-2); color: var(--o-text); font-size: 14px; font-weight: 500; border: 0; box-shadow: none; }
-.o-chip[aria-pressed="true"] { background: var(--o-accent-soft); color: var(--o-accent); }
-.o-progress { height: 6px; border-radius: 3px; background: var(--o-line); overflow: hidden; }
-.o-progress > span { display: block; height: 100%; width: var(--value, 0%); background: var(--o-tint); border-radius: 3px; transition: width .3s; }
-.o-ring { /* <div class="o-ring" style="--value:.6"><span class="o-big">3:12</span></div> */
-  --size: 240px; position: relative; width: var(--size); height: var(--size); border-radius: 50%; display: grid; place-items: center;
+.o-seg > button {
+  flex: 1; min-height: 36px; border: 0; box-shadow: none; background: transparent;
+  color: var(--o-dim); font-size: 14px; font-weight: 500; padding: 0 10px; border-radius: 7px;
 }
-.o-ring::before { /* the track and the arc; the middle stays see-through, on a card or the page */
+.o-seg > button[aria-pressed="true"] {
+  background: var(--o-paper); color: var(--o-text);
+  box-shadow: 0 1px 3px var(--o-fold), 0 0 0 1px var(--o-line);
+}
+
+.o-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px;
+  border-radius: var(--o-radius-pill); background: var(--o-paper-2); color: var(--o-text);
+  font-size: 13.5px; font-weight: 500; border: 1px solid var(--o-line); box-shadow: none;
+}
+.o-chip[aria-pressed="true"] { background: var(--o-accent-soft); border-color: var(--o-accent); color: var(--o-accent); }
+
+.o-progress { height: 5px; border-radius: var(--o-radius-pill); background: var(--o-paper-2); overflow: hidden; }
+.o-progress > span { display: block; height: 100%; width: var(--value, 0%); background: var(--o-tint); border-radius: var(--o-radius-pill); transition: width .3s var(--o-ease-spatial); }
+
+.o-ring {
+  --size: 228px; position: relative; width: var(--size); height: var(--size); border-radius: 50%; display: grid; place-items: center;
+}
+.o-ring::before {
   content: ""; position: absolute; inset: 0; border-radius: 50%;
   background: conic-gradient(var(--o-tint) calc(var(--value, 0) * 360deg), var(--o-line) 0);
-  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 10px), #000 calc(100% - 9px));
-  mask: radial-gradient(closest-side, transparent calc(100% - 10px), #000 calc(100% - 9px));
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
 }
 .o-ring > * { position: relative; }
 
 /* ---- States ---- */
 .o-empty { text-align: center; color: var(--o-dim); padding: 32px 16px; }
-.o-empty > :first-child { display: block; font-size: 40px; margin-bottom: 8px; }
-.o-badge { display: inline-block; min-width: 22px; padding: 2px 8px; border-radius: 11px; background: var(--o-accent-soft); color: var(--o-accent); font-size: 12px; font-weight: 600; text-align: center; }
+.o-empty > :first-child { display: block; font-size: 36px; margin-bottom: 8px; }
+.o-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; padding: 2px 9px; border-radius: var(--o-radius-pill);
+  background: var(--o-accent-soft); border: 1px solid var(--o-line);
+  color: var(--o-accent); font-size: 11.5px; font-weight: 600;
+}
 .o-ok { color: var(--o-ok); } .o-bad { color: var(--o-bad); } .o-warn { color: var(--o-warn); }
 
-/* Home's live card: the plugin may be drawn as small as ~250px tall. */
-/* Not on a full-screen page (data-surface="page"): a WebView there can match max-height wrongly. */
+/* Home's live card: compact presentation inside small height */
 @media (max-height: 420px) {
   :root:not([data-surface=page]) .o-page { padding: 12px; gap: 8px; min-height: 100vh; }
   :root:not([data-surface=page]) .o-big { font-size: 44px; }
   :root:not([data-surface=page]) .o-title { font-size: 20px; }
-  :root:not([data-surface=page]) .o-ring { --size: 150px; }
+  :root:not([data-surface=page]) .o-ring { --size: 148px; }
   :root:not([data-surface=page]) .o-hide-small { display: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .o-unfold, details.o-fold[open] > :not(summary) { animation: none; }
 }

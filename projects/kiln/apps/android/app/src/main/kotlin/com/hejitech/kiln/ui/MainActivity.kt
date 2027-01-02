@@ -64,7 +64,12 @@ class MainActivity : ComponentActivity() {
         val screen = intent.getStringExtra("screen")
         setContent {
             val mode by kiln.settings.theme.collectAsState()
-            KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System, onPalette = ::applyPalette) {
+            val mood by kiln.settings.mood.collectAsState()
+            KilnTheme(
+                mode = ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System,
+                mood = OrigamiMood.of(mood),
+                onPalette = ::applyPalette,
+            ) {
                 Box(Modifier.fillMaxSize()) {
                     Shell(
                         kiln,
@@ -188,6 +193,7 @@ class MainActivity : ComponentActivity() {
         // Without a provider (no restart), a new conversation still starts: test scripts rely on it.
         if (restart == null && i.getBooleanExtra("newConversation", false)) restart = kiln.runtime.newConversation()
         i.getStringExtra("theme")?.let { kiln.settings.setTheme(it) }
+        i.getStringExtra("mood")?.let { kiln.settings.setMood(it) }
         // "Hey Ori" (decision #44): `wakeName` tests a stand-in model's phrase ("jarvis", "-" for Ori);
         // `wake` turns the listener on or off.
         i.getStringExtra("wakeName")?.let { kiln.wake.setDebugName(it.takeIf { n -> n != "-" }) }
@@ -279,39 +285,41 @@ fun Shell(
     }
 
     Box(Modifier.fillMaxSize().background(K.bg)) {
-        if (screen == Screen.Settings) {
-            Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding()) {
-                Box(Modifier.readable(1160.dp).fillMaxHeight()) {
-                    SettingsScreen(kiln, onBack = { screen = Screen.Home }, onEditHome = { screen = Screen.EditHome }, requestHomeRole = requestHomeRole)
+        OrigamiScreenFold(targetState = screen, modifier = Modifier.fillMaxSize()) { current ->
+            if (current == Screen.Settings) {
+                Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding()) {
+                    Box(Modifier.readable(1160.dp).fillMaxHeight()) {
+                        SettingsScreen(kiln, onBack = { screen = Screen.Home }, onEditHome = { screen = Screen.EditHome }, requestHomeRole = requestHomeRole)
+                    }
                 }
-            }
-        } else if (screen == Screen.Home) {
-            Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding().imePadding()) {
-                HomeScreen(
-                    kiln,
-                    onAsk = { sheet = true },
-                    onSend = { text -> kiln.runtime.prompt(text); sheet = true },
-                    onOpenPlugin = open,
-                    onAll = { screen = Screen.Plugins },
-                    onActivity = { screen = Screen.Activity },
-                    onCalendar = openCalendar,
-                    onAlarms = { openBundled("alarms") },
-                    onSettings = { screen = Screen.Settings },
-                    onEdit = { screen = Screen.EditHome },
-                    onAskBounds = { askBounds = it },
-                    onPluginMenu = { pluginMenu = it },
-                )
-            }
-        } else {
-            Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-                val width = if (screen == Screen.Plugins) 960.dp else 760.dp // Plugins: its grid's own cap, so the title lines up (#125)
-                SystemStrip(kiln, screen.title, onBack = { screen = Screen.Home }, width = width)
-                Box(Modifier.readable(width).weight(1f)) {
-                    when (screen) {
-                        Screen.Plugins -> PluginsScreen(kiln, onOpen = open, onMenu = { pluginMenu = it }, onNew = { kiln.runtime.newConversation(); sheet = true })
-                        Screen.Activity -> ActivityScreen(kiln)
-                        Screen.EditHome -> EditHomeScreen(kiln)
-                        Screen.Home, Screen.Settings -> {}
+            } else if (current == Screen.Home) {
+                Box(Modifier.fillMaxSize().background(homeBrush).systemBarsPadding().imePadding()) {
+                    HomeScreen(
+                        kiln,
+                        onAsk = { sheet = true },
+                        onSend = { text -> kiln.runtime.prompt(text); sheet = true },
+                        onOpenPlugin = open,
+                        onAll = { screen = Screen.Plugins },
+                        onActivity = { screen = Screen.Activity },
+                        onCalendar = openCalendar,
+                        onAlarms = { openBundled("alarms") },
+                        onSettings = { screen = Screen.Settings },
+                        onEdit = { screen = Screen.EditHome },
+                        onAskBounds = { askBounds = it },
+                        onPluginMenu = { pluginMenu = it },
+                    )
+                }
+            } else {
+                Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                    val width = if (current == Screen.Plugins) 960.dp else 760.dp // Plugins: its grid's own cap, so the title lines up (#125)
+                    SystemStrip(kiln, current.title, onBack = { screen = Screen.Home }, width = width)
+                    Box(Modifier.readable(width).weight(1f)) {
+                        when (current) {
+                            Screen.Plugins -> PluginsScreen(kiln, onOpen = open, onMenu = { pluginMenu = it }, onNew = { kiln.runtime.newConversation(); sheet = true })
+                            Screen.Activity -> ActivityScreen(kiln)
+                            Screen.EditHome -> EditHomeScreen(kiln)
+                            Screen.Home, Screen.Settings -> {}
+                        }
                     }
                 }
             }

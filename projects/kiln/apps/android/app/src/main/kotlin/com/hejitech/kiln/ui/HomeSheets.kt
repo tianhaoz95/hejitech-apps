@@ -144,7 +144,13 @@ fun ConversationSheet(kiln: Kiln, open: Boolean, from: Rect?, onOpenPlugin: (Str
                     layout(constraints.maxWidth, constraints.maxHeight) { pl.place(l.roundToInt(), t.roundToInt()) }
                 }
                 .testTag("conversation-sheet")
+                .graphicsLayer {
+                    rotationX = 10f * (1f - pc)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                    cameraDistance = 18f * this.density
+                }
                 .clip(shape).background(color)
+                .border(1.dp, K.line.copy(alpha = pc), shape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         ) {
             // Laid out at its final size and revealed, not squashed, while the sheet grows.

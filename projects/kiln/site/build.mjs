@@ -168,11 +168,11 @@ function page({ title, desc, depth, active, body, script = "" }) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><meta name="description" content="${desc}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="${up}css/site.css"><script>try{const t=localStorage.getItem("origami-theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 </head><body>
 <header class="top"><div class="wrap"><a class="brand" href="${up}index.html">${boat}Origami</a>
-<nav><a class="${active === "docs" ? "on" : ""}" href="${up}docs/index.html">Docs</a><a class="hide-s ${active === "install" ? "on" : ""}" href="${up}install/index.html">Install</a><a class="hide-s" href="${RELEASES}">Releases</a><a class="hide-s" href="${REPO}/tree/main/projects/kiln">GitHub</a>
+<nav><a class="${active === "docs" ? "on" : ""}" href="${up}docs/index.html">Docs</a><a class="hide-s" href="https://tianhaoz95.github.io/hejitech-apps/kiln/design-system/">Design System</a><a class="hide-s ${active === "install" ? "on" : ""}" href="${up}install/index.html">Install</a><a class="hide-s" href="${RELEASES}">Releases</a><a class="hide-s" href="${REPO}/tree/main/projects/kiln">GitHub</a>
 <button class="theme" title="Light or dark" aria-label="Light or dark">${moon}</button><a class="btn go" href="${up}install/index.html">Install</a></nav></div></header>
 <div class="note"><div class="wrap"><b>Early.</b> There's no Pixel release yet: Origami runs as a test image on a tablet and as an app on Android phones, in testing. The installer is ready for the first release.</div></div>
 <div class="page">${body}</div>
@@ -221,7 +221,7 @@ const landing = page({
 // ---- docs ----
 function docPage(i) {
   const d = flat[i], prev = flat[i - 1], next = flat[i + 1];
-  const nav = DOCS.map(([g, pages]) => `<div class="grp"><b>${g}</b>${pages.map(([s, t]) => `<a class="${s === d.slug ? "on" : ""}" href="${s}.html">${t}</a>`).join("")}</div>`).join("") + `<div class="grp"><b>More</b><a href="https://tianhaoz95.github.io/hejitech-apps/kiln/decisions">Decisions</a></div>`;
+  const nav = DOCS.map(([g, pages]) => `<div class="grp"><b>${g}</b>${pages.map(([s, t]) => `<a class="${s === d.slug ? "on" : ""}" href="${s}.html">${t}</a>`).join("")}</div>`).join("") + `<div class="grp"><b>More</b><a href="https://tianhaoz95.github.io/hejitech-apps/kiln/design-system/">Design System</a><a href="https://tianhaoz95.github.io/hejitech-apps/kiln/decisions">Decisions</a></div>`;
   const toc = [...d.body.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)].map((m) => `<a href="#${m[1]}">${m[2]}</a>`).join("");
   return page({
     title: `${d.title} · Origami docs`, depth: 1, active: "docs", desc: d.lead.replace(/"/g, "&quot;"),

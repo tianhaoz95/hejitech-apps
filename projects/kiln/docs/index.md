@@ -9,6 +9,10 @@ hero:
     alt: Kiln
   actions:
     - theme: brand
+      text: Design System Showcase
+      link: /design-system/index.html
+      target: _blank
+    - theme: alt
       text: How it's built
       link: /decisions
 features:

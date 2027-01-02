@@ -1,0 +1,33 @@
+{
+  "name": "@kiln/design-system",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Origami Design System — architectural paper tokens, owned Base UI React components, 3D crease motion primitives, and Android/Web token generators.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.json": "./tokens.json",
+    "./tokens.css": "./src/styles/tokens.css",
+    "./origami.css": "./src/styles/origami.css"
+  },
+  "scripts": {
+    "tokens": "node scripts/generate-tokens.mjs",
+    "dev": "vite",
+    "build:showcase": "node scripts/generate-tokens.mjs && vite build",
+    "build": "npm run build:showcase",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11"
+  }
+}

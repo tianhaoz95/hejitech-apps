@@ -245,9 +245,11 @@ Rules:
   action that needs room, a small button calls `kiln.expand('new')`: Origami opens the plugin full
   screen at `#new`, and the page acts on `location.hash` when it loads. Home draws an open button in the card's
   top-right corner: keep about 40px clear there.
-- Text 16px+, touch targets 48px+ (the kit's controls already are), one `primary` button per screen,
-  sentence case, no emoji in buttons, no gradients, glow or custom shadows. Cards are paper:
-  `o-card` (with its fold shadow) on the `--o-bg` ground.
+- Text 15.5px+, touch targets 44px+ (the kit's controls already are), one `primary` button per screen,
+  sentence case, no emoji in buttons, no gradients, glow or custom shadows. Cards are contemporary
+  architectural paper: `o-card` (crisp 1px hairline + subtle fold elevation) on the `--o-bg` ground.
+  Use `.o-unfold` on entering panels and `<details class="o-fold"><summary>…</summary><div>…</div></details>`
+  for collapsible pleated sections.
 - Drawing on a `<canvas>` or in SVG: read colours with `kiln.color('tint')`, `kiln.color('text')`, …
   and redraw in `kiln.onTheme(t => …)`.
 
@@ -255,8 +257,8 @@ The kit:
 
 ```html
 <main class="o-page">
-  <div class="o-label">Steeping</div>                       <!-- section name, coral -->
-  <div class="o-card o-center">
+  <div class="o-label">Steeping</div>                       <!-- uppercase section label -->
+  <div class="o-card o-center o-unfold">
     <div class="o-ring" style="--value:.6"><span class="o-big">2:24</span></div>
     <div class="o-sub">Green tea · 4 min</div>
   </div>
@@ -265,6 +267,7 @@ The kit:
     <label class="o-item"><input type="checkbox" class="o-check"><div class="o-grow"><div>Oat milk</div><div class="o-faint">2 cartons</div></div></label>
     <div class="o-item"><div class="o-grow">Sound</div><input type="checkbox" class="o-switch" checked></div>
   </div>
+  <details class="o-fold"><summary>Brewing notes</summary><div>Steep at 80°C for a clean finish.</div></details>
   <div class="o-row wrap"><button class="o-chip" aria-pressed="true">Today</button><button class="o-chip">Week</button></div>
   <div class="o-progress"><span style="--value:62%"></span></div>
   <input placeholder="Add an item">
@@ -273,7 +276,8 @@ The kit:
 ```
 
 Also: `o-title` `o-sub` `o-dim` `o-faint` `o-value` (a smaller tinted number) `o-mono` · `o-btn`
-(+ `primary` `quiet` `danger` `block` `big` `small` `round`) · `o-card` (+ `flat` `tap`) · `o-grid`
+(+ `primary` `quiet` `danger` `block` `big` `small` `round`) · `o-card` (+ `flat` `tap`) · `o-unfold`
+`details.o-fold` (3D paper crease reveal) · `o-grid`
 (cards that fill a tablet) `o-stack` `o-row` `o-grow` `o-center` `o-bottom` · `o-badge` ·
 `o-empty` (first child: an emoji, then a line of text) · `o-ok` `o-bad` `o-warn` (text colours).
 Bare `button`, `input`, `select` and `textarea` are already styled. Keep your own CSS to layout.

@@ -51,9 +51,11 @@
     "build:viceport": "npm run build -w @viceport/web",
     "test:viceport": "npm test -w @viceport/web",
     "typecheck:viceport": "npm run typecheck -w @viceport/web",
+    "build:kiln": "npm run build:showcase -w @kiln/design-system",
+    "typecheck:kiln": "npm run typecheck -w @kiln/design-system",
     "hq": "node projects/hq/apps/cli/bin/hq.mjs",
-    "pages:dev": "node scripts/pages_sync.mjs && vitepress dev pages",
-    "pages:build": "node scripts/pages_sync.mjs && vitepress build pages"
+    "pages:dev": "npm run build:kiln && node scripts/pages_sync.mjs && vitepress dev pages",
+    "pages:build": "npm run build:kiln && node scripts/pages_sync.mjs && vitepress build pages"
   },
   "engines": {
     "node": ">=20"

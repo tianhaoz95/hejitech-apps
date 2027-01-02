@@ -100,12 +100,19 @@ class Surfaces(
     }
 
     init {
-        // The person switched Light/Dark (or the system did): every plugin follows at once, without
-        // a reload, so a running timer or a half-typed list survives.
+        // The person switched Light/Dark or Mood: every plugin follows at once, without a reload.
         scope.launch {
-            androidx.compose.runtime.snapshotFlow { com.hejitech.kiln.ui.K.palette.dark }.collect { dark ->
-                val t = if (dark) "dark" else "light"
-                live.toList().forEach { it.evaluateJavascript("window.__kilnTheme && window.__kilnTheme('$t')", null) }
+            androidx.compose.runtime.snapshotFlow { com.hejitech.kiln.ui.K.palette }.collect { p ->
+                val t = if (p.dark) "dark" else "light"
+                val accent = String.format(Locale.ROOT, "#%06x", p.ember.toArgb() and 0xFFFFFF)
+                val bg = String.format(Locale.ROOT, "#%06x", p.bg.toArgb() and 0xFFFFFF)
+                val onAcc = String.format(Locale.ROOT, "#%06x", p.onEmber.toArgb() and 0xFFFFFF)
+                val js = "document.documentElement.style.setProperty('--o-accent','$accent');" +
+                    "document.documentElement.style.setProperty('--o-brand','$accent');" +
+                    "document.documentElement.style.setProperty('--o-on-accent','$onAcc');" +
+                    "if(document.documentElement.dataset.surface!=='card')document.documentElement.style.setProperty('--o-bg','$bg');" +
+                    "window.__kilnTheme && window.__kilnTheme('$t');"
+                live.toList().forEach { it.evaluateJavascript(js, null) }
             }
         }
     }
@@ -213,26 +220,27 @@ class Surfaces(
         return WebResourceResponse(MIME[path.substringAfterLast('.')], "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(bytes))
     }
 
-    /** The kit's colours, from the palettes the app itself draws with: one source for both. */
+    /** The kit's colours, from @kiln/design-system's active palette (Light/Dark + Mood): one source for both. */
     private fun themeCss(pluginId: String?): String {
         fun hex(c: androidx.compose.ui.graphics.Color): String {
             val a = c.toArgb(); val rgb = String.format(Locale.ROOT, "%06x", a and 0xFFFFFF); val alpha = (a ushr 24) and 0xFF
             return if (alpha == 0xFF) "#$rgb" else "#$rgb" + String.format(Locale.ROOT, "%02x", alpha)
         }
-        val tint = hex(pluginId?.let { com.hejitech.kiln.ui.pluginTint(it) } ?: com.hejitech.kiln.ui.Palette.Dark.ember)
-        fun vars(p: com.hejitech.kiln.ui.Palette, fold: String) =
+        val mood = com.hejitech.kiln.ui.K.mood
+        val lightPal = com.hejitech.kiln.ui.Palette.of(dark = false, mood = mood)
+        val darkPal = com.hejitech.kiln.ui.Palette.of(dark = true, mood = mood)
+        val tint = hex(pluginId?.let { com.hejitech.kiln.ui.pluginTint(it) } ?: darkPal.ember)
+        fun vars(p: com.hejitech.kiln.ui.Palette) =
             "--o-bg:${hex(p.bg)};--o-paper:${hex(p.panel)};--o-paper-2:${hex(p.panel2)};--o-line:${hex(p.line)};" +
                 "--o-text:${hex(p.text)};--o-dim:${hex(p.dim)};--o-faint:${hex(p.faint)};" +
                 "--o-accent:${hex(p.ember)};--o-brand:${hex(p.ember)};--o-accent-soft:${hex(p.emberDim)};--o-on-accent:${hex(p.onEmber)};" +
-                "--o-ok:${hex(p.ok)};--o-bad:${hex(p.bad)};--o-warn:${hex(p.warn)};--o-fold:$fold;--o-tint:$tint;"
-        val light = vars(com.hejitech.kiln.ui.Palette.Light, "#bcd1e6")
-        val dark = vars(com.hejitech.kiln.ui.Palette.Dark, "#08101f")
-        // Home's card is paper like the cards around it; what's on it sits on the page's ground (#110).
-        // Literal values: --o-bg:var(--o-paper) next to a new --o-paper resolved to the new one.
+                "--o-ok:${hex(p.ok)};--o-bad:${hex(p.bad)};--o-warn:${hex(p.warn)};--o-fold:${hex(p.foldShade)};--o-tint:$tint;"
+        val light = vars(lightPal)
+        val dark = vars(darkPal)
         fun card(p: com.hejitech.kiln.ui.Palette) = "--o-bg:${hex(p.panel)};--o-paper:${hex(p.bg)};--o-paper-2:${hex(p.panel2)};"
         return ":root,:root[data-theme=light]{$light}:root[data-theme=dark]{$dark}" +
-            ":root[data-surface=card],:root[data-surface=card][data-theme=light]{${card(com.hejitech.kiln.ui.Palette.Light)}}" +
-            ":root[data-surface=card][data-theme=dark]{${card(com.hejitech.kiln.ui.Palette.Dark)}}"
+            ":root[data-surface=card],:root[data-surface=card][data-theme=light]{${card(lightPal)}}" +
+            ":root[data-surface=card][data-theme=dark]{${card(darkPal)}}"
     }
 
     private fun deny() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))

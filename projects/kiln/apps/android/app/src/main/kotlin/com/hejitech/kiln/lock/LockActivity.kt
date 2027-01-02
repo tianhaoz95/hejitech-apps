@@ -115,7 +115,12 @@ class LockActivity : ComponentActivity() {
         val kiln = Kiln.get(this)
         setContent {
             val mode by kiln.settings.theme.collectAsState()
-            KilnTheme(ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System, onPalette = ::applyPalette) {
+            val mood by kiln.settings.mood.collectAsState()
+            KilnTheme(
+                mode = ThemeMode.entries.firstOrNull { it.name == mode } ?: ThemeMode.System,
+                mood = com.hejitech.kiln.ui.OrigamiMood.of(mood),
+                onPalette = ::applyPalette,
+            ) {
                 LockScreen(kiln, onUnlock = { unlock(null) }, onAsk = { unlock("agent") })
             }
         }

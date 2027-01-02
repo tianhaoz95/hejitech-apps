@@ -19,16 +19,16 @@ object SystemPalette {
     /** A hue (CIELAB degrees) and how colourful the ramp is. */
     data class Ramp(val hue: Double, val chroma: Double)
 
-    /** Origami's coral (#D9543E) and sky blue (#4C86D8), as ramps. */
-    val CORAL = Ramp(hueOf(0xD9543E), 58.0)
-    val BLUE = Ramp(hueOf(0x4C86D8), 44.0)
+    /** Origami's contemporary architectural palette: signal vermilion (#FF4526) and neutral zinc-slate (#52525B). */
+    val CORAL = Ramp(hueOf(0xFF4526), 62.0)
+    val BLUE = Ramp(hueOf(0x52525B), 6.0)
 
     val ramps: Map<String, Ramp> = mapOf(
         "accent1" to CORAL,                         // primary: switches, sliders, active tiles
-        "accent2" to CORAL.copy(chroma = 18.0),     // secondary: quieter coral
-        "accent3" to BLUE,                          // tertiary: the sky
-        "neutral1" to BLUE.copy(chroma = 6.0),      // paper and ink
-        "neutral2" to BLUE.copy(chroma = 12.0),     // the folds, outlines
+        "accent2" to CORAL.copy(chroma = 16.0),     // secondary: quieter signal accent
+        "accent3" to Ramp(hueOf(0x2563EB), 42.0),   // tertiary: cobalt accent
+        "neutral1" to BLUE.copy(chroma = 2.0),      // studio alabaster & obsidian carbon
+        "neutral2" to BLUE.copy(chroma = 4.0),      // hairlines, folds, outlines
     )
 
     /** Android's ramp steps and the tone each is. */

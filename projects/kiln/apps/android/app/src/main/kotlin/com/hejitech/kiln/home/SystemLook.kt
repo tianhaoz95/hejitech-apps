@@ -16,8 +16,8 @@ import com.hejitech.kiln.core.look.SystemPalette
  * everything. Only on our image (WRITE_SECURE_SETTINGS, MODIFY_DAY_NIGHT_MODE); a phone keeps its own.
  */
 object SystemLook {
-    /** The seed for Android's palette generator ("preset", TONAL_SPOT): Origami's sky blue. */
-    const val NEUTRAL_SEED = "4C86D8"
+    /** The seed for Android's palette generator ("preset", TONAL_SPOT): Origami's architectural neutral slate. */
+    const val NEUTRAL_SEED = "52525B"
     private const val KEY = "theme_customization_overlay_packages"
 
     private fun system(c: Context) = c.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0

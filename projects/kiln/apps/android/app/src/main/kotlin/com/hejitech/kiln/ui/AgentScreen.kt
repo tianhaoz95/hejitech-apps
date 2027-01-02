@@ -338,19 +338,26 @@ private fun Thought(text: String) {
             )
             Chevron(open)
         }
-        if (open) Text(
-            text.trim(), color = K.dim, fontSize = 13.sp, lineHeight = 19.sp, fontStyle = FontStyle.Italic,
-            modifier = Modifier.padding(start = 26.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
-        )
+        OrigamiUnfoldSection(visible = open) {
+            Text(
+                text.trim(), color = K.dim, fontSize = 13.sp, lineHeight = 19.sp, fontStyle = FontStyle.Italic,
+                modifier = Modifier.padding(start = 26.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
+            )
+        }
     }
 }
 
-/** ▸ / ▾ at the end of a row that opens. */
+/** Smoothly rotating chevron for pleated Origami disclosures. */
 @Composable
 private fun Chevron(open: Boolean) {
+    val deg by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = origamiSpatialSpring(),
+        label = "ori-chevron",
+    )
     Icon(
-        Icons.Outlined.KeyboardArrowDown, if (open) "Hide details" else "Show details", tint = K.faint,
-        modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f),
+        Icons.Outlined.KeyboardArrowDown, if (open) "Hide details" else "Show details", tint = if (open) K.text else K.faint,
+        modifier = Modifier.size(18.dp).rotate(deg),
     )
 }
 
@@ -400,9 +407,11 @@ private fun ToolRow(t: Item.Tool, said: String? = null) {
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 26.dp, top = 3.dp, end = 4.dp),
             )
         }
-        if (open) {
-            t.input?.let { Detail("Input", it) }
-            t.output?.let { Detail(if (failed) "Error" else "Output", it, error = failed) }
+        OrigamiUnfoldSection(visible = open) {
+            Column {
+                t.input?.let { Detail("Input", it) }
+                t.output?.let { Detail(if (failed) "Error" else "Output", it, error = failed) }
+            }
         }
     }
 }
